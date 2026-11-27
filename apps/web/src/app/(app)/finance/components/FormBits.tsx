@@ -71,3 +71,19 @@ export function normaliseAmount(raw: string, { allowZero = false } = {}): string
   if (!allowZero && n <= 0) return null;
   return n.toFixed(2);
 }
+
+/** Whole cents from a decimal string such as "-1,250.5" (null if not a valid amount). Avoids float maths on money. */
+export function toCents(raw: string): number | null {
+  const cleaned = raw.replace(/[,\s]/g, '');
+  if (!/^-?\d{1,12}(\.\d{1,2})?$/.test(cleaned)) return null;
+  const negative = cleaned.startsWith('-');
+  const [whole, frac = ''] = cleaned.replace('-', '').split('.');
+  const cents = Number(whole) * 100 + Number(frac.padEnd(2, '0'));
+  return negative ? -cents : cents;
+}
+
+export function fromCents(cents: number): string {
+  const sign = cents < 0 ? '-' : '';
+  const abs = Math.abs(cents);
+  return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
+}

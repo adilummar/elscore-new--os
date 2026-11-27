@@ -5,7 +5,7 @@ import { ArrowLeft } from 'lucide-react';
 
 import { getSession } from '@/lib/api/auth';
 import { financeApi } from '@/lib/finance/api';
-import { formatDate, formatMoney } from '@/lib/finance/format';
+import { STATEMENT_STATUS_LABELS, formatDate, formatMoney } from '@/lib/finance/format';
 
 import { EntriesTable } from '../../components/EntriesTable';
 import { NewTransferButton } from '../../components/NewTransferButton';
@@ -23,10 +23,11 @@ export default async function AccountDetailPage({ params }: { params: { id: stri
     notFound();
   }
 
-  const [entries, pending, accounts] = await Promise.all([
+  const [entries, pending, accounts, statements] = await Promise.all([
     financeApi.entries(params.id),
     financeApi.transfers('PENDING_CONFIRMATION').catch(() => ({ data: [], pagination: { nextCursor: null, hasNextPage: false, limit: 20 } })),
     permissions.includes('finance.transfer.create') ? financeApi.accounts({ status: 'ACTIVE' }) : Promise.resolve([]),
+    financeApi.accountStatements(params.id).catch(() => []),
   ]);
 
   const mine = pending.data.filter((t) => t.sourceAccountId === params.id || t.destinationAccountId === params.id);
@@ -67,6 +68,31 @@ export default async function AccountDetailPage({ params }: { params: { id: stri
         canConfirm={permissions.includes('finance.transfer.create')}
         canApprove={permissions.includes('finance.transfer.approve')}
       />
+
+      <section className="space-y-3" aria-label="Reconciliation">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-medium text-slate-900">Bank reconciliation</h2>
+          {permissions.includes('finance.reconciliation.manage') && (
+            <Link href={`/finance/accounts/${params.id}/reconcile/new`} className="text-sm font-medium text-brand-700 hover:underline">
+              Import a statement
+            </Link>
+          )}
+        </div>
+        {statements.length === 0 ? (
+          <p className="text-sm text-slate-500">No statements yet. Import your bank statement to check that this account agrees with the bank.</p>
+        ) : (
+          <ul className="divide-y divide-slate-100 overflow-hidden rounded-lg border border-slate-200 bg-surface">
+            {statements.map((st) => (
+              <li key={st.id}>
+                <Link href={`/finance/statements/${st.id}`} className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-slate-50">
+                  <span className="font-medium text-slate-900">{formatDate(st.periodStart)} to {formatDate(st.periodEnd)}</span>
+                  <span className="text-slate-500">{STATEMENT_STATUS_LABELS[st.status]}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="space-y-3" aria-label="Activity">
         <h2 className="text-base font-medium text-slate-900">Activity</h2>

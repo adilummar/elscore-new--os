@@ -45,7 +45,7 @@ function statementItem(s: StatementSummaryRow, canApprove: boolean): InboxItem {
     key: `statement-${s.id}`,
     title: pending ? 'Review reconciliation' : 'Reconciliation in progress',
     detail: `${s.account.name} · ${formatDate(s.periodStart)} to ${formatDate(s.periodEnd)}`,
-    href: `/finance/accounts/${s.account.id}`,
+    href: `/finance/statements/${s.id}`,
     action: pending && canApprove ? 'Review' : 'Open',
   };
 }

@@ -75,3 +75,81 @@ export interface StatementSummaryRow {
 }
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: string };
+
+// ── Reconciliation ───────────────────────────────────────────────────────────
+
+export type StatementStatus = 'IN_PROGRESS' | 'PENDING_REVIEW' | 'CLOSED';
+export type LineMatch = 'UNMATCHED' | 'MATCHED' | 'DIFFERENCE';
+
+export interface StatementLine {
+  id: string;
+  rowNumber: number;
+  lineDate: string;
+  description: string;
+  reference: string | null;
+  direction: 'MONEY_IN' | 'MONEY_OUT';
+  amount: string;
+  matchStatus: LineMatch;
+  matchedEntryId: string | null;
+  note: string | null;
+  matchedEntry?: { id: string; businessId: string; description: string; entryDate: string; sourceModule: string } | null;
+}
+
+export interface ReconciliationSummary {
+  statementClosing: string;
+  systemBalance: string;
+  expectedBankBalance: string;
+  difference: string;
+  totalLines: number;
+  matchedLines: number;
+  unresolvedLines: number;
+  outstandingSystemEntries: number;
+  outstandingSystemNet: string;
+  readyToSubmit: boolean;
+}
+
+export interface Statement {
+  id: string;
+  businessId: string;
+  accountId: string;
+  periodStart: string;
+  periodEnd: string;
+  openingBalance: string;
+  closingBalance: string;
+  status: StatementStatus;
+  preparedBy: string | null;
+  reviewNote: string | null;
+  lines: StatementLine[];
+  summary: ReconciliationSummary;
+}
+
+export interface StatementListRow {
+  id: string;
+  businessId: string;
+  periodStart: string;
+  periodEnd: string;
+  openingBalance: string;
+  closingBalance: string;
+  status: StatementStatus;
+}
+
+export interface Suggestion {
+  lineId: string;
+  rowNumber: number;
+  suggestedEntryId: string | null;
+  candidates: Array<{ entryId: string; businessId: string; description: string; entryDate: string; score: number }>;
+}
+
+export interface ParsedCsvLine {
+  rowNumber: number;
+  lineDate: string;
+  description: string;
+  reference?: string;
+  direction: 'MONEY_IN' | 'MONEY_OUT';
+  amount: string;
+}
+
+export interface ParsedCsv {
+  lines: ParsedCsvLine[];
+  errors: Array<{ row: number; message: string }>;
+}

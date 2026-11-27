@@ -1,6 +1,16 @@
 import { fetchApi } from '@/lib/api/client';
 
-import type { FinanceAccount, FinanceSummary, LedgerEntry, Paginated, StatementSummaryRow, Transfer } from './types';
+import type {
+  FinanceAccount,
+  FinanceSummary,
+  LedgerEntry,
+  Paginated,
+  Statement,
+  StatementListRow,
+  StatementSummaryRow,
+  Suggestion,
+  Transfer,
+} from './types';
 
 /** Server-side reads (fetchApi reads the session cookie, so this only works in server code) for the Finance pages. Mutations live in app/(app)/finance/actions.ts. */
 export const financeApi = {
@@ -19,6 +29,9 @@ export const financeApi = {
     fetchApi<FinanceSummary>(`/finance/accounts/summary${reportingCurrency ? `?reportingCurrency=${reportingCurrency}` : ''}`),
   transfers: (status?: string) =>
     fetchApi<Paginated<Transfer>>(`/finance/transfers${status ? `?status=${status}` : ''}`),
+  accountStatements: (accountId: string) => fetchApi<StatementListRow[]>(`/finance/accounts/${accountId}/statements`),
+  statement: (id: string) => fetchApi<Statement>(`/finance/statements/${id}`),
+  suggestions: (id: string) => fetchApi<Suggestion[]>(`/finance/statements/${id}/suggestions`),
   statements: (status?: string) =>
     fetchApi<StatementSummaryRow[]>(`/finance/statements${status ? `?status=${status}` : ''}`),
 };

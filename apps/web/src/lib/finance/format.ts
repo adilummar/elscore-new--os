@@ -41,3 +41,9 @@ export const RECONCILIATION_LABELS: Record<string, string> = {
   DIFFERENCE: 'Needs a look',
   RECONCILED: 'Reconciled',
 };
+
+export const STATEMENT_STATUS_LABELS: Record<string, string> = {
+  IN_PROGRESS: 'In progress',
+  PENDING_REVIEW: 'Waiting for review',
+  CLOSED: 'Closed',
+};

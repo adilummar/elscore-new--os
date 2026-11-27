@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 
 import { fetchApi } from '@/lib/api/client';
-import type { FinanceAccount, LedgerEntry, Paginated, Result, Transfer } from '@/lib/finance/types';
+import type { FinanceAccount, LedgerEntry, Paginated, ParsedCsv, Result, Statement, Transfer } from '@/lib/finance/types';
 
 /**
  * Server actions return a result instead of throwing: in production Next.js hides the
@@ -92,5 +92,55 @@ export async function approveTransferAction(id: string) {
 export async function cancelTransferAction(id: string) {
   const result = await run(() => post<Transfer>(`/finance/transfers/${id}/cancel`));
   if (result.ok) refresh();
+  return result;
+}
+
+// ── Reconciliation ───────────────────────────────────────────────────────────
+
+function refreshStatement(id: string, accountId?: string) {
+  revalidatePath('/finance');
+  revalidatePath(`/finance/statements/${id}`);
+  if (accountId) revalidatePath(`/finance/accounts/${accountId}`);
+}
+
+export async function parseCsvAction(csv: string) {
+  return run(() => post<ParsedCsv>('/finance/statements/parse-csv', { csv }));
+}
+
+export async function importStatementAction(
+  accountId: string,
+  input: {
+    periodStart: string;
+    periodEnd: string;
+    openingBalance: string;
+    closingBalance: string;
+    lines: Array<{ lineDate: string; description: string; reference?: string; direction: 'MONEY_IN' | 'MONEY_OUT'; amount: string }>;
+  },
+) {
+  const result = await run(() => post<Statement>(`/finance/accounts/${accountId}/statements`, input));
+  if (result.ok) refresh(accountId);
+  return result;
+}
+
+export async function confirmMatchesAction(statementId: string, matches: Array<{ lineId: string; entryId: string }>) {
+  const result = await run(() => post<Statement>(`/finance/statements/${statementId}/matches`, { matches }));
+  if (result.ok) refreshStatement(statementId, result.data.accountId);
+  return result;
+}
+
+export async function lineActionAction(
+  statementId: string,
+  lineId: string,
+  action: 'unmatch' | 'flag' | 'record-missing' | 'adjust',
+  body?: Record<string, string>,
+) {
+  const result = await run(() => post<Statement>(`/finance/statement-lines/${lineId}/${action}`, body));
+  if (result.ok) refreshStatement(statementId, result.data.accountId);
+  return result;
+}
+
+export async function statementWorkflowAction(statementId: string, action: 'submit' | 'approve' | 'return', note?: string) {
+  const result = await run(() => post<Statement>(`/finance/statements/${statementId}/${action}`, action === 'return' ? { note } : undefined));
+  if (result.ok) refreshStatement(statementId, result.data.accountId);
   return result;
 }
