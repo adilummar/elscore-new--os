@@ -12,6 +12,7 @@ import {
   Settings,
   LogOut,
   Clock,
+  Wallet,
 } from "lucide-react";
 import { logout } from "@/lib/api/auth";
 import { usePermissions } from "@/components/providers/AuthProvider";
@@ -42,6 +43,7 @@ export function Sidebar({ user }: { user: any }) {
     ...(hasMarketingRole || hasPermission("analytics.ceo.read") ? [{ name: "Marketing", href: "/marketing", icon: BarChart3 }] : []),
     ...(hasPermission("report.view") || hasPermission("analytics.ceo.read") || hasPermission("target.read.team") ? [{ name: "Reports", href: "/reports", icon: BarChart3 }] : []),
     ...(hasPermission("employee.read-all") || hasPermission("analytics.ceo.read") ? [{ name: "HR / Employees", href: "/employees", icon: Users }] : []),
+    ...(hasPermission("finance.dashboard.read") || hasPermission("finance.account.read") ? [{ name: "Finance", href: "/finance", icon: Wallet }] : []),
     ...(hasPermission("tutor_lead.read") || hasPermission("tutor_lead.manage") ? [{ name: "Tutor HR", href: "/tutor-hr", icon: Users }] : []),
   ];
 

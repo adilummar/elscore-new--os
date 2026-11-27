@@ -33,6 +33,13 @@ export class ReconciliationController {
     return this.reconciliation.parseCsv(dto.csv);
   }
 
+  @Get('statements')
+  @RequirePermissions('finance.account.read')
+  @ApiOperation({ summary: 'Statements across all accounts, optionally by status' })
+  listAll(@Query() query: ListStatementsQueryDto) {
+    return this.reconciliation.listAll(query.status);
+  }
+
   @Get('accounts/:accountId/statements')
   @RequirePermissions('finance.account.read')
   list(@Param('accountId') accountId: string, @Query() query: ListStatementsQueryDto) {

@@ -138,6 +138,16 @@ export class ReconciliationService {
 
   // ── Read ────────────────────────────────────────────────────────────────────
 
+  /** Statements across all accounts (for the Finance home inbox and reconciliation overview). */
+  listAll(status?: StatementStatus) {
+    return this.prisma.bankStatement.findMany({
+      where: status ? { status } : {},
+      orderBy: [{ periodEnd: 'desc' }, { importedAt: 'desc' }],
+      take: 200,
+      include: { account: { select: { id: true, name: true, currency: true } } },
+    });
+  }
+
   listStatements(accountId: string, status?: StatementStatus) {
     return this.prisma.bankStatement.findMany({
       where: { accountId, ...(status ? { status } : {}) },

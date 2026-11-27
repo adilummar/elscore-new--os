@@ -69,3 +69,25 @@ Six sidebar items: Home, Money In, Money Out, Accounts, Students, Reports. "Need
 - No Python; use Node for scripted edits.
 - Type-check: `node_modules/.bin/tsc --noEmit -p tsconfig.json` in each app.
 - Branch: `claude/finance-module-planning-4a1b2b`.
+
+## Phase 2 design (Income: bills, submissions, verification, receipts) — drafted 2026-11-27, not built
+Findings from the code:
+- Nothing outside `modules/finance` calls `InvoiceService`/`PaymentService`; invoices are only created through `/finance/invoices` today (permission `finance.invoice.create`, held by Finance roles). Sales/Academics creating bills is therefore NEW wiring, not a change to existing callers.
+- `PaymentService.recordPayment` also writes `TargetCreditLedger` rows (sales target credit) and `reversePayment` claws them back. Target credit must move to the moment a collection is VERIFIED (not at submission) and reversals must still claw back.
+- `analytics.service.ts` (CEO dashboard) sums `payment` rows with status SUCCESS for "actual collections". It must switch to `collections` (POSTED, net of reversals).
+- Dev database has 0 invoices/payments/students (production counts unknown; check before migrating there).
+Plan:
+1. Bill = existing `Invoice` + the new nullable bill fields. Add `BillType`/`sourceDepartment` required for new bills. Keep Draft->Issued internally only for the old Finance flow; new bills are "Submitted" on creation (docs). Payment status (Unpaid/Partially Paid/Paid/Overdue) is calculated from verified collections and `dueDate`, never typed.
+2. `PaymentSubmission` created by Sales/Academics (permission `finance.submission.create`), idempotent, with evidence URL; Finance Executive verifies/returns/rejects.
+3. Verify = one transaction: lock bill, create `Collection`, post MONEY_IN through `LedgerService.postInTx` to the chosen account (currency must equal bill currency), recompute bill amounts/status from collections, generate `Receipt` (collectionId), write `TargetCreditLedger`, audit.
+4. Collection reversal (`finance.collection.reverse`, manager): reverses the ledger entry, marks collection REVERSED, voids receipt, recomputes bill, claws back target credit.
+5. Remove the old direct `recordPayment` path from the API (keep the table for history) once the new flow is live; replace analytics source.
+6. Tests: real-DB integration (verify happy path, double-verify race, partial payments, overpay rejected, reversal, currency mismatch, closed-period date) + the missing collection/submission trigger tests.
+Open decisions for the user: which roles may create bills (Sales Head/Counsellor, Academic Head, Mentor?), whether the old `/finance/invoices` and `/finance/payments` endpoints can be retired immediately, and what happens to submissions whose bill is edited.
+
+## UI decision (2026-11-27)
+Finance Home layout: Option A, inbox first ("Needs your action" list with one-click Review, then three summary numbers: collected this month, still owed, cash and bank). Six sidebar items: Home, Money in, Money out, Accounts, Students, Reports. Built under `apps/web/src/app/(app)/finance/`.
+
+## Phase 1c status (2026-11-27, uncommitted)
+Built under `apps/web/src/app/(app)/finance/` + `apps/web/src/lib/finance/`: layout with sub-nav (Home, Accounts), Finance entry in the main sidebar (`finance.dashboard.read` or `finance.account.read`), Home (inbox first: pending transfers and reconciliations, cash and bank totals per currency), Accounts (grouped by currency, create account), Account detail (balance, activity with "show more", record item, new transfer with cross-currency rate, approve/confirm/cancel pending transfers). New API endpoint `GET /finance/statements`.
+Checked: type-check and lint clean for web and api; pages render with real data against a scratch database over HTTP (login, accounts, summary, entry, transfer all returned the expected content). NOT checked in a real browser: the modal forms and buttons (the Browser pane could not be shown). Next: reconciliation screens (statement import with CSV preview, match suggestions, submit/approve), then Phase 2.
