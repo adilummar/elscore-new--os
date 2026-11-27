@@ -254,6 +254,22 @@ const PERMISSIONS: Array<{
   { code: 'finance.receipt.read', resource: 'receipt', action: 'read', isDelegatable: true },
   { code: 'finance.report.read', resource: 'finance_report', action: 'read', isDelegatable: false },
 
+  // Finance module foundation (Phase 0). See docs/finance/PLAN.md.
+  { code: 'finance.dashboard.read', resource: 'finance_dashboard', action: 'read', description: 'View the Finance dashboard and pending work', isDelegatable: false },
+  { code: 'finance.account.read', resource: 'finance_account', action: 'read', description: 'View bank/cash accounts, balances and ledger', isDelegatable: false },
+  { code: 'finance.account.manage', resource: 'finance_account', action: 'manage', description: 'Create and edit bank/cash accounts', isDelegatable: false },
+  { code: 'finance.account.close', resource: 'finance_account', action: 'close', description: 'Approve closing or deactivating an account', isDelegatable: false },
+  { code: 'finance.ledger.post', resource: 'finance_ledger', action: 'post', description: 'Record direct bank/cash transactions', isDelegatable: false },
+  { code: 'finance.ledger.reverse', resource: 'finance_ledger', action: 'reverse', description: 'Approve ledger reversals and adjustments', isDelegatable: false },
+  { code: 'finance.transfer.create', resource: 'finance_transfer', action: 'create', description: 'Prepare and confirm internal transfers', isDelegatable: false },
+  { code: 'finance.transfer.approve', resource: 'finance_transfer', action: 'approve', description: 'Approve transfers above limits', isDelegatable: false },
+  { code: 'finance.exchange-rate.manage', resource: 'finance_exchange_rate', action: 'manage', description: 'Enter exchange rates', isDelegatable: false },
+  { code: 'finance.submission.create', resource: 'finance_submission', action: 'create', description: 'Submit payment details and evidence against a bill', isDelegatable: false },
+  { code: 'finance.submission.read', resource: 'finance_submission', action: 'read', description: 'View payment submissions', isDelegatable: false },
+  { code: 'finance.submission.verify', resource: 'finance_submission', action: 'verify', description: 'Verify, return or reject payment submissions', isDelegatable: false },
+  { code: 'finance.collection.read', resource: 'finance_collection', action: 'read', description: 'View verified collections', isDelegatable: false },
+  { code: 'finance.collection.reverse', resource: 'finance_collection', action: 'reverse', description: 'Reverse a verified collection', isDelegatable: false },
+
   // ---------------------------------------------------------------------------
   // Quotations (Slice 4)
   // ---------------------------------------------------------------------------
@@ -1182,7 +1198,20 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'finance.refund.execute',
     'finance.refund.read',
     'finance.receipt.read',
-    'finance.report.read'
+    'finance.report.read',
+    'finance.dashboard.read',
+    'finance.account.read',
+    'finance.account.manage',
+    'finance.account.close',
+    'finance.ledger.post',
+    'finance.ledger.reverse',
+    'finance.transfer.create',
+    'finance.transfer.approve',
+    'finance.exchange-rate.manage',
+    'finance.submission.read',
+    'finance.submission.verify',
+    'finance.collection.read',
+    'finance.collection.reverse',
   ],
   FINANCE_EXECUTIVE: [
     'attendance.action.own',
@@ -1194,7 +1223,15 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'finance.payment.read',
     'finance.refund.request',
     'finance.refund.read',
-    'finance.receipt.read'
+    'finance.receipt.read',
+    'finance.dashboard.read',
+    'finance.account.read',
+    'finance.account.manage',
+    'finance.ledger.post',
+    'finance.transfer.create',
+    'finance.submission.read',
+    'finance.submission.verify',
+    'finance.collection.read',
   ],
   ACCOUNTANT: ['department.read'],
 };
@@ -1224,6 +1261,11 @@ const SEQUENCES = [
   { entityType: 'INV', prefix: 'INV', padding: 4 },
   { entityType: 'PMT', prefix: 'PMT', padding: 4 },
   { entityType: 'RCT', prefix: 'RCT', padding: 4 },
+  { entityType: 'FAC', prefix: 'FAC', padding: 4 }, // Finance account
+  { entityType: 'LDG', prefix: 'LDG', padding: 6 }, // Ledger entry
+  { entityType: 'TRF', prefix: 'TRF', padding: 4 }, // Fund transfer
+  { entityType: 'SUB', prefix: 'SUB', padding: 4 }, // Payment submission
+  { entityType: 'COL', prefix: 'COL', padding: 4 }, // Collection
   { entityType: 'CLS', prefix: 'CLS', padding: 4 },
   { entityType: 'REN', prefix: 'REN', padding: 4 },
   { entityType: 'MTG', prefix: 'MTG', padding: 4 },

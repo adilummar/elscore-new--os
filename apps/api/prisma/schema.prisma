@@ -940,6 +940,7 @@ model Student {
   requirements       Requirement[]
   demos              Demo[]
   invoices           Invoice[]
+  collections        Collection[]
   targetCreditLedger TargetCreditLedger[]
   StudentAttendance  StudentAttendance[]
   Quotation          Quotation[]
@@ -1301,6 +1302,18 @@ model Invoice {
   createdBy String    @map("created_by")
   issuedBy  String?   @map("issued_by")
 
+  // Finance module: bill fields (nullable so existing invoices stay valid)
+  currency         Currency              @default(AED)
+  sourceDepartment BillSourceDepartment? @map("source_department")
+  billType         BillType?             @map("bill_type")
+  billingMonth     DateTime?             @map("billing_month") @db.Date
+  dueDate          DateTime?             @map("due_date") @db.Date
+  hoursPurchased   Decimal?              @map("hours_purchased") @db.Decimal(10, 2)
+  productName      String?               @map("product_name")
+
+  paymentSubmissions PaymentSubmission[]
+  collections        Collection[]
+
   student Student @relation(fields: [studentId], references: [id])
   lead    Lead?   @relation(fields: [leadId], references: [id])
   creator User    @relation("InvoiceCreator", fields: [createdBy], references: [id])
@@ -1372,12 +1385,14 @@ model Receipt {
   businessId  String   @unique @map("business_id")
   paymentId   String?  @unique @map("payment_id")
   refundId    String?  @unique @map("refund_id")
+  collectionId String? @unique @map("collection_id")
   amount      Decimal  @db.Decimal(10, 2)
   generatedAt DateTime @default(now()) @map("generated_at")
   isValid     Boolean  @default(true) @map("is_valid")
 
-  payment Payment? @relation(fields: [paymentId], references: [id])
-  refund  Refund?  @relation(fields: [refundId], references: [id])
+  payment    Payment?    @relation(fields: [paymentId], references: [id])
+  refund     Refund?     @relation(fields: [refundId], references: [id])
+  collection Collection? @relation(fields: [collectionId], references: [id])
 
   @@map("receipts")
 }
@@ -2065,6 +2080,252 @@ model FinanceSetting {
   updatedBy         String?  @map("updated_by")
 
   @@map("finance_settings")
+}
+
+// =============================================================================
+// FINANCE MODULE — Phase 0 foundation
+// Docs: docs/finance/PLAN.md. Cash & Bank ledger is append-only: balances are
+// calculated from FinanceAccount.openingBalance + posted LedgerEntry rows.
+// =============================================================================
+
+enum Currency {
+  AED
+  INR
+}
+
+enum FinanceAccountType {
+  BANK
+  CASH
+}
+
+enum FinanceAccountStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum LedgerDirection {
+  MONEY_IN
+  MONEY_OUT
+}
+
+enum LedgerSourceModule {
+  INCOME
+  EXPENSE
+  TUTOR_PAYMENT
+  PAYROLL
+  SALARY_ADVANCE
+  REFUND
+  TRANSFER
+  DIRECT
+  ADJUSTMENT
+}
+
+enum LedgerEntryStatus {
+  POSTED
+  REVERSED
+}
+
+enum ReconciliationStatus {
+  UNMATCHED
+  MATCHED
+  DIFFERENCE
+  RECONCILED
+}
+
+enum TransferStatus {
+  PENDING_CONFIRMATION
+  COMPLETED
+  CANCELLED
+}
+
+enum BillSourceDepartment {
+  SALES
+  ACADEMICS
+}
+
+enum BillType {
+  NEW_SALE
+  RECURRING_TUITION
+}
+
+enum VerificationStatus {
+  PENDING_VERIFICATION
+  VERIFIED
+  RETURNED
+  REJECTED
+}
+
+enum CollectionStatus {
+  POSTED
+  REVERSED
+}
+
+/// A bank or cash account. One currency per account. Never deleted once used.
+model FinanceAccount {
+  id                 String               @id @default(uuid())
+  businessId         String               @unique @map("business_id")
+  name               String
+  type               FinanceAccountType
+  institution        String?
+  country            String?
+  currency           Currency
+  status             FinanceAccountStatus @default(ACTIVE)
+  openingBalance     Decimal              @default(0) @map("opening_balance") @db.Decimal(14, 2)
+  openingBalanceDate DateTime             @map("opening_balance_date") @db.Date
+  closedAt           DateTime?            @map("closed_at")
+  closingBalance     Decimal?             @map("closing_balance") @db.Decimal(14, 2)
+  createdBy          String               @map("created_by")
+  createdAt          DateTime             @default(now()) @map("created_at")
+  updatedAt          DateTime             @updatedAt @map("updated_at")
+
+  ledgerEntries   LedgerEntry[]
+  collections     Collection[]
+  transfersOut    FundTransfer[] @relation("TransferSource")
+  transfersIn     FundTransfer[] @relation("TransferDestination")
+
+  @@index([status, currency])
+  @@map("finance_accounts")
+}
+
+/// Append-only record of every cash/bank movement. Corrections are new
+/// reversal rows (reversesEntryId), never edits or deletes.
+model LedgerEntry {
+  id               String               @id @default(uuid())
+  businessId       String               @unique @map("business_id")
+  accountId        String               @map("account_id")
+  direction        LedgerDirection
+  amount           Decimal              @db.Decimal(14, 2)
+  currency         Currency
+  entryDate        DateTime             @map("entry_date") @db.Date
+  description      String
+  sourceModule     LedgerSourceModule   @map("source_module")
+  sourceRecordType String?              @map("source_record_type")
+  sourceRecordId   String?              @map("source_record_id")
+  category         String?
+  paymentMethod    String?              @map("payment_method")
+  bankReference    String?              @map("bank_reference")
+  evidenceRef      String?              @map("evidence_ref")
+  status           LedgerEntryStatus    @default(POSTED)
+  reversesEntryId  String?              @unique @map("reverses_entry_id")
+  reversalReason   String?              @map("reversal_reason")
+  transferId       String?              @map("transfer_id")
+  reconciliation   ReconciliationStatus @default(UNMATCHED)
+  idempotencyKey   String               @unique @map("idempotency_key")
+  createdBy        String               @map("created_by")
+  createdAt        DateTime             @default(now()) @map("created_at")
+
+  account   FinanceAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  reverses  LedgerEntry?   @relation("LedgerReversal", fields: [reversesEntryId], references: [id], onDelete: Restrict)
+  reversedBy LedgerEntry?  @relation("LedgerReversal")
+  transfer  FundTransfer?  @relation(fields: [transferId], references: [id], onDelete: Restrict)
+  collection Collection?
+
+  @@index([accountId, entryDate])
+  @@index([sourceModule, sourceRecordType, sourceRecordId])
+  @@index([transferId])
+  @@map("ledger_entries")
+}
+
+/// Internal transfer between two accounts. Not income or expense.
+model FundTransfer {
+  id                   String         @id @default(uuid())
+  businessId           String         @unique @map("business_id")
+  sourceAccountId      String         @map("source_account_id")
+  destinationAccountId String         @map("destination_account_id")
+  amountSent           Decimal        @map("amount_sent") @db.Decimal(14, 2)
+  amountReceived       Decimal        @map("amount_received") @db.Decimal(14, 2)
+  exchangeRate         Decimal?       @map("exchange_rate") @db.Decimal(18, 8)
+  chargesAmount        Decimal        @default(0) @map("charges_amount") @db.Decimal(14, 2)
+  reference            String?
+  status               TransferStatus @default(PENDING_CONFIRMATION)
+  transferDate         DateTime       @map("transfer_date") @db.Date
+  approvedBy           String?        @map("approved_by")
+  createdBy            String         @map("created_by")
+  createdAt            DateTime       @default(now()) @map("created_at")
+  completedAt          DateTime?      @map("completed_at")
+
+  source      FinanceAccount @relation("TransferSource", fields: [sourceAccountId], references: [id], onDelete: Restrict)
+  destination FinanceAccount @relation("TransferDestination", fields: [destinationAccountId], references: [id], onDelete: Restrict)
+  entries     LedgerEntry[]
+
+  @@index([status])
+  @@map("fund_transfers")
+}
+
+/// Rate entered by a Finance Manager. Used for consolidated reports and
+/// cross-currency transfers only; original amounts are never converted.
+model ExchangeRate {
+  id           String   @id @default(uuid())
+  fromCurrency Currency @map("from_currency")
+  toCurrency   Currency @map("to_currency")
+  rate         Decimal  @db.Decimal(18, 8)
+  rateDate     DateTime @map("rate_date") @db.Date
+  enteredBy    String   @map("entered_by")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@unique([fromCurrency, toCurrency, rateDate])
+  @@map("exchange_rates")
+}
+
+/// Payment details submitted by Sales/Academics against a bill. Counts for
+/// nothing until Finance verifies it and a Collection is created.
+model PaymentSubmission {
+  id                   String             @id @default(uuid())
+  businessId           String             @unique @map("business_id")
+  invoiceId            String             @map("invoice_id")
+  submittedBy          String             @map("submitted_by")
+  submittedAt          DateTime           @default(now()) @map("submitted_at")
+  currency             Currency
+  amountReceived       Decimal            @map("amount_received") @db.Decimal(14, 2)
+  paymentDate          DateTime           @map("payment_date") @db.Date
+  paymentMethod        String             @map("payment_method")
+  transactionReference String?            @map("transaction_reference")
+  evidenceUrl          String?            @map("evidence_url")
+  verification         VerificationStatus @default(PENDING_VERIFICATION)
+  verifiedBy           String?            @map("verified_by")
+  verifiedAt           DateTime?          @map("verified_at")
+  verificationNote     String?            @map("verification_note") @db.Text
+  idempotencyKey       String             @unique @map("idempotency_key")
+
+  invoice    Invoice     @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  collection Collection?
+
+  @@index([verification, submittedAt])
+  @@index([invoiceId])
+  @@map("payment_submissions")
+}
+
+/// Official verified payment against a bill. Created only by Finance
+/// verification; posts exactly one MONEY_IN ledger entry.
+model Collection {
+  id                String           @id @default(uuid())
+  businessId        String           @unique @map("business_id")
+  invoiceId         String           @map("invoice_id")
+  studentId         String           @map("student_id")
+  submissionId      String           @unique @map("submission_id")
+  accountId         String           @map("account_id")
+  ledgerEntryId     String           @unique @map("ledger_entry_id")
+  amount            Decimal          @db.Decimal(14, 2)
+  currency          Currency
+  collectedAt       DateTime         @map("collected_at") @db.Date
+  status            CollectionStatus @default(POSTED)
+  reversesId        String?          @unique @map("reverses_id")
+  verifiedBy        String           @map("verified_by")
+  createdAt         DateTime         @default(now()) @map("created_at")
+
+  invoice     Invoice           @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  student     Student           @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  submission  PaymentSubmission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  account     FinanceAccount    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  ledgerEntry LedgerEntry       @relation(fields: [ledgerEntryId], references: [id], onDelete: Restrict)
+  reverses    Collection?       @relation("CollectionReversal", fields: [reversesId], references: [id], onDelete: Restrict)
+  reversedBy  Collection?       @relation("CollectionReversal")
+  receipts    Receipt[]
+
+  @@index([invoiceId])
+  @@index([studentId])
+  @@index([accountId, collectedAt])
+  @@map("collections")
 }
 
 enum QuotationStatus {
