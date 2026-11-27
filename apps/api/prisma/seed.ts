@@ -264,6 +264,8 @@ const PERMISSIONS: Array<{
   { code: 'finance.transfer.create', resource: 'finance_transfer', action: 'create', description: 'Prepare and confirm internal transfers', isDelegatable: false },
   { code: 'finance.transfer.approve', resource: 'finance_transfer', action: 'approve', description: 'Approve transfers above limits', isDelegatable: false },
   { code: 'finance.exchange-rate.manage', resource: 'finance_exchange_rate', action: 'manage', description: 'Enter exchange rates', isDelegatable: false },
+  { code: 'finance.reconciliation.manage', resource: 'finance_reconciliation', action: 'manage', description: 'Import bank statements, match entries and prepare reconciliations', isDelegatable: false },
+  { code: 'finance.reconciliation.approve', resource: 'finance_reconciliation', action: 'approve', description: 'Review and close reconciled periods', isDelegatable: false },
   { code: 'finance.submission.create', resource: 'finance_submission', action: 'create', description: 'Submit payment details and evidence against a bill', isDelegatable: false },
   { code: 'finance.submission.read', resource: 'finance_submission', action: 'read', description: 'View payment submissions', isDelegatable: false },
   { code: 'finance.submission.verify', resource: 'finance_submission', action: 'verify', description: 'Verify, return or reject payment submissions', isDelegatable: false },
@@ -1208,6 +1210,8 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'finance.transfer.create',
     'finance.transfer.approve',
     'finance.exchange-rate.manage',
+    'finance.reconciliation.manage',
+    'finance.reconciliation.approve',
     'finance.submission.read',
     'finance.submission.verify',
     'finance.collection.read',
@@ -1229,6 +1233,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'finance.account.manage',
     'finance.ledger.post',
     'finance.transfer.create',
+    'finance.reconciliation.manage',
     'finance.submission.read',
     'finance.submission.verify',
     'finance.collection.read',
@@ -1266,6 +1271,7 @@ const SEQUENCES = [
   { entityType: 'TRF', prefix: 'TRF', padding: 4 }, // Fund transfer
   { entityType: 'SUB', prefix: 'SUB', padding: 4 }, // Payment submission
   { entityType: 'COL', prefix: 'COL', padding: 4 }, // Collection
+  { entityType: 'STM', prefix: 'STM', padding: 4 }, // Bank statement
   { entityType: 'CLS', prefix: 'CLS', padding: 4 },
   { entityType: 'REN', prefix: 'REN', padding: 4 },
   { entityType: 'MTG', prefix: 'MTG', padding: 4 },

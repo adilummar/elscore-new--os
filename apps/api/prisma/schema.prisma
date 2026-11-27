@@ -2160,6 +2160,18 @@ enum CollectionStatus {
   REVERSED
 }
 
+enum StatementStatus {
+  IN_PROGRESS
+  PENDING_REVIEW
+  CLOSED
+}
+
+enum StatementLineMatch {
+  UNMATCHED
+  MATCHED
+  DIFFERENCE
+}
+
 /// A bank or cash account. One currency per account. Never deleted once used.
 model FinanceAccount {
   id                 String               @id @default(uuid())
@@ -2179,6 +2191,7 @@ model FinanceAccount {
   updatedAt          DateTime             @updatedAt @map("updated_at")
 
   ledgerEntries   LedgerEntry[]
+  statements      BankStatement[]
   collections     Collection[]
   transfersOut    FundTransfer[] @relation("TransferSource")
   transfersIn     FundTransfer[] @relation("TransferDestination")
@@ -2219,11 +2232,64 @@ model LedgerEntry {
   reversedBy LedgerEntry?  @relation("LedgerReversal")
   transfer  FundTransfer?  @relation(fields: [transferId], references: [id], onDelete: Restrict)
   collection Collection?
+  statementLine StatementLine?
 
   @@index([accountId, entryDate])
   @@index([sourceModule, sourceRecordType, sourceRecordId])
   @@index([transferId])
   @@map("ledger_entries")
+}
+
+/// A bank statement for one account and period, reconciled against the ledger.
+/// Executive prepares (IN_PROGRESS -> PENDING_REVIEW); Finance Manager closes.
+model BankStatement {
+  id               String          @id @default(uuid())
+  businessId       String          @unique @map("business_id")
+  accountId        String          @map("account_id")
+  periodStart      DateTime        @map("period_start") @db.Date
+  periodEnd        DateTime        @map("period_end") @db.Date
+  openingBalance   Decimal         @map("opening_balance") @db.Decimal(14, 2)
+  closingBalance   Decimal         @map("closing_balance") @db.Decimal(14, 2)
+  status           StatementStatus @default(IN_PROGRESS)
+  importedBy       String          @map("imported_by")
+  importedAt       DateTime        @default(now()) @map("imported_at")
+  preparedBy       String?         @map("prepared_by")
+  preparedAt       DateTime?       @map("prepared_at")
+  reviewedBy       String?         @map("reviewed_by")
+  closedAt         DateTime?       @map("closed_at")
+  reviewNote       String?         @map("review_note") @db.Text
+  /// Snapshot taken when the period is closed
+  systemBalanceAtClose Decimal?    @map("system_balance_at_close") @db.Decimal(14, 2)
+
+  account FinanceAccount  @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  lines   StatementLine[]
+
+  @@index([accountId, periodEnd])
+  @@map("bank_statements")
+}
+
+/// One line of a bank statement. A ledger entry can be matched to at most one line.
+model StatementLine {
+  id             String             @id @default(uuid())
+  statementId    String             @map("statement_id")
+  rowNumber      Int                @map("row_number")
+  lineDate       DateTime           @map("line_date") @db.Date
+  description    String
+  reference      String?
+  direction      LedgerDirection
+  amount         Decimal            @db.Decimal(14, 2)
+  matchStatus    StatementLineMatch @default(UNMATCHED) @map("match_status")
+  matchedEntryId String?            @unique @map("matched_entry_id")
+  matchedBy      String?            @map("matched_by")
+  matchedAt      DateTime?          @map("matched_at")
+  note           String?            @db.Text
+
+  statement    BankStatement @relation(fields: [statementId], references: [id], onDelete: Restrict)
+  matchedEntry LedgerEntry?  @relation(fields: [matchedEntryId], references: [id], onDelete: Restrict)
+
+  @@unique([statementId, rowNumber])
+  @@index([statementId, matchStatus])
+  @@map("statement_lines")
 }
 
 /// Internal transfer between two accounts. Not income or expense.
@@ -2252,7 +2318,8 @@ model FundTransfer {
   @@map("fund_transfers")
 }
 
-/// Rate entered by a Finance Manager. Used for consolidated reports and
+/// Rate entered by a Finance Manager. Append-only: a correction is a NEW row for the same
+/// date, and reports can be reproduced "as known at" a time. Used for consolidated reports and
 /// cross-currency transfers only; original amounts are never converted.
 model ExchangeRate {
   id           String   @id @default(uuid())
@@ -2263,7 +2330,7 @@ model ExchangeRate {
   enteredBy    String   @map("entered_by")
   createdAt    DateTime @default(now()) @map("created_at")
 
-  @@unique([fromCurrency, toCurrency, rateDate])
+  @@index([fromCurrency, toCurrency, rateDate, createdAt])
   @@map("exchange_rates")
 }
 

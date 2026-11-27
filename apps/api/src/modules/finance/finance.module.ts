@@ -4,6 +4,13 @@ import { AuditModule } from '../../common/audit/audit.module';
 import { IdGeneratorModule } from '../../common/id-generator/id-generator.module';
 import { PrismaModule } from '../../common/prisma/prisma.module';
 
+import { AccountService } from './cash-bank/account.service';
+import { CashBankController } from './cash-bank/cash-bank.controller';
+import { ExchangeRateService } from './cash-bank/exchange-rate.service';
+import { LedgerService } from './cash-bank/ledger.service';
+import { ReconciliationController } from './cash-bank/reconciliation.controller';
+import { ReconciliationService } from './cash-bank/reconciliation.service';
+import { TransferService } from './cash-bank/transfer.service';
 import { InvoiceController } from './invoice.controller';
 import { InvoiceService } from './invoice.service';
 import { PaymentController } from './payment.controller';
@@ -11,8 +18,17 @@ import { PaymentService } from './payment.service';
 
 @Module({
   imports: [PrismaModule, IdGeneratorModule, AuditModule],
-  controllers: [InvoiceController, PaymentController],
-  providers: [InvoiceService, PaymentService],
-  exports: [InvoiceService, PaymentService],
+  controllers: [InvoiceController, PaymentController, CashBankController, ReconciliationController],
+  providers: [
+    InvoiceService,
+    PaymentService,
+    LedgerService,
+    AccountService,
+    TransferService,
+    ExchangeRateService,
+    ReconciliationService,
+  ],
+  // LedgerService is exported so Income, Expense, Payroll and Tutor Payment modules post through it.
+  exports: [InvoiceService, PaymentService, LedgerService, ExchangeRateService],
 })
 export class FinanceModule {}
