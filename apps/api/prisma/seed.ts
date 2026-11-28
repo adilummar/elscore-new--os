@@ -273,6 +273,14 @@ const PERMISSIONS: Array<{
   { code: 'finance.bill.read.academics', resource: 'finance_bill', action: 'read.academics', description: 'View all Academics bills', isDelegatable: false },
   { code: 'finance.bill.update', resource: 'finance_bill', action: 'update', description: 'Correct a bill you created, or any bill of a department you can see', isDelegatable: false },
   { code: 'finance.bill.cancel', resource: 'finance_bill', action: 'cancel', description: 'Cancel a bill with no verified payments', isDelegatable: false },
+  { code: 'finance.receivable.read', resource: 'finance_receivable', action: 'read', description: 'View all outstanding bills and unbilled amounts', isDelegatable: false },
+  { code: 'finance.receivable.work', resource: 'finance_receivable', action: 'work', description: 'See receivables assigned to you and record follow-ups', isDelegatable: false },
+  { code: 'finance.receivable.assign', resource: 'finance_receivable', action: 'assign', description: 'Assign a receivable to an employee or department', isDelegatable: false },
+  { code: 'finance.receivable.unbilled', resource: 'finance_receivable', action: 'unbilled', description: 'Record and close unbilled outstanding amounts', isDelegatable: false },
+  { code: 'finance.student-account.read', resource: 'finance_student_account', action: 'read', description: 'View student accounts (bills, payments, hours)', isDelegatable: false },
+  { code: 'finance.hours-exception.create', resource: 'finance_hours_exception', action: 'create', description: 'Record excess hours as not chargeable', isDelegatable: false },
+  { code: 'finance.hours-alert.receive', resource: 'finance_hours_alert', action: 'receive', description: 'Receive zero-hour, negative-hour and missing-bill alerts', isDelegatable: false },
+  { code: 'finance.hours-alert.run', resource: 'finance_hours_alert', action: 'run', description: 'Check every student for hour alerts', isDelegatable: false },
   { code: 'finance.submission.create', resource: 'finance_submission', action: 'create', description: 'Submit payment details and evidence against a bill', isDelegatable: false },
   { code: 'finance.submission.read', resource: 'finance_submission', action: 'read', description: 'View payment submissions', isDelegatable: false },
   { code: 'finance.submission.verify', resource: 'finance_submission', action: 'verify', description: 'Verify, return or reject payment submissions', isDelegatable: false },
@@ -1050,6 +1058,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   HR_ASSISTANT: [],
 
   MENTOR: [
+    'finance.receivable.work',
     'employee.read', // scoped to Tutor-role employees at service layer
     'department.read',
     'tutor.profile.read', // scoped: no rate, no recruitment details
@@ -1092,6 +1101,13 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   // The following roles will receive domain-specific permissions in later phases.
   // Seeded with minimal read access for now.
   ACADEMIC_HEAD: [
+    'finance.receivable.work',
+    'finance.receivable.assign',
+    'finance.receivable.unbilled',
+    'finance.student-account.read',
+    'finance.hours-exception.create',
+    'finance.hours-alert.receive',
+    'finance.hours-alert.run',
     'finance.bill.create.academics',
     'finance.bill.read.academics',
     'finance.bill.update',
@@ -1109,6 +1125,9 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'attendance.action.own',
     'attendance.read.own','department.read'],
   SALES_HEAD: [
+    'finance.receivable.work',
+    'finance.receivable.assign',
+    'finance.receivable.unbilled',
     'finance.bill.create.sales',
     'finance.bill.read.sales',
     'finance.bill.update',
@@ -1166,6 +1185,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'sales-routing.manage',
   ],
   SALES_COUNSELLOR: [
+    'finance.receivable.work',
     'finance.bill.create.sales',
     'finance.bill.update',
     'finance.submission.create',
@@ -1208,6 +1228,12 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'attendance.action.own',
     'attendance.read.own','employee.read', 'department.read'],
   FINANCE_MANAGER: [
+    'finance.receivable.read',
+    'finance.receivable.assign',
+    'finance.receivable.unbilled',
+    'finance.student-account.read',
+    'finance.hours-alert.receive',
+    'finance.hours-alert.run',
     'finance.bill.read.all',
     'finance.bill.cancel',
     'finance.invoice.create',
@@ -1240,6 +1266,11 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'finance.collection.reverse',
   ],
   FINANCE_EXECUTIVE: [
+    'finance.receivable.read',
+    'finance.receivable.assign',
+    'finance.receivable.unbilled',
+    'finance.student-account.read',
+    'finance.hours-alert.receive',
     'finance.bill.read.all',
     'attendance.action.own',
     'attendance.read.own',
@@ -1295,6 +1326,7 @@ const SEQUENCES = [
   { entityType: 'SUB', prefix: 'SUB', padding: 4 }, // Payment submission
   { entityType: 'COL', prefix: 'COL', padding: 4 }, // Collection
   { entityType: 'STM', prefix: 'STM', padding: 4 }, // Bank statement
+  { entityType: 'UBO', prefix: 'UBO', padding: 4 }, // Unbilled outstanding
   { entityType: 'CLS', prefix: 'CLS', padding: 4 },
   { entityType: 'REN', prefix: 'REN', padding: 4 },
   { entityType: 'MTG', prefix: 'MTG', padding: 4 },

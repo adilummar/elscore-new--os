@@ -21,6 +21,8 @@ export default async function FinanceLayout({ children }: { children: React.Reac
   const items = [
     ...(access.canDashboard ? [{ name: 'Home', href: '/finance', exact: true }] : []),
     ...(access.canSeeBills ? [{ name: 'Money in', href: '/finance/money-in', exact: false }] : []),
+    ...(access.canReceivables ? [{ name: 'Receivables', href: '/finance/receivables', exact: false }] : []),
+    ...(access.canStudentAccounts ? [{ name: 'Students', href: '/finance/students', exact: false }] : []),
     ...(access.canAccounts ? [{ name: 'Accounts', href: '/finance/accounts', exact: false }] : []),
   ];
 

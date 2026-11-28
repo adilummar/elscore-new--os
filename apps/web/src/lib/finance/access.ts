@@ -10,7 +10,17 @@ export function financeAccess(permissions: string[]) {
     createDepartments.length > 0 ||
     has('finance.submission.create');
 
+  const canReceivables = has('finance.receivable.read') || has('finance.receivable.work');
+  const canStudentAccounts = has('finance.student-account.read');
+
   return {
+    canReceivables,
+    canSeeAllReceivables: has('finance.receivable.read'),
+    canAssign: has('finance.receivable.assign'),
+    canRecordUnbilled: has('finance.receivable.unbilled'),
+    canStudentAccounts,
+    canRecordException: has('finance.hours-exception.create'),
+    canRunAlerts: has('finance.hours-alert.run'),
     canAccounts: has('finance.account.read'),
     canDashboard: has('finance.dashboard.read') || has('finance.account.read'),
     canSeeBills,
@@ -22,7 +32,7 @@ export function financeAccess(permissions: string[]) {
     canCancelBill: has('finance.bill.cancel'),
     canReverseCollection: has('finance.collection.reverse'),
     /** Anyone with a finance role or a bill permission gets the Finance area. */
-    canEnter: has('finance.dashboard.read') || has('finance.account.read') || canSeeBills,
+    canEnter: has('finance.dashboard.read') || has('finance.account.read') || canSeeBills || canReceivables || canStudentAccounts,
   };
 }
 

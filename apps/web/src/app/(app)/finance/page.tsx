@@ -57,7 +57,7 @@ export default async function FinanceHomePage() {
   const permissions: string[] = user?.permissions ?? [];
   const access = financeAccess(permissions);
   // Sales and Academics have no Finance home; their work starts at Money in.
-  if (!access.canDashboard) redirect('/finance/money-in');
+  if (!access.canDashboard) redirect(access.canSeeBills ? '/finance/money-in' : access.canReceivables ? '/finance/receivables' : '/finance/students');
   const canReadAccounts = permissions.includes('finance.account.read');
   const canApproveRecon = permissions.includes('finance.reconciliation.approve');
 

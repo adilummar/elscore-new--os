@@ -43,7 +43,7 @@ export function Sidebar({ user }: { user: any }) {
     ...(hasMarketingRole || hasPermission("analytics.ceo.read") ? [{ name: "Marketing", href: "/marketing", icon: BarChart3 }] : []),
     ...(hasPermission("report.view") || hasPermission("analytics.ceo.read") || hasPermission("target.read.team") ? [{ name: "Reports", href: "/reports", icon: BarChart3 }] : []),
     ...(hasPermission("employee.read-all") || hasPermission("analytics.ceo.read") ? [{ name: "HR / Employees", href: "/employees", icon: Users }] : []),
-    ...(["finance.dashboard.read", "finance.account.read", "finance.bill.read.all", "finance.bill.read.sales", "finance.bill.read.academics", "finance.bill.create.sales", "finance.bill.create.academics", "finance.submission.create"].some((p) => hasPermission(p)) ? [{ name: "Finance", href: "/finance", icon: Wallet }] : []),
+    ...(["finance.dashboard.read", "finance.account.read", "finance.bill.read.all", "finance.bill.read.sales", "finance.bill.read.academics", "finance.bill.create.sales", "finance.bill.create.academics", "finance.submission.create", "finance.receivable.read", "finance.receivable.work", "finance.student-account.read"].some((p) => hasPermission(p)) ? [{ name: "Finance", href: "/finance", icon: Wallet }] : []),
     ...(hasPermission("tutor_lead.read") || hasPermission("tutor_lead.manage") ? [{ name: "Tutor HR", href: "/tutor-hr", icon: Users }] : []),
   ];
 

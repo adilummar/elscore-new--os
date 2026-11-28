@@ -1,0 +1,123 @@
+import { BadRequestException, Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+
+import { CurrentUser, RequestUser } from '../../../common/auth/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../../../common/auth/guards/jwt-auth.guard';
+import { RbacGuard } from '../../../common/rbac/rbac.guard';
+import { RequirePermissions } from '../../../common/rbac/require-permissions.decorator';
+
+import {
+  AssignDto,
+  AssigneeQueryDto,
+  CloseUnbilledDto,
+  CreateHourExceptionDto,
+  CreateUnbilledDto,
+  ListReceivablesQueryDto,
+  ListStudentAccountsQueryDto,
+  RecordContactDto,
+} from './dto/receivables.dto';
+import { ReceivableKind, ReceivablesService } from './receivables.service';
+import { StudentAccountsService } from './student-accounts.service';
+
+function kindOf(value: string): ReceivableKind {
+  const kind = value.toUpperCase();
+  if (kind !== 'BILLED' && kind !== 'UNBILLED') throw new BadRequestException('Unknown receivable type');
+  return kind;
+}
+
+/**
+ * Receivables list / detail / contact have no single static permission: a person with
+ * finance.receivable.read sees everything, one with finance.receivable.work sees only items assigned
+ * to them. ReceivablesService enforces that and never returns anything outside it.
+ */
+@ApiTags('finance-receivables')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RbacGuard)
+@Controller('finance')
+export class ReceivablesController {
+  constructor(
+    private readonly receivables: ReceivablesService,
+    private readonly accounts: StudentAccountsService,
+  ) {}
+
+  // ── Receivables ─────────────────────────────────────────────────────────────
+
+  @Get('receivables')
+  @ApiOperation({ summary: 'Outstanding bills and unbilled amounts, scoped to what you may see' })
+  list(@Query() query: ListReceivablesQueryDto, @CurrentUser() user: RequestUser) {
+    return this.receivables.list(query, user.id);
+  }
+
+  @Get('assignees')
+  @RequirePermissions('finance.receivable.assign')
+  @ApiOperation({ summary: 'People a receivable can be assigned to' })
+  assignees(@Query() query: AssigneeQueryDto) {
+    return this.receivables.searchAssignees(query.q ?? '');
+  }
+
+  @Get('receivables/students/search')
+  @RequirePermissions('finance.receivable.unbilled')
+  @ApiOperation({ summary: 'Find a student to record an unbilled amount against' })
+  searchStudents(@Query('q') q: string) {
+    return this.receivables.searchStudents(q ?? '');
+  }
+
+  @Post('receivables/unbilled')
+  @RequirePermissions('finance.receivable.unbilled')
+  @ApiOperation({ summary: 'Record an amount a student owes that has no bill yet' })
+  createUnbilled(@Body() dto: CreateUnbilledDto, @CurrentUser() user: RequestUser) {
+    return this.receivables.createUnbilled(dto, user.id);
+  }
+
+  @Post('receivables/unbilled/:id/close')
+  @RequirePermissions('finance.receivable.unbilled')
+  closeUnbilled(@Param('id') id: string, @Body() dto: CloseUnbilledDto, @CurrentUser() user: RequestUser) {
+    return this.receivables.closeUnbilled(id, dto, user.id);
+  }
+
+  @Get('receivables/:kind/:id')
+  detail(@Param('kind') kind: string, @Param('id') id: string, @CurrentUser() user: RequestUser) {
+    return this.receivables.get(kindOf(kind), id, user.id);
+  }
+
+  @Post('receivables/:kind/:id/assign')
+  @RequirePermissions('finance.receivable.assign')
+  @ApiOperation({ summary: 'Assign a follow-up to an employee and/or a department' })
+  assign(@Param('kind') kind: string, @Param('id') id: string, @Body() dto: AssignDto, @CurrentUser() user: RequestUser) {
+    return this.receivables.assign(kindOf(kind), id, dto, user.id);
+  }
+
+  @Post('receivables/:kind/:id/contact')
+  @ApiOperation({ summary: 'Record a follow-up contact (assignee, or anyone who sees all receivables)' })
+  contact(@Param('kind') kind: string, @Param('id') id: string, @Body() dto: RecordContactDto, @CurrentUser() user: RequestUser) {
+    return this.receivables.recordContact(kindOf(kind), id, dto, user.id);
+  }
+
+  // ── Student accounts ────────────────────────────────────────────────────────
+
+  @Get('student-accounts')
+  @RequirePermissions('finance.student-account.read')
+  studentAccounts(@Query() query: ListStudentAccountsQueryDto) {
+    return this.accounts.list(query);
+  }
+
+  @Post('student-accounts/alerts/run')
+  @RequirePermissions('finance.hours-alert.run')
+  @ApiOperation({ summary: 'Check every billed student for zero, negative and missing-bill hours' })
+  runAlerts() {
+    return this.accounts.evaluateAll();
+  }
+
+  @Get('student-accounts/:studentId')
+  @RequirePermissions('finance.student-account.read')
+  studentAccount(@Param('studentId') studentId: string) {
+    return this.accounts.get(studentId);
+  }
+
+  @Post('student-accounts/:studentId/exceptions')
+  @RequirePermissions('finance.hours-exception.create')
+  @ApiOperation({ summary: 'Record excess hours as not chargeable' })
+  createException(@Param('studentId') studentId: string, @Body() dto: CreateHourExceptionDto, @CurrentUser() user: RequestUser) {
+    return this.accounts.createException(studentId, dto, user.id);
+  }
+}

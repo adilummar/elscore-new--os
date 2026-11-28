@@ -941,6 +941,9 @@ model Student {
   demos              Demo[]
   invoices           Invoice[]
   collections        Collection[]
+  unbilledOutstanding UnbilledOutstanding[]
+  hourExceptions     HourException[]
+  hoursAlertState    StudentHoursAlertState?
   targetCreditLedger TargetCreditLedger[]
   StudentAttendance  StudentAttendance[]
   Quotation          Quotation[]
@@ -1316,6 +1319,7 @@ model Invoice {
 
   paymentSubmissions PaymentSubmission[]
   collections        Collection[]
+  collectionFollowUps CollectionFollowUp[]
 
   student Student @relation(fields: [studentId], references: [id])
   lead    Lead?   @relation(fields: [leadId], references: [id])
@@ -2165,6 +2169,32 @@ enum CollectionStatus {
   REVERSED
 }
 
+enum UnbilledStatus {
+  OPEN
+  BILLED
+  CLOSED
+}
+
+enum CollectionNoteType {
+  ASSIGNMENT
+  CONTACT
+}
+
+enum ContactOutcome {
+  PROMISED_TO_PAY
+  PAY_LATER
+  NO_ANSWER
+  DISPUTED
+  PAID
+  OTHER
+}
+
+enum HoursBalanceState {
+  POSITIVE
+  ZERO
+  NEGATIVE
+}
+
 enum StatementStatus {
   IN_PROGRESS
   PENDING_REVIEW
@@ -2243,6 +2273,82 @@ model LedgerEntry {
   @@index([sourceModule, sourceRecordType, sourceRecordId])
   @@index([transferId])
   @@map("ledger_entries")
+}
+
+/// Money a student owes where no bill exists yet (Accounts Receivable, "unbilled outstanding").
+model UnbilledOutstanding {
+  id                    String               @id @default(uuid())
+  businessId            String               @unique @map("business_id")
+  studentId             String               @map("student_id")
+  amount                Decimal              @db.Decimal(14, 2)
+  currency              Currency
+  reason                String               @db.Text
+  responsibleDepartment BillSourceDepartment @map("responsible_department")
+  identifiedAt          DateTime             @map("identified_at") @db.Date
+  status                UnbilledStatus       @default(OPEN)
+  closedAt              DateTime?            @map("closed_at")
+  closeReason           String?              @map("close_reason")
+  billedInvoiceId       String?              @map("billed_invoice_id")
+  createdBy             String               @map("created_by")
+  createdAt             DateTime             @default(now()) @map("created_at")
+
+  student   Student            @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  followUps CollectionFollowUp[]
+
+  @@index([status, identifiedAt])
+  @@index([studentId])
+  @@map("unbilled_outstanding")
+}
+
+/// Append-only log for a receivable (a bill with a balance, or an unbilled item): who it is assigned
+/// to, and every contact made. The newest ASSIGNMENT is the current owner.
+model CollectionFollowUp {
+  id                 String               @id @default(uuid())
+  invoiceId          String?              @map("invoice_id")
+  unbilledId         String?              @map("unbilled_id")
+  type               CollectionNoteType
+  assignedUserId     String?              @map("assigned_user_id")
+  assignedDepartment BillSourceDepartment? @map("assigned_department")
+  outcome            ContactOutcome?
+  notes              String?              @db.Text
+  nextFollowUpDate   DateTime?            @map("next_follow_up_date") @db.Date
+  createdBy          String               @map("created_by")
+  createdAt          DateTime             @default(now()) @map("created_at")
+
+  invoice  Invoice?             @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  unbilled UnbilledOutstanding? @relation(fields: [unbilledId], references: [id], onDelete: Restrict)
+
+  @@index([invoiceId, createdAt])
+  @@index([unbilledId, createdAt])
+  @@index([assignedUserId])
+  @@map("collection_follow_ups")
+}
+
+/// Hours consumed beyond what was bought that an authorised person has recorded as not chargeable.
+model HourException {
+  id        String   @id @default(uuid())
+  studentId String   @map("student_id")
+  hours     Decimal  @db.Decimal(8, 2)
+  reason    String   @db.Text
+  createdBy String   @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@index([studentId])
+  @@map("hour_exceptions")
+}
+
+/// Remembers what was last alerted for a student, so a zero or negative balance notifies once, not every time.
+model StudentHoursAlertState {
+  studentId          String            @id @map("student_id")
+  balanceState       HoursBalanceState @map("balance_state")
+  missingBillAlerted Boolean           @default(false) @map("missing_bill_alerted")
+  updatedAt          DateTime          @updatedAt @map("updated_at")
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@map("student_hours_alert_state")
 }
 
 /// A bank statement for one account and period, reconciled against the ledger.

@@ -73,3 +73,18 @@ export const STATEMENT_STATUS_LABELS: Record<string, string> = {
   PENDING_REVIEW: 'Waiting for review',
   CLOSED: 'Closed',
 };
+
+export const OUTCOME_LABELS: Record<string, string> = {
+  PROMISED_TO_PAY: 'Promised to pay',
+  PAY_LATER: 'Will pay later',
+  NO_ANSWER: 'No answer',
+  DISPUTED: 'Disputed',
+  PAID: 'Says it is paid',
+  OTHER: 'Other',
+};
+
+/** "1 hour", "2 hours", "1.5 hours": no "1 hours". */
+export function hoursLabel(value: number | string): string {
+  const n = Number(value);
+  return `${n} ${n === 1 ? 'hour' : 'hours'}`;
+}

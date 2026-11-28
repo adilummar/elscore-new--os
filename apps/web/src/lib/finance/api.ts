@@ -1,6 +1,7 @@
 import { fetchApi } from '@/lib/api/client';
 
 import type { Bill, BillDetail, QueueItem } from './money-in';
+import type { ReceivableDetail, ReceivablesPage, StudentAccountDetail, StudentAccountsPage } from './receivables';
 import type {
   FinanceAccount,
   FinanceSummary,
@@ -37,6 +38,18 @@ export const financeApi = {
   },
   bill: (id: string) => fetchApi<BillDetail>(`/finance/bills/${id}`),
   queue: (status = 'PENDING_VERIFICATION') => fetchApi<Paginated<QueueItem>>(`/finance/submissions?status=${status}&limit=50`),
+  receivables: (params: Record<string, string | undefined>) => {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) if (v) q.set(k, v);
+    return fetchApi<ReceivablesPage>(`/finance/receivables${q.toString() ? `?${q.toString()}` : ''}`);
+  },
+  receivable: (kind: string, id: string) => fetchApi<ReceivableDetail>(`/finance/receivables/${kind}/${id}`),
+  studentAccounts: (params: Record<string, string | undefined>) => {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) if (v) q.set(k, v);
+    return fetchApi<StudentAccountsPage>(`/finance/student-accounts${q.toString() ? `?${q.toString()}` : ''}`);
+  },
+  studentAccount: (id: string) => fetchApi<StudentAccountDetail>(`/finance/student-accounts/${id}`),
   accountStatements: (accountId: string) => fetchApi<StatementListRow[]>(`/finance/accounts/${accountId}/statements`),
   statement: (id: string) => fetchApi<Statement>(`/finance/statements/${id}`),
   suggestions: (id: string) => fetchApi<Suggestion[]>(`/finance/statements/${id}/suggestions`),

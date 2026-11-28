@@ -3,18 +3,19 @@ import { join } from 'path';
 
 import { PERMISSIONS_KEY } from '../../../common/rbac/require-permissions.decorator';
 import { IncomeController } from '../income/income.controller';
+import { ReceivablesController } from '../receivables/receivables.controller';
 
 import { CashBankController } from './cash-bank.controller';
 import { ReconciliationController } from './reconciliation.controller';
 
-const controllers = [CashBankController, ReconciliationController, IncomeController];
+const controllers = [CashBankController, ReconciliationController, IncomeController, ReceivablesController];
 
 /**
  * Bill create / list / get depend on the department (finance.bill.create.sales, .academics, read.all ...),
  * so BillService scopes them from the caller's permissions instead of one static permission.
- * This list must stay exactly these four; anything else must declare a permission.
+ * This list must stay exactly these (receivables list, detail and contact are scoped to what the caller may see); anything else must declare a permission.
  */
-const SCOPED_IN_SERVICE = ['createBill', 'listBills', 'getBill', 'searchStudents'];
+const SCOPED_IN_SERVICE = ['createBill', 'listBills', 'getBill', 'searchStudents', 'list', 'detail', 'contact'];
 const handlers = controllers.flatMap((c) =>
   Object.getOwnPropertyNames(c.prototype)
     .filter((n) => n !== 'constructor')

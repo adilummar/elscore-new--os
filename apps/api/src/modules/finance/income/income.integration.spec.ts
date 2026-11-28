@@ -60,6 +60,19 @@ describeDb('Income (real database)', () => {
   const submit = (billId: string, amount: string, by = seller) =>
     income.submit(billId, { amountReceived: amount, paymentDate: TODAY, paymentMethod: 'Bank transfer', transactionReference: `TX-${++seq}`, idempotencyKey: `${run}-${++seq}` }, by);
 
+  /** The verification queue is global and oldest first, so look through its pages for one submission. */
+  const findInQueue = async (id: string) => {
+    let cursor: string | undefined;
+    for (let page = 0; page < 50; page++) {
+      const res = await income.list({ status: 'PENDING_VERIFICATION', limit: 100, cursor });
+      const hit = (res.data as Array<{ id: string; billChanged: boolean }>).find((s) => s.id === id);
+      if (hit) return hit;
+      cursor = res.pagination.nextCursor ?? undefined;
+      if (!cursor) return undefined;
+    }
+    return undefined;
+  };
+
   const creditFor = async (invoiceId: string) =>
     (await prisma.targetCreditLedger.aggregate({ where: { invoiceId }, _sum: { amount: true } }))._sum.amount?.toFixed(2) ?? '0.00';
 
@@ -159,8 +172,7 @@ describeDb('Income (real database)', () => {
       const before = Number((await accounts.get(aed)).balance);
 
       const sub = await submit(bill.id, '600.00');
-      const queue = await income.list({ status: 'PENDING_VERIFICATION' });
-      expect(queue.data.some((s: { id: string }) => s.id === sub.id)).toBe(true);
+      expect(await findInQueue(sub.id)).toBeDefined();
       // Nothing counts until verified
       expect(Number((await accounts.get(aed)).balance)).toBe(before);
       expect((await bills.get(bill.id, seller)).paymentStatus).toBe('UNPAID');
@@ -247,8 +259,7 @@ describeDb('Income (real database)', () => {
       const sub = await submit(bill.id, '100.00');
       await bills.update(bill.id, { reason: 'Fee correction', discountAmount: '150.00' }, seller);
 
-      const queue = await income.list({ status: 'PENDING_VERIFICATION' });
-      expect((queue.data as Array<{ id: string; billChanged: boolean }>).find((s) => s.id === sub.id)?.billChanged).toBe(true);
+      expect((await findInQueue(sub.id))?.billChanged).toBe(true);
       await expect(income.verify(sub.id, { accountId: aed }, exec)).rejects.toThrow(/edited after/);
       await expect(income.verify(sub.id, { accountId: aed, confirmBillChange: true }, exec)).resolves.toBeDefined();
     });

@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 
 import { fetchApi } from '@/lib/api/client';
 import type { BillDetail, StudentOption, Submission } from '@/lib/finance/money-in';
+import type { Assignee, ContactOutcome, ReceivableDetail } from '@/lib/finance/receivables';
 import type { FinanceAccount, LedgerEntry, Paginated, ParsedCsv, Result, Statement, Transfer } from '@/lib/finance/types';
 
 /**
@@ -166,6 +167,77 @@ export async function reviewSubmissionAction(id: string, action: 'reject' | 'ret
 export async function reverseCollectionAction(billId: string, collectionId: string, reason: string) {
   const result = await run(() => post<{ id: string }>(`/finance/collections/${collectionId}/reverse`, { reason }));
   if (result.ok) refreshMoneyIn(billId);
+  return result;
+}
+
+// ── Receivables and student accounts ─────────────────────────────────────────
+
+function refreshReceivables(kind?: string, id?: string) {
+  revalidatePath('/finance');
+  revalidatePath('/finance/receivables');
+  revalidatePath('/finance/students');
+  if (kind && id) revalidatePath(`/finance/receivables/${kind}/${id}`);
+}
+
+export async function searchUnbilledStudentsAction(q: string) {
+  return run(() => fetchApi<StudentOption[]>(`/finance/receivables/students/search?q=${encodeURIComponent(q)}`));
+}
+
+export async function searchAssigneesAction(q: string) {
+  return run(() => fetchApi<Assignee[]>(`/finance/assignees?q=${encodeURIComponent(q)}`));
+}
+
+export async function createUnbilledAction(input: {
+  studentId: string;
+  amount: string;
+  currency: 'AED' | 'INR';
+  reason: string;
+  responsibleDepartment: 'SALES' | 'ACADEMICS';
+  assignedUserId?: string;
+}) {
+  const result = await run(() => post<{ id: string; businessId: string }>('/finance/receivables/unbilled', input));
+  if (result.ok) refreshReceivables();
+  return result;
+}
+
+export async function closeUnbilledAction(id: string, reason: string, billId?: string) {
+  const result = await run(() => post<{ id: string }>(`/finance/receivables/unbilled/${id}/close`, { reason, billId }));
+  if (result.ok) refreshReceivables('UNBILLED', id);
+  return result;
+}
+
+export async function assignReceivableAction(
+  kind: 'BILLED' | 'UNBILLED',
+  id: string,
+  input: { userId?: string; department?: 'SALES' | 'ACADEMICS'; note?: string },
+) {
+  const result = await run(() => post<ReceivableDetail>(`/finance/receivables/${kind}/${id}/assign`, input));
+  if (result.ok) refreshReceivables(kind, id);
+  return result;
+}
+
+export async function recordContactAction(
+  kind: 'BILLED' | 'UNBILLED',
+  id: string,
+  input: { outcome: ContactOutcome; notes?: string; nextFollowUpDate?: string },
+) {
+  const result = await run(() => post<ReceivableDetail>(`/finance/receivables/${kind}/${id}/contact`, input));
+  if (result.ok) refreshReceivables(kind, id);
+  return result;
+}
+
+export async function createHourExceptionAction(studentId: string, input: { hours: string; reason: string }) {
+  const result = await run(() => post<{ id: string }>(`/finance/student-accounts/${studentId}/exceptions`, input));
+  if (result.ok) {
+    refreshReceivables();
+    revalidatePath(`/finance/students/${studentId}`);
+  }
+  return result;
+}
+
+export async function runHourAlertsAction() {
+  const result = await run(() => post<{ checked: number; alertsSent: number }>('/finance/student-accounts/alerts/run'));
+  if (result.ok) refreshReceivables();
   return result;
 }
 

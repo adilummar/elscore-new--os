@@ -18,10 +18,14 @@ import { InvoiceController } from './invoice.controller';
 import { InvoiceService } from './invoice.service';
 import { PaymentController } from './payment.controller';
 import { PaymentService } from './payment.service';
+import { DirectoryService } from './receivables/directory.service';
+import { ReceivablesController } from './receivables/receivables.controller';
+import { ReceivablesService } from './receivables/receivables.service';
+import { StudentAccountsService } from './receivables/student-accounts.service';
 
 @Module({
   imports: [PrismaModule, IdGeneratorModule, AuditModule],
-  controllers: [InvoiceController, PaymentController, CashBankController, ReconciliationController, IncomeController],
+  controllers: [InvoiceController, PaymentController, CashBankController, ReconciliationController, IncomeController, ReceivablesController],
   providers: [
     InvoiceService,
     PaymentService,
@@ -32,6 +36,9 @@ import { PaymentService } from './payment.service';
     ReconciliationService,
     BillService,
     PaymentVerificationService,
+    DirectoryService,
+    ReceivablesService,
+    StudentAccountsService,
   ],
   // LedgerService is exported so Income, Expense, Payroll and Tutor Payment modules post through it.
   exports: [InvoiceService, PaymentService, LedgerService, ExchangeRateService],
