@@ -1,9 +1,11 @@
 import * as React from 'react';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { ArrowRight, CheckCircle2 } from 'lucide-react';
 
 import { Card } from '@/components/ui/Card';
 import { getSession } from '@/lib/api/auth';
+import { financeAccess } from '@/lib/finance/access';
 import { formatDate, formatMoney, greeting } from '@/lib/finance/format';
 import { financeApi } from '@/lib/finance/api';
 import type { StatementSummaryRow, Transfer } from '@/lib/finance/types';
@@ -53,8 +55,22 @@ function statementItem(s: StatementSummaryRow, canApprove: boolean): InboxItem {
 export default async function FinanceHomePage() {
   const user = await getSession();
   const permissions: string[] = user?.permissions ?? [];
+  const access = financeAccess(permissions);
+  // Sales and Academics have no Finance home; their work starts at Money in.
+  if (!access.canDashboard) redirect('/finance/money-in');
   const canReadAccounts = permissions.includes('finance.account.read');
   const canApproveRecon = permissions.includes('finance.reconciliation.approve');
+
+  const waiting = access.canVerify ? await safe(() => financeApi.queue(), { data: [], pagination: { nextCursor: null, hasNextPage: false, limit: 50 } }) : null;
+  const paymentItems: InboxItem[] = (waiting?.data ?? []).slice(0, 5).map((s) => ({
+    key: `payment-${s.id}`,
+    title: s.billChanged ? 'Verify payment (bill was edited)' : 'Verify payment',
+    detail: `${[s.invoice.student.firstName, s.invoice.student.lastName].filter(Boolean).join(' ')} · ${s.invoice.businessId} · ${s.paymentMethod}`,
+    amount: formatMoney(s.amountReceived, s.currency),
+    href: '/finance/money-in/verify',
+    action: 'Review',
+  }));
+  const morePayments = Math.max(0, (waiting?.data.length ?? 0) - paymentItems.length);
 
   const [summary, accounts, transfers, pendingReview, inProgress] = canReadAccounts
     ? await Promise.all([
@@ -67,6 +83,10 @@ export default async function FinanceHomePage() {
     : [null, [], { data: [], pagination: { nextCursor: null, hasNextPage: false, limit: 20 } }, [], []];
 
   const inbox: InboxItem[] = [
+    ...paymentItems,
+    ...(morePayments > 0
+      ? [{ key: 'more-payments', title: `${morePayments} more payment${morePayments === 1 ? '' : 's'} waiting`, detail: 'See the full list', href: '/finance/money-in/verify', action: 'Open' }]
+      : []),
     ...pendingReview.map((s) => statementItem(s, canApproveRecon)),
     ...transfers.data.map(transferItem),
     ...inProgress.map((s) => statementItem(s, canApproveRecon)),

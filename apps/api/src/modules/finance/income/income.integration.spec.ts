@@ -139,6 +139,20 @@ describeDb('Income (real database)', () => {
     });
   });
 
+  describe('student scope', () => {
+    it('lets a counsellor find and bill only students of leads assigned to them', async () => {
+      const found = await bills.searchStudents('Ayaan', seller);
+      expect(found.map((s) => s.id)).toContain(studentId);
+      expect(found[0].parentName).toBe('Parent');
+
+      const other = await newUser('other-seller', ['finance.bill.create.sales']);
+      expect(await bills.searchStudents('Ayaan', other)).toHaveLength(0);
+      await expect(bills.create(billDto(), other)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(bills.searchStudents('Ayaan', outsider)).rejects.toBeInstanceOf(ForbiddenException);
+      expect(await bills.searchStudents('A', seller)).toHaveLength(0); // too short to search
+    });
+  });
+
   describe('verifying payments', () => {
     it('creates the collection, posts to the ledger, issues a receipt, updates the bill and credits sales target', async () => {
       const bill = await bills.create(billDto(), seller);

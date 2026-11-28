@@ -6,18 +6,19 @@ import { usePathname } from 'next/navigation';
 
 import { cn } from '@/lib/utils';
 
-/** Only screens that exist are listed. Money in, Money out, Students and Reports join as they are built. */
-const ITEMS = [
-  { name: 'Home', href: '/finance', exact: true },
-  { name: 'Accounts', href: '/finance/accounts', exact: false },
-];
+export interface NavItem {
+  name: string;
+  href: string;
+  exact: boolean;
+}
 
-export function FinanceNavigation() {
+/** Only screens that exist, and that this person may use, are listed. Money out, Students and Reports join as they are built. */
+export function FinanceNavigation({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
   return (
     <div className="flex items-center justify-between border-b border-slate-200">
       <nav className="-mb-px flex gap-6" aria-label="Finance">
-        {ITEMS.map((item) => {
+        {items.map((item) => {
           const active = item.exact ? pathname === item.href : pathname.startsWith(item.href);
           return (
             <Link

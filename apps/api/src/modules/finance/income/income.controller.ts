@@ -46,6 +46,12 @@ export class IncomeController {
     return this.bills.create(dto, user.id);
   }
 
+  @Get('students/search')
+  @ApiOperation({ summary: 'Students you may bill (for the bill form)' })
+  searchStudents(@Query('q') q: string, @CurrentUser() user: RequestUser) {
+    return this.bills.searchStudents(q ?? '', user.id);
+  }
+
   @Get('bills')
   @ApiOperation({ summary: 'Bills you are allowed to see, with calculated payment status' })
   listBills(@Query() query: ListBillsQueryDto, @CurrentUser() user: RequestUser) {

@@ -62,6 +62,39 @@ export class BillService {
     );
   }
 
+  private studentScope(a: BillAccess): Prisma.StudentWhereInput {
+    return a.readAll || a.readDepartments.length > 0 ? {} : { lead: { assignedToUserId: a.userId } };
+  }
+
+  /** Student picker for the bill form: only students this person may bill. */
+  async searchStudents(q: string, userId: string) {
+    const access = await this.accessFor(userId);
+    if (access.createDepartments.length === 0) throw new ForbiddenException('You cannot create bills');
+    const text = q.trim();
+    if (text.length < 2) return [];
+    const students = await this.prisma.student.findMany({
+      where: {
+        ...this.studentScope(access),
+        OR: [
+          { firstName: { contains: text, mode: 'insensitive' } },
+          { lastName: { contains: text, mode: 'insensitive' } },
+          { businessId: { contains: text, mode: 'insensitive' } },
+          { lead: { firstName: { contains: text, mode: 'insensitive' } } },
+        ],
+      },
+      take: 10,
+      orderBy: { firstName: 'asc' },
+      select: { id: true, businessId: true, firstName: true, lastName: true, currentGrade: true, lead: { select: { firstName: true, lastName: true } } },
+    });
+    return students.map((s) => ({
+      id: s.id,
+      businessId: s.businessId,
+      name: [s.firstName, s.lastName].filter(Boolean).join(' '),
+      grade: s.currentGrade,
+      parentName: [s.lead.firstName, s.lead.lastName].filter(Boolean).join(' ') || null,
+    }));
+  }
+
   // ── Create ──────────────────────────────────────────────────────────────────
 
   async create(dto: CreateBillDto, userId: string) {
@@ -77,7 +110,8 @@ export class BillService {
     }
     const { subtotal, discount, total } = this.figures(dto.lineItems, dto.discountAmount);
 
-    const student = await this.prisma.student.findUnique({ where: { id: dto.studentId } });
+    // Heads and Finance can bill any student; a counsellor only bills students of leads assigned to them.
+    const student = await this.prisma.student.findFirst({ where: { id: dto.studentId, ...this.studentScope(access) } });
     if (!student) throw new NotFoundException('Student not found');
 
     if (dto.billType === BillType.RECURRING_TUITION && billingMonth) {

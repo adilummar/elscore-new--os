@@ -1,5 +1,6 @@
 import { fetchApi } from '@/lib/api/client';
 
+import type { Bill, BillDetail, QueueItem } from './money-in';
 import type {
   FinanceAccount,
   FinanceSummary,
@@ -29,6 +30,13 @@ export const financeApi = {
     fetchApi<FinanceSummary>(`/finance/accounts/summary${reportingCurrency ? `?reportingCurrency=${reportingCurrency}` : ''}`),
   transfers: (status?: string) =>
     fetchApi<Paginated<Transfer>>(`/finance/transfers${status ? `?status=${status}` : ''}`),
+  bills: (params: Record<string, string | undefined>) => {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) if (v) q.set(k, v);
+    return fetchApi<Paginated<Bill>>(`/finance/bills${q.toString() ? `?${q.toString()}` : ''}`);
+  },
+  bill: (id: string) => fetchApi<BillDetail>(`/finance/bills/${id}`),
+  queue: (status = 'PENDING_VERIFICATION') => fetchApi<Paginated<QueueItem>>(`/finance/submissions?status=${status}&limit=50`),
   accountStatements: (accountId: string) => fetchApi<StatementListRow[]>(`/finance/accounts/${accountId}/statements`),
   statement: (id: string) => fetchApi<Statement>(`/finance/statements/${id}`),
   suggestions: (id: string) => fetchApi<Suggestion[]>(`/finance/statements/${id}/suggestions`),

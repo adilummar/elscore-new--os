@@ -12,9 +12,9 @@ const controllers = [CashBankController, ReconciliationController, IncomeControl
 /**
  * Bill create / list / get depend on the department (finance.bill.create.sales, .academics, read.all ...),
  * so BillService scopes them from the caller's permissions instead of one static permission.
- * This list must stay exactly these three; anything else must declare a permission.
+ * This list must stay exactly these four; anything else must declare a permission.
  */
-const SCOPED_IN_SERVICE = ['createBill', 'listBills', 'getBill'];
+const SCOPED_IN_SERVICE = ['createBill', 'listBills', 'getBill', 'searchStudents'];
 const handlers = controllers.flatMap((c) =>
   Object.getOwnPropertyNames(c.prototype)
     .filter((n) => n !== 'constructor')

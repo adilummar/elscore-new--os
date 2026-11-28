@@ -42,6 +42,32 @@ export const RECONCILIATION_LABELS: Record<string, string> = {
   RECONCILED: 'Reconciled',
 };
 
+export const PAYMENT_STATUS_LABELS: Record<string, string> = {
+  UNPAID: 'Unpaid',
+  PARTIALLY_PAID: 'Part paid',
+  PAID: 'Paid',
+  OVERDUE: 'Overdue',
+  CANCELLED: 'Cancelled',
+};
+
+export const DEPARTMENT_LABELS: Record<string, string> = { SALES: 'Sales', ACADEMICS: 'Academics' };
+export const BILL_TYPE_LABELS: Record<string, string> = { NEW_SALE: 'New sale', RECURRING_TUITION: 'Monthly tuition' };
+
+export function formatMonth(value: string): string {
+  return new Date(value).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
+/** Only http(s) links are ever rendered as links, so a pasted javascript: value can never run. */
+export function safeUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    const u = new URL(value);
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 export const STATEMENT_STATUS_LABELS: Record<string, string> = {
   IN_PROGRESS: 'In progress',
   PENDING_REVIEW: 'Waiting for review',
