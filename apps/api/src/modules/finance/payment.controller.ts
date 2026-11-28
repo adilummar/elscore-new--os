@@ -1,4 +1,4 @@
-import { Controller, Post, Body, Param, UseGuards } from '@nestjs/common';
+import { Controller, Post, Body, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 
 import { CurrentUser } from '../../common/auth/decorators/current-user.decorator';
@@ -6,7 +6,7 @@ import { JwtAuthGuard } from '../../common/auth/guards/jwt-auth.guard';
 import { RbacGuard } from '../../common/rbac/rbac.guard';
 import { RequirePermissions } from '../../common/rbac/require-permissions.decorator';
 
-import { RecordPaymentDto, ReversePaymentDto, RequestRefundDto } from './dto/payment.dto';
+import { RequestRefundDto } from './dto/payment.dto';
 import { PaymentService } from './payment.service';
 
 @ApiTags('finance')
@@ -16,19 +16,8 @@ import { PaymentService } from './payment.service';
 export class PaymentController {
   constructor(private readonly paymentService: PaymentService) {}
 
-  @Post('payments')
-  @RequirePermissions('finance.payment.create')
-  @ApiOperation({ summary: 'Record a new payment' })
-  recordPayment(@Body() dto: RecordPaymentDto, @CurrentUser() user: any) {
-    return this.paymentService.recordPayment(dto, user.id);
-  }
-
-  @Post('payments/:id/reverse')
-  @RequirePermissions('finance.payment.reverse')
-  @ApiOperation({ summary: 'Reverse a payment' })
-  reversePayment(@Param('id') id: string, @Body() dto: ReversePaymentDto, @CurrentUser() user: any) {
-    return this.paymentService.reversePayment(id, dto, user.id);
-  }
+  // The old direct payment endpoints (record / reverse) are retired. Payments now come from verified
+  // submissions (POST /finance/submissions/:id/verify) and are reversed through collections.
 
   @Post('refunds/request')
   @RequirePermissions('finance.refund.request')

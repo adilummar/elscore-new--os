@@ -1310,6 +1310,9 @@ model Invoice {
   dueDate          DateTime?             @map("due_date") @db.Date
   hoursPurchased   Decimal?              @map("hours_purchased") @db.Decimal(10, 2)
   productName      String?               @map("product_name")
+  /// Bumped on every edit of the bill; a pending payment submission remembers the revision it was made against.
+  revision         Int                   @default(1)
+  cancelReason     String?               @map("cancel_reason")
 
   paymentSubmissions PaymentSubmission[]
   collections        Collection[]
@@ -1429,6 +1432,7 @@ model TargetCreditLedger {
   studentId    String  @map("student_id")
   invoiceId    String  @map("invoice_id")
   paymentId    String? @map("payment_id")
+  collectionId String? @map("collection_id")
   refundId     String? @map("refund_id")
 
   amount          Decimal  @db.Decimal(10, 2)
@@ -1440,6 +1444,7 @@ model TargetCreditLedger {
   student    Student @relation(fields: [studentId], references: [id])
 
   @@unique([paymentId, transactionType], name: "unique_payment_credit")
+  @@unique([collectionId, transactionType], name: "unique_collection_credit")
   @@unique([refundId, transactionType], name: "unique_refund_credit")
   @@map("target_credit_ledger")
 }
@@ -2348,6 +2353,8 @@ model PaymentSubmission {
   paymentMethod        String             @map("payment_method")
   transactionReference String?            @map("transaction_reference")
   evidenceUrl          String?            @map("evidence_url")
+  /// Bill revision this submission was made against; if the bill changed since, Finance must re-check the amount.
+  billRevision         Int                @default(1) @map("bill_revision")
   verification         VerificationStatus @default(PENDING_VERIFICATION)
   verifiedBy           String?            @map("verified_by")
   verifiedAt           DateTime?          @map("verified_at")

@@ -266,6 +266,13 @@ const PERMISSIONS: Array<{
   { code: 'finance.exchange-rate.manage', resource: 'finance_exchange_rate', action: 'manage', description: 'Enter exchange rates', isDelegatable: false },
   { code: 'finance.reconciliation.manage', resource: 'finance_reconciliation', action: 'manage', description: 'Import bank statements, match entries and prepare reconciliations', isDelegatable: false },
   { code: 'finance.reconciliation.approve', resource: 'finance_reconciliation', action: 'approve', description: 'Review and close reconciled periods', isDelegatable: false },
+  { code: 'finance.bill.create.sales', resource: 'finance_bill', action: 'create.sales', description: 'Create bills for new sales', isDelegatable: false },
+  { code: 'finance.bill.create.academics', resource: 'finance_bill', action: 'create.academics', description: 'Create recurring tuition bills', isDelegatable: false },
+  { code: 'finance.bill.read.all', resource: 'finance_bill', action: 'read.all', description: 'View every bill', isDelegatable: false },
+  { code: 'finance.bill.read.sales', resource: 'finance_bill', action: 'read.sales', description: 'View all Sales bills', isDelegatable: false },
+  { code: 'finance.bill.read.academics', resource: 'finance_bill', action: 'read.academics', description: 'View all Academics bills', isDelegatable: false },
+  { code: 'finance.bill.update', resource: 'finance_bill', action: 'update', description: 'Correct a bill you created, or any bill of a department you can see', isDelegatable: false },
+  { code: 'finance.bill.cancel', resource: 'finance_bill', action: 'cancel', description: 'Cancel a bill with no verified payments', isDelegatable: false },
   { code: 'finance.submission.create', resource: 'finance_submission', action: 'create', description: 'Submit payment details and evidence against a bill', isDelegatable: false },
   { code: 'finance.submission.read', resource: 'finance_submission', action: 'read', description: 'View payment submissions', isDelegatable: false },
   { code: 'finance.submission.verify', resource: 'finance_submission', action: 'verify', description: 'Verify, return or reject payment submissions', isDelegatable: false },
@@ -1085,6 +1092,11 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   // The following roles will receive domain-specific permissions in later phases.
   // Seeded with minimal read access for now.
   ACADEMIC_HEAD: [
+    'finance.bill.create.academics',
+    'finance.bill.read.academics',
+    'finance.bill.update',
+    'finance.bill.cancel',
+    'finance.submission.create',
     'attendance.action.own',
     'attendance.read.own','employee.read', 'department.read', 'tutor.profile.read', 'tutor.feedback.read'],
   MARKETING_HEAD: [
@@ -1097,6 +1109,11 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'attendance.action.own',
     'attendance.read.own','department.read'],
   SALES_HEAD: [
+    'finance.bill.create.sales',
+    'finance.bill.read.sales',
+    'finance.bill.update',
+    'finance.bill.cancel',
+    'finance.submission.create',
     'pricing.manage',
     'quotation.create',
     'quotation.read',
@@ -1149,6 +1166,9 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'sales-routing.manage',
   ],
   SALES_COUNSELLOR: [
+    'finance.bill.create.sales',
+    'finance.bill.update',
+    'finance.submission.create',
     'quotation.create',
     'quotation.read',
     'quotation.update',
@@ -1188,6 +1208,8 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'attendance.action.own',
     'attendance.read.own','employee.read', 'department.read'],
   FINANCE_MANAGER: [
+    'finance.bill.read.all',
+    'finance.bill.cancel',
     'finance.invoice.create',
     'finance.invoice.read',
     'finance.invoice.issue',
@@ -1218,6 +1240,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'finance.collection.reverse',
   ],
   FINANCE_EXECUTIVE: [
+    'finance.bill.read.all',
     'attendance.action.own',
     'attendance.read.own',
     'finance.invoice.create',

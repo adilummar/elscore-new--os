@@ -11,6 +11,9 @@ import { LedgerService } from './cash-bank/ledger.service';
 import { ReconciliationController } from './cash-bank/reconciliation.controller';
 import { ReconciliationService } from './cash-bank/reconciliation.service';
 import { TransferService } from './cash-bank/transfer.service';
+import { BillService } from './income/bill.service';
+import { IncomeController } from './income/income.controller';
+import { PaymentVerificationService } from './income/payment-verification.service';
 import { InvoiceController } from './invoice.controller';
 import { InvoiceService } from './invoice.service';
 import { PaymentController } from './payment.controller';
@@ -18,7 +21,7 @@ import { PaymentService } from './payment.service';
 
 @Module({
   imports: [PrismaModule, IdGeneratorModule, AuditModule],
-  controllers: [InvoiceController, PaymentController, CashBankController, ReconciliationController],
+  controllers: [InvoiceController, PaymentController, CashBankController, ReconciliationController, IncomeController],
   providers: [
     InvoiceService,
     PaymentService,
@@ -27,6 +30,8 @@ import { PaymentService } from './payment.service';
     TransferService,
     ExchangeRateService,
     ReconciliationService,
+    BillService,
+    PaymentVerificationService,
   ],
   // LedgerService is exported so Income, Expense, Payroll and Tutor Payment modules post through it.
   exports: [InvoiceService, PaymentService, LedgerService, ExchangeRateService],

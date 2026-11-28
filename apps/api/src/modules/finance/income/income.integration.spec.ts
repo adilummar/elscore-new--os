@@ -1,0 +1,293 @@
+/**
+ * Income integration tests against a REAL PostgreSQL database.
+ * Skipped unless FINANCE_IT_DATABASE_URL is set (see cash-bank.integration.spec.ts for how to run).
+ * Audit is stubbed (audit rows reference users) and permissions come from a lookup table.
+ */
+import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+
+import { IdGeneratorService } from '../../../common/id-generator/id-generator.service';
+import { PrismaService } from '../../../common/prisma/prisma.service';
+import { AccountService } from '../cash-bank/account.service';
+import { ExchangeRateService } from '../cash-bank/exchange-rate.service';
+import { LedgerService } from '../cash-bank/ledger.service';
+
+import { BillService } from './bill.service';
+import { CreateBillDto } from './dto/income.dto';
+import { PaymentVerificationService } from './payment-verification.service';
+
+const url = process.env.FINANCE_IT_DATABASE_URL;
+const describeDb = url ? describe : describe.skip;
+
+describeDb('Income (real database)', () => {
+  let prisma: PrismaService;
+  let bills: BillService;
+  let income: PaymentVerificationService;
+  let accounts: AccountService;
+
+  const run = Date.now().toString(36) + 'i';
+  const perms: Record<string, string[]> = {};
+  let seller: string;
+  let exec: string;
+  let manager: string;
+  let outsider: string;
+  let studentId: string;
+  let aed: string;
+  let inr: string;
+  let seq = 0;
+  const TODAY = new Date().toISOString().slice(0, 10);
+
+  const newUser = async (label: string, p: string[]) => {
+    const u = await prisma.user.create({ data: { email: `${label}-${run}@it.test`, passwordHash: 'x' } });
+    perms[u.id] = p;
+    return u.id;
+  };
+
+  const billDto = (over: Partial<CreateBillDto> = {}): CreateBillDto => ({
+    studentId,
+    department: 'SALES',
+    billType: 'NEW_SALE',
+    productName: `Package ${++seq}`,
+    currency: 'AED',
+    dueDate: '2099-01-01',
+    discountAmount: '100.00',
+    lineItems: [
+      { type: 'REGISTRATION_FEE', description: 'Registration', quantity: 1, unitAmount: '200.00' },
+      { type: 'TUITION', description: '10 hours', quantity: 1, unitAmount: '1000.00' },
+    ],
+    ...over,
+  });
+
+  const submit = (billId: string, amount: string, by = seller) =>
+    income.submit(billId, { amountReceived: amount, paymentDate: TODAY, paymentMethod: 'Bank transfer', transactionReference: `TX-${++seq}`, idempotencyKey: `${run}-${++seq}` }, by);
+
+  const creditFor = async (invoiceId: string) =>
+    (await prisma.targetCreditLedger.aggregate({ where: { invoiceId }, _sum: { amount: true } }))._sum.amount?.toFixed(2) ?? '0.00';
+
+  beforeAll(async () => {
+    process.env.DATABASE_URL = url;
+    prisma = new PrismaService();
+    await prisma.$connect();
+    const audit = { recordInTx: jest.fn(), record: jest.fn() } as never;
+    const rbac = { getPermissionsForUser: (id: string) => Promise.resolve(new Set(perms[id] ?? [])) } as never;
+    const ids = new IdGeneratorService(prisma);
+    const ledger = new LedgerService(prisma, ids, audit);
+    accounts = new AccountService(prisma, ids, audit, ledger, new ExchangeRateService(prisma, audit));
+    bills = new BillService(prisma, ids, audit, rbac);
+    income = new PaymentVerificationService(prisma, ids, audit, ledger, bills);
+
+    seller = await newUser('seller', ['finance.bill.create.sales', 'finance.bill.update', 'finance.submission.create']);
+    exec = await newUser('exec', ['finance.bill.read.all', 'finance.submission.read', 'finance.submission.verify']);
+    manager = await newUser('manager', ['finance.bill.read.all', 'finance.bill.cancel', 'finance.collection.reverse']);
+    outsider = await newUser('outsider', []);
+
+    const lead = await prisma.lead.create({
+      data: { businessId: `LED-${run}`, firstName: 'Parent', primaryPhone: `+971${Date.now()}`, source: 'GOOGLE', creationChannel: 'SALES_HEAD', createdByUserId: seller, assignedToUserId: seller },
+    });
+    const student = await prisma.student.create({ data: { businessId: `STU-${run}`, leadId: lead.id, firstName: 'Ayaan' } });
+    studentId = student.id;
+
+    const open = { type: 'BANK' as const, openingBalance: '0.00', openingBalanceDate: '2026-01-01' };
+    aed = (await accounts.create({ name: `INC ${run} AED`, currency: 'AED', ...open }, exec)).id;
+    inr = (await accounts.create({ name: `INC ${run} INR`, currency: 'INR', ...open }, exec)).id;
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  describe('bills', () => {
+    it('are created by the department that owns them, with calculated status and scoped visibility', async () => {
+      const bill = await bills.create(billDto(), seller);
+      expect(bill.total.toFixed(2)).toBe('1100.00');
+      expect(bill.paymentStatus).toBe('UNPAID');
+      expect(bill.sourceDepartment).toBe('SALES');
+
+      await expect(bills.get(bill.id, outsider)).rejects.toBeInstanceOf(NotFoundException);
+      expect((await bills.get(bill.id, exec)).businessId).toBe(bill.businessId);
+      expect((await bills.list({ search: bill.businessId }, outsider)).data).toHaveLength(0);
+      expect((await bills.list({ search: bill.businessId }, seller)).data).toHaveLength(1);
+
+      await expect(bills.create(billDto({ department: 'ACADEMICS' }), seller)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(bills.create(billDto(), exec)).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('enforce the recurring tuition rules: month, hours, one bill per student, month and product', async () => {
+      perms[seller] = [...perms[seller], 'finance.bill.create.academics'];
+      const base = billDto({ department: 'ACADEMICS', billType: 'RECURRING_TUITION', productName: `Tuition ${run}`, lineItems: [{ type: 'TUITION', description: 'Nov', quantity: 1, unitAmount: '800.00' }], discountAmount: undefined });
+      await expect(bills.create({ ...base, hoursPurchased: '8' }, seller)).rejects.toThrow(/billing month/);
+      await expect(bills.create({ ...base, billingMonth: '2026-11' }, seller)).rejects.toThrow(/hours/);
+      const first = await bills.create({ ...base, billingMonth: '2026-11', hoursPurchased: '8' }, seller);
+      await expect(bills.create({ ...base, billingMonth: '2026-11', hoursPurchased: '8' }, seller)).rejects.toBeInstanceOf(ConflictException);
+      // A different month, or a different product, is a separate bill
+      await expect(bills.create({ ...base, billingMonth: '2026-12', hoursPurchased: '8' }, seller)).resolves.toBeDefined();
+      await expect(bills.create({ ...base, productName: `Spoken Arabic ${run}`, billingMonth: '2026-11', hoursPurchased: '4' }, seller)).resolves.toBeDefined();
+      // Cancelling frees the slot
+      await bills.cancel(first.id, { reason: 'Created by mistake' }, manager);
+      await expect(bills.create({ ...base, billingMonth: '2026-11', hoursPurchased: '8' }, seller)).resolves.toBeDefined();
+    });
+
+    it('can be corrected with a reason; the revision changes and cannot drop below what is paid', async () => {
+      const bill = await bills.create(billDto(), seller);
+      const edited = await bills.update(bill.id, { reason: 'Wrong discount', discountAmount: '200.00' }, seller);
+      expect(edited.total.toFixed(2)).toBe('1000.00');
+      expect(edited.revision).toBe(2);
+      await expect(bills.update(bill.id, { reason: 'x', discountAmount: '0.00' }, outsider)).rejects.toBeInstanceOf(ForbiddenException);
+
+      const sub = await submit(bill.id, '600.00');
+      await income.verify(sub.id, { accountId: aed, confirmBillChange: true }, exec);
+      await expect(bills.update(bill.id, { reason: 'Too low', lineItems: [{ type: 'TUITION', description: 'x', quantity: 1, unitAmount: '500.00' }], discountAmount: '0.00' }, seller)).rejects.toThrow(/already has 600.00 paid/);
+    });
+  });
+
+  describe('verifying payments', () => {
+    it('creates the collection, posts to the ledger, issues a receipt, updates the bill and credits sales target', async () => {
+      const bill = await bills.create(billDto(), seller);
+      const before = Number((await accounts.get(aed)).balance);
+
+      const sub = await submit(bill.id, '600.00');
+      const queue = await income.list({ status: 'PENDING_VERIFICATION' });
+      expect(queue.data.some((s: { id: string }) => s.id === sub.id)).toBe(true);
+      // Nothing counts until verified
+      expect(Number((await accounts.get(aed)).balance)).toBe(before);
+      expect((await bills.get(bill.id, seller)).paymentStatus).toBe('UNPAID');
+
+      const result = await income.verify(sub.id, { accountId: aed }, exec);
+      expect(result.collection.amount.toFixed(2)).toBe('600.00');
+      expect(result.receipt.isValid).toBe(true);
+      expect(Number((await accounts.get(aed)).balance)).toBe(before + 600);
+
+      const after = await bills.get(bill.id, seller);
+      expect(after.paymentStatus).toBe('PARTIALLY_PAID');
+      expect(after.amountPaid.toFixed(2)).toBe('600.00');
+      expect(after.outstanding.toFixed(2)).toBe('500.00');
+
+      const entry = await prisma.ledgerEntry.findUniqueOrThrow({ where: { id: result.collection.ledgerEntryId } });
+      expect(entry.sourceModule).toBe('INCOME');
+      expect(entry.direction).toBe('MONEY_IN');
+      // Registration fee (200) earns no credit: 600 paid -> 400 credited to the lead owner
+      expect(await creditFor(bill.id)).toBe('400.00');
+
+      // Pay the rest: bill is Paid and total credit is capped at total minus registration fee (900)
+      const rest = await submit(bill.id, '500.00');
+      await income.verify(rest.id, { accountId: aed }, exec);
+      expect((await bills.get(bill.id, seller)).paymentStatus).toBe('PAID');
+      expect(await creditFor(bill.id)).toBe('900.00');
+    });
+
+    it('lets only one of two simultaneous verifications through', async () => {
+      const bill = await bills.create(billDto(), seller);
+      const sub = await submit(bill.id, '300.00');
+      const results = await Promise.allSettled([income.verify(sub.id, { accountId: aed }, exec), income.verify(sub.id, { accountId: aed }, exec)]);
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      expect(await prisma.collection.count({ where: { invoiceId: bill.id } })).toBe(1);
+      expect((await bills.get(bill.id, seller)).amountPaid.toFixed(2)).toBe('300.00');
+    });
+
+    it('never lets verified money exceed the bill, even with two pending submissions', async () => {
+      const bill = await bills.create(billDto(), seller);
+      const a = await submit(bill.id, '700.00');
+      const b = await submit(bill.id, '700.00');
+      await income.verify(a.id, { accountId: aed }, exec);
+      await expect(income.verify(b.id, { accountId: aed }, exec)).rejects.toThrow(/Only 400.00 is still owed/);
+      // The failed verification left the submission untouched, so Finance can return it
+      expect((await prisma.paymentSubmission.findUniqueOrThrow({ where: { id: b.id } })).verification).toBe('PENDING_VERIFICATION');
+      await expect(submit(bill.id, '900.00')).rejects.toThrow(/still owed/);
+    });
+
+    it('requires proof, a different verifier, a matching-currency active account', async () => {
+      const bill = await bills.create(billDto(), seller);
+      await expect(
+        income.submit(bill.id, { amountReceived: '100.00', paymentDate: TODAY, paymentMethod: 'Cash', idempotencyKey: `${run}-nop` }, seller),
+      ).rejects.toThrow(/proof/);
+
+      const sub = await submit(bill.id, '100.00');
+      await expect(income.verify(sub.id, { accountId: aed }, seller)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(income.verify(sub.id, { accountId: inr }, exec)).rejects.toThrow(/choose a AED account/);
+      expect(await prisma.collection.count({ where: { invoiceId: bill.id } })).toBe(0);
+    });
+
+    it('is idempotent on retry and refuses a reused key for a different payment', async () => {
+      const bill = await bills.create(billDto(), seller);
+      const dto = { amountReceived: '50.00', paymentDate: TODAY, paymentMethod: 'UPI', transactionReference: 'UPI-1', idempotencyKey: `${run}-idem` };
+      const first = await income.submit(bill.id, dto, seller);
+      expect((await income.submit(bill.id, dto, seller)).id).toBe(first.id);
+      await expect(income.submit(bill.id, { ...dto, amountReceived: '60.00' }, seller)).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('supports return, correction and resubmission by the submitter only', async () => {
+      const bill = await bills.create(billDto(), seller);
+      const sub = await submit(bill.id, '100.00');
+      await income.returnToSubmitter(sub.id, 'Reference is missing a digit', exec);
+      await expect(income.verify(sub.id, { accountId: aed }, exec)).rejects.toBeInstanceOf(ConflictException);
+
+      await expect(
+        income.resubmit(sub.id, { amountReceived: '100.00', paymentDate: TODAY, paymentMethod: 'UPI', transactionReference: 'FIXED' }, outsider),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      const again = await income.resubmit(sub.id, { amountReceived: '100.00', paymentDate: TODAY, paymentMethod: 'UPI', transactionReference: 'FIXED' }, seller);
+      expect(again.verification).toBe('PENDING_VERIFICATION');
+      await expect(income.verify(sub.id, { accountId: aed }, exec)).resolves.toBeDefined();
+    });
+
+    it('asks Finance to re-check when the bill changed after submission', async () => {
+      const bill = await bills.create(billDto(), seller);
+      const sub = await submit(bill.id, '100.00');
+      await bills.update(bill.id, { reason: 'Fee correction', discountAmount: '150.00' }, seller);
+
+      const queue = await income.list({ status: 'PENDING_VERIFICATION' });
+      expect((queue.data as Array<{ id: string; billChanged: boolean }>).find((s) => s.id === sub.id)?.billChanged).toBe(true);
+      await expect(income.verify(sub.id, { accountId: aed }, exec)).rejects.toThrow(/edited after/);
+      await expect(income.verify(sub.id, { accountId: aed, confirmBillChange: true }, exec)).resolves.toBeDefined();
+    });
+  });
+
+  describe('corrections', () => {
+    it('reversing a collection restores the bill, voids the receipt, reverses the ledger and takes back credit', async () => {
+      const bill = await bills.create(billDto(), seller);
+      const sub = await submit(bill.id, '600.00');
+      const { collection, receipt } = await income.verify(sub.id, { accountId: aed }, exec);
+      const balanceAfterPayment = (await accounts.get(aed)).balance;
+
+      await income.reverseCollection(collection.id, { reason: 'Bounced transfer' }, manager);
+
+      const after = await bills.get(bill.id, seller);
+      expect(after.amountPaid.toFixed(2)).toBe('0.00');
+      expect(after.paymentStatus).toBe('UNPAID');
+      expect((await prisma.receipt.findUniqueOrThrow({ where: { id: receipt.id } })).isValid).toBe(false);
+      expect(Number((await accounts.get(aed)).balance)).toBe(Number(balanceAfterPayment) - 600);
+      expect(await creditFor(bill.id)).toBe('0.00');
+      await expect(income.reverseCollection(collection.id, { reason: 'again' }, manager)).rejects.toBeInstanceOf(ConflictException);
+
+      // The bill can be paid again afterwards, and credit is awarded again
+      const retry = await submit(bill.id, '600.00');
+      await income.verify(retry.id, { accountId: aed }, exec);
+      expect(await creditFor(bill.id)).toBe('400.00');
+    });
+
+    it('cancelling needs no verified or pending payments, and a cancelled bill takes no payments', async () => {
+      const paid = await bills.create(billDto(), seller);
+      const sub = await submit(paid.id, '100.00');
+      await expect(bills.cancel(paid.id, { reason: 'Customer left' }, manager)).rejects.toThrow(/waiting to be verified/);
+      await income.verify(sub.id, { accountId: aed }, exec);
+      await expect(bills.cancel(paid.id, { reason: 'Customer left' }, manager)).rejects.toThrow(/verified payments/);
+
+      const unpaid = await bills.create(billDto(), seller);
+      const cancelled = await bills.cancel(unpaid.id, { reason: 'Duplicate' }, manager);
+      expect(cancelled.paymentStatus).toBe('CANCELLED');
+      await expect(submit(unpaid.id, '10.00')).rejects.toThrow(/cancelled/);
+      await expect(bills.update(unpaid.id, { reason: 'x', dueDate: '2099-02-01' }, seller)).rejects.toThrow(/cancelled/);
+    });
+  });
+
+  describe('database protection', () => {
+    it('refuses edits to a collection and to a verified submission, and deletes of either', async () => {
+      const bill = await bills.create(billDto(), seller);
+      const sub = await submit(bill.id, '100.00');
+      const { collection } = await income.verify(sub.id, { accountId: aed }, exec);
+
+      await expect(prisma.collection.update({ where: { id: collection.id }, data: { amount: 1 } })).rejects.toThrow(/immutable/);
+      await expect(prisma.collection.delete({ where: { id: collection.id } })).rejects.toThrow(/cannot be deleted/);
+      await expect(prisma.paymentSubmission.update({ where: { id: sub.id }, data: { amountReceived: 1 } })).rejects.toThrow(/verified payment submission/);
+      await expect(prisma.paymentSubmission.delete({ where: { id: sub.id } })).rejects.toThrow(/cannot be deleted/);
+    });
+  });
+});
