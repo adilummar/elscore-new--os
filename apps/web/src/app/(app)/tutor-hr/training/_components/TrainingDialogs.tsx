@@ -31,15 +31,39 @@ function useAction(onDone: Common['onDone'], onClose: Common['onClose']) {
 /** Session 1 conductors are Tutor Coordinators / the Tutor Head; Session 2 conductors are HR. */
 function useConductors(open: boolean, sessionNumber: number) {
   const [staff, setStaff] = useState<any[]>([]);
-  useEffect(() => { if (open) listConductors(sessionNumber).then((r) => setStaff(r.ok ? r.data : [])); }, [open, sessionNumber]);
-  return staff;
+  const [problem, setProblem] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    setLoaded(false); setProblem(null);
+    listConductors(sessionNumber).then((r) => {
+      setStaff(r.ok ? r.data : []);
+      setProblem(r.ok ? null : r.message);
+      setLoaded(true);
+    });
+  }, [open, sessionNumber]);
+  return { staff, problem, loaded };
+}
+/** Explains an empty or failed conductor list instead of leaving a silent, empty dropdown. */
+function ConductorNote({ sessionNumber, loaded, problem, count }: { sessionNumber: number; loaded: boolean; problem: string | null; count: number }) {
+  if (problem) return <p className="text-xs text-red-700">Could not load staff ({problem}). Close and reopen this dialog to retry.</p>;
+  if (loaded && count === 0) {
+    return (
+      <p className="text-xs text-amber-700">
+        {sessionNumber === 1
+          ? "No active user has the Tutor Coordinator, Tutor Head, HR Manager or HR Executive role. Assign one of these roles to a staff member first."
+          : "No active user has the HR Manager or HR Executive role. Assign one of these roles to a staff member first."}
+      </p>
+    );
+  }
+  return null;
 }
 const staffLabel = (s: any) => (s.name === s.email ? s.email : `${s.name} (${s.email})`);
 
 // ── Schedule (Head) ──
 export function ScheduleSessionDialog(c: Common) {
   const [num, setNum] = useState('1');
-  const staff = useConductors(c.isOpen, Number(num));
+  const { staff, problem, loaded } = useConductors(c.isOpen, Number(num));
   const [when, setWhen] = useState('');
   const [who, setWho] = useState('');
   const { busy, error, exec } = useAction(c.onDone, c.onClose);
@@ -54,11 +78,12 @@ export function ScheduleSessionDialog(c: Common) {
         </Select>
       </Field>
       <Field label="Date and time" required><Input type="datetime-local" required min={toLocalInput()} value={when} onChange={(e) => setWhen(e.target.value)} /></Field>
-      <Field label="Conducted by" required hint={num === '1' ? 'Session 1: a Tutor Coordinator or the Tutor Head.' : 'Session 2: the HR Department.'}>
+      <Field label="Conducted by" required hint={num === '1' ? 'Session 1: a Tutor Coordinator, the Tutor Head or the HR Department.' : 'Session 2: the HR Department.'}>
         <Select required value={who} onChange={(e) => setWho(e.target.value)}>
           <option value="">Select staff member</option>
           {staff.map((s) => <option key={s.id} value={s.id}>{staffLabel(s)}</option>)}
         </Select>
+        <ConductorNote sessionNumber={Number(num)} loaded={loaded} problem={problem} count={staff.length} />
       </Field>
     </ActionDialog>
   );
@@ -66,7 +91,7 @@ export function ScheduleSessionDialog(c: Common) {
 
 // ── Reschedule (Head) ──
 export function RescheduleSessionDialog({ session, ...c }: Common & { session: any }) {
-  const staff = useConductors(c.isOpen, session.sessionNumber);
+  const { staff, problem, loaded } = useConductors(c.isOpen, session.sessionNumber);
   const [when, setWhen] = useState(toLocalInput(session.scheduledAt));
   const [who, setWho] = useState(session.conductorUserId);
   const [reason, setReason] = useState('');
@@ -83,6 +108,7 @@ export function RescheduleSessionDialog({ session, ...c }: Common & { session: a
         <Select value={who} onChange={(e) => setWho(e.target.value)}>
           {staff.map((s) => <option key={s.id} value={s.id}>{staffLabel(s)}</option>)}
         </Select>
+        <ConductorNote sessionNumber={session.sessionNumber} loaded={loaded} problem={problem} count={staff.length} />
       </Field>
       <Field label="Reason" required><textarea rows={2} maxLength={1000} className={textareaClass} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
     </ActionDialog>

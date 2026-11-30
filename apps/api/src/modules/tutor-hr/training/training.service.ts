@@ -61,7 +61,7 @@ export class TrainingService {
     return `${l.firstName} ${l.lastName}`.trim() || l.businessId;
   }
 
-  /** Session 1: a Tutor Coordinator or the Tutor Head. Session 2: HR Manager or HR Executive. */
+  /** Session 1: a Tutor Coordinator, the Tutor Head or HR. Session 2: HR Manager or HR Executive. */
   private async assertConductor(userId: string, sessionNumber: number) {
     const roles = SESSION_CONDUCTOR_ROLES[sessionNumber] ?? [];
     const u = await this.prisma.user.findFirst({
@@ -70,7 +70,7 @@ export class TrainingService {
     });
     if (!u) {
       throw new BadRequestException(sessionNumber === 1
-        ? 'Session 1 is conducted by a Tutor Coordinator or the Tutor Head'
+        ? 'Session 1 is conducted by a Tutor Coordinator, the Tutor Head or the HR Department (HR Manager or HR Executive)'
         : 'Session 2 is conducted by the HR Department (HR Manager or HR Executive)');
     }
   }

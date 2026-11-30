@@ -63,7 +63,7 @@ describe('TrainingService', () => {
       const two = build();
       await two.svc.createSession({ sessionNumber: 2, scheduledAt: future(), conductorUserId: 'hr' }, 'head');
       expect(two.prisma.user.findFirst.mock.calls[0][0].where.userRoles.some.role.code.in).toEqual(['HR_MANAGER', 'HR_EXECUTIVE']);
-      await expect(build({ conductorOk: false }).svc.createSession({ sessionNumber: 1, scheduledAt: future(), conductorUserId: 'hr' }, 'head')).rejects.toThrow(/Tutor Coordinator or the Tutor Head/);
+      await expect(build({ conductorOk: false }).svc.createSession({ sessionNumber: 1, scheduledAt: future(), conductorUserId: 'hr' }, 'head')).rejects.toThrow(/Tutor Coordinator, the Tutor Head or the HR Department/);
     });
     it('reschedule keeps the earlier time and conductor in history', async () => {
       const { svc, tx } = build({ session: session({ scheduledAt: new Date(Date.now() + 3_600_000) }) });
