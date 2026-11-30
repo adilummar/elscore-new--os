@@ -33,7 +33,17 @@ export default function RegisterLeadPage() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
-  useEffect(() => { getSources().then((r) => r.ok && setSources(r.data)); }, []);
+  const [sourcesState, setSourcesState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [sourcesError, setSourcesError] = useState<string | null>(null);
+
+  const loadSources = () => {
+    setSourcesState('loading'); setSourcesError(null);
+    getSources().then((r) => {
+      if (r.ok) { setSources(r.data); setSourcesState('ready'); }
+      else { setSourcesError(r.message); setSourcesState('error'); }
+    });
+  };
+  useEffect(loadSources, []);
 
   const parsed = splitPhone(phone);
 
@@ -121,7 +131,19 @@ export default function RegisterLeadPage() {
                   <option value="">Select source</option>
                   {sources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </Select>
-                {sources.length === 0 && <p className="text-xs text-amber-700">No lead sources are configured yet. A Tutor Head must add them in Hiring settings.</p>}
+                {sourcesState === 'error' && (
+                  <p className="text-xs text-red-700">
+                    Could not load lead sources{sourcesError ? ` (${sourcesError})` : ''}.{' '}
+                    <button type="button" className="underline font-medium" onClick={loadSources}>Try again</button>
+                  </p>
+                )}
+                {sourcesState === 'ready' && sources.length === 0 && (
+                  <p className="text-xs text-amber-700">
+                    No lead sources are configured yet.{' '}
+                    <Link href="/tutor-hr/hiring/settings" className="underline font-medium">Add them in Hiring settings</Link>
+                    {' '}(Tutor Head), then return here.
+                  </p>
+                )}
               </Field>
               <Field label="Lead date" required htmlFor="leadDate">
                 <Input id="leadDate" type="date" required max={todayLocal()} value={leadDate} onChange={(e) => setLeadDate(e.target.value)} />
