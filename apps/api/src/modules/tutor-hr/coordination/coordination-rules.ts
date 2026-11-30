@@ -49,8 +49,8 @@ export function assertObservation(o: { observedAt: Date; positiveFeedback?: stri
   }
 }
 
-/** Training conductors (confirmed): Session 1 by a Tutor Coordinator or the Tutor Head; Session 2 by HR. */
+/** Training conductors: Session 1 by a Tutor Coordinator, the Tutor Head or HR; Session 2 by HR. */
 export const SESSION_CONDUCTOR_ROLES: Record<number, string[]> = {
-  1: ['TUTOR_COORDINATOR', 'TUTOR_HEAD'],
+  1: ['TUTOR_COORDINATOR', 'TUTOR_HEAD', 'HR_MANAGER', 'HR_EXECUTIVE'],
   2: ['HR_MANAGER', 'HR_EXECUTIVE'],
 };

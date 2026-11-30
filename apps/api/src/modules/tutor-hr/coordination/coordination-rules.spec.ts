@@ -39,7 +39,7 @@ describe('coordination rules', () => {
   });
 
   it('Session 1 is conducted by coordinators or the Tutor Head; Session 2 by HR', () => {
-    expect(SESSION_CONDUCTOR_ROLES[1]).toEqual(['TUTOR_COORDINATOR', 'TUTOR_HEAD']);
+    expect(SESSION_CONDUCTOR_ROLES[1]).toEqual(['TUTOR_COORDINATOR', 'TUTOR_HEAD', 'HR_MANAGER', 'HR_EXECUTIVE']);
     expect(SESSION_CONDUCTOR_ROLES[2]).toEqual(['HR_MANAGER', 'HR_EXECUTIVE']);
   });
 });
