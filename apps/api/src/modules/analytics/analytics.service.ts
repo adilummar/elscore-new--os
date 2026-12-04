@@ -41,11 +41,14 @@ export class AnalyticsService {
         }
       }),
       // Actual Collections (Period)
-      this.prisma.payment.aggregate({
+      // Verified collections only (net of reversals). AED is the dashboard's reporting currency until the
+      // Finance reports convert other currencies with a recorded exchange rate.
+      this.prisma.collection.aggregate({
         _sum: { amount: true },
         where: {
-          status: 'SUCCESS',
-          ...(dateFilter && { receivedAt: dateFilter })
+          status: 'POSTED',
+          currency: 'AED',
+          ...(dateFilter && { collectedAt: dateFilter })
         }
       }),
       // Active Employees (Current state)
@@ -251,19 +254,20 @@ export class AnalyticsService {
     } : undefined;
 
     const [periodCollections, outstanding] = await Promise.all([
-      this.prisma.payment.aggregate({
+      this.prisma.collection.aggregate({
         _sum: { amount: true },
-        where: { status: 'SUCCESS', ...(dateFilter && { receivedAt: dateFilter }) }
+        where: { status: 'POSTED', currency: 'AED', ...(dateFilter && { collectedAt: dateFilter }) }
       }),
-      this.prisma.installment.aggregate({
-        _sum: { amount: true },
-        where: { status: 'PENDING' } // Outstanding is current state
+      this.prisma.invoice.aggregate({
+        _sum: { outstanding: true },
+        // Outstanding is current state: what customers still owe on live bills.
+        where: { status: { in: ['ISSUED', 'PARTIALLY_PAID'] }, currency: 'AED' }
       })
     ]);
 
     return {
       periodCollections: periodCollections._sum?.amount ? Number(periodCollections._sum.amount) : 0,
-      outstanding: outstanding._sum?.amount ? Number(outstanding._sum.amount) : 0
+      outstanding: outstanding._sum?.outstanding ? Number(outstanding._sum.outstanding) : 0
     };
   }
 

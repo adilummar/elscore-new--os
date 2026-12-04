@@ -55,6 +55,20 @@ export const SEQUENCE_DEFINITIONS: readonly SequenceDefinition[] = [
   { entityType: 'GOL', prefix: 'GOL', padding: 4 }, // Employee Goal
   { entityType: 'REV', prefix: 'REV', padding: 4 }, // Performance Review
   { entityType: 'PIP', prefix: 'PIP', padding: 4 }, // Performance Improvement Plan
+
+  { entityType: 'FAC', prefix: 'FAC', padding: 4 }, // Finance account
+  { entityType: 'LDG', prefix: 'LDG', padding: 6 }, // Ledger entry
+  { entityType: 'TRF', prefix: 'TRF', padding: 4 }, // Fund transfer
+  { entityType: 'SUB', prefix: 'SUB', padding: 4 }, // Payment submission
+  { entityType: 'COL', prefix: 'COL', padding: 4 }, // Collection
+  { entityType: 'STM', prefix: 'STM', padding: 4 }, // Bank statement
+  { entityType: 'UBO', prefix: 'UBO', padding: 4 }, // Unbilled outstanding
+  { entityType: 'EXP', prefix: 'EXP', padding: 4 }, // Expense
+  { entityType: 'EPY', prefix: 'EPY', padding: 4 }, // Expense payment
+  { entityType: 'TPS', prefix: 'TPS', padding: 4 }, // Tutor payment statement
+  { entityType: 'PRN', prefix: 'PRN', padding: 4 }, // Finance payroll run
+  { entityType: 'ADV', prefix: 'ADV', padding: 4 }, // Salary advance
+  { entityType: 'RFD', prefix: 'RFD', padding: 4 }, // Collection refund
 ];
 
 export interface SequenceUpsertArgs {

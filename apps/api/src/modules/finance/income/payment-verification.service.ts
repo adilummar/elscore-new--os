@@ -1,0 +1,406 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  CollectionStatus,
+  FinanceAccountStatus,
+  InvoiceStatus,
+  LedgerSourceModule,
+  Prisma,
+  VerificationStatus,
+} from '@prisma/client';
+
+import { AuditService } from '../../../common/audit/audit.service';
+import { IdGeneratorService } from '../../../common/id-generator/id-generator.service';
+import { paginate } from '../../../common/pagination/paginate.util';
+import { PrismaService, PrismaTxClient } from '../../../common/prisma/prisma.service';
+import { LedgerService } from '../cash-bank/ledger.service';
+
+import { BillService } from './bill.service';
+import {
+  ListSubmissionsQueryDto,
+  ResubmitPaymentDto,
+  ReverseCollectionDto,
+  SubmitPaymentDto,
+  VerifyPaymentDto,
+} from './dto/income.dto';
+import { lockBill, recomputeBill } from './income.util';
+
+const startOfDay = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+
+/**
+ * Sales/Academics submit payment proof; Finance verifies it. Only a verified submission becomes an
+ * official Collection: that is the one moment money counts, posts to the ledger and earns a receipt.
+ * Bill amounts are always recalculated from collections (never typed).
+ */
+@Injectable()
+export class PaymentVerificationService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly idGenerator: IdGeneratorService,
+    private readonly audit: AuditService,
+    private readonly ledger: LedgerService,
+    private readonly bills: BillService,
+  ) {}
+
+  // ── Submit ──────────────────────────────────────────────────────────────────
+
+  async submit(billId: string, dto: SubmitPaymentDto, userId: string) {
+    const access = await this.bills.accessFor(userId);
+    const bill = await this.prisma.invoice.findUnique({ where: { id: billId } });
+    if (!bill || bill.billType === null || !this.bills.canSee(bill, access)) throw new NotFoundException('Bill not found');
+
+    const amount = new Prisma.Decimal(dto.amountReceived);
+    this.assertSubmission(dto);
+    if (bill.status === InvoiceStatus.VOIDED) throw new BadRequestException('This bill is cancelled');
+    if (amount.lte(0)) throw new BadRequestException('Amount must be greater than zero');
+    if (amount.gt(bill.outstanding)) {
+      throw new BadRequestException(`This is more than the ${bill.outstanding.toFixed(2)} still owed on the bill`);
+    }
+
+    const existing = await this.prisma.paymentSubmission.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
+    if (existing) {
+      if (existing.invoiceId !== billId || !existing.amountReceived.equals(amount)) {
+        throw new ConflictException('This key was already used for a different payment submission');
+      }
+      return existing;
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const businessId = await this.idGenerator.nextIdInTx(tx, 'SUB');
+      const submission = await tx.paymentSubmission.create({
+        data: {
+          businessId,
+          invoiceId: billId,
+          submittedBy: userId,
+          currency: bill.currency,
+          amountReceived: amount,
+          paymentDate: new Date(dto.paymentDate),
+          paymentMethod: dto.paymentMethod.trim(),
+          receivedInto: dto.receivedInto ?? null,
+          transactionReference: dto.transactionReference?.trim() || null,
+          evidenceUrl: dto.evidenceUrl?.trim() || null,
+          billRevision: bill.revision,
+          idempotencyKey: dto.idempotencyKey,
+        },
+      });
+      await this.audit.recordInTx(tx, {
+        entityType: 'PAYMENT_SUBMISSION',
+        entityId: submission.id,
+        action: 'PAYMENT_SUBMITTED',
+        actorUserId: userId,
+        newValue: { businessId, bill: bill.businessId, amount: amount.toFixed(2), currency: bill.currency },
+      });
+      return submission;
+    });
+  }
+
+  /** The submitter fixes a RETURNED submission and sends it back to Finance. */
+  async resubmit(id: string, dto: ResubmitPaymentDto, userId: string) {
+    this.assertSubmission(dto);
+    const amount = new Prisma.Decimal(dto.amountReceived);
+    return this.prisma.$transaction(async (tx) => {
+      const submission = await tx.paymentSubmission.findUnique({ where: { id }, include: { invoice: true } });
+      if (!submission) throw new NotFoundException('Submission not found');
+      if (submission.submittedBy !== userId) throw new ForbiddenException('Only the person who submitted this can correct it');
+      if (submission.verification !== VerificationStatus.RETURNED) throw new ConflictException('Only returned submissions can be corrected');
+      if (submission.invoice.status === InvoiceStatus.VOIDED) throw new BadRequestException('This bill is cancelled');
+      if (amount.lte(0) || amount.gt(submission.invoice.outstanding)) {
+        throw new BadRequestException(`Amount must be between 0.01 and the ${submission.invoice.outstanding.toFixed(2)} still owed`);
+      }
+      const updated = await tx.paymentSubmission.update({
+        where: { id },
+        data: {
+          amountReceived: amount,
+          paymentDate: new Date(dto.paymentDate),
+          paymentMethod: dto.paymentMethod.trim(),
+          receivedInto: dto.receivedInto ?? submission.receivedInto,
+          transactionReference: dto.transactionReference?.trim() || null,
+          evidenceUrl: dto.evidenceUrl?.trim() || null,
+          billRevision: submission.invoice.revision,
+          verification: VerificationStatus.PENDING_VERIFICATION,
+          verificationNote: null,
+        },
+      });
+      await this.audit.recordInTx(tx, {
+        entityType: 'PAYMENT_SUBMISSION',
+        entityId: id,
+        action: 'PAYMENT_RESUBMITTED',
+        actorUserId: userId,
+      });
+      return updated;
+    });
+  }
+
+  // ── Finance review ──────────────────────────────────────────────────────────
+
+  /**
+   * Without a status this is the verification queue: pending only, oldest first. With one (or ALL) it is
+   * the payments list: newest first, filtered by who submitted, who verified, when and where it was paid.
+   */
+  async list(query: ListSubmissionsQueryDto) {
+    const queue = !query.status;
+    const and: Prisma.PaymentSubmissionWhereInput[] = [];
+    if (queue) and.push({ verification: VerificationStatus.PENDING_VERIFICATION });
+    else if (query.status !== 'ALL') and.push({ verification: query.status });
+    if (query.submittedBy) and.push({ submittedBy: query.submittedBy });
+    if (query.verifiedBy) and.push({ verifiedBy: query.verifiedBy });
+    if (query.receivedInto) and.push({ receivedInto: query.receivedInto });
+    if (query.department) and.push({ invoice: { sourceDepartment: query.department } });
+    if (query.from || query.to) {
+      if (query.from && query.to && query.from > query.to) throw new BadRequestException('The start date is after the end date');
+      const end = query.to ? new Date(`${query.to}T00:00:00`) : null;
+      end?.setDate(end.getDate() + 1);
+      and.push({ submittedAt: { ...(query.from ? { gte: new Date(`${query.from}T00:00:00`) } : {}), ...(end ? { lt: end } : {}) } });
+    }
+    if (query.search?.trim()) {
+      const q = query.search.trim();
+      and.push({
+        OR: [
+          { businessId: { contains: q, mode: 'insensitive' } },
+          { transactionReference: { contains: q, mode: 'insensitive' } },
+          { invoice: { businessId: { contains: q, mode: 'insensitive' } } },
+          { invoice: { student: { firstName: { contains: q, mode: 'insensitive' } } } },
+          { invoice: { student: { lastName: { contains: q, mode: 'insensitive' } } } },
+        ],
+      });
+    }
+    const page = await paginate(this.prisma.paymentSubmission as never, {
+      where: { AND: and },
+      orderBy: queue ? [{ submittedAt: 'asc' }, { id: 'asc' }] : [{ submittedAt: 'desc' }, { id: 'desc' }],
+      include: {
+        invoice: {
+          select: {
+            id: true,
+            businessId: true,
+            currency: true,
+            total: true,
+            outstanding: true,
+            dueDate: true,
+            revision: true,
+            productName: true,
+            sourceDepartment: true,
+            student: { select: { id: true, businessId: true, firstName: true, lastName: true } },
+          },
+        },
+      },
+      limit: query.limit,
+      cursor: query.cursor,
+    });
+    const rows = page.data as unknown as Array<{ id: string; submittedBy: string; verifiedBy: string | null; billRevision: number; invoice: { revision: number } }>;
+    const names = await this.bills.names(rows.flatMap((s) => [s.submittedBy, s.verifiedBy ?? '']));
+    return {
+      ...page,
+      data: rows.map((s) => ({
+        ...s,
+        submittedByName: names.get(s.submittedBy) ?? 'Unknown user',
+        verifiedByName: s.verifiedBy ? names.get(s.verifiedBy) ?? 'Unknown user' : null,
+        billChanged: s.billRevision !== s.invoice.revision,
+      })),
+    };
+  }
+
+  /** Verify: creates the official collection, posts the money to the chosen account, and issues the receipt. */
+  async verify(id: string, dto: VerifyPaymentDto, userId: string) {
+    const preview = await this.prisma.paymentSubmission.findUnique({ where: { id } });
+    if (!preview) throw new NotFoundException('Submission not found');
+    if (preview.submittedBy === userId) throw new ForbiddenException('You cannot verify a payment you submitted yourself');
+
+    return this.prisma.$transaction(async (tx) => {
+      await lockBill(tx, preview.invoiceId);
+
+      const claimed = await tx.paymentSubmission.updateMany({
+        where: { id, verification: VerificationStatus.PENDING_VERIFICATION },
+        data: { verification: VerificationStatus.VERIFIED, verifiedBy: userId, verifiedAt: new Date(), verificationNote: dto.note ?? null },
+      });
+      if (claimed.count === 0) throw new ConflictException('This payment was already handled');
+
+      const submission = await tx.paymentSubmission.findUniqueOrThrow({ where: { id } });
+      const bill = await tx.invoice.findUniqueOrThrow({ where: { id: submission.invoiceId }, include: { lineItems: true, student: true } });
+      if (bill.status === InvoiceStatus.VOIDED) throw new BadRequestException('This bill was cancelled');
+      if (submission.billRevision !== bill.revision && !dto.confirmBillChange) {
+        throw new BadRequestException('The bill was edited after this payment was submitted. Re-check the amount, then confirm.');
+      }
+
+      const account = await tx.financeAccount.findUnique({ where: { id: dto.accountId } });
+      if (!account) throw new NotFoundException('Account not found');
+      if (account.status !== FinanceAccountStatus.ACTIVE) throw new BadRequestException('That account is closed');
+      if (account.currency !== bill.currency) {
+        throw new BadRequestException(`This bill is in ${bill.currency}; choose a ${bill.currency} account`);
+      }
+      if (startOfDay(submission.paymentDate) < account.openingBalanceDate) {
+        throw new BadRequestException('The payment date is before this account was opened in the system');
+      }
+
+      const paidSoFar = (await tx.collection.aggregate({ where: { invoiceId: bill.id, status: CollectionStatus.POSTED }, _sum: { amount: true } }))._sum.amount ?? new Prisma.Decimal(0);
+      const stillOwed = bill.total.sub(paidSoFar);
+      if (submission.amountReceived.gt(stillOwed)) {
+        throw new BadRequestException(`Only ${stillOwed.toFixed(2)} is still owed on this bill; this payment is ${submission.amountReceived.toFixed(2)}`);
+      }
+
+      // Money moves here: one ledger entry on the account that actually received it.
+      const entryDate = await this.ledger.firstOpenDate(tx, [account.id], submission.paymentDate);
+      const studentName = [bill.student.firstName, bill.student.lastName].filter(Boolean).join(' ');
+      const entry = await this.ledger.postInTx(tx, {
+        accountId: account.id,
+        direction: 'MONEY_IN',
+        amount: submission.amountReceived,
+        entryDate,
+        description: `Payment for ${bill.businessId} (${studentName})`,
+        sourceModule: LedgerSourceModule.INCOME,
+        sourceRecordType: 'PAYMENT_SUBMISSION',
+        sourceRecordId: submission.id,
+        category: 'COLLECTION',
+        paymentMethod: submission.paymentMethod,
+        bankReference: submission.transactionReference ?? undefined,
+        evidenceRef: submission.evidenceUrl ?? undefined,
+        idempotencyKey: `collection:${submission.id}`,
+        actorUserId: userId,
+      });
+
+      const collection = await tx.collection.create({
+        data: {
+          businessId: await this.idGenerator.nextIdInTx(tx, 'COL'),
+          invoiceId: bill.id,
+          studentId: bill.studentId,
+          submissionId: submission.id,
+          accountId: account.id,
+          ledgerEntryId: entry.id,
+          amount: submission.amountReceived,
+          currency: bill.currency,
+          collectedAt: submission.paymentDate,
+          verifiedBy: userId,
+        },
+      });
+      const updatedBill = await recomputeBill(tx, bill.id);
+      const receipt = await tx.receipt.create({
+        data: { businessId: await this.idGenerator.nextIdInTx(tx, 'RCT'), collectionId: collection.id, amount: collection.amount },
+      });
+      await this.awardTargetCredit(tx, bill, updatedBill.amountPaid, collection.id);
+
+      await this.audit.recordInTx(tx, {
+        entityType: 'COLLECTION',
+        entityId: collection.id,
+        action: 'PAYMENT_VERIFIED',
+        actorUserId: userId,
+        newValue: {
+          collection: collection.businessId,
+          bill: bill.businessId,
+          amount: collection.amount.toFixed(2),
+          account: account.businessId,
+          receipt: receipt.businessId,
+        },
+      });
+      return { collection, receipt, bill: { id: bill.id, businessId: bill.businessId, amountPaid: updatedBill.amountPaid, outstanding: updatedBill.outstanding, status: updatedBill.status } };
+    });
+  }
+
+  /** Reject (not valid) or return (fix and resubmit): both need a reason the submitter can read. */
+  reject(id: string, note: string, userId: string) {
+    return this.finishWithoutPosting(id, VerificationStatus.REJECTED, note, userId, 'PAYMENT_REJECTED');
+  }
+
+  returnToSubmitter(id: string, note: string, userId: string) {
+    return this.finishWithoutPosting(id, VerificationStatus.RETURNED, note, userId, 'PAYMENT_RETURNED');
+  }
+
+  private async finishWithoutPosting(id: string, to: VerificationStatus, note: string, userId: string, action: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.paymentSubmission.updateMany({
+        where: { id, verification: VerificationStatus.PENDING_VERIFICATION },
+        data: { verification: to, verifiedBy: userId, verifiedAt: new Date(), verificationNote: note },
+      });
+      if (claimed.count === 0) throw new ConflictException('This payment was already handled');
+      await this.audit.recordInTx(tx, { entityType: 'PAYMENT_SUBMISSION', entityId: id, action, actorUserId: userId, reason: note });
+      return tx.paymentSubmission.findUniqueOrThrow({ where: { id } });
+    });
+  }
+
+  // ── Reverse a verified collection ───────────────────────────────────────────
+
+  /** Manager correction: reverses the ledger entry, voids the receipt, recalculates the bill and takes back target credit. */
+  async reverseCollection(id: string, dto: ReverseCollectionDto, userId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const collection = await tx.collection.findUnique({ where: { id } });
+      if (!collection) throw new NotFoundException('Collection not found');
+      await lockBill(tx, collection.invoiceId);
+      const liveRefund = await tx.collectionRefund.count({ where: { collectionId: id, status: { in: ['REQUESTED', 'APPROVED'] } } });
+      if (liveRefund > 0) throw new ConflictException('This collection has a refund request or an approved refund. Deal with the refund first.');
+
+      const claimed = await tx.collection.updateMany({
+        where: { id, status: CollectionStatus.POSTED },
+        data: { status: CollectionStatus.REVERSED },
+      });
+      if (claimed.count === 0) throw new ConflictException('This collection is already reversed');
+
+      await this.ledger.reverseInTx(tx, collection.ledgerEntryId, dto.reason, userId);
+      await tx.receipt.updateMany({ where: { collectionId: id }, data: { isValid: false } });
+      const bill = await recomputeBill(tx, collection.invoiceId);
+
+      const credit = await tx.targetCreditLedger.findFirst({ where: { collectionId: id, transactionType: 'PAYMENT' } });
+      if (credit) {
+        await tx.targetCreditLedger.create({
+          data: {
+            salesOwnerId: credit.salesOwnerId,
+            leadId: credit.leadId,
+            studentId: credit.studentId,
+            invoiceId: credit.invoiceId,
+            collectionId: id,
+            amount: credit.amount.neg(),
+            transactionType: 'PAYMENT_REVERSAL',
+          },
+        });
+      }
+      await this.audit.recordInTx(tx, {
+        entityType: 'COLLECTION',
+        entityId: id,
+        action: 'COLLECTION_REVERSED',
+        actorUserId: userId,
+        reason: dto.reason,
+        newValue: { billOutstanding: bill.outstanding.toFixed(2), billStatus: bill.status },
+      });
+      return { id, billOutstanding: bill.outstanding, billStatus: bill.status };
+    });
+  }
+
+  // ── Helpers ─────────────────────────────────────────────────────────────────
+
+  private assertSubmission(dto: { paymentDate: string; transactionReference?: string; evidenceUrl?: string }) {
+    if (!dto.transactionReference?.trim() && !dto.evidenceUrl?.trim()) {
+      throw new BadRequestException('Add a transaction reference or a link to the proof of payment');
+    }
+    if (startOfDay(new Date(dto.paymentDate)) > startOfDay(new Date())) {
+      throw new BadRequestException('The payment date cannot be in the future');
+    }
+  }
+
+  /**
+   * Sales target credit follows verified money, not submissions. Money paid towards the registration fee
+   * does not count. Same rule as the old payment flow, now driven by collections.
+   */
+  private async awardTargetCredit(
+    tx: PrismaTxClient,
+    bill: { id: string; studentId: string; total: Prisma.Decimal; lineItems: Array<{ type: string; totalAmount: Prisma.Decimal }>; student: { leadId: string } },
+    amountPaidAfter: Prisma.Decimal,
+    collectionId: string,
+  ) {
+    const previous = (await tx.targetCreditLedger.aggregate({ where: { invoiceId: bill.id }, _sum: { amount: true } }))._sum.amount ?? new Prisma.Decimal(0);
+    const regFees = bill.lineItems.filter((l) => l.type === 'REGISTRATION_FEE').reduce((sum, l) => sum.add(l.totalAmount), new Prisma.Decimal(0));
+    const maxCredit = bill.total.sub(regFees);
+    const eligible = Prisma.Decimal.min(Prisma.Decimal.max(amountPaidAfter.sub(regFees), 0), maxCredit);
+    const toAward = eligible.sub(previous);
+    if (toAward.lte(0)) return;
+
+    const lead = await tx.lead.findUnique({ where: { id: bill.student.leadId }, select: { id: true, assignedToUserId: true } });
+    if (!lead?.assignedToUserId) return;
+    await tx.targetCreditLedger.create({
+      data: {
+        salesOwnerId: lead.assignedToUserId,
+        leadId: lead.id,
+        studentId: bill.studentId,
+        invoiceId: bill.id,
+        collectionId,
+        amount: toAward,
+        transactionType: 'PAYMENT',
+      },
+    });
+  }
+}

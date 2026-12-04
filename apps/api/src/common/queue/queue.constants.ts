@@ -44,6 +44,9 @@ export const QUEUES = {
    * name and prefix come from configuration (see config `tutorHr.queue`).
    */
   TUTOR_HR: 'tutor-hr',
+
+  /** Finance scheduled jobs (nightly student hours check), kept apart from housekeeping on the staging line. */
+  FINANCE: 'finance',
 } as const;
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
@@ -86,6 +89,8 @@ export const JOBS = {
   // ── TUTOR_HR queue (dedicated; see QUEUES.TUTOR_HR) ──────────────────────
   /** Periodic scan escalating overdue Tutor Hiring demo evaluations. Idempotent. */
   TUTOR_EVALUATION_OVERDUE_SCAN: 'tutor-evaluation-overdue-scan',
+  // ── FINANCE (dedicated; see QUEUES.FINANCE) ───────────────────────────────────────────
+  FINANCE_HOURS_ALERTS: 'finance-hours-alerts',
 } as const;
 
 export type JobName = (typeof JOBS)[keyof typeof JOBS];
