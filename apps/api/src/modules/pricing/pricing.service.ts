@@ -127,25 +127,26 @@ export class PricingService {
 
   async getExceptionalRates() {
     return this.prisma.exceptionalSubjectRate.findMany({
-      include: { subject: true },
+      include: { subject: true, grade: true },
       orderBy: { createdAt: 'desc' },
     });
   }
 
   async createExceptionalRate(dto: CreateExceptionalRateDto, userId: string) {
+    const gradeId = dto.gradeId?.trim() || null;
     return this.prisma.$transaction(async (tx) => {
-      const existing = await tx.exceptionalSubjectRate.findFirst({
-        where: { subjectId: dto.subjectId, isActive: true },
-      });
-
-      if (existing) {
-        throw new BadRequestException('An active exceptional rate already exists for this subject.');
+      if (gradeId) {
+        const grade = await tx.grade.findUnique({ where: { id: gradeId }, select: { id: true } });
+        if (!grade) throw new BadRequestException('Grade not found.');
       }
+      await this.assertNoActiveConflict(tx, dto.subjectId, gradeId);
 
       const rate = await tx.exceptionalSubjectRate.create({
         data: {
-          businessId: 'EXR-' + Date.now(),
+          // Random suffix: several grades can be saved within the same millisecond.
+          businessId: 'EXR-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
           subjectId: dto.subjectId,
+          gradeId,
           hourlyRate: dto.hourlyRate,
           createdBy: userId,
         },
@@ -165,6 +166,12 @@ export class PricingService {
 
   async updateExceptionalRateStatus(id: string, dto: UpdateExceptionalRateDto, userId: string) {
     return this.prisma.$transaction(async (tx) => {
+      if (dto.isActive) {
+        const current = await tx.exceptionalSubjectRate.findUnique({ where: { id } });
+        if (!current) throw new NotFoundException('Exceptional subject rate not found');
+        await this.assertNoActiveConflict(tx, current.subjectId, current.gradeId, id);
+      }
+
       const rate = await tx.exceptionalSubjectRate.update({
         where: { id },
         data: { isActive: dto.isActive, updatedBy: userId },
@@ -191,11 +198,19 @@ export class PricingService {
     curriculumId: string,
     gradeSortOrder: number,
     subjectId: string,
+    gradeId: string | null | undefined,
     db: PrismaTxClient | PrismaService = this.prisma,
   ): Promise<{ rate: number, source: string }> {
-    const exceptional = await db.exceptionalSubjectRate.findFirst({
-      where: { subjectId, isActive: true },
+    // A rate for the exact grade wins over the subject's all-grades rate.
+    const candidates = await db.exceptionalSubjectRate.findMany({
+      where: {
+        subjectId,
+        isActive: true,
+        OR: gradeId ? [{ gradeId }, { gradeId: null }] : [{ gradeId: null }],
+      },
     });
+    const exceptional =
+      candidates.find((c) => gradeId && c.gradeId === gradeId) ?? candidates.find((c) => c.gradeId === null);
 
     if (exceptional) {
       return { rate: Number(exceptional.hourlyRate), source: 'EXCEPTIONAL_SUBJECT' };
@@ -220,6 +235,24 @@ export class PricingService {
   private assertOrderedGradeRange(gradeFrom: number, gradeTo: number) {
     if (gradeFrom > gradeTo) {
       throw new BadRequestException('Grade From must be the same as or before Grade To.');
+    }
+  }
+
+  private async assertNoActiveConflict(
+    tx: PrismaTxClient,
+    subjectId: string,
+    gradeId: string | null,
+    excludeId?: string,
+  ) {
+    const existing = await tx.exceptionalSubjectRate.findFirst({
+      where: { subjectId, gradeId, isActive: true, ...(excludeId ? { id: { not: excludeId } } : {}) },
+    });
+    if (existing) {
+      throw new BadRequestException(
+        gradeId
+          ? 'An active exceptional rate already exists for this subject and grade.'
+          : 'An active all-grades exceptional rate already exists for this subject.',
+      );
     }
   }
 

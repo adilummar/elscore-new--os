@@ -26,6 +26,11 @@ export class CreateExceptionalRateDto {
   @IsString()
   subjectId: string;
 
+  /** Omit to apply the rate to every grade of the subject. */
+  @IsOptional()
+  @IsString()
+  gradeId?: string;
+
   @IsNumber()
   @Min(0)
   hourlyRate: number;

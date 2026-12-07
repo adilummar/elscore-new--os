@@ -12,7 +12,7 @@ describe('PricingService grade-range lookup', () => {
   const slabs = [
     { id: 'slab-1', curriculumId: 'cbse', isActive: true, gradeFrom: 2, gradeTo: 6, hourlyRate: 11 },
   ];
-  let exceptional: any = null;
+  let exceptionalRates: any[] = [];
 
   const matchesSlab = (where: any) =>
     slabs.find(
@@ -25,10 +25,13 @@ describe('PricingService grade-range lookup', () => {
 
   const mockPrisma: any = {
     exceptionalSubjectRate: {
-      findFirst: jest.fn(async ({ where }: any) =>
-        exceptional && exceptional.subjectId === where.subjectId && exceptional.isActive === where.isActive
-          ? exceptional
-          : null,
+      findMany: jest.fn(async ({ where }: any) =>
+        exceptionalRates.filter(
+          (r) =>
+            r.subjectId === where.subjectId &&
+            r.isActive === where.isActive &&
+            where.OR.some((c: any) => c.gradeId === r.gradeId),
+        ),
       ),
     },
     pricingSlab: {
@@ -37,7 +40,7 @@ describe('PricingService grade-range lookup', () => {
   };
 
   beforeEach(async () => {
-    exceptional = null;
+    exceptionalRates = [];
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PricingService,
@@ -49,37 +52,60 @@ describe('PricingService grade-range lookup', () => {
   });
 
   it('matches Grade 5 (sortOrder 6) to the CBSE Grade 1–5 slab at AED 11', async () => {
-    await expect(service.resolveHourlyRate('cbse', 6, 'economics')).resolves.toEqual({
+    await expect(service.resolveHourlyRate('cbse', 6, 'economics', 'g6')).resolves.toEqual({
       rate: 11,
       source: 'SLAB',
     });
   });
 
   it('matches Grade 4 (sortOrder 5) to the same slab', async () => {
-    await expect(service.resolveHourlyRate('cbse', 5, 'economics')).resolves.toEqual({
+    await expect(service.resolveHourlyRate('cbse', 5, 'economics', 'g5')).resolves.toEqual({
       rate: 11,
       source: 'SLAB',
     });
   });
 
   it('does not match Kindergarten (sortOrder 1)', async () => {
-    await expect(service.resolveHourlyRate('cbse', 1, 'economics')).rejects.toThrow(NotFoundException);
+    await expect(service.resolveHourlyRate('cbse', 1, 'economics', 'g1')).rejects.toThrow(NotFoundException);
   });
 
   it('does not match Grade 6 (sortOrder 7)', async () => {
-    await expect(service.resolveHourlyRate('cbse', 7, 'economics')).rejects.toThrow(NotFoundException);
+    await expect(service.resolveHourlyRate('cbse', 7, 'economics', 'g7')).rejects.toThrow(NotFoundException);
   });
 
   it('uses an active exceptional subject rate before the general slab', async () => {
-    exceptional = { subjectId: 'economics', isActive: true, hourlyRate: 14 };
-    await expect(service.resolveHourlyRate('cbse', 6, 'economics')).resolves.toEqual({
+    exceptionalRates = [{ subjectId: 'economics', gradeId: null, isActive: true, hourlyRate: 14 }];
+    await expect(service.resolveHourlyRate('cbse', 6, 'economics', 'g6')).resolves.toEqual({
       rate: 14,
       source: 'EXCEPTIONAL_SUBJECT',
     });
   });
 
+  it('prefers the exact-grade exceptional rate over the all-grades rate', async () => {
+    exceptionalRates = [
+      { subjectId: 'economics', gradeId: null, isActive: true, hourlyRate: 14 },
+      { subjectId: 'economics', gradeId: 'g6', isActive: true, hourlyRate: 20 },
+    ];
+    await expect(service.resolveHourlyRate('cbse', 6, 'economics', 'g6')).resolves.toEqual({
+      rate: 20,
+      source: 'EXCEPTIONAL_SUBJECT',
+    });
+    await expect(service.resolveHourlyRate('cbse', 5, 'economics', 'g5')).resolves.toEqual({
+      rate: 14,
+      source: 'EXCEPTIONAL_SUBJECT',
+    });
+  });
+
+  it('does not apply an exceptional rate set for a different grade', async () => {
+    exceptionalRates = [{ subjectId: 'economics', gradeId: 'g6', isActive: true, hourlyRate: 20 }];
+    await expect(service.resolveHourlyRate('cbse', 5, 'economics', 'g5')).resolves.toEqual({
+      rate: 11,
+      source: 'SLAB',
+    });
+  });
+
   it('uses the general slab when no exceptional rate exists', async () => {
-    await expect(service.resolveHourlyRate('cbse', 6, 'economics')).resolves.toEqual({
+    await expect(service.resolveHourlyRate('cbse', 6, 'economics', 'g6')).resolves.toEqual({
       rate: 11,
       source: 'SLAB',
     });

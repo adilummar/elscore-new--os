@@ -163,22 +163,26 @@ export default function PricingSettingsPage() {
         </CardHeader>
         <CardContent>
           <p className="text-sm text-brand-600 font-medium mb-4 bg-brand-50 p-3 rounded-md border border-brand-100">
-            Exceptional subject rates apply regardless of curriculum or grade and override general slabs.
+            Exceptional subject rates override the general slabs. A rate for All grades covers every grade of the subject; a rate for one grade applies only to that grade and takes priority over the All grades rate.
           </p>
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead className="bg-slate-50 text-slate-600 font-medium border-b border-slate-200">
                 <tr>
                   <th className="px-4 py-3">Subject</th>
+                  <th className="px-4 py-3">Grade</th>
                   <th className="px-4 py-3">Hourly Rate (AED)</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {exceptionalRates.map((rate) => (
+                {[...exceptionalRates]
+                  .sort((a, b) => (a.subject?.name || '').localeCompare(b.subject?.name || '') || (a.grade?.sortOrder ?? -1) - (b.grade?.sortOrder ?? -1))
+                  .map((rate) => (
                   <tr key={rate.id} className="hover:bg-slate-50">
                     <td className="px-4 py-3">{rate.subject?.name || rate.subjectId}</td>
+                    <td className="px-4 py-3">{rate.grade?.name || 'All grades'}</td>
                     <td className="px-4 py-3 font-medium text-slate-900">{rate.hourlyRate}</td>
                     <td className="px-4 py-3">
                       <Badge variant={rate.isActive ? 'success' : 'default'}>
@@ -193,7 +197,7 @@ export default function PricingSettingsPage() {
                   </tr>
                 ))}
                 {exceptionalRates.length === 0 && (
-                  <tr><td colSpan={4} className="px-4 py-8 text-center text-slate-500">No exceptional rates configured.</td></tr>
+                  <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">No exceptional rates configured.</td></tr>
                 )}
               </tbody>
             </table>
@@ -215,6 +219,7 @@ export default function PricingSettingsPage() {
         onClose={() => setIsExModalOpen(false)}
         onSuccess={loadData}
         subjects={subjects}
+        grades={grades}
       />
     </div>
   );
@@ -390,21 +395,48 @@ function AddSlabModal({ isOpen, onClose, onSuccess, curriculums, grades, slab }:
   );
 }
 
-function AddExceptionalModal({ isOpen, onClose, onSuccess, subjects }: any) {
+function AddExceptionalModal({ isOpen, onClose, onSuccess, subjects, grades }: any) {
   const [subjectId, setSubjectId] = React.useState('');
-  const [hourlyRate, setHourlyRate] = React.useState('');
+  // gradeId '' means "All grades".
+  const [rows, setRows] = React.useState<{ gradeId: string; hourlyRate: string }[]>([{ gradeId: '', hourlyRate: '' }]);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState('');
+
+  React.useEffect(() => {
+    if (!isOpen) return;
+    setSubjectId('');
+    setRows([{ gradeId: '', hourlyRate: '' }]);
+    setError('');
+  }, [isOpen]);
+
+  const updateRow = (i: number, patch: Partial<{ gradeId: string; hourlyRate: string }>) =>
+    setRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
+  const gradeName = (id: string) => (id ? grades.find((g: any) => g.id === id)?.name ?? id : 'All grades');
 
   const handleSubmit = async (e: any) => {
     e.preventDefault();
     setLoading(true);
     setError('');
     try {
-      await createExceptionalRateAction({
-        subjectId,
-        hourlyRate: Number(hourlyRate),
-      });
+      if (new Set(rows.map((r) => r.gradeId)).size !== rows.length) {
+        throw new Error('Each grade can only be listed once.');
+      }
+      // Saved one by one; stop at the first failure and report which grades were already saved.
+      const saved: string[] = [];
+      for (const row of rows) {
+        try {
+          await createExceptionalRateAction({
+            subjectId,
+            ...(row.gradeId ? { gradeId: row.gradeId } : {}),
+            hourlyRate: Number(row.hourlyRate),
+          });
+          saved.push(gradeName(row.gradeId));
+        } catch (err: any) {
+          if (saved.length) onSuccess();
+          const done = saved.length ? ` Already saved: ${saved.join(', ')}.` : '';
+          throw new Error(`${gradeName(row.gradeId)}: ${err.message}${done}`);
+        }
+      }
       onSuccess();
       onClose();
     } catch (err: any) {
@@ -418,7 +450,7 @@ function AddExceptionalModal({ isOpen, onClose, onSuccess, subjects }: any) {
     <Modal isOpen={isOpen} onClose={onClose}>
       <h2 className="text-lg font-bold text-slate-900 mb-2">Add Exceptional Subject Rate</h2>
       <p className="text-xs text-brand-600 mb-4 bg-brand-50 p-2 rounded">
-        Select one subject. This hourly rate overrides the general slab for that subject, regardless of curriculum or grade.
+        Pick a subject, then add a row for each grade that needs its own price, for example French Grade A and French Grade B. Choose All grades for one price across the whole subject.
       </p>
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && <div className="text-red-500 text-sm">{error}</div>}
@@ -429,9 +461,27 @@ function AddExceptionalModal({ isOpen, onClose, onSuccess, subjects }: any) {
             {subjects.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </Select>
         </div>
-        <div>
-          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">Hourly Rate (AED) *</label>
-          <input type="number" required min="1" step="0.01" value={hourlyRate} onChange={(e) => setHourlyRate(e.target.value)} className="w-full p-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700">Grades and hourly rates (AED) *</label>
+            <button type="button" className="text-sm text-brand-600 font-medium" onClick={() => setRows((p) => [...p, { gradeId: grades[0]?.id ?? '', hourlyRate: '' }])}>
+              + Add another grade
+            </button>
+          </div>
+          {rows.map((row, i) => (
+            <div key={i} className="flex gap-2 items-center">
+              <div className="flex-1">
+                <Select value={row.gradeId} onChange={(e) => updateRow(i, { gradeId: e.target.value })}>
+                  <option value="">All grades</option>
+                  {grades.map((grade: any) => <option key={grade.id} value={grade.id}>{grade.name}</option>)}
+                </Select>
+              </div>
+              <input type="number" required min="1" step="0.01" placeholder="Rate" value={row.hourlyRate} onChange={(e) => updateRow(i, { hourlyRate: e.target.value })} className="w-28 p-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+              {rows.length > 1 && (
+                <button type="button" aria-label="Remove grade" className="text-slate-400 hover:text-red-600 px-1" onClick={() => setRows((p) => p.filter((_, idx) => idx !== i))}>x</button>
+              )}
+            </div>
+          ))}
         </div>
         <div className="flex justify-end gap-2 pt-4">
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>

@@ -73,6 +73,18 @@ export function buildDefaultSessionRows(requirements: any[] = []): SessionRow[] 
   });
 }
 
+const WEEKDAYS = [
+  { value: 'MON', label: 'Mon' },
+  { value: 'TUE', label: 'Tue' },
+  { value: 'WED', label: 'Wed' },
+  { value: 'THU', label: 'Thu' },
+  { value: 'FRI', label: 'Fri' },
+  { value: 'SAT', label: 'Sat' },
+  { value: 'SUN', label: 'Sun' },
+];
+
+const LANGUAGE_SUGGESTIONS = ['English', 'Malayalam', 'Hindi', 'Arabic', 'Tamil', 'Urdu'];
+
 export function BookDemoDialog({
   lead,
   isOpen,
@@ -90,6 +102,15 @@ export function BookDemoDialog({
 
   // Student selection or inline creation state
   const [studentId, setStudentId] = React.useState(initialStudentId);
+
+  // Regular class schedule, saved on the student when the demo is booked
+  const [classStartTime, setClassStartTime] = React.useState('');
+  const [classEndTime, setClassEndTime] = React.useState('');
+  const [classDays, setClassDays] = React.useState<string[]>([]);
+  const [teachingLanguage, setTeachingLanguage] = React.useState('');
+  const classTimeInvalid = !!classStartTime && !!classEndTime && classStartTime >= classEndTime;
+  const toggleClassDay = (day: string) =>
+    setClassDays(prev => (prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day]));
   const [newStudentFirstName, setNewStudentFirstName] = React.useState(lead?.firstName || '');
   const [newStudentLastName, setNewStudentLastName] = React.useState(lead?.lastName || '');
   const [newCurriculumId, setNewCurriculumId] = React.useState('');
@@ -152,6 +173,16 @@ export function BookDemoDialog({
   }, [isOpen, students, studentId, lead?.firstName, lead?.lastName]);
 
   const selectedStudent = students.find((s: any) => s.id === studentId);
+
+  // Prefill from what is already saved on the student
+  React.useEffect(() => {
+    if (!isOpen) return;
+    setClassStartTime(selectedStudent?.classStartTime || '');
+    setClassEndTime(selectedStudent?.classEndTime || '');
+    setClassDays(selectedStudent?.classDays || []);
+    setTeachingLanguage(selectedStudent?.teachingLanguage || '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, selectedStudent?.id]);
   const studentRequirements = React.useMemo(
     () => selectedStudent?.requirements || [],
     [selectedStudent],
@@ -287,6 +318,19 @@ export function BookDemoDialog({
 
     if (lead?.status !== 'INTERESTED') {
       setError(`Cannot book demo for a lead with status ${lead?.status || 'UNKNOWN'}. Lead must be in INTERESTED status to book a demo.`);
+      return;
+    }
+
+    if (!classStartTime || !classEndTime) {
+      setError('Please enter the class start and end time.');
+      return;
+    }
+    if (classTimeInvalid) {
+      setError('Class end time must be after the class start time.');
+      return;
+    }
+    if (!teachingLanguage.trim()) {
+      setError('Please enter the teaching language.');
       return;
     }
 
@@ -437,6 +481,10 @@ export function BookDemoDialog({
         durationMinutes: totalDuration,
         idempotencyKey,
         sessions,
+        classStartTime,
+        classEndTime,
+        classDays: WEEKDAYS.map(d => d.value).filter(d => classDays.includes(d)),
+        teachingLanguage: teachingLanguage.trim(),
       };
 
       await bookDemoAction(payload);
@@ -769,13 +817,71 @@ export function BookDemoDialog({
           )}
         </div>
 
+        <div className="space-y-4 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
+          <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+            <Clock className="w-4 h-4 text-slate-400" />
+            Class Schedule
+          </h3>
+          <p className="text-xs text-slate-500 -mt-2">The regular class timing for this student. It is saved on the student record.</p>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="text-sm font-medium text-slate-700 mb-1.5 block">Class From *</label>
+              <Input type="time" required value={classStartTime} onChange={e => setClassStartTime(e.target.value)} className="w-full" />
+            </div>
+            <div>
+              <label className="text-sm font-medium text-slate-700 mb-1.5 block">Class To *</label>
+              <Input type="time" required value={classEndTime} onChange={e => setClassEndTime(e.target.value)} className="w-full" />
+            </div>
+          </div>
+          {classTimeInvalid && (
+            <div className="text-sm text-red-500 flex items-center gap-2">
+              <ArrowRight className="w-4 h-4" />
+              Class end time must be after start time
+            </div>
+          )}
+
+          <div>
+            <label className="text-sm font-medium text-slate-700 mb-1.5 block">Days <span className="text-slate-400 font-normal">(optional)</span></label>
+            <div className="flex flex-wrap gap-2">
+              {WEEKDAYS.map(day => (
+                <button
+                  key={day.value}
+                  type="button"
+                  aria-pressed={classDays.includes(day.value)}
+                  onClick={() => toggleClassDay(day.value)}
+                  className={`px-3 py-1.5 rounded-md border text-sm font-medium transition-colors ${classDays.includes(day.value) ? 'bg-brand-600 border-brand-600 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-brand-300'}`}
+                >
+                  {day.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="text-sm font-medium text-slate-700 mb-1.5 block">Language *</label>
+            <Input
+              required
+              list="demo-language-options"
+              maxLength={50}
+              value={teachingLanguage}
+              onChange={e => setTeachingLanguage(e.target.value)}
+              placeholder="e.g. English"
+              className="w-full"
+            />
+            <datalist id="demo-language-options">
+              {LANGUAGE_SUGGESTIONS.map(l => <option key={l} value={l} />)}
+            </datalist>
+          </div>
+        </div>
+
         <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
           <Button type="button" variant="outline" onClick={onClose} className="w-24">
             Cancel
           </Button>
           <Button
             type="submit"
-            disabled={loading || !date || totalDuration <= 0 || hasOverlap || hasInvalidDuration || lead?.status !== 'INTERESTED'}
+            disabled={loading || !date || totalDuration <= 0 || hasOverlap || hasInvalidDuration || classTimeInvalid || lead?.status !== 'INTERESTED'}
             className="w-36"
           >
             {loading ? 'Booking...' : 'Book Demo'}

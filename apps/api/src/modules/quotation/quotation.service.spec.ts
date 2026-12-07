@@ -277,7 +277,7 @@ describe('QuotationService', () => {
 
     const preview: any = await service.previewQuotation({ studentId: 's1' }, testUser('u1'));
 
-    expect(mockPricingService.resolveHourlyRate).toHaveBeenCalledWith('cbse', 6, 'economics', mockPrisma);
+    expect(mockPricingService.resolveHourlyRate).toHaveBeenCalledWith('cbse', 6, 'economics', expect.anything(), mockPrisma);
     expect(preview.lineItems[0].originalHourlyRate).toBe(11);
     expect(preview.lineItems[0].normalMonthlyAmount).toBe(165);
     expect(preview.lineItems[0].pricingSource).toBe('SLAB');
@@ -311,7 +311,7 @@ describe('QuotationService', () => {
   it('should resolve pricing through the transaction client', async () => {
     setupMockStudent('DEMO_COMPLETED');
     await service.generateQuotation({ studentId: 's1', offerHourlyRate: 40 }, testUser('u1'));
-    expect(mockPricingService.resolveHourlyRate).toHaveBeenCalledWith('c1', 6, 'subj1', mockPrisma);
+    expect(mockPricingService.resolveHourlyRate).toHaveBeenCalledWith('c1', 6, 'subj1', expect.anything(), mockPrisma);
   });
 
   it('should apply offer totals from the shared calculation engine', async () => {

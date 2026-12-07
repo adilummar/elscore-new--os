@@ -123,7 +123,7 @@ export async function getExceptionalRatesAction() {
   return fetchApi<any[]>('/pricing/exceptional-rates');
 }
 
-export async function createExceptionalRateAction(data: { subjectId: string; hourlyRate: number }) {
+export async function createExceptionalRateAction(data: { subjectId: string; gradeId?: string; hourlyRate: number }) {
   const res = await fetchApi<any>('/pricing/exceptional-rates', {
     method: 'POST',
     body: JSON.stringify(data),

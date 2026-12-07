@@ -158,6 +158,15 @@ export class DemoService {
   }
 
   async bookDemo(dto: CreateDemoDto, user: ValidatedUser) {
+    // Class schedule is agreed at booking time and saved on the student.
+    if (dto.classStartTime && dto.classEndTime && dto.classStartTime >= dto.classEndTime) {
+      throw new BadRequestException('Class end time must be after the class start time');
+    }
+    const teachingLanguage = dto.teachingLanguage?.trim();
+    if (dto.teachingLanguage !== undefined && !teachingLanguage) {
+      throw new BadRequestException('Language is required');
+    }
+
     const hasHeadAccess = await this.rbac.hasPermissions(user.id, ['demo.manage_team']);
     const canBookAnyLead = hasHeadAccess || await this.rbac.hasPermissions(user.id, ['demo.manage_all']);
 
@@ -323,6 +332,19 @@ export class DemoService {
       // Check external overlaps against existing bookings/demos for this student
       for (const s of orderedSessions) {
         await this.checkOverlap(tx, dto.studentId, null, s.scheduledStart, s.scheduledEnd);
+      }
+
+      // Keep the student record in step with what was agreed at booking time.
+      if (tx.student?.update && dto.classStartTime && dto.classEndTime && teachingLanguage) {
+        await tx.student.update({
+          where: { id: student.id },
+          data: {
+            classStartTime: dto.classStartTime,
+            classEndTime: dto.classEndTime,
+            classDays: dto.classDays ?? [],
+            teachingLanguage,
+          },
+        });
       }
 
       // 6. Generate Business ID

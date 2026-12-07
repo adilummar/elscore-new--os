@@ -5,6 +5,8 @@ import { AuditService } from '../../common/audit/audit.service';
 import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 
+import { MentoringHandoverService } from '../mentoring/mentoring-handover.service';
+
 import { StudentService } from './student.service';
 
 describe('StudentService.deleteRequirement', () => {
@@ -27,6 +29,7 @@ describe('StudentService.deleteRequirement', () => {
         { provide: PrismaService, useValue: mockPrisma },
         { provide: AuditService, useValue: mockAudit },
         { provide: IdGeneratorService, useValue: {} },
+        { provide: MentoringHandoverService, useValue: {} },
       ],
     }).compile();
     service = module.get(StudentService);

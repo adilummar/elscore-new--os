@@ -1,6 +1,9 @@
-import { IsString, IsNotEmpty, IsDateString, IsNumber, Min, Max, IsOptional, IsArray, ValidateNested, MinLength, IsUrl, IsEnum, IsIn } from 'class-validator';
+import { ArrayUnique, IsString, IsNotEmpty, IsDateString, IsNumber, Matches, MaxLength, Min, Max, IsOptional, IsArray, ValidateNested, MinLength, IsUrl, IsEnum, IsIn } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ParentConfirmationChannel } from '@prisma/client';
+
+export const CLASS_DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] as const;
+const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export class DemoSessionItemDto {
   @IsNumber()
@@ -68,6 +71,27 @@ export class CreateDemoDto {
   @IsString()
   @IsOptional()
   idempotencyKey?: string;
+
+  /** Regular class start time, HH:mm (24h). Required by validation (typed optional so internal callers compile); saved on the student. */
+  @Matches(HH_MM, { message: 'classStartTime must be in HH:mm format' })
+  classStartTime?: string;
+
+  /** Regular class end time, HH:mm (24h). Required; must be after classStartTime. */
+  @Matches(HH_MM, { message: 'classEndTime must be in HH:mm format' })
+  classEndTime?: string;
+
+  /** Optional class weekdays. */
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsIn(CLASS_DAYS, { each: true })
+  classDays?: string[];
+
+  /** Teaching language. Required; saved on the student. */
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(50)
+  teachingLanguage?: string;
 }
 
 export class SavePreparationDto {
