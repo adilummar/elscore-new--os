@@ -64,6 +64,8 @@ export interface ReviewView {
   student: { id: string; name: string };
   mentorName: string | null;
   canWork: boolean;
+  /** The Mentor may book the first review meeting: an Active student, or one in the learning plan stage or later. */
+  canSchedule: boolean;
   period: { planId: string | null; planStatus: string | null; start: string | null; end: string | null };
   meeting: null | {
     id: string; state: MeetingState; stateLabel: string; date: string; originalDate: string; startMinute: number | null; endMinute: number | null; status: string;
@@ -92,6 +94,15 @@ export interface ReviewView {
 @Injectable()
 export class MentoringReviewService {
   /** Reviews and meetings are operational only for an Active student. A paused or cancelled student keeps every earlier record. */
+  /**
+   * The Individual Learning Plan (stage 5) ends on the next monthly review meeting, so the Mentor must be able to book that first meeting
+   * while the student is still being activated, from stage 5 on. Booking is all that opens early: holding, recording and completing a
+   * review stay for an Active student.
+   */
+  private static planningStage(activation: { status: string; currentStage?: number | null }): boolean {
+    return activation.status === 'ACTIVATION_IN_PROGRESS' && (activation.currentStage ?? 0) >= 5;
+  }
+
   private requireActive(activation: { status: string }, what: 'meetings' | 'the review' = 'the review') {
     const e = studentEligibility(activation);
     if (!e.eligible) throw new ConflictException(ineligibleMessage(e.reason as EligibilityReason, what));
@@ -326,6 +337,7 @@ export class MentoringReviewService {
       student: { id: activation.studentId, name: student ? `${student.firstName} ${student.lastName ?? ''}`.trim() : 'Student' },
       mentorName: mentor ? `${mentor.firstName} ${mentor.lastName}`.trim() : null,
       canWork: !!scope && activation.currentMentorUserId === scope.userId && scope.perms.has('mentoring.stage.work') && operational && (!meeting || meeting.status === 'SCHEDULED'),
+      canSchedule: !!scope && activation.currentMentorUserId === scope.userId && scope.perms.has('mentoring.stage.work') && !meeting && (operational || MentoringReviewService.planningStage(activation as { status: string; currentStage?: number | null })),
       period: { planId, planStatus: planRow?.status ?? null, start: periodStart, end: periodEnd },
       meeting: meeting ? {
         id: meeting.id, state: mstate, stateLabel: MEETING_STATE_LABELS[mstate], date: meetingDate as string, originalDate: (dayOf(meeting.originalDate) ?? meetingDate) as string, startMinute: meeting.scheduledStartMinute, endMinute: meeting.scheduledEndMinute, status: meeting.status,
@@ -356,7 +368,7 @@ export class MentoringReviewService {
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const activation = (await loadLockedActivation(tx, activationId)) as unknown as Activation;
       MentoringAllocationService.assertAssignedMentor(activation, userId);
-      this.requireActive(activation, 'meetings');
+      if (!MentoringReviewService.planningStage(activation as { status: string; currentStage?: number | null })) this.requireActive(activation, 'meetings');
       const checked = checkSchedule(body);
       if (!checked.ok) throw new BadRequestException(checked.message);
       const v = checked.value;

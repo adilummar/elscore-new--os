@@ -33,6 +33,8 @@ export interface ReviewData {
   student: { id: string; name: string };
   mentorName: string | null;
   canWork: boolean;
+  /** The Mentor may book the first review meeting, also while the student is in the learning plan stage. Absent from an older API. */
+  canSchedule?: boolean;
   period: { planId: string | null; planStatus: string | null; start: string | null; end: string | null };
   meeting: null | {
     id: string; state: MeetingState; stateLabel: string; date: string; originalDate: string; startMinute: number | null; endMinute: number | null; status: string; conducted: boolean | null; notConductedReason: string | null;

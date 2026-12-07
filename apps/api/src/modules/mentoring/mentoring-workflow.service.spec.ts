@@ -247,51 +247,34 @@ describe('Stage engine', () => {
   });
 });
 
-describe('Final activation approval', () => {
+describe('Activation on the final stage', () => {
   /** All seven stages complete except stage 7, which is ready for the Mentor's verification. */
   function readyForFinal(db: FakeDb) {
     seedBase(db);
     seedActivationAtStage(db, 7, 'PENDING_REVIEW');
   }
 
-  it('moves to PENDING_FINAL_APPROVAL, creates the approval and notifies the Head', async () => {
+  it('completing stage 7 activates the student straight away, with no approval step', async () => {
     const db = new FakeDb();
     readyForFinal(db);
     const { workflow } = services(db);
 
     const result = await workflow.verifyStage('act-1', 7, 'mentor-1');
 
-    expect(result.allStagesCompleted).toBe(true);
-    expect(db.rows('mentoringActivation')[0].status).toBe('PENDING_FINAL_APPROVAL');
-    expect(db.rows('finalApproval')).toHaveLength(1);
-    expect(db.rows('notification').map((n) => n.recipientUserId)).toContain('head-1');
-  });
-
-  it('the Mentor who worked on the student cannot approve; the Head can', async () => {
-    const db = new FakeDb();
-    readyForFinal(db);
-    const { workflow } = services(db);
-    await workflow.verifyStage('act-1', 7, 'mentor-1');
-
-    await expect(workflow.decideApproval('act-1', { decision: 'APPROVED' }, 'mentor-1')).rejects.toBeInstanceOf(ForbiddenException);
-    expect(db.rows('mentoringActivation')[0].status).toBe('PENDING_FINAL_APPROVAL');
-
-    await workflow.decideApproval('act-1', { decision: 'APPROVED' }, 'head-1');
+    expect(result).toMatchObject({ allStagesCompleted: true, activationStatus: 'ACTIVATED' });
     expect(db.rows('mentoringActivation')[0]).toMatchObject({ status: 'ACTIVATED' });
     expect(db.rows('mentoringActivation')[0].activatedAt).toBeInstanceOf(Date);
+    expect(db.rows('finalApproval')).toHaveLength(0);
+    expect(db.rows('notification').map((n) => n.recipientUserId)).toEqual(expect.arrayContaining(['mentor-1', 'head-1']));
   });
 
-  it('returning needs a comment and a stage, and reopens that stage for the Mentor', async () => {
+  it('the old approval endpoint refuses, since no activation waits for approval any more', async () => {
     const db = new FakeDb();
     readyForFinal(db);
     const { workflow } = services(db);
     await workflow.verifyStage('act-1', 7, 'mentor-1');
 
-    await expect(workflow.decideApproval('act-1', { decision: 'RETURNED' }, 'head-1')).rejects.toBeInstanceOf(BadRequestException);
-    await workflow.decideApproval('act-1', { decision: 'RETURNED', comment: 'Timetable needs parent confirmation', returnToStage: 3 }, 'head-1');
-
-    expect(db.rows('mentoringActivation')[0]).toMatchObject({ status: 'ACTIVATION_IN_PROGRESS', currentStage: 3 });
-    expect(db.rows('mentoringStage').find((s) => s.stageNumber === 3)).toMatchObject({ status: 'IN_PROGRESS', completedAt: null });
+    await expect(workflow.decideApproval('act-1', { decision: 'APPROVED' }, 'head-1')).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('cancelling closes open tasks and holds and clears the Mentor', async () => {

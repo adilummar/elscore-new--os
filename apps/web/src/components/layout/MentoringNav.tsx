@@ -3,11 +3,11 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
-  BadgeCheck,
   CalendarDays,
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
+  Clock,
   GraduationCap,
   LayoutGrid,
   ListChecks,
@@ -20,7 +20,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { isCurrent, primaryNav, secondaryNav } from "@/app/(app)/mentoring/shell-view";
+import { isCurrent, navGroups, type NavItem } from "@/app/(app)/mentoring/shell-view";
+import { wantsActivationWorkflow } from "@/app/(app)/mentoring/student-hub-view";
 
 const ICONS: Record<string, LucideIcon> = {
   students: GraduationCap,
@@ -28,23 +29,21 @@ const ICONS: Record<string, LucideIcon> = {
   exams: ClipboardCheck,
   meetings: Video,
   complaints: MessageSquare,
-  onboarding: UserPlus,
   tasks: ListChecks,
+  onboarding: UserPlus,
   allocation: Shuffle,
-  approvals: BadgeCheck,
   staff: UsersRound,
   overview: LayoutGrid,
 };
 
-/** The sections of one student, shown in the sidebar while a student is open. Each opens that student on the matching panel (?panel=). */
-export const STUDENT_SECTIONS: ReadonlyArray<{ panel: string; label: string }> = [
-  { panel: "checklist", label: "Checklist" },
-  { panel: "classes", label: "Daily classes" },
-  { panel: "exams", label: "Weekly exams" },
-  { panel: "review", label: "Monthly review" },
-  { panel: "complaints", label: "Complaints" },
-  { panel: "tasks", label: "Tasks" },
-  { panel: "history", label: "History" },
+/**
+ * The onboarding page of one student (the activation checklist and its tasks) has no tabs of its own, so while it is open the sidebar
+ * links its two parts and the full student page. An activated student's page has its own tab bar and needs nothing here.
+ */
+export const STUDENT_SECTIONS: ReadonlyArray<{ panel: string | null; label: string }> = [
+  { panel: "checklist", label: "Onboarding checklist" },
+  { panel: "tasks", label: "Onboarding tasks" },
+  { panel: null, label: "Full student page" },
 ];
 
 /** The student id when the path is one student's page (/mentoring/students/<id>), otherwise null. */
@@ -58,65 +57,63 @@ export function isMentoringRoute(pathname?: string | null): boolean {
   return !!pathname && (pathname === "/mentoring" || pathname.startsWith("/mentoring/"));
 }
 
+const ITEM =
+  "relative flex min-h-10 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70";
+const ACTIVE = "bg-primary-hover text-white font-semibold shadow-sm before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-r-full before:bg-white";
+const IDLE = "text-primary-soft hover:bg-primary-hover/50 hover:text-white";
+
 /**
- * The Mentoring group of the app sidebar. It lists exactly what the Mentoring page used to show as tabs and links, from the same source
- * (shell-view), so what a person may open is decided in one place. It opens by itself while a Mentoring page is showing.
+ * The Mentoring group of the app sidebar, in two labelled groups from shell-view: Daily work (the student list, the four work lists and
+ * tasks), then the Head's department pages or a Mentor's own hours. What a person may open is decided in shell-view only. The group opens
+ * by itself while a Mentoring page is showing.
  */
 export function MentoringNav({ hasPermission }: { hasPermission: (permission: string) => boolean }) {
   const pathname = usePathname() ?? "";
   const params = useSearchParams();
-  const primary = primaryNav(hasPermission);
-  const secondary = secondaryNav(hasPermission);
+  const groups = navGroups(hasPermission);
   const onMentoring = isMentoringRoute(pathname);
   const [expanded, setExpanded] = React.useState<boolean>(onMentoring);
   React.useEffect(() => {
     if (onMentoring) setExpanded(true);
   }, [onMentoring]);
-  if (primary.length === 0 && secondary.length === 0) return null;
+  if (groups.length === 0) return null;
 
   const query = { status: params?.get("status"), card: params?.get("card") };
   const studentId = openStudentId(pathname);
-  const currentPanel = params?.get("panel") ?? (params?.get("tab") ? null : "checklist");
-  const link = (n: { href: string; label: string; section: string }) => {
+  const panel = params?.get("panel") ?? null;
+  const onOnboardingPage = !!studentId && wantsActivationWorkflow(panel);
+
+  const link = (n: NavItem) => {
     const Icon = ICONS[n.section] ?? Users;
     // Off the Mentoring pages nothing here is current: sectionOf treats any path without a section as Classes, which lit Classes on /dashboard.
-    const active = onMentoring && isCurrent(n as never, pathname, query);
+    const active = onMentoring && isCurrent(n, pathname, query);
     return (
-      <Link
-        key={n.href}
-        href={n.href}
-        aria-current={active ? "page" : undefined}
-        className={cn(
-          "flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70",
-          active ? "bg-primary-hover text-white shadow-sm font-semibold" : "text-primary-soft hover:bg-primary-hover/50 hover:text-white",
-        )}
-      >
-        <Icon className="w-4 h-4 opacity-80" aria-hidden="true" />
-        <span>{n.label}</span>
+      <Link key={n.href} href={n.href} aria-current={active ? "page" : undefined} className={cn(ITEM, active ? ACTIVE : IDLE)}>
+        <Icon className="h-4 w-4 shrink-0 opacity-90" aria-hidden="true" />
+        <span className="truncate">{n.label}</span>
       </Link>
     );
   };
 
-  const studentGroup = studentId && (
-            <div role="group" aria-label="This student" className="mb-1 ml-3 flex flex-col gap-0.5 border-l border-primary-hover/40 pl-2" data-testid="student-sections">
-              <p className="px-3 pb-0.5 pt-1 text-[11px] font-semibold uppercase tracking-wide text-primary-soft/80">This student</p>
-              {STUDENT_SECTIONS.map((s) => {
-                const active = currentPanel === s.panel;
-                return (
-                  <Link
-                    key={s.panel}
-                    href={`/mentoring/students/${studentId}?panel=${s.panel}`}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "flex items-center rounded-md px-3 py-1.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70",
-                      active ? "bg-primary-hover font-semibold text-white" : "text-primary-soft hover:bg-primary-hover/50 hover:text-white",
-                    )}
-                  >
-                    {s.label}
-                  </Link>
-                );
-              })}
-            </div>
+  const studentGroup = onOnboardingPage && (
+    <div role="group" aria-label="This student" className="my-1 ml-5 flex flex-col gap-0.5 border-l border-primary-hover/60 pl-2" data-testid="student-sections">
+      {STUDENT_SECTIONS.map((s) => {
+        const active = s.panel !== null && panel === s.panel;
+        return (
+          <Link
+            key={s.label}
+            href={`/mentoring/students/${studentId}${s.panel ? `?panel=${s.panel}` : ""}`}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "flex min-h-9 items-center rounded-md px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70",
+              active ? "bg-primary-hover font-semibold text-white" : "text-primary-soft hover:bg-primary-hover/50 hover:text-white",
+            )}
+          >
+            {s.label}
+          </Link>
+        );
+      })}
+    </div>
   );
 
   return (
@@ -127,27 +124,35 @@ export function MentoringNav({ hasPermission }: { hasPermission: (permission: st
         aria-controls="mentoring-nav-items"
         onClick={() => setExpanded((v) => !v)}
         className={cn(
-          "flex items-center justify-between w-full px-3 py-2.5 rounded-md text-sm font-medium transition-colors",
-          onMentoring ? "text-white bg-primary-hover/40" : "text-primary-soft hover:bg-primary-hover/50 hover:text-white",
+          "flex w-full items-center justify-between rounded-md px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70",
+          onMentoring ? "bg-primary-hover/40 text-white" : "text-primary-soft hover:bg-primary-hover/50 hover:text-white",
         )}
       >
         <div className="flex items-center gap-3">
-          <GraduationCap className="w-5 h-5 opacity-90" aria-hidden="true" />
+          <GraduationCap className="h-5 w-5 opacity-90" aria-hidden="true" />
           <span>Mentoring</span>
         </div>
-        {expanded ? <ChevronDown className="w-4 h-4 opacity-75" aria-hidden="true" /> : <ChevronRight className="w-4 h-4 opacity-75" aria-hidden="true" />}
+        {expanded ? <ChevronDown className="h-4 w-4 opacity-75" aria-hidden="true" /> : <ChevronRight className="h-4 w-4 opacity-75" aria-hidden="true" />}
       </button>
 
       {expanded && (
-        <div id="mentoring-nav-items" className="flex flex-col gap-1 pl-3 mt-1 ml-4 border-l border-primary-hover/40">
-          {primary.map((n) => (
-            <React.Fragment key={n.href}>
-              {link(n)}
-              {n.section === "students" && studentGroup}
-            </React.Fragment>
-          ))}
-          {primary.length > 0 && secondary.length > 0 && <div role="separator" className="my-1 border-t border-primary-hover/40" />}
-          {secondary.map(link)}
+        <div id="mentoring-nav-items" className="mt-1 flex flex-col gap-3 pl-2">
+          {groups.map((g) => {
+            const headingId = `mentoring-nav-${g.label.toLowerCase().replace(/\s+/g, "-")}`;
+            return (
+            <div key={g.label} role="group" aria-labelledby={headingId} className="flex flex-col gap-0.5">
+              <p id={headingId} className="px-3 pb-1 pt-1 text-xs font-semibold uppercase tracking-wide text-primary-soft/80">
+                {g.label}
+              </p>
+              {g.items.map((n) => (
+                <React.Fragment key={n.href}>
+                  {link(n)}
+                  {n.section === "students" && studentGroup}
+                </React.Fragment>
+              ))}
+            </div>
+            );
+          })}
         </div>
       )}
     </div>

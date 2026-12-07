@@ -15,6 +15,8 @@ import { ExamsPanel } from './ExamsPanel';
 import { EditProfileDialog } from './EditProfileDialog';
 import { LearningPlanPanel } from './LearningPlanPanel';
 import { MonthlyReviewPanel } from './MonthlyReviewPanel';
+import { PaymentTab } from './PaymentTab';
+import { PaymentData } from '../../payment-view';
 import { StudentWorkspaceClient } from './StudentWorkspaceClient';
 import { TimetablePanel } from './TimetablePanel';
 
@@ -51,44 +53,56 @@ export function StudentHubWorkspace({ activationId, initialTab, initialPanel }: 
     window.history.replaceState(null, '', `/mentoring/students/${activationId}?tab=${k}`);
   };
 
+  const tabCount = (k: TabKey): number => (k === 'classes' ? ws.cards.awaitingMentorVerification : k === 'complaints' ? ws.cards.openComplaints : 0);
   return (
-    <div className="mx-auto max-w-6xl space-y-4" data-testid="student-workspace">
-      <nav aria-label="Breadcrumb" className="text-sm text-slate-600">
-        <Link href="/mentoring" className="hover:underline">Mentoring</Link> / <Link href="/mentoring/students" className="hover:underline">My Students</Link> / <span className="font-medium text-slate-900">{h.name}</span>
-      </nav>
-
-      <header className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm" data-testid="student-header">
-        <div className="flex flex-wrap items-start gap-4">
+    <div className="mx-auto max-w-6xl space-y-5" data-testid="student-workspace">
+      <header className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" data-testid="student-header">
+        <div className="flex flex-wrap items-start gap-4 p-5">
           {h.photoUrl
             // eslint-disable-next-line @next/next/no-img-element
-            ? <img src={h.photoUrl} alt="" className="h-14 w-14 rounded-full object-cover" />
-            : <span aria-hidden="true" className="flex h-14 w-14 items-center justify-center rounded-full bg-slate-200 text-lg font-semibold text-slate-700">{initialsOf(h.name)}</span>}
-          <div className="mr-auto min-w-0">
-            <h1 className="text-xl font-bold text-slate-900">{h.name} <span className="font-normal text-slate-500">({h.studentId ?? 'n/a'})</span></h1>
-            <p className="text-sm text-slate-600">{[h.grade, h.level, h.curriculum].filter(Boolean).join(' · ') || 'Grade n/a'}{h.school ? ` · ${h.school}` : ''}</p>
-            <p className="text-sm text-slate-600">Mentor: {h.mentor.name ?? 'n/a'} · Activated: {h.activatedAt ? dateText(h.activatedAt) : 'n/a'}</p>
-            <p className="text-sm text-slate-600" data-testid="parent-line">
-              {h.parent ? <>Parent / guardian: {[h.parent.name, h.parent.phone].filter(Boolean).join(' · ') || 'n/a'}</> : 'Parent contact is shown to the assigned Mentor, the Mentoring Head and the CEO.'}
-            </p>
+            ? <img src={h.photoUrl} alt="" className="h-16 w-16 rounded-full object-cover ring-2 ring-white" />
+            : <span aria-hidden="true" className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xl font-semibold text-brand-700">{initialsOf(h.name)}</span>}
+          <div className="mr-auto min-w-0 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-2xl font-bold leading-tight text-slate-900">{h.name}</h1>
+              <span className="rounded-md bg-slate-100 px-2 py-0.5 text-sm font-medium text-slate-700">{h.studentId ?? 'n/a'}</span>
+              <Badge variant={statusVariant(h.status)}>{h.statusLabel}</Badge>
+              {ws.viewer.readOnly && <Badge>Read only</Badge>}
+            </div>
+            <p className="text-base text-slate-700">{[h.grade, h.level, h.curriculum].filter(Boolean).join(' · ') || 'Grade n/a'}{h.school ? ` · ${h.school}` : ''}</p>
+            <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-slate-700">
+              <div className="flex gap-1.5"><dt className="text-slate-600">Mentor</dt><dd className="font-medium text-slate-900">{h.mentor.name ?? 'n/a'}</dd></div>
+              <div className="flex gap-1.5"><dt className="text-slate-600">Activated</dt><dd className="font-medium text-slate-900">{h.activatedAt ? dateText(h.activatedAt) : 'n/a'}</dd></div>
+              <div className="flex gap-1.5" data-testid="parent-line">
+                {h.parent
+                  ? <><dt className="text-slate-600">Parent</dt><dd className="font-medium text-slate-900">{[h.parent.name, h.parent.phone].filter(Boolean).join(' · ') || 'n/a'}</dd></>
+                  : <dd>Parent contact is shown to the assigned Mentor, the Mentoring Head and the CEO.</dd>}
+              </div>
+            </dl>
           </div>
-          <div className="flex flex-col items-end gap-2">
-            <Badge variant={statusVariant(h.status)}>{h.statusLabel}</Badge>
-            {ws.viewer.readOnly && <Badge>Read only</Badge>}
-            {ws.viewer.canEditProfile && <Button type="button" size="sm" variant="outline" onClick={() => { choose('profile'); setEditing(true); }} className="min-h-11 gap-1.5" data-testid="edit-profile-button"><Pencil aria-hidden="true" className="h-4 w-4" />Edit profile</Button>}
-          </div>
+          {ws.viewer.canEditProfile && <Button type="button" size="sm" variant="outline" onClick={() => { choose('profile'); setEditing(true); }} className="min-h-11 gap-1.5" data-testid="edit-profile-button"><Pencil aria-hidden="true" className="h-4 w-4" />Edit profile</Button>}
         </div>
+        <ul className="grid grid-cols-2 divide-x divide-y divide-slate-100 border-t border-slate-100 bg-slate-50 lg:grid-cols-4 lg:divide-y-0" aria-label="At a glance" data-testid="header-glance">
+          <Glance label="Hours left this month" value={ws.balance.over ? `${minutesText(Math.abs(ws.balance.remainingMinutes ?? 0))} over` : minutesText(ws.balance.remainingMinutes)} tone={ws.balance.over ? 'bad' : 'normal'} onClick={() => choose('overview')} />
+          <Glance label="Next class" value={ws.cards.nextClass ? `${dateText(ws.cards.nextClass.date)}, ${clock(ws.cards.nextClass.startMinute)}` : 'None in two weeks'} onClick={() => choose('timetable')} />
+          <Glance label="To verify" value={String(ws.cards.awaitingMentorVerification)} tone={ws.cards.awaitingMentorVerification > 0 ? 'warn' : 'normal'} onClick={() => choose('classes')} />
+          <Glance label="Open complaints" value={String(ws.cards.openComplaints)} tone={ws.cards.openComplaints > 0 ? 'warn' : 'normal'} onClick={() => choose('complaints')} />
+        </ul>
         {ws.cards.pendingWorkflow && (
-          <p role="status" className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <p role="status" className="border-t border-amber-100 bg-amber-50 px-5 py-2.5 text-sm text-amber-900">
             An activation workflow is still open for this student. <Link className="font-medium underline" href={`/mentoring/students/${activationId}?panel=checklist`}>Open the activation checklist</Link>
           </p>
         )}
       </header>
 
-      <div role="tablist" aria-label="Student workspace" className="-mx-1 flex gap-1 overflow-x-auto border-b border-slate-200 px-1">
+      <div className="sticky top-0 z-10 -mx-1 bg-slate-50/95 px-1 backdrop-blur">
+      <div role="tablist" aria-label="Student workspace" className="flex gap-1 overflow-x-auto border-b border-slate-200 [scrollbar-width:thin]">
         {TABS.map(([k, label]) => (
           <button key={k} type="button" role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls={`panel-${k}`} onClick={() => choose(k)}
-            className={`min-h-11 whitespace-nowrap px-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${tab === k ? 'border-b-2 border-brand-600 font-semibold text-brand-700' : 'text-slate-600 hover:text-slate-900'}`}>{label}</button>
+            ref={(el) => { if (el && tab === k) el.scrollIntoView?.({ inline: 'center', block: 'nearest' }); }}
+            className={`inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap px-3.5 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${tab === k ? 'border-b-2 border-brand-600 font-semibold text-brand-700' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'}`}>{label}{tabCount(k) > 0 && <span className="rounded-full bg-amber-100 px-1.5 text-xs font-semibold text-amber-900" aria-label={`${tabCount(k)} need attention`}>{tabCount(k)}</span>}</button>
         ))}
+      </div>
       </div>
 
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
@@ -100,11 +114,23 @@ export function StudentHubWorkspace({ activationId, initialTab, initialPanel }: 
         {tab === 'profile' && <ProfileDetails activationId={activationId} editing={editing} setEditing={setEditing} saved={saved} onSaved={(changed) => { setEditing(false); setSaved(`Profile saved. ${changed.length} field${changed.length === 1 ? '' : 's'} changed and recorded in the audit history.`); setReload((n) => n + 1); }} />}
         {tab === 'tutors' && <Tutors ws={ws} />}
         {tab === 'plan' && <div className="space-y-6"><LearningPlanPanel activationId={activationId} /><MonthlyReviewPanel activationId={activationId} /></div>}
+        {tab === 'payment' && <Payment activationId={activationId} />}
         {tab === 'communication' && <Communication activationId={activationId} />}
         {tab === 'activation' && <Events activationId={activationId} audit={false} />}
         {tab === 'audit' && <Events activationId={activationId} audit />}
       </div>
     </div>
+  );
+}
+
+function Glance({ label, value, tone = 'normal', onClick }: { label: string; value: string; tone?: 'normal' | 'warn' | 'bad'; onClick: () => void }) {
+  return (
+    <li>
+      <button type="button" onClick={onClick} className="flex min-h-11 w-full flex-col items-start px-5 py-3 text-left transition-colors hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500">
+        <span className="text-xs font-medium text-slate-600">{label}</span>
+        <span className={`text-lg font-semibold leading-tight ${tone === 'bad' ? 'text-red-800' : tone === 'warn' ? 'text-amber-800' : 'text-slate-900'}`}>{value}</span>
+      </button>
+    </li>
   );
 }
 
@@ -249,6 +275,14 @@ function ProfileDetails({ activationId, editing, setEditing, saved, onSaved }: {
       {editing && data.canEdit && <EditProfileDialog activationId={activationId} fields={data.fields} onClose={() => setEditing(false)} onSaved={(c) => { setVersion((n) => n + 1); onSaved(c); }} />}
     </div>
   );
+}
+
+/** Money is shown only to the assigned Mentor and the department heads. The API says no to anyone else, and that is shown as it is. */
+function Payment({ activationId }: { activationId: string }) {
+  const { data, error } = useLoad<PaymentData>(`/mentoring/mentor-students/${activationId}/payment`);
+  if (error) return <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>;
+  if (!data) return <p className="text-sm text-slate-700">Loading the payment details</p>;
+  return <PaymentTab data={data} />;
 }
 
 function Communication({ activationId }: { activationId: string }) {

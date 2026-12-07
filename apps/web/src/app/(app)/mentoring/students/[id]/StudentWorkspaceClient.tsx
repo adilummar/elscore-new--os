@@ -119,7 +119,7 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
   // Choosing a tutor for each subject. Every call goes to the API, which checks availability again before it saves.
   const tutorTools: TutorTools = {
     assignments: (Array.isArray(ws.tutorAssignments) ? ws.tutorAssignments : []) as AssignmentView[],
-    canAssign: Boolean(viewer.canEditHandover),
+    canAssign: Boolean((viewer as { canManageSubjects?: boolean }).canManageSubjects ?? viewer.canEditHandover),
     canEditMeetLink: Boolean((viewer as { canEditMeetLink?: boolean }).canEditMeetLink),
     setMeetLink: async (subjectId, link) => {
       await mentoringApi(`${base}/schedule/subjects/${subjectId}/meet-link`, 'PUT', { link });
@@ -128,6 +128,7 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
     },
     canManageAvailability: Boolean((viewer as { canManageTutorAvailability?: boolean }).canManageTutorAvailability),
     loadCandidates: (subjectId) => mentoringApi(`${base}/schedule/subjects/${subjectId}/tutors`) as Promise<CandidateList>,
+    previewCandidates: (subjectId, draft) => mentoringApi(`${base}/schedule/subjects/${subjectId}/tutors/preview`, 'POST', { subject: draft }) as Promise<CandidateList>,
     assign: async (subjectId, tutorProfileId) => {
       await mentoringApi(`${base}/schedule/subjects/${subjectId}/tutor`, 'PUT', { tutorProfileId });
       setNotice('Tutor assigned.');
@@ -309,6 +310,7 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
                   <InformationWorkspace
                     handover={ws.handover}
                     canEdit={Boolean(viewer.canEditHandover)}
+                    canManageSubjects={Boolean((viewer as { canManageSubjects?: boolean }).canManageSubjects ?? viewer.canEditHandover)}
                     onDirtyChange={markDirty}
                     // basedOn is the value the Mentor was looking at. The API refuses the save if it has changed since.
                     onSave={async (fieldKey, value, basedOn) => {
@@ -324,9 +326,10 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
                     onRefresh={load}
                     tutorTools={tutorTools}
                     // A subject the parent asked for. The API checks the Mentor's capacity and who may add it.
-                    onAddSubject={async (subjectId, monthlyHours) => {
-                      const r = (await mentoringApi(`${base}/subjects`, 'POST', { subjectId, monthlyHours })) as { subjectName?: string; monthlyHours?: number; sectionsReset?: string[] };
-                      setNotice(`${r.subjectName ?? 'The subject'} added, ${r.monthlyHours ?? monthlyHours} hours a month, added to your monthly capacity.${r.sectionsReset && r.sectionsReset.length > 0 ? ' The Subjects section needs to be verified again.' : ''}`);
+                    canApproveOverCapacity={Boolean(can.authorizeException)}
+                    onAddSubject={async (subjectId, monthlyHours, overCapacityReason) => {
+                      const r = (await mentoringApi(`${base}/subjects`, 'POST', { subjectId, monthlyHours, ...(overCapacityReason ? { overCapacityReason } : {}) })) as { subjectName?: string; monthlyHours?: number; sectionsReset?: string[] };
+                      setNotice(`${r.subjectName ?? 'The subject'} added, ${r.monthlyHours ?? monthlyHours} hours a month, added to the Mentor's monthly capacity.${r.sectionsReset && r.sectionsReset.length > 0 ? ' The Subjects section needs to be verified again.' : ''}`);
                     }}
                     // Adds a subject to the shared subject list. The API allows it only for people who manage reference data.
                     onCreateSubject={async (name) => {
@@ -364,6 +367,7 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
               summary={stage.summary ?? null}
               events={events}
               editable={Boolean(stageOpen)}
+              startHint={canWork && stage.status === 'NOT_STARTED' ? (stages.find((p: any) => p.number === stage.number - 1)?.status === 'COMPLETED' ? `Start stage ${stage.number} above to tick requirements, one by one or a whole group at once.` : `Finish stage ${stage.number - 1} first. Then start stage ${stage.number} to tick requirements, one by one or a whole group at once.`) : null}
               canAuthorizeException={Boolean(can.authorizeException) && activation.status !== 'ACTIVATED' && activation.status !== 'CANCELLED'}
               busy={busy}
               onDirtyChange={markDirty}

@@ -2,7 +2,7 @@ import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import {
-  AckView, CATEGORY_CHOICES, COMMUNICATION_CHOICES, ComplaintDetail, ComplaintRow, ENTRY_LABELS, PRIORITY_CHOICES, SETTABLE_STATUS_CHOICES, SLA_CHOICES, STAGE_CHOICES, STATUS_CHOICES, ackText, complaintProblems, emptyComplaintDraft, emptyResolutionDraft,
+  AckView, CATEGORY_CHOICES, categoriesFor, whoOf, COMMUNICATION_CHOICES, ComplaintDetail, ComplaintRow, ENTRY_LABELS, PRIORITY_CHOICES, SETTABLE_STATUS_CHOICES, SLA_CHOICES, STAGE_CHOICES, STATUS_CHOICES, ackText, complaintProblems, emptyComplaintDraft, emptyResolutionDraft,
   isoFromLocal, minutesText, payloadOfComplaint, payloadOfResolution, resolutionProblems,
 } from './complaint-view';
 import { ClockPanel, ComplaintCard, ComplaintDetailView, ComplaintForm, ParentView, ResolveForm, Timeline } from './students/[id]/ComplaintsPanel';
@@ -82,6 +82,25 @@ describe('logging a complaint', () => {
     for (const [, label] of CATEGORY_CHOICES) expect(t).toContain(label);
   });
 
+  it('a tutor can complain about a parent: the form asks for the tutor and words the fields for the tutor', () => {
+    const tutorDraft = { ...emptyComplaintDraft('Parent A'), raisedBy: 'TUTOR' as const, title: 'Last-minute cancellations', category: 'PARENT', channel: 'WHATSAPP', description: 'Classes are cancelled an hour before.' };
+    const t = text(render(React.createElement(ComplaintForm, { draft: tutorDraft, tutors: [{ userId: 'tutor-1', name: 'Tia Tutor' }], onChange: noop, onSubmit: noop, onCancel: noop })));
+    for (const part of ['Log a complaint from a tutor', 'Parent it is about', 'Tutor who complained', 'Tia Tutor', 'How the tutor made it', 'What the tutor complained about']) expect(t).toContain(part);
+    expect(t).toContain('Still needed: the tutor who complained');
+    expect(complaintProblems({ ...tutorDraft, tutorUserId: 'tutor-1' })).toEqual([]);
+    expect(payloadOfComplaint({ ...tutorDraft, tutorUserId: 'tutor-1' })).toMatchObject({ raisedBy: 'TUTOR', tutorUserId: 'tutor-1', category: 'PARENT', parentName: 'Parent A' });
+  });
+
+  it('a parent complaint stays the default and may name the tutor it is about; the categories follow who complains', () => {
+    expect(payloadOfComplaint(full)).toMatchObject({ raisedBy: 'PARENT', tutorUserId: undefined });
+    expect(categoriesFor('PARENT').map((c) => c[1])).toEqual(['Tutor', 'Timetable', 'Payment', 'Learning or academic progress', 'Other']);
+    expect(categoriesFor('TUTOR').map((c) => c[1])).toEqual(['Timetable', 'Parent', 'Other']);
+    expect(whoOf(undefined)).toBe('parent');
+    expect(whoOf('TUTOR')).toBe('tutor');
+    const t = text(render(React.createElement(ComplaintForm, { draft: emptyComplaintDraft(), tutors: [{ userId: 'tutor-1', name: 'Tia Tutor' }], onChange: noop, onSubmit: noop, onCancel: noop })));
+    expect(t).toContain('Tutor it is about, if any');
+  });
+
   it('turns what is typed into a request, with the time left to the server when empty', () => {
     expect(complaintProblems(full)).toEqual([]);
     expect(payloadOfComplaint(full)).toMatchObject({ title: 'Tutor joins late', category: 'TUTOR', priority: 'NORMAL', channel: 'PHONE', parentName: 'Parent A', receivedAt: undefined });
@@ -92,7 +111,7 @@ describe('logging a complaint', () => {
   });
 
   it('has the categories, priorities and stages of the specification', () => {
-    expect(CATEGORY_CHOICES.map((c) => c[1])).toEqual(['Tutor', 'Timetable', 'Payment', 'Learning or academic progress', 'Other']);
+    expect(CATEGORY_CHOICES.map((c) => c[1])).toEqual(['Tutor', 'Timetable', 'Payment', 'Learning or academic progress', 'Parent', 'Other']);
     expect(PRIORITY_CHOICES.map((c) => c[1])).toEqual(['Low', 'Normal', 'High', 'Urgent']);
     expect(STAGE_CHOICES.map((c) => c[1])).toEqual(['Started', 'Ongoing', 'Resolved']);
     expect(STATUS_CHOICES.map((c) => c[1])).toEqual(['New', 'Acknowledged', 'Assigned', 'In progress', 'Waiting for parent', 'Waiting for tutor', 'Resolved', 'Reopened']);

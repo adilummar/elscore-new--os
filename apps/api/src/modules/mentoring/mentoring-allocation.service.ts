@@ -586,5 +586,17 @@ export class MentoringAllocationService {
     }
   }
 
+  /**
+   * Who may add subjects, set the subject schedule and choose tutors for a student: the Mentor assigned to the student (holding stage work),
+   * or the Mentoring Head (department-wide access and allocation management). Without a permission list the older rule applies:
+   * the assigned Mentor only. Every other role is refused.
+   */
+  static assertCanManageSubjects(activation: { currentMentorUserId: string | null }, userId: string, perms?: ReadonlySet<string>) {
+    if (!perms) return MentoringAllocationService.assertAssignedMentor(activation, userId);
+    if (activation.currentMentorUserId === userId && perms.has('mentoring.stage.work')) return;
+    if (perms.has('mentoring.student.read-all') && perms.has('mentoring.allocation.manage')) return;
+    throw new ForbiddenException('Only the Mentor assigned to this student or the Mentoring Head can do this');
+  }
+
   static readonly COUNSELOR_ROLE_CODE = DEMO_COUNSELOR_ROLE_CODE;
 }

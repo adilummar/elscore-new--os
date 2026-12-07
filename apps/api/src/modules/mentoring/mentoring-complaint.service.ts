@@ -4,7 +4,7 @@ import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.servic
 import { isDateString } from '../tutor/tutor-calendar';
 
 import {
-  CATEGORIES, CATEGORY_LABELS, CHANNEL_LABELS, COMMUNICATION_LABELS, Entry, EntryKind, PRIORITIES, PRIORITY_LABELS, PRIORITY_ORDER, STAGE_FILTERS, STAGE_LABELS, STATUSES, STATUS_LABELS, SLA_FILTERS, Stage, Status, checkAcknowledge, checkAssign,
+  CATEGORIES, CATEGORY_LABELS, CHANNEL_LABELS, COMMUNICATION_LABELS, RAISED_BY_LABELS, RaisedBy, communicationLabelOf, Entry, EntryKind, PRIORITIES, PRIORITY_LABELS, PRIORITY_ORDER, STAGE_FILTERS, STAGE_LABELS, STATUSES, STATUS_LABELS, SLA_FILTERS, Stage, Status, checkAcknowledge, checkAssign,
   checkComplaint, checkReopen, checkResolution, checkStatus, checkText, parentHistory, reopenProblem, resolutionMinutes, stageOf, Priority, Category, Channel, Communication,
 } from './complaint';
 import { MentoringAccessService, MentoringScope } from './mentoring-access.service';
@@ -50,6 +50,8 @@ export interface ComplaintView {
   activationId: string;
   studentName: string;
   parentName: string;
+  raisedBy: RaisedBy;
+  raisedByLabel: string;
   status: Status;
   statusLabel: string;
   stage: Stage;
@@ -187,7 +189,7 @@ export class MentoringComplaintService {
       const student = students.find((s) => s.id === activations.find((a) => a.id === r.activationId)?.studentId);
       return {
         id: r.id, number: `CMP-${r.id.slice(0, 8).toUpperCase()}`, title: r.title, category: r.category as Category, categoryLabel: CATEGORY_LABELS[r.category as Category] ?? r.category, priority: r.priority as Priority, priorityLabel: PRIORITY_LABELS[r.priority as Priority] ?? r.priority,
-        activationId: r.activationId, studentName: student ? `${student.firstName} ${student.lastName ?? ''}`.trim() : 'Student', parentName: r.parentName, status, statusLabel: STATUS_LABELS[status], stage: stageOf(status), stageLabel: STAGE_LABELS[stageOf(status)],
+        activationId: r.activationId, studentName: student ? `${student.firstName} ${student.lastName ?? ''}`.trim() : 'Student', parentName: r.parentName, raisedBy: ((r.raisedBy as RaisedBy | undefined) ?? 'PARENT'), raisedByLabel: RAISED_BY_LABELS[((r.raisedBy as RaisedBy | undefined) ?? 'PARENT')], status, statusLabel: STATUS_LABELS[status], stage: stageOf(status), stageLabel: STAGE_LABELS[stageOf(status)],
         assignedToUserId: r.assignedToUserId, assignedToName: r.assignedToUserId ? people.get(r.assignedToUserId) ?? null : null, receivedAt: r.receivedAt.toISOString(), ack: acks.get(r.id) as AckView,
         resolutionMinutes: resolutionMinutes(r.receivedAt, r.resolvedAt), reopenCount: r.reopenCount,
       };
@@ -258,7 +260,7 @@ export class MentoringComplaintService {
       acknowledged: found.acknowledgedAt ? { at: found.acknowledgedAt.toISOString(), byName: found.acknowledgedByUserId ? people.get(found.acknowledgedByUserId) ?? null : null, channelLabel: found.acknowledgedChannel ? CHANNEL_LABELS[found.acknowledgedChannel as Channel] ?? null : null, note: found.acknowledgedNote } : null,
       resolution: found.resolvedAt ? {
         resolvedAt: found.resolvedAt.toISOString(), resolvedByName: found.resolvedByUserId ? people.get(found.resolvedByUserId) ?? null : null, date: dayOf(found.resolutionDate), remarks: found.resolutionRemarks, how: found.resolutionHow,
-        communication: found.parentCommunication as Communication | null, communicationLabel: found.parentCommunication ? COMMUNICATION_LABELS[found.parentCommunication as Communication] : null, communicationNote: found.parentCommunicationNote, minutes: resolutionMinutes(found.receivedAt, found.resolvedAt),
+        communication: found.parentCommunication as Communication | null, communicationLabel: found.parentCommunication ? communicationLabelOf(found.parentCommunication as Communication, ((found.raisedBy as RaisedBy | undefined) ?? 'PARENT')) : null, communicationNote: found.parentCommunicationNote, minutes: resolutionMinutes(found.receivedAt, found.resolvedAt),
       } : null,
       resolutionNote: RESOLUTION_NOTE,
       entries: asEntries,
@@ -286,6 +288,23 @@ export class MentoringComplaintService {
     return out.sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  /** The tutors who teach this student, for choosing the tutor a complaint is from or about. Only who may log a complaint for the student sees them. */
+  async tutorsOf(activationId: string, scope: MentoringScope): Promise<Array<{ userId: string; name: string }>> {
+    const db = this.db;
+    const activation = (await db.mentoringActivation.findUnique({ where: { id: activationId } })) as unknown as Activation | null;
+    if (!activation) throw new NotFoundException('That student could not be found.');
+    if (!this.canHandle(scope, { assignedToUserId: null }, activation)) throw new ForbiddenException('Only the assigned Mentor or the Mentoring Head can log a complaint for this student.');
+    const assignments = await db.mentoringTutorAssignment.findMany({ where: { activationId, status: { in: ['ACTIVE', 'NEEDS_REVIEW'] } } });
+    const ids = new Set<string>();
+    for (const a of assignments) {
+      const profile = await db.tutorProfile.findUnique({ where: { id: a.tutorProfileId } });
+      const e = profile ? await db.employee.findUnique({ where: { id: profile.employeeId } }) : null;
+      if (e) ids.add(e.userId);
+    }
+    const names = await this.names(db, [...ids]);
+    return [...ids].map((userId) => ({ userId, name: names.get(userId) ?? 'Tutor' })).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
   // ─── Logging ───────────────────────────────────────────────────────────────────────────────────────────────────
   /** Logs a complaint for the parent. The acknowledgement clock starts from the time the parent made it. */
   async create(activationId: string, body: unknown, userId: string, now: Date = new Date()) {
@@ -310,12 +329,12 @@ export class MentoringComplaintService {
       const assignedTo = activation.currentMentorUserId ?? userId;
       const complaint = (await tx.mentoringComplaint.create({
         data: {
-          activationId, title: v.title, category: v.category, description: v.description, priority: v.priority, channel: v.channel, parentName: v.parentName, receivedAt: v.receivedAt, loggedAt: now, loggedByUserId: userId,
+          activationId, title: v.title, category: v.category, description: v.description, priority: v.priority, channel: v.channel, raisedBy: v.raisedBy, parentName: v.parentName, receivedAt: v.receivedAt, loggedAt: now, loggedByUserId: userId,
           subjectId: v.subjectId, tutorUserId: v.tutorUserId, supportingNote: v.supportingNote, status: 'NEW', assignedToUserId: assignedTo, assignedAt: now,
         },
       }));
       const clock = await this.sla.start(tx, { policyKey: POLICY, entityType: ENTITY, entityId: complaint.id, activationId, responsibleUserId: assignedTo, startedAt: v.receivedAt });
-      await this.entry(tx, complaint.id, 'LOGGED', 'PARENT', `Complaint recorded: ${v.title}`, userId, { channel: v.channel, parentName: v.parentName, receivedAt: v.receivedAt.toISOString() });
+      await this.entry(tx, complaint.id, 'LOGGED', v.raisedBy === 'TUTOR' ? 'INTERNAL' : 'PARENT', `Complaint recorded: ${v.title}`, userId, { channel: v.channel, raisedBy: v.raisedBy, parentName: v.parentName, receivedAt: v.receivedAt.toISOString() });
       if (assignedTo !== userId) await this.notify(tx, assignedTo, 'MENTORING_COMPLAINT_LOGGED', complaint, `A complaint was logged for your student: ${v.title}. Acknowledge it by ${clock.dueAt.toISOString().slice(0, 16).replace('T', ' ')} UTC.`);
       await this.history.record(tx, { activationId, type: 'MENTORING_COMPLAINT_LOGGED', actorUserId: userId, payload: { complaintId: complaint.id, category: v.category, priority: v.priority } });
       return { complaintId: complaint.id, number: `CMP-${complaint.id.slice(0, 8).toUpperCase()}`, acknowledgeBy: clock.dueAt.toISOString() };

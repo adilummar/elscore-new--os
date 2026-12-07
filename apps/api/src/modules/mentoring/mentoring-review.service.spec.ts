@@ -617,9 +617,31 @@ describe('monthly meetings need an Active student (step 1 eligibility)', () => {
       const w = world();
       await w.savePlans();
       w.db.rows('mentoringActivation')[0].status = status;
+      w.db.rows('mentoringActivation')[0].currentStage = 4; // before the learning plan stage
       await expect(w.service.schedule('act-1', { date: MEETING }, 'mentor-1', NOW)).rejects.toThrow(why);
       expect(w.db.rows('mentoringReviewMeeting')).toHaveLength(0);
     }
+  });
+
+  it('lets the Mentor book the first review while the student is in the learning plan stage, because the plan ends on it', async () => {
+    const w = world();
+    await w.savePlans();
+    const row = w.db.rows('mentoringActivation')[0];
+    row.status = 'ACTIVATION_IN_PROGRESS';
+    row.currentStage = 5;
+    expect((await w.view()).canSchedule).toBe(true);
+    expect((await w.view()).canWork).toBe(false); // holding and recording a review still wait for an Active student
+    await expect(w.service.schedule('act-1', { date: MEETING }, 'mentor-1', NOW)).resolves.toMatchObject({ date: MEETING });
+    expect(w.db.rows('mentoringReviewMeeting')).toHaveLength(1);
+  });
+
+  it('does not offer the booking to anyone but the assigned Mentor', async () => {
+    const w = world();
+    await w.savePlans();
+    const row = w.db.rows('mentoringActivation')[0];
+    row.status = 'ACTIVATION_IN_PROGRESS';
+    row.currentStage = 5;
+    await expect(w.service.schedule('act-1', { date: MEETING }, 'someone-else', NOW)).rejects.toThrow();
   });
 
   it('shows an Active student as workable and a paused one as read only, with the records kept', async () => {

@@ -6,14 +6,14 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { AssignmentView } from '../../tutor-types';
-import { isScheduleValue, summariseSubject } from '../../subject-schedule';
-import { subjectLines, subjectProblem, SubjectLine } from '../../subjects-panel-view';
+import { isScheduleValue } from '../../subject-schedule';
+import { scheduleLine, subjectLines, subjectProblem, subjectsSummary, subjectState, SubjectLine } from '../../subjects-panel-view';
 
 /** Opens the subject's card in the timetable below (adding it first when it is not there), where frequency, days, times and the tutor are set. */
 const openSchedule = (subjectId: string | null) => {
   if (subjectId) window.dispatchEvent(new CustomEvent('mentoring:schedule-add-subject', { detail: { subjectId } }));
   window.setTimeout(() => {
-    const el = (subjectId && document.querySelector(`[data-assigned-tutor="${subjectId}"]`)) || document.querySelector('[data-subsection="D. Preferred timetable"]');
+    const el = (subjectId && document.querySelector(`[data-assigned-tutor="${subjectId}"]`)) || document.querySelector('[data-subsection="C. Preferred timetable"]');
     if (el && 'scrollIntoView' in el) (el as HTMLElement).scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, 250);
 };
@@ -27,7 +27,9 @@ interface Props {
   /** Subjects the Mentor may add. Empty hides the form. */
   options: Array<{ id: string; name: string }>;
   canAdd: boolean;
-  onAdd?: (subjectId: string, monthlyHours: number) => Promise<void>;
+  onAdd?: (subjectId: string, monthlyHours: number, overCapacityReason?: string) => Promise<void>;
+  /** The Mentoring Head can approve hours that go over the Mentor's limit, with a reason that is recorded. */
+  canApproveOverCapacity?: boolean;
 }
 
 /**
@@ -35,17 +37,21 @@ interface Props {
  * hours, its tutor and its schedule. The Mentor can add a subject the parent asked for later; its hours count toward the Mentor's
  * monthly capacity, and the API refuses it when they would not fit.
  */
-export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, onAdd }: Props) {
+export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, onAdd, canApproveOverCapacity = false }: Props) {
   const list: SubjectLine[] = subjectLines(lines);
   const taken = new Set(list.map((l) => l.subjectId).filter(Boolean));
   const choices = options.filter((o) => !taken.has(o.id));
   const [open, setOpen] = React.useState(false);
   const [subjectId, setSubjectId] = React.useState('');
   const [hours, setHours] = React.useState('');
+  const [reason, setReason] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const problem = subjectProblem(subjectId, hours);
   const scheduleSubjects = isScheduleValue(schedule) ? schedule.subjects : [];
+  const stateOf = (l: SubjectLine) => subjectState(!!assignments.find((a) => a.subjectId === l.subjectId && a.status !== 'ENDED'), !!scheduleSubjects.find((x) => x.subjectId === l.subjectId));
+  const readyCount = list.filter((l) => stateOf(l).key === 'ready').length;
+  const needsAction = list.some((l) => stateOf(l).key !== 'ready');
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,9 +59,10 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
     setBusy(true);
     setError(null);
     try {
-      await onAdd(subjectId, Number(hours));
+      await onAdd(subjectId, Number(hours), canApproveOverCapacity && reason.trim() ? reason.trim() : undefined);
       setSubjectId('');
       setHours('');
+      setReason('');
       setOpen(false);
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : 'The subject could not be added.');
@@ -65,7 +72,7 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
   };
 
   return (
-    <div className="mt-4" data-testid="subjects-panel" data-subsection="A. Subjects">
+    <div className="mt-4" data-testid="subjects-panel" data-subsection="Subjects">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-1">
         <h4 className="text-sm font-semibold text-slate-800">Subjects ({list.length})</h4>
         {canAdd && choices.length > 0 && !open && (
@@ -73,7 +80,9 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
         )}
       </div>
 
-      {list.some((l) => !l.addedByMentor) && <p className="mt-1 text-xs text-slate-600">Sales subjects are locked after handover. Add any subject the parent asks for later.</p>}
+      {list.length > 0 && <p className="mt-1 text-sm text-slate-800" data-testid="subjects-summary">{subjectsSummary(list, readyCount)}</p>}
+      {list.some((l) => !l.addedByMentor) && <p className="mt-0.5 text-xs text-slate-600">Sales subjects are locked after handover. Add any subject the parent asks for later.</p>}
+      {canAdd && needsAction && <p className="mt-0.5 text-xs text-slate-600" data-testid="subjects-how">To set up a subject: choose weekly, every two weeks or monthly, the days and the time, then save. Tutors who are free at those times are suggested as you go.</p>}
       {!canAdd && <p className="mt-1 text-xs font-medium text-slate-700" data-testid="subjects-readonly-note">Only the assigned Mentor can add subjects or set schedules, and only while the student is being activated.</p>}
 
       {list.length === 0 ? (
@@ -84,20 +93,25 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
         <ul role="list" className="mt-2 grid gap-2 sm:grid-cols-2" aria-label="Subjects">
           {list.map((l) => {
             const tutor = assignments.find((a) => a.subjectId === l.subjectId && a.status !== 'ENDED');
-            const plan = scheduleSubjects.find((s) => s.subjectId === l.subjectId);
+            const plan = scheduleSubjects.find((x) => x.subjectId === l.subjectId);
+            const state = stateOf(l);
             return (
-              <li key={l.key} className="rounded-xl border border-slate-200 bg-white p-3 text-sm" data-testid="subject-card" data-origin={l.addedByMentor ? 'mentor' : 'sales'}>
+              <li key={l.key} className={`rounded-xl border bg-white p-3 text-sm ${state.key === 'ready' ? 'border-emerald-200' : 'border-slate-200'}`} data-testid="subject-card" data-origin={l.addedByMentor ? 'mentor' : 'sales'} data-state={state.key}>
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <p className="font-semibold text-slate-900">{l.subject}</p>
-                  <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${l.addedByMentor ? 'bg-sky-50 text-sky-900' : 'bg-slate-100 text-slate-800'}`}>{l.origin}</span>
+                  <p className="text-base font-semibold text-slate-900">{l.subject}</p>
+                  <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${state.key === 'ready' ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900'}`}>
+                    <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${state.key === 'ready' ? 'bg-emerald-600' : 'bg-amber-600'}`} />{state.label}
+                  </span>
                 </div>
-                <p className="text-slate-700">{[l.grade, l.hoursText].filter(Boolean).join(', ')}</p>
-                <p className="mt-1.5 text-slate-800"><span className="text-slate-600">Tutor: </span>{tutor ? tutor.tutorName : 'Not assigned yet'}</p>
-                <p className="whitespace-pre-line text-slate-800"><span className="text-slate-600">Schedule: </span>{plan ? summariseSubject(plan) : 'Not set yet'}</p>
+                <p className="text-slate-800">{[l.grade, l.hoursText].filter(Boolean).join(', ')}</p>
+                <p className={`text-xs ${l.addedByMentor ? 'text-sky-900' : 'text-slate-600'}`}>{l.origin}</p>
+                <dl className="mt-2 space-y-1">
+                  <div className="flex gap-2"><dt className="w-16 shrink-0 text-slate-600">Tutor</dt><dd className="min-w-0 text-slate-900">{tutor ? tutor.tutorName : <span className="text-slate-600">None yet</span>}</dd></div>
+                  <div className="flex gap-2"><dt className="w-16 shrink-0 text-slate-600">Schedule</dt><dd className="min-w-0 text-slate-900">{plan ? scheduleLine(plan) : <span className="text-slate-600">Not set yet</span>}</dd></div>
+                </dl>
                 {canAdd && (
-                  <div className="mt-2">
-                    <Button type="button" size="sm" variant="outline" onClick={() => openSchedule(l.subjectId)}>{plan ? 'Edit schedule and tutor' : 'Set schedule and tutor'}</Button>
-                    {!plan && <p className="mt-1 text-xs text-slate-600">Choose weekly, every two weeks or monthly, the days and the time. Save it, then pick a tutor from those available at those times.</p>}
+                  <div className="mt-3">
+                    <Button type="button" size="sm" variant={state.key === 'ready' ? 'outline' : 'primary'} onClick={() => openSchedule(l.subjectId)}>{plan ? 'Edit schedule and tutor' : 'Set schedule and tutor'}</Button>
                   </div>
                 )}
               </li>
@@ -121,7 +135,12 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
             <Button type="submit" size="sm" disabled={!!problem} isLoading={busy}>Add subject</Button>
             <Button type="button" size="sm" variant="ghost" onClick={() => { setOpen(false); setError(null); }}>Cancel</Button>
           </div>
-          <p className="text-xs text-slate-700 sm:col-span-3">These hours count toward your monthly capacity. If they would not fit, the Mentoring Head has to raise your limit first. Adding a subject returns this section to Not verified.</p>
+          {canApproveOverCapacity && (
+            <label className="text-sm sm:col-span-3"><span className="mb-1 block font-medium text-slate-800">Reason, only if these hours go over the Mentor's limit</span>
+              <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} placeholder="Recorded with your name and the time" />
+            </label>
+          )}
+          <p className="text-xs text-slate-700 sm:col-span-3">{canApproveOverCapacity ? "These hours count toward the Mentor's monthly capacity." : 'These hours count toward your monthly capacity. If they would not fit, the Mentoring Head has to raise your limit first.'} Adding a subject returns this section to Not verified.</p>
           {error && <p role="alert" className="text-sm font-medium text-red-800 sm:col-span-3">{error}</p>}
         </form>
       )}

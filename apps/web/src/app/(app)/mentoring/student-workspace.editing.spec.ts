@@ -89,7 +89,7 @@ describe('Stage 2 shows every field, existing and pending, as an editable card',
 
   it('lists every field the Mentoring workflow needs, once, in sections', () => {
     // The subject list is one panel of its own, so its read-only card is not counted as a field card.
-    expect(count(html, 'data-field="')).toBe(31);
+    expect(count(html, 'data-field="')).toBe(30); // the empty Tutor assignment note is hidden: tutors are chosen per subject
     for (const section of ['1. Student &amp; Parent Information', '2. Subjects, Tutors &amp; Timetable', '3. Marks &amp; Examinations', '4. Expectations &amp; Engagement']) expect(html).toContain(section);
     for (const label of ['Student First Name', 'Student Last Name', 'Date of Birth', 'Gender', 'School Name', 'Grade / Class', 'Curriculum / Board', 'Parent / Guardian Name', 'Relationship to Student',
       'Primary Contact Number', 'WhatsApp Number', 'Preferred Language', 'Other Tutor Requirements', 'Previous Academic Performance',
@@ -106,7 +106,7 @@ describe('Stage 2 shows every field, existing and pending, as an editable card',
     expect(text(row(html, 'parent.primaryPhone'))).toContain('Sales value: +971500000000');
     expect(row(html, 'student.gender')).toMatch(/<option value="Female" selected/);
     expect(text(row(html, 'student.gender'))).toContain('Source: Collected by Mina Mentor');
-    expect(text(html)).toMatch(/Mathematics\s+From Sales\s+Grade 8, 8 h a month/); // the Sales subject list is read-only, in the Subjects panel
+    expect(text(html)).toMatch(/Mathematics\s+Needs schedule and tutor\s+Grade 8, 8 h a month\s+From Sales/); // the Sales subject list is read-only, in the Subjects panel
   });
 
   it('uses the control that suits each field instead of a text box everywhere', () => {
@@ -130,8 +130,8 @@ describe('Stage 2 shows every field, existing and pending, as an editable card',
   });
 
   it('marks every missing field with a small amber indicator', () => {
-    expect(count(html, 'data-status="pending"')).toBe(27); // the alternate number is optional, so it is not pending
-    expect(count(html, '>Pending collection<')).toBe(27); // one per card
+    expect(count(html, 'data-status="pending"')).toBe(26); // the alternate number is optional, so it is not pending
+    expect(count(html, '>Pending collection<')).toBe(26); // one per card
     expect(html).toContain('bg-amber-500');
   });
 
@@ -156,7 +156,7 @@ describe('the summary and the filters come from the stored data', () => {
 
   it('says in each step how many of its fields are still to collect, and the steps add up to the whole', () => {
     const per = stillToCollect(render(workspace(MENTOR)));
-    expect(per.reduce((n, [p]) => n + p, 0)).toBe(27);
+    expect(per.reduce((n, [p]) => n + p, 0)).toBe(26);
     expect(per.reduce((n, [, all]) => n + all, 0)).toBeLessThanOrEqual(32);
     expect(t).not.toContain('Collected, not verified');
   });
@@ -165,7 +165,7 @@ describe('the summary and the filters come from the stored data', () => {
     const next = handover();
     next.fieldValues.push({ fieldKey: 'parent.relationship', value: 'Mother', origin: 'MENTOR_COLLECTED', salesValue: null, updatedByName: 'Mina Mentor', updatedAt: '2026-11-03T09:55:00Z', collectedByName: 'Mina Mentor', collectedAt: '2026-11-03T09:55:00Z' } as any);
     const per = stillToCollect(render(workspace(MENTOR, { handover: next })));
-    expect(per.reduce((n, [p]) => n + p, 0)).toBe(26);
+    expect(per.reduce((n, [p]) => n + p, 0)).toBe(25);
   });
 
   it('keeps every step mounted and hides the others, so an unsaved draft survives moving between steps', () => {
@@ -202,7 +202,7 @@ describe('verification is per section, not per field', () => {
     expect(panelOf('SUBJECTS_TUTORS_TIMETABLE')).toContain('data-field="timetable.schedule"');
     expect(panelOf('MARKS_EXAMINATIONS')).toContain('data-field="academic.previousPerformance"');
     expect(panelOf('EXPECTATIONS_ENGAGEMENT')).toContain('data-field="parentExpectations"');
-    expect(count(html, 'data-field="')).toBe(31);
+    expect(count(html, 'data-field="')).toBe(30);
   });
 
   it('each step ends with one verification button; a verified step says who verified it and when', () => {
@@ -290,7 +290,7 @@ describe('the meeting verification checklist', () => {
 
   it('every requirement is a checkbox that reflects its saved state, with who, when, comment and evidence', () => {
     const html = render(workspace(MENTOR));
-    expect(count(checklistOf(html), 'type="checkbox"')).toBe(6);
+    expect(count(checklistOf(html), 'type="checkbox"')).toBe(6 + count(checklistOf(html), 'data-testid="group-master"')); // one per requirement, plus a group checkbox where the group has plain confirmations
     expect(html).toMatch(/aria-label="Student and parent details verified: completed"[^>]*checked/);
     const t = text(html);
     expect(t).toContain('Completed by Mina Mentor');
@@ -316,7 +316,7 @@ describe('the meeting verification checklist', () => {
   });
 
   it('the Mentor can tick unblocked items; nobody else can', () => {
-    expect(enabledCheckboxes(render(workspace(MENTOR)))).toBe(4); // c2 and c4 wait for information; the rest can be ticked
+    expect(enabledCheckboxes(render(workspace(MENTOR)))).toBe(4 + count(checklistOf(render(workspace(MENTOR))), 'data-testid="group-master"')); // c2 and c4 wait for information; the rest can be ticked, plus any group checkbox
     for (const viewer of [HEAD, CEO, COUNSELOR]) expect(enabledCheckboxes(render(workspace(viewer)))).toBe(0);
   });
 
@@ -525,7 +525,7 @@ describe('the fields of each step are in named parts', () => {
 
   it('names the parts of every step', () => {
     const parts = Array.from(html.matchAll(/<h4[^>]*>([^<]+)<\/h4>/g)).map((m) => m[1]);
-    for (const expected of ['Student profile', 'Parent and contact information', 'A. Academic requirements', 'B. Tutor preferences', 'C. Tutor assignment', 'D. Preferred timetable', 'A. Previous academic performance', 'B. Upcoming examination details', 'A. Parent expectations', 'B. Student engagement', 'C. Learning difficulties and concerns']) {
+    for (const expected of ['Student profile', 'Parent and contact information', 'A. Academic requirements', 'B. Tutor preferences', 'C. Preferred timetable', 'A. Previous academic performance', 'B. Upcoming examination details', 'A. Parent expectations', 'B. Student engagement', 'C. Learning difficulties and concerns']) {
       expect(parts).toContain(expected);
     }
     expect(part('x').length).toBe(parts.length);

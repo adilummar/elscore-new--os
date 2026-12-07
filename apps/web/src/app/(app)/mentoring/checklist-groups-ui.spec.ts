@@ -140,12 +140,12 @@ describe('the requirements inside a group', () => {
     expect(source).toContain("reason.trim().length < 5");
   });
 
-  it('a Mentoring Head sees Authorise exception on a pending requirement, and nobody sees a group-level control that bypasses its items', () => {
+  it('a Mentoring Head sees Authorise exception on a pending requirement, and a group header has no control for anyone who cannot edit', () => {
     const head = html({ editable: false, canAuthorizeException: true });
     expect(head).toContain('Authorise exception');
-    const card = groupOf(out, 'Student & Parent Verification');
+    const card = groupOf(head, 'Student & Parent Verification');
     const summaryPart = card.slice(0, card.indexOf('<ul'));
-    expect(summaryPart).not.toMatch(/<input|<button/); // the group header has no checkbox or button of its own
+    expect(summaryPart).not.toMatch(/<input|<button/); // read-only viewers get no checkbox or button on the group header
   });
 
   it('a person who cannot edit sees the requirements and their status, with no controls', () => {
@@ -191,5 +191,100 @@ describe('Group Creation (stage 4) in the same panel', () => {
   it('an advisory check never holds its group back, and who completed a check and when is shown', () => {
     expect(text(groupOf(out, 'Class Communication & Readiness'))).toContain('Complete');
     expect(text(new RegExp('<li[^>]*data-item="group_created".*?</li>', 's').exec(out)![0])).toContain('Completed by Mina Mentor');
+  });
+});
+
+describe('Timetable Creation (stage 3) in the same panel', () => {
+  const G = [
+    ['subject_schedule_configuration', 'Subject & Schedule Configuration'], ['tutor_parent_availability', 'Tutor & Parent Availability'],
+    ['timetable_validation_approval', 'Timetable Validation & Approval'], ['timetable_sharing_confirmation', 'Timetable Sharing & Confirmation'],
+    ['daily_schedule_reminder_setup', 'Daily Schedule & Reminder Setup'],
+  ];
+  const mk = (key: string, gi: number, over: Record<string, unknown> = {}) => ({ ...item(key, 0, over), group: G[gi][0], groupLabel: G[gi][1], allowsUnavailable: false });
+  const stage3 = [
+    mk('all_subjects_scheduled', 0, { state: 'VERIFIED', updatedByName: 'Mina Mentor', updatedAt: '2026-11-03T09:30:00Z' }), mk('frequency_verified', 0, { state: 'VERIFIED' }), mk('timings_configured', 0, { state: 'VERIFIED' }),
+    mk('tutor_availability_confirmed', 1, { state: 'VERIFIED' }), mk('parent_convenience_confirmed', 1),
+    mk('no_unresolved_conflicts', 2), mk('mentor_approved_timetable', 2),
+    mk('timetable_shared', 3), mk('parent_confirmation', 3), mk('tutor_confirmation', 3),
+    mk('daily_visibility_enabled', 4), mk('reminders_active', 4),
+  ];
+  const out = html({ items: stage3 });
+
+  it('shows only the five groups by default, each with its checks inside', () => {
+    expect(Array.from(out.matchAll(/<details[^>]*role="group" aria-label="([^"]+)"/g)).map((m) => m[1].replace(/&amp;/g, '&'))).toEqual(G.map((g) => g[1]));
+    expect(text(groupOf(out, 'Subject & Schedule Configuration'))).toContain('3 requirements | 3 completed | 0 pending');
+    expect(text(groupOf(out, 'Tutor & Parent Availability'))).toContain('2 requirements | 1 completed | 1 pending');
+    expect(text(groupOf(out, 'Timetable Sharing & Confirmation'))).toContain('3 requirements');
+  });
+
+  it('keeps who completed a check and when', () => {
+    expect(text(new RegExp('<li[^>]*data-item="all_subjects_scheduled".*?</li>', 's').exec(out)![0])).toContain('Completed by Mina Mentor');
+  });
+});
+
+describe('a click anywhere on a requirement ticks it', () => {
+  const out = html({ items: [{ ...item('group_created', 0), group: 'whatsapp_group_setup', groupLabel: 'WhatsApp Group Setup', allowsUnavailable: false }] });
+  const li = new RegExp('<li[^>]*data-item="group_created".*?</li>', 's').exec(out)![0];
+
+  it('puts the checkbox and the requirement text inside one label', () => {
+    const label = /<label[^>]*data-testid="item-label"[^>]*>(.*?)<\/label>/s.exec(li)?.[1] ?? '';
+    expect(label).toContain('type="checkbox"');
+    expect(text(label)).toContain(item('group_created', 0).label);
+  });
+
+  it('keeps the Details button outside the label, so pressing it does not tick the requirement', () => {
+    const label = /<label[^>]*data-testid="item-label"[^>]*>(.*?)<\/label>/s.exec(li)?.[1] ?? '';
+    expect(label).not.toContain('<button');
+  });
+});
+
+describe('one click ticks every plain check in a group', () => {
+  const { masterOf } = require('./students/[id]/ChecklistPanel');
+  const it3 = (over: Array<Record<string, unknown>> = [{}, {}, {}]) => over.map((o, i) => ({ ...item(`k${i}`, 0, o), group: 'g', groupLabel: 'WhatsApp Group Setup', allowsUnavailable: false }));
+
+  it('offers the group checkbox to someone who can edit, on a group of plain confirmations', () => {
+    const out = html({ items: it3() });
+    expect(text(groupOf(out, 'WhatsApp Group Setup'))).toContain('Mark all complete');
+    expect(groupOf(out, 'WhatsApp Group Setup')).toContain('data-testid="group-master"');
+  });
+
+  it('is not offered to a read-only viewer', () => {
+    expect(html({ items: it3(), editable: false })).not.toContain('data-testid="group-master"');
+  });
+
+  it('ticks only the checks that are not complete, and leaves resolved or exceptional ones alone', () => {
+    const items: any[] = it3([{ state: 'VERIFIED' }, {}, { state: 'UNAVAILABLE', reason: 'Not needed for this student' }]);
+    const m = masterOf(items, true);
+    expect(m.checked).toBe(false);
+    expect(m.mixed).toBe(true);
+    expect(m.toTick.map((i: any) => i.key)).toEqual(['k1']);
+    expect(m.toUntick.map((i: any) => i.key)).toEqual(['k0']);
+  });
+
+  it('shows checked and "All complete" once every check is complete', () => {
+    const items: any[] = it3([{ state: 'VERIFIED' }, { state: 'VERIFIED' }, { state: 'VERIFIED' }]);
+    expect(masterOf(items, true).checked).toBe(true);
+    const out = html({ items });
+    expect(text(groupOf(out, 'WhatsApp Group Setup'))).toContain('All complete');
+  });
+
+  it('is not offered where a check waits for collected information, so nothing is ticked ahead of its data', () => {
+    const items: any[] = it3([{ requires: [{ label: 'Weak areas', collected: false }] }, {}, {}]);
+    expect(masterOf(items, true)).toBeNull();
+  });
+});
+
+describe('before the stage is started the group checkboxes show, turned off, with the reason', () => {
+  const it2 = ['a', 'b'].map((k) => ({ ...item(k, 0), group: 'g', groupLabel: 'Reminders Sent', allowsUnavailable: false }));
+  it('shows a disabled group checkbox and the start note to the Mentor who can start the stage', () => {
+    const out = html({ items: it2, editable: false, startHint: 'Start stage 6 above to tick requirements, one by one or a whole group at once.' });
+    expect(out).toContain('data-testid="start-hint"');
+    const box = /<label[^>]*data-testid="group-master"[^>]*>.*?<\/label>/s.exec(out)![0];
+    expect(box).toMatch(/<input[^>]*disabled/);
+  });
+  it('shows nothing for a viewer who cannot work on the stage', () => {
+    const out = html({ items: it2, editable: false });
+    expect(out).not.toContain('data-testid="group-master"');
+    expect(out).not.toContain('data-testid="start-hint"');
   });
 });

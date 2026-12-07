@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import HeadDashboard, { buildHeadQueue } from '@/components/dashboard/HeadDashboard';
 import { TeamCapacityCompact } from '../mentoring/CapacityPanels';
 import { roleLabel } from '@/components/layout/TopHeader';
-import { primaryNav, secondaryNav } from '../mentoring/shell-view';
+import { navGroups, primaryNav, secondaryNav } from '../mentoring/shell-view';
 import { mentorLines, pipeline, todayCells } from '@/components/dashboard/head-dashboard-view';
 
 jest.mock('../mentoring/mentoring-client', () => ({ mentoringApi: jest.fn(() => new Promise(() => undefined)) }));
@@ -72,7 +72,11 @@ describe('the Head account and navigation', () => {
   });
   const can = (p: string) => ['mentoring.student.read-all', 'mentoring.staff.read', 'mentoring.allocation.read', 'mentoring.approval.final', 'mentoring.task.create'].includes(p);
   it('puts the Head\'s decisions ahead of the team pages and keeps the workspaces', () => {
-    expect(secondaryNav(can).map((n) => n.section).slice(0, 3)).toEqual(['approvals', 'allocation', 'tasks']);
+    expect(secondaryNav(can).map((n) => n.section)).toEqual(['tasks', 'onboarding', 'allocation', 'staff', 'overview']);
+    expect(navGroups(can).map((g) => [g.label, g.items.map((n) => n.section)])).toEqual([
+      ['Daily work', ['students', 'classes', 'exams', 'meetings', 'complaints', 'tasks']],
+      ['Department', ['onboarding', 'allocation', 'staff', 'overview']],
+    ]);
     expect(primaryNav(can).map((n) => n.section)).toEqual(['students', 'classes', 'exams', 'meetings', 
 'complaints']);
   });

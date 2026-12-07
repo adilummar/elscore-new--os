@@ -4281,6 +4281,8 @@ model MentoringComplaint {
   priority               String    @default("NORMAL")
   /// How it reached the Mentor: PHONE, WHATSAPP, EMAIL, IN_PERSON or OTHER.
   channel                String
+  /// Who made the complaint: PARENT (about a tutor, the timetable, payment and so on) or TUTOR (about a parent). parent_name is the parent party and tutor_user_id the tutor party either way.
+  raisedBy               String    @default("PARENT") @map("raised_by")
   parentName             String    @map("parent_name")
   /// When the parent made it. The acknowledgement clock starts here. logged_at is when the Mentor wrote it down.
   receivedAt             DateTime  @map("received_at")

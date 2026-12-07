@@ -60,6 +60,8 @@ interface PanelProps {
   summary?: ChecklistSummaryView | null;
   /** The student's history, so each requirement can show what happened to it. */
   events?: HistoryEvent[];
+  /** Set for the assigned Mentor while the stage has not been started: the group checkboxes show, turned off, with this reason. */
+  startHint?: string | null;
 }
 
 /** One entry of the student's history, as far as a requirement needs it. */
@@ -138,9 +140,11 @@ function ItemRow({ item, editable, canAuthorizeException, busy, onUpdate, onAuth
   return (
     <li className="space-y-1 py-2" data-item={item.key}>
       <div className="flex items-start gap-3">
+        {/* The checkbox and the text are one label, so a click anywhere on the requirement ticks it. The buttons stay outside it. */}
+        <label className={`-m-1 flex min-h-11 min-w-0 flex-1 items-start gap-3 rounded-md p-1 ${!editable || busy || saving || blocked ? 'cursor-default' : 'cursor-pointer hover:bg-slate-50'}`} data-testid="item-label">
         <input
           type="checkbox"
-          className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300"
+          className="mt-0.5 h-5 w-5 shrink-0 cursor-[inherit] rounded border-slate-400 accent-brand-600"
           aria-label={`${item.label}: ${item.state === 'VERIFIED' ? 'completed' : 'not completed'}`}
           title={blocked ? `Collect first: ${waitingFor.join(', ')}` : undefined}
           checked={item.state === 'VERIFIED'}
@@ -167,6 +171,7 @@ function ItemRow({ item, editable, canAuthorizeException, busy, onUpdate, onAuth
           {item.note && <p className="break-words text-xs text-slate-600 [overflow-wrap:anywhere]">Comment: {item.note}</p>}
           {item.evidenceRef && <p className="break-words text-xs text-slate-600 [overflow-wrap:anywhere]">Evidence: {item.evidenceRef}</p>}
         </div>
+        </label>
         <div className="flex shrink-0 gap-1">
           {editable && !open && <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setOpen(true)}>Details</Button>}
           {canAuthorizeException && item.mandatory && !isItemResolved(item) && !exceptionOpen && (
@@ -227,8 +232,39 @@ function ItemRow({ item, editable, canAuthorizeException, busy, onUpdate, onAuth
  * One of the requirement groups. It shows its name, how many of its requirements are resolved and one status, and opens to show the
  * individual requirements. A group is Complete only when every requirement in it is completed or has an authorised exception.
  */
-function RequirementGroup({ label, group, startOpen, children }: { label: string; group: Pick<GroupSummaryView, 'total' | 'completed' | 'unavailable' | 'excepted' | 'pending' | 'status'>; startOpen: boolean; children: React.ReactNode }) {
+/**
+ * Plain confirmation checks (nothing to collect first) can be ticked together from the group header. Each check is still saved on its own, with
+ * who completed it and when, so nothing is lost: the group button only does what ticking every box would do. Checks that wait for collected
+ * information, an exception or a reason are left as they are.
+ */
+export function masterOf(items: ChecklistItemView[], editable: boolean, waiting = false) {
+  if ((!editable && !waiting) || items.length < 2 || items.some((i) => (i.requires ?? []).length > 0)) return null;
+  const complete = items.filter((i) => i.state === 'VERIFIED');
+  const tickable = items.filter((i) => i.state !== 'VERIFIED' && !i.exception && i.state !== 'UNAVAILABLE' && i.state !== 'NOT_APPLICABLE');
+  return { checked: complete.length === items.length, mixed: complete.length > 0 && complete.length < items.length, toTick: tickable, toUntick: complete, waiting: !editable && waiting };
+}
+
+function RequirementGroup({ label, group, startOpen, master, onUpdate, busy, children }: { label: string; group: Pick<GroupSummaryView, 'total' | 'completed' | 'unavailable' | 'excepted' | 'pending' | 'status'>; startOpen: boolean; master?: ReturnType<typeof masterOf>; onUpdate?: PanelProps['onUpdate']; busy?: boolean; children: React.ReactNode }) {
   const [open, setOpen] = React.useState(startOpen);
+  const [working, setWorking] = React.useState(false);
+  const [masterError, setMasterError] = React.useState<string | null>(null);
+  const boxRef = React.useRef<HTMLInputElement>(null);
+  React.useEffect(() => { if (boxRef.current) boxRef.current.indeterminate = !!master?.mixed; }, [master?.mixed, master?.checked]);
+  const toggleAll = async () => {
+    if (!master || !onUpdate) return;
+    const untick = master.checked;
+    const targets = untick ? master.toUntick : master.toTick;
+    setWorking(true);
+    setMasterError(null);
+    try {
+      // One at a time, in order, so each check keeps its own completion record.
+      for (const item of targets) await onUpdate(item.key, { state: untick ? 'PENDING_COLLECTION' : 'VERIFIED' });
+    } catch (e: any) {
+      setMasterError(e?.message || 'Some requirements could not be saved. Please try again.');
+    } finally {
+      setWorking(false);
+    }
+  };
   const done = group.completed + group.unavailable + group.excepted;
   const status = group.status === 'COMPLETE' ? 'Complete' : group.status === 'IN_PROGRESS' ? 'In progress' : 'Not started';
   const tone = group.status === 'COMPLETE' ? 'bg-emerald-50 text-emerald-800' : group.status === 'IN_PROGRESS' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-700';
@@ -248,6 +284,14 @@ function RequirementGroup({ label, group, startOpen, children }: { label: string
           </span>
         </span>
         <span className="mt-1 block text-xs text-slate-600" data-testid="group-counts">{parts.join(' | ')}</span>
+        {master && (
+          <label className={`mt-2 inline-flex min-h-9 items-center gap-2 rounded-md px-1 text-sm font-medium ${master.waiting ? 'cursor-not-allowed text-slate-600' : 'text-slate-900'} ${working || busy || master.waiting ? 'cursor-default' : 'cursor-pointer hover:bg-slate-100'}`} data-testid="group-master" onClick={(e) => e.stopPropagation()}>
+            <input ref={boxRef} type="checkbox" className="h-5 w-5 shrink-0 cursor-[inherit] rounded border-slate-400 accent-brand-600" checked={master.checked} disabled={working || !!busy || master.waiting} onChange={() => void toggleAll()}
+              aria-label={master.checked ? `${label}: all ${group.total} requirements completed. Untick to reset them all` : `Mark all ${group.total} requirements in ${label} complete`} />
+            <span>{master.checked ? 'All complete' : master.mixed ? 'Mark the rest complete' : 'Mark all complete'}</span>
+          </label>
+        )}
+        {masterError && <span role="alert" className="mt-1 block text-xs font-medium text-red-700">{masterError}</span>}
         <span className="mt-2 block h-1.5 w-full overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label={`${label} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
           <span className={`block h-full rounded-full ${bar}`} style={{ width: `${percent}%` }} />
         </span>
@@ -279,6 +323,8 @@ export function ChecklistPanel({ items, summary, ...rest }: PanelProps) {
         </div>
       </div>
 
+      {rest.startHint && <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900" data-testid="start-hint">{rest.startHint}</p>}
+
       {groups.map((group) => {
         const resolved = group.items.filter(isItemResolved).length;
         const holdsBack = (i: ChecklistItemView) => i.mandatory && !isItemResolved(i); // an advisory check never holds a group back
@@ -305,7 +351,7 @@ export function ChecklistPanel({ items, summary, ...rest }: PanelProps) {
           );
         }
         return (
-          <RequirementGroup key={group.key ?? 'items'} label={group.label} group={figures} startOpen={firstOpen === group}>
+          <RequirementGroup key={group.key ?? 'items'} label={group.label} group={figures} startOpen={firstOpen === group} master={masterOf(group.items, rest.editable, !!rest.startHint)} onUpdate={rest.onUpdate} busy={rest.busy}>
             <ul role="list" className="divide-y divide-slate-100">
               {group.items.map((item) => <ItemRow key={item.key} item={item} {...rest} />)}
             </ul>

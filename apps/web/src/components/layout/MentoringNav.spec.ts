@@ -21,20 +21,23 @@ describe('the Mentoring group in the sidebar', () => {
     expect(render(MENTOR)).not.toContain('aria-current="page"');
   });
 
-  it('lists the five main areas and the supporting links a Mentor may open, with the current page marked', () => {
+  it('groups a Mentor\'s daily work and their own hours, with the current page marked', () => {
     mockPath = '/mentoring/students'; mockQuery = '';
     const html = render(MENTOR);
-    for (const label of ['My Students', 'Classes', 'Exams', 'Meetings', 'Complaints', 'Pending actions']) expect(html).toContain(label);
-    // A Mentor's menu stays short: no onboarding, overview or department pages.
-    for (const label of ['Phase 1 onboarding', 'Overview', 'Allocation', 'Final approvals']) expect(html).not.toContain(label);
+    for (const label of ['Daily work', 'My Students', 'Classes', 'Exams', 'Meetings', 'Complaints', 'Tasks', 'Planning', 'Hours and workload']) expect(html).toContain(label);
+    expect(html.indexOf('Daily work')).toBeLessThan(html.indexOf('Planning'));
+    // A Mentor's menu stays short: no onboarding or department pages, and no approval step any more.
+    for (const label of ['Phase 1 onboarding', 'Department overview', 'Allocation', 'Final approvals', 'Pending actions']) expect(html).not.toContain(label);
     expect(html).not.toContain('Mentors and counselors');
     expect(html).toMatch(/href="\/mentoring\/students"[^>]*aria-current="page"/);
   });
 
-  it('shows the Head the department areas as well', () => {
+  it('shows the Head the department areas in their own group', () => {
     mockPath = '/mentoring/allocation';
     const html = render(HEAD);
-    for (const label of ['Students', 'Allocation', 'Final approvals', 'Staff and capacity', 'Department overview']) expect(html).toContain(label);
+    for (const label of ['Students', 'Department', 'Phase 1 onboarding', 'Allocation', 'Staff and capacity', 'Department overview']) expect(html).toContain(label);
+    expect(html).not.toContain('Final approvals');
+    expect(html).toContain('aria-labelledby="mentoring-nav-department"');
     expect(html).toMatch(/href="\/mentoring\/allocation"[^>]*aria-current="page"/);
   });
 
@@ -54,16 +57,21 @@ describe('the Mentoring group in the sidebar', () => {
     expect(isMentoringRoute('/dashboard')).toBe(false);
   });
 
-  it('while one student is open, lists that student\'s sections and marks the open one', () => {
+  it('links the parts of a student\'s onboarding page, which has no tabs of its own, and nothing for an activated student\'s page', () => {
     mockPath = '/mentoring/students/abc-123'; mockQuery = 'panel=checklist';
     let html = render(MENTOR);
     expect(html).toContain('aria-label="This student"');
-    for (const label of ['Checklist', 'Daily classes', 'Weekly exams', 'Monthly review', 'Complaints', 'Tasks', 'History']) expect(html).toContain(label);
-    expect(html).toContain('href="/mentoring/students/abc-123?panel=classes"');
+    for (const label of ['Onboarding checklist', 'Onboarding tasks', 'Full student page']) expect(html).toContain(label);
     expect(html).toMatch(/href="\/mentoring\/students\/abc-123\?panel=checklist"[^>]*aria-current="page"/);
-    mockQuery = 'panel=exams';
+    expect(html).toContain('href="/mentoring/students/abc-123"');
+    mockQuery = 'panel=tasks';
     html = render(MENTOR);
-    expect(html).toMatch(/href="\/mentoring\/students\/abc-123\?panel=exams"[^>]*aria-current="page"/);
+    expect(html).toMatch(/href="\/mentoring\/students\/abc-123\?panel=tasks"[^>]*aria-current="page"/);
+    // The activated student's page has its own tab bar, so the sidebar adds nothing.
+    for (const q of ['', 'tab=classes', 'panel=classes']) {
+      mockQuery = q;
+      expect(render(MENTOR)).not.toContain('This student');
+    }
     mockPath = '/mentoring/classes'; mockQuery = '';
     expect(render(MENTOR)).not.toContain('This student');
     expect(openStudentId('/mentoring/students/abc-123')).toBe('abc-123');

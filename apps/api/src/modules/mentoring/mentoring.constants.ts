@@ -66,6 +66,12 @@ const a = (key: string, label: string): ChecklistItemDefinition => ({ key, label
 /** The same item written as advisory: it shows in its group and can be completed, but never blocks the group or the stage. */
 const advisory = (make: ReturnType<typeof g>) => (key: string, label: string): ChecklistItemDefinition => ({ ...make(key, label), mandatory: false });
 
+// Stage 3, Timetable Creation: twelve checks in five groups. Item keys do not change, so rows saved earlier keep counting.
+const subjectSchedule = g('subject_schedule_configuration', 'Subject & Schedule Configuration');
+const tutorParentAvailability = g('tutor_parent_availability', 'Tutor & Parent Availability');
+const timetableApproval = g('timetable_validation_approval', 'Timetable Validation & Approval');
+const timetableSharing = g('timetable_sharing_confirmation', 'Timetable Sharing & Confirmation');
+const reminderSetup = g('daily_schedule_reminder_setup', 'Daily Schedule & Reminder Setup');
 // Stage 4, Group Creation
 const whatsappSetup = g('whatsapp_group_setup', 'WhatsApp Group Setup');
 const introductions = g('introductions_welcome', 'Introductions & Welcome');
@@ -115,18 +121,18 @@ export const CHECKLIST: Record<number, readonly ChecklistItemDefinition[]> = {
     meetingFollowUp('parent_acknowledgement', 'Parent acknowledgement recorded, or authorised exception documented'),
   ],
   3: [
-    m('all_subjects_scheduled', 'All enrolled subjects scheduled'),
-    m('frequency_verified', 'Subject frequency verified'),
-    m('timings_configured', 'Timings configured'),
-    m('tutor_availability_confirmed', 'Tutor availability confirmed'),
-    m('parent_convenience_confirmed', 'Parent convenience confirmed'),
-    m('no_unresolved_conflicts', 'No unresolved conflicts'),
-    m('mentor_approved_timetable', 'Mentor approves the timetable'),
-    m('timetable_shared', 'Timetable shared'),
-    m('parent_confirmation', 'Parent confirmation recorded'),
-    m('tutor_confirmation', 'Tutor confirmation recorded'),
-    m('daily_visibility_enabled', 'Daily schedule visibility enabled'),
-    m('reminders_active', 'Reminder configuration active'),
+    subjectSchedule('all_subjects_scheduled', 'All enrolled subjects scheduled'),
+    subjectSchedule('frequency_verified', 'Subject frequency verified'),
+    subjectSchedule('timings_configured', 'Timings configured'),
+    tutorParentAvailability('tutor_availability_confirmed', 'Tutor availability confirmed'),
+    tutorParentAvailability('parent_convenience_confirmed', 'Parent convenience confirmed'),
+    timetableApproval('no_unresolved_conflicts', 'No unresolved conflicts'),
+    timetableApproval('mentor_approved_timetable', 'Mentor approval recorded'),
+    timetableSharing('timetable_shared', 'Timetable shared with parent'),
+    timetableSharing('parent_confirmation', 'Parent confirmation recorded'),
+    timetableSharing('tutor_confirmation', 'Tutor confirmation recorded'),
+    reminderSetup('daily_visibility_enabled', 'Daily schedule visibility enabled'),
+    reminderSetup('reminders_active', 'Reminder configuration active'),
   ],
   // Stages 4, 5 and 6 show a few named requirements, each holding the checks that were already there. Item keys do not change,
   // so rows saved earlier keep counting. A group is complete when all its mandatory checks are. Advisory checks never hold one back.

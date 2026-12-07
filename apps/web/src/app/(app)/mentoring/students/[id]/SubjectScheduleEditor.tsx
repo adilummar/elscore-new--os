@@ -328,7 +328,7 @@ function SubjectCard({ index, baseId, subject, meta, takenIds, salesHours, disab
       {mismatch && <p role="alert" className="mt-1 text-xs font-medium text-amber-700">{mismatch}</p>}
       {!mismatch && problem && <p className="mt-1 text-xs text-amber-700">Still needed: {problem === 'Choose the required level.' ? "Set the student's Grade / Class first. Subjects use it as their level." : problem}</p>}
 
-      {tutorTools && subject.subjectId && <AssignedTutor subjectId={subject.subjectId} subjectName={subject.subjectName} tools={tutorTools} saved={saved} />}
+      {tutorTools && subject.subjectId && <AssignedTutor subjectId={subject.subjectId} subjectName={subject.subjectName} tools={tutorTools} saved={saved} draft={subject} />}
     </section>
   );
 }

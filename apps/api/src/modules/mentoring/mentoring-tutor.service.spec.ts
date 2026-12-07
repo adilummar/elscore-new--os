@@ -252,9 +252,10 @@ describe('Assigning a tutor', () => {
     await expect(hold.tutors.assign('act-1', 'sub-en', 'tp-rahul', 'mentor-1')).rejects.toBeInstanceOf(ConflictException);
   });
 
-  it('the routes need the stage work permission, and the Head, CEO and HR hold none of the Mentor ones', () => {
-    for (const handler of ['tutorCandidates', 'assignTutor', 'removeTutor']) {
-      expect(Reflect.getMetadata(PERMISSIONS_KEY, (MentoringWorkflowController.prototype as any)[handler])).toEqual(['mentoring.stage.work']);
+  it('the routes leave the decision to the service (the assigned Mentor with stage work, or the Mentoring Head), and the Head, CEO and HR hold no Mentor stage work', () => {
+    // The route itself asks for no permission; MentoringAllocationService.assertCanManageSubjects decides (see mentoring-subject-access.spec.ts).
+    for (const handler of ['tutorCandidates', 'tutorPreview', 'assignTutor', 'removeTutor']) {
+      expect(Reflect.getMetadata(PERMISSIONS_KEY, (MentoringWorkflowController.prototype as any)[handler])).toEqual([]);
     }
     for (const user of ['head-1', 'ceo-1', 'hr-1']) expect(PERMS[user]).not.toContain('mentoring.stage.work');
   });

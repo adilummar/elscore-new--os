@@ -13,7 +13,7 @@ import { assertMeetingStarted, assertWorkable, loadLockedActivation } from './me
 import { stableJson } from './mentoring-handover-fields';
 import { MentoringHistoryService } from './mentoring-history.service';
 import { reconcileSectionVerifications } from './section-verification';
-import { ScheduleValue, SubjectSchedule, isScheduleValue } from './subject-schedule';
+import { ScheduleValue, SubjectSchedule, isScheduleValue, parseSchedule } from './subject-schedule';
 import {
   BusyBlock,
   MatchTarget,
@@ -71,6 +71,11 @@ export interface TutorView {
   isCurrent: boolean;
   /** Date-wise check only: how many of the real class dates are free. */
   dateTotals: { available: number; total: number } | null;
+  /** Students this tutor teaches now, and years of teaching: what separates two fully available tutors. */
+  currentStudents: number;
+  experienceYears: number | null;
+  /** The one tutor the list suggests: fully available first, then the lighter load, then the more experienced. */
+  recommended: boolean;
 }
 
 export interface AssignmentView {
@@ -324,19 +329,37 @@ export class MentoringTutorService {
       canAssign: match.canAssign,
       isCurrent: tutor.tutorProfileId === currentTutorId,
       dateTotals: match.dateTotals ?? null,
+      currentStudents: 0,
+      experienceYears: null,
+      recommended: false,
     };
   }
 
+  /**
+   * A schedule that is still being edited on the page, matched in the same way as a saved one so the tutor list can follow the days and
+   * times as they are chosen. Nothing is saved. Every field is checked against the master lists, like a save.
+   */
+  private async draftTarget(db: PrismaTxClient, subjectId: string, draft: unknown): Promise<Awaited<ReturnType<MentoringTutorService['subjectTarget']>>> {
+    const [subjects, grades] = await Promise.all([db.subject.findMany({ where: { isActive: true } }), db.grade.findMany()]);
+    const parsed = parseSchedule({ version: 2, subjects: [draft] }, { subjects: subjects.map((x) => ({ id: x.id, name: x.name })), grades: grades.map((g) => ({ id: g.id, name: g.name })) });
+    if (!parsed.ok) return { ok: false, message: parsed.message };
+    const subject = parsed.value.subjects[0];
+    if (!subject || subject.subjectId !== subjectId) return { ok: false, message: 'The schedule is for a different subject. Reload the page and try again.' };
+    const required = requiredSessions(subject);
+    if (!required.ok) return { ok: false, message: required.message, subject };
+    return { ok: true, subject, required: required.sessions, target: { subjectId: subject.subjectId, subjectName: subject.subjectName, gradeId: subject.gradeId, gradeName: subject.gradeName } };
+  }
+
   /** The tutors who teach this subject, ranked, with the reason for every session that does not fit. Assigned Mentor only. */
-  async candidates(activationId: string, subjectId: string, userId: string, canUpdateAvailability: boolean): Promise<CandidateList> {
+  async candidates(activationId: string, subjectId: string, userId: string, canUpdateAvailability: boolean, perms?: ReadonlySet<string>, draft?: unknown): Promise<CandidateList> {
     const db = this.prisma as unknown as PrismaTxClient;
     const activation = await db.mentoringActivation.findUnique({ where: { id: activationId }, include: { stages: true } });
     if (!activation) throw new NotFoundException('Student not found');
-    MentoringAllocationService.assertAssignedMentor(activation, userId);
+    MentoringAllocationService.assertCanManageSubjects(activation, userId, perms);
     assertWorkable(activation);
     assertMeetingStarted(activation);
 
-    const [resolved, current] = await Promise.all([this.subjectTarget(db, activation.handoverId, subjectId), this.currentAssignment(db, activationId, subjectId)]);
+    const [resolved, current] = await Promise.all([draft === undefined ? this.subjectTarget(db, activation.handoverId, subjectId) : this.draftTarget(db, subjectId, draft), this.currentAssignment(db, activationId, subjectId)]);
     const currentView = current ? (await this.assignmentViews(db, [current]))[0] : null;
     const subject = resolved.subject;
     const base = {
@@ -352,16 +375,28 @@ export class MentoringTutorService {
     const links = await db.tutorSubject.findMany({ where: { subjectId, isActive: true } });
     const tutors = await this.loadTutors(db, [...new Set(links.map((l) => l.tutorProfileId))]);
     const matches = await this.matchTutors(db, tutors, resolved.subject, resolved.required, resolved.target, { activationId });
+    // What separates two fully available tutors: how many students each already teaches, and their years of teaching.
+    const profileIds = [...tutors.keys()];
+    const [loadRows, profiles] = await Promise.all([
+      db.mentoringTutorAssignment.groupBy({ by: ['tutorProfileId'], where: { tutorProfileId: { in: profileIds }, status: { in: LIVE } }, _count: { _all: true } }),
+      db.tutorProfile.findMany({ where: { id: { in: profileIds } }, select: { id: true, teachingExperience: true } }),
+    ]);
+    const loadOf = new Map(loadRows.map((r) => [r.tutorProfileId, r._count._all]));
+    const yearsOf = new Map(profiles.map((p) => [p.id, p.teachingExperience ?? null]));
     const items = [...tutors.values()].map((t) => {
       const match = matches.get(t.tutorProfileId) as TutorMatch;
-      return { name: t.name, match, view: this.viewOf(t, match, current?.tutorProfileId ?? null) };
+      const view = { ...this.viewOf(t, match, current?.tutorProfileId ?? null), currentStudents: loadOf.get(t.tutorProfileId) ?? 0, experienceYears: yearsOf.get(t.tutorProfileId) ?? null };
+      return { name: t.name, match, load: view.currentStudents, experience: view.experienceYears ?? 0, view };
     });
+    const ranked = rankMatches(items).map((i) => i.view);
+    const best = ranked.find((t) => t.verdict === 'FULL' && t.canAssign);
+    if (best) best.recommended = true;
     return {
       ...base,
       ready: true,
       notReady: null,
       sessions: resolved.required.map((r) => ({ key: r.key, label: r.label })),
-      tutors: rankMatches(items).map((i) => i.view),
+      tutors: ranked,
     };
   }
 
@@ -435,10 +470,10 @@ export class MentoringTutorService {
    * every session of the saved schedule. The check runs again here, inside the transaction, with the student's row and
    * the tutor's row locked, whatever the page showed a moment ago.
    */
-  async assign(activationId: string, subjectId: string, tutorProfileId: string, userId: string): Promise<AssignmentView> {
+  async assign(activationId: string, subjectId: string, tutorProfileId: string, userId: string, perms?: ReadonlySet<string>): Promise<AssignmentView> {
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const activation = await loadLockedActivation(tx, activationId);
-      MentoringAllocationService.assertAssignedMentor(activation, userId);
+      MentoringAllocationService.assertCanManageSubjects(activation, userId, perms);
       assertWorkable(activation);
       assertMeetingStarted(activation);
       await this.lockTutor(tx, tutorProfileId);
@@ -527,10 +562,10 @@ export class MentoringTutorService {
   }
 
   /** The Mentor removes the tutor from a subject. The assignment stays in the history. */
-  async unassign(activationId: string, subjectId: string, reason: string | null, userId: string): Promise<{ removed: boolean }> {
+  async unassign(activationId: string, subjectId: string, reason: string | null, userId: string, perms?: ReadonlySet<string>): Promise<{ removed: boolean }> {
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const activation = await loadLockedActivation(tx, activationId);
-      MentoringAllocationService.assertAssignedMentor(activation, userId);
+      MentoringAllocationService.assertCanManageSubjects(activation, userId, perms);
       assertWorkable(activation);
       assertMeetingStarted(activation);
 

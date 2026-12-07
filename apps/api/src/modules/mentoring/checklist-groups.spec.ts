@@ -117,3 +117,26 @@ describe('Stages 4, 5 and 6 are shown as a few named requirements', () => {
     for (const n of [4, 5, 6]) expect(getChecklistDefinition(n).map((d) => d.key).sort()).toEqual(earlier[n].sort());
   });
 });
+
+describe('Timetable Creation is five groups over the twelve earlier checks', () => {
+  const defs = getChecklistDefinition(3);
+  const shape = summarizeChecklist(defs, [], new Set()).groups.map((g) => [g.label, g.itemKeys]);
+
+  it('has the five groups, in order, with every earlier item key kept', () => {
+    expect(shape).toEqual([
+      ['Subject & Schedule Configuration', ['all_subjects_scheduled', 'frequency_verified', 'timings_configured']],
+      ['Tutor & Parent Availability', ['tutor_availability_confirmed', 'parent_convenience_confirmed']],
+      ['Timetable Validation & Approval', ['no_unresolved_conflicts', 'mentor_approved_timetable']],
+      ['Timetable Sharing & Confirmation', ['timetable_shared', 'parent_confirmation', 'tutor_confirmation']],
+      ['Daily Schedule & Reminder Setup', ['daily_visibility_enabled', 'reminders_active']],
+    ]);
+    expect(defs).toHaveLength(12);
+    expect(defs.every((d) => d.mandatory)).toBe(true);
+  });
+
+  it('a group is complete only when every check in it is', () => {
+    const done = ['all_subjects_scheduled', 'frequency_verified', 'timings_configured', 'tutor_availability_confirmed'];
+    const summary = summarizeChecklist(defs, done.map((k) => row(k, 'VERIFIED')), new Set());
+    expect(summary.groups.map((g) => [g.complete, g.completed, g.total])).toEqual([[true, 3, 3], [false, 1, 2], [false, 0, 2], [false, 0, 3], [false, 0, 2]]);
+  });
+});

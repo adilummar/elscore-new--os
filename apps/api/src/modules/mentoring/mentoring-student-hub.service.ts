@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
@@ -14,6 +14,7 @@ import { MentoringTutorService } from './mentoring-tutor.service';
 import {
   Balance, CONSUMPTION_FILTERS, ConsumptionFilter, DERIVED_SORTS, LIST_SORTS, ListSort, allocatedMinutes, balanceOf, classTone, compareNullable, consumptionBand, countClasses, monthWindow,
 } from './student-hub';
+import { PaymentFacts, PaymentSummary, rateFromQuotation, summarizePayment } from './student-payment';
 
 const PAGE_MAX = 100;
 /** The window the "next class", "next exam" and "next meeting" columns look into. */
@@ -376,6 +377,63 @@ export class MentoringStudentHubService {
 
   // ─── Communication: records that exist ─────────────────────────────────────────────────────────────────────────
   /** Messages prepared for the class group and reminders sent about this student's classes and exams. Nothing is generated. */
+  /**
+   * What the student has paid, how much class time that buys, how much is used and when it runs out. Money is shown only to the Mentor
+   * assigned to the student and to the department-wide roles (the Mentoring Head, the CEO). Read only: nothing here changes a payment.
+   */
+  async payment(activationId: string, scope: MentoringScope, now: Date = new Date()): Promise<PaymentSummary & { asOf: string; horizonEnd: string }> {
+    const a = await this.visible(activationId, scope);
+    if (!scope.all && a.currentMentorUserId !== scope.userId) throw new ForbiddenException('Payment details are shown to the assigned Mentor, the Mentoring Head and the CEO only');
+    const today = await this.today(now);
+    const horizonEnd = addDays(today, 150);
+
+    const [invoices, quotation, verified] = await Promise.all([
+      this.db.invoice.findMany({
+        where: { studentId: a.studentId, status: { in: ['ISSUED', 'PARTIALLY_PAID', 'PAID', 'OVERPAID'] } },
+        include: { lineItems: true, installments: true, payments: { include: { refunds: true } } },
+        orderBy: { createdAt: 'asc' },
+      }),
+      this.db.quotation.findFirst({ where: { studentId: a.studentId, status: 'GENERATED' }, orderBy: { createdAt: 'desc' }, include: { lineItems: true } }),
+      this.db.mentoringClassSession.aggregate({ where: { activationId: a.id, status: 'VERIFIED' }, _sum: { verifiedMinutes: true } }),
+    ]);
+
+    // Classes that will use paid time: held but not verified yet, then the scheduled ones ahead.
+    // The class list answers for at most 31 days at a time, so look back 45 days and ahead in month-sized steps.
+    const ahead: ClassView[] = [];
+    for (let from = addDays(today, -45); from <= horizonEnd; from = addDays(from, 31)) {
+      const to = addDays(from, 30) < horizonEnd ? addDays(from, 30) : horizonEnd;
+      ahead.push(...(await this.classes.range(scope, from, to, [a.id], {}, now)));
+    }
+    const expected: PaymentFacts['expected'] = [];
+    for (const c of ahead) {
+      const minutes = c.scheduledMinutes ?? Math.max(0, c.endMinute - c.startMinute);
+      if (c.date <= today && ['AWAITING_TUTOR_UPDATE', 'AWAITING_MENTOR_VERIFICATION', 'RETURNED_FOR_CORRECTION'].includes(c.state)) expected.push({ date: c.date, minutes, kind: 'WAITING' });
+      else if (c.date >= today && ['SCHEDULED', 'RESCHEDULED'].includes(c.state)) expected.push({ date: c.date, minutes, kind: 'SCHEDULED' });
+    }
+    expected.sort((x, y) => x.date.localeCompare(y.date));
+
+    const rate = rateFromQuotation(quotation ? { normalMonthlyTotal: quotation.normalMonthlyTotal, offerMonthlyTotal: quotation.offerMonthlyTotal, lineItems: quotation.lineItems } : null);
+    const facts: PaymentFacts = {
+      today,
+      currency: quotation?.currency ?? 'AED',
+      invoices: invoices.map((i) => ({
+        id: i.id,
+        businessId: i.businessId,
+        status: i.status,
+        total: Number(i.total),
+        registrationFee: i.lineItems.filter((l) => l.type === 'REGISTRATION_FEE').reduce((sum, l) => sum + Number(l.totalAmount), 0),
+        payments: i.payments.map((p) => ({ id: p.id, businessId: p.businessId, amount: Number(p.amount), status: p.status, receivedAt: p.receivedAt.toISOString().slice(0, 10), refundedAmount: p.refunds.filter((r) => r.status === 'EXECUTED').reduce((sum, r) => sum + Number(r.amount), 0) })),
+        installments: i.installments.map((x) => ({ sequence: x.sequence, amount: Number(x.amount), amountPaid: Number(x.amountPaid), dueDate: x.dueDate.toISOString().slice(0, 10), status: x.status })),
+      })),
+      hourlyRate: rate?.rate ?? null,
+      rateSource: rate?.source ?? null,
+      consumedMinutes: verified._sum.verifiedMinutes ?? 0,
+      expected,
+      horizonEnd,
+    };
+    return { ...summarizePayment(facts), asOf: today, horizonEnd };
+  }
+
   async communication(activationId: string, scope: MentoringScope) {
     const a = await this.visible(activationId, scope);
     const sessions = await this.db.mentoringClassSession.findMany({ where: { activationId: a.id }, select: { id: true, date: true, subjectId: true } });

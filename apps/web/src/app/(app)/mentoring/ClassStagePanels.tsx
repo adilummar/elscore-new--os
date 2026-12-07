@@ -72,10 +72,10 @@ export function BeforePanel({ w, classKey, busy, canWork, run, go, evidence, onR
         </div>
         <div className="mt-3 flex items-start gap-3">
           <input id="reminder-sent" type="checkbox" className={BOX} checked={ticked} disabled={!can || busy} onChange={(e) => setTicked(e.target.checked)} aria-describedby="reminder-sent-note" />
-          <div className="min-w-0 flex-1">
-            <label htmlFor="reminder-sent" className="text-sm font-medium text-slate-900">{BEFORE_ITEM.label}</label>
-            <p id="reminder-sent-note" className="mt-1 text-sm text-slate-700">{saved ? submissionNote(saved) : 'Not submitted yet.'} Ticking records what you say. It does not prove the student received or read it.</p>
-          </div>
+          <label htmlFor="reminder-sent" className={`block min-w-0 flex-1 ${can && !busy ? 'cursor-pointer' : ''}`}>
+            <span className="text-sm font-medium text-slate-900">{BEFORE_ITEM.label}</span>
+            <span id="reminder-sent-note" className="mt-1 block text-sm text-slate-700">{saved ? submissionNote(saved) : 'Not submitted yet.'} Ticking records what you say. It does not prove the student received or read it.</span>
+          </label>
         </div>
         <div className="mt-4 space-y-2">
           {can && !unchanged && <Problems items={problems} />}
@@ -128,10 +128,10 @@ export function AfterPanel({ w, classKey, busy, canWork, run, go, evidence }: Pa
             return (
               <li key={i.key} className="flex items-start gap-3">
                 <input id={`after-${i.key}`} type="checkbox" className={BOX} checked={!!d.items[i.key]} disabled={!can || busy} onChange={(e) => setD({ ...d, items: { ...d.items, [i.key]: e.target.checked } })} aria-describedby={`after-${i.key}-note`} />
-                <div className="min-w-0 flex-1">
-                  <label htmlFor={`after-${i.key}`} className="text-sm font-medium text-slate-900">{i.label}</label>
-                  <p id={`after-${i.key}-note`} className="mt-0.5 text-xs text-slate-600">Record on file: {proof.done ? 'yes' : 'no'}. {proof.detail}</p>
-                </div>
+                <label htmlFor={`after-${i.key}`} className={`block min-w-0 flex-1 ${can && !busy ? 'cursor-pointer' : ''}`}>
+                  <span className="text-sm font-medium text-slate-900">{i.label}</span>
+                  <span id={`after-${i.key}-note`} className="mt-0.5 block text-xs text-slate-600">Record on file: {proof.done ? 'yes' : 'no'}. {proof.detail}</span>
+                </label>
               </li>
             );
           })}

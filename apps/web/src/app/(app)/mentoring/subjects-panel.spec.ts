@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { subjectLines, subjectProblem } from './subjects-panel-view';
+import { scheduleLine, subjectLines, subjectProblem, subjectState, subjectsSummary } from './subjects-panel-view';
 import { SubjectsPanel } from './students/[id]/SubjectsPanel';
 
 const lines = [
@@ -35,7 +35,7 @@ describe('the Subjects panel', () => {
 
   it('lists every subject with its origin, tutor and schedule state', () => {
     const html = render();
-    for (const t of ['Subjects (3)', 'Mathematics', 'From Sales', 'Added by Maya Mentor', 'Tutor: </span>Priya Nair', 'Not assigned yet', 'Not set yet', 'Hours not set']) expect(html).toContain(t);
+    for (const t of ['Subjects (3)', 'Mathematics', 'From Sales', 'Added by Maya Mentor', 'Priya Nair', 'None yet', 'Not set yet', 'Hours not set', 'Needs schedule and tutor', 'Needs a schedule']) expect(html).toContain(t);
     expect(html).toContain('data-origin="mentor"');
   });
 
@@ -50,5 +50,38 @@ describe('the Subjects panel', () => {
     const html = render({ lines: [] });
     expect(html).toContain('Sales did not collect any subjects');
     expect(html).toContain('Subjects (0)');
+  });
+});
+
+describe('the subject cards say where each subject stands', () => {
+  it('needs a schedule before a tutor, and both before it is ready', () => {
+    expect(subjectState(false, false)).toEqual({ key: 'needs-both', label: 'Needs schedule and tutor' });
+    expect(subjectState(false, true)).toEqual({ key: 'needs-tutor', label: 'Needs a tutor' });
+    expect(subjectState(true, false)).toEqual({ key: 'needs-schedule', label: 'Needs a schedule' });
+    expect(subjectState(true, true)).toEqual({ key: 'ready', label: 'Ready' });
+  });
+
+  it('writes the schedule on one short line without repeating the subject or grade', () => {
+    const plan: any = { frequency: 'WEEKLY', totalMinutes: 120, sessions: [{ day: 'Monday', durationMinutes: 60, start: '17:00', end: '18:00' }, { day: 'Wednesday', durationMinutes: 60, start: '17:00', end: '18:00' }] };
+    expect(scheduleLine(plan)).toBe('Weekly, 2 hours a week: Monday 17:00 to 18:00, Wednesday 17:00 to 18:00');
+  });
+
+  it('sums the hours, says when some are not set, and counts the ready subjects', () => {
+    expect(subjectsSummary([{ hours: 12 }, { hours: 8 }, { hours: 0 }], 1)).toBe('20 h a month in total, hours not set for 1. 1 of 3 is ready, with a tutor and a schedule.');
+    expect(subjectsSummary([{ hours: 6 }], 1)).toBe('6 h a month in total. 1 of 1 is ready, with a tutor and a schedule.');
+  });
+});
+
+describe('the tutor card names what stops a tutor', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { blockersOf } = require('./students/[id]/TutorPanel');
+  it('lists only the sessions that are not free, by day, with the reason in words', () => {
+    const sessions = [
+      { label: 'Monday, 5:00 PM to 6:00 PM', status: 'OCCUPIED', statusLabel: 'Occupied' },
+      { label: 'Wednesday, 5:00 PM to 6:00 PM', status: 'AVAILABLE', statusLabel: 'Available' },
+      { label: 'Thursday, 5:00 PM to 6:00 PM', status: 'NOT_WORKING_DAY', statusLabel: 'Not working this day' },
+    ];
+    expect(blockersOf(sessions)).toBe('Monday (occupied), Thursday (not working this day)');
+    expect(blockersOf([sessions[1]])).toBe('');
   });
 });

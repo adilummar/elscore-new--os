@@ -1,5 +1,5 @@
 import {
-  CATEGORY_LABELS, COMMUNICATION_LABELS, Entry, PRIORITY_LABELS, STAGE_LABELS, STATUSES, STATUS_LABELS, Status, checkAcknowledge, checkAssign, checkComplaint, checkReopen, checkResolution, checkStatus, checkText, parentHistory,
+  CATEGORY_LABELS, COMMUNICATION_LABELS, communicationLabelOf, Entry, PRIORITY_LABELS, STAGE_LABELS, STATUSES, STATUS_LABELS, Status, checkAcknowledge, checkAssign, checkComplaint, checkReopen, checkResolution, checkStatus, checkText, parentHistory,
   reopenProblem, resolutionMinutes, stageOf,
 } from './complaint';
 
@@ -18,8 +18,27 @@ describe('logging a complaint for the parent', () => {
     expect(checkComplaint(null, NOW)).toMatchObject({ ok: false });
   });
 
-  it('has the five categories of the specification and a priority', () => {
-    expect(Object.values(CATEGORY_LABELS)).toEqual(['Tutor', 'Timetable', 'Payment', 'Learning or academic progress', 'Other']);
+  it('is a parent complaint unless it says otherwise, and refuses an unknown source', () => {
+    expect(checkComplaint(good, NOW)).toMatchObject({ ok: true, value: { raisedBy: 'PARENT' } });
+    expect(checkComplaint({ ...good, raisedBy: 'SCHOOL' }, NOW)).toMatchObject({ ok: false, message: 'Say who raised the complaint: a parent or a tutor.' });
+  });
+
+  it('a tutor can complain about a parent: it names the tutor who complained and the parent it is about', () => {
+    const tutor = { ...good, raisedBy: 'TUTOR', category: 'PARENT', description: 'The parent cancels classes at the last minute.', tutorUserId: 'tutor-1' };
+    expect(checkComplaint(tutor, NOW)).toMatchObject({ ok: true, value: { raisedBy: 'TUTOR', category: 'PARENT', parentName: 'Parent A', tutorUserId: 'tutor-1' } });
+    expect(checkComplaint({ ...tutor, tutorUserId: undefined }, NOW)).toMatchObject({ ok: false, message: 'Choose the tutor who complained.' });
+    expect(checkComplaint({ ...tutor, parentName: ' ' }, NOW)).toMatchObject({ ok: false, message: 'Write the name of the parent the complaint is about.' });
+    expect(checkComplaint({ ...tutor, description: '' }, NOW)).toMatchObject({ ok: false, message: 'Write what the tutor complained about.' });
+    expect(checkComplaint({ ...tutor, channel: 'FAX' }, NOW)).toMatchObject({ ok: false, message: expect.stringContaining('how the tutor made the complaint') });
+  });
+
+  it('says whom the Mentor told in the words of the person who complained', () => {
+    expect(communicationLabelOf('INFORMED', 'PARENT')).toBe('The parent has been told');
+    expect(communicationLabelOf('NOT_REACHABLE', 'TUTOR')).toBe('The tutor could not be reached');
+  });
+
+  it('has the categories of the specification and a priority', () => {
+    expect(Object.values(CATEGORY_LABELS)).toEqual(['Tutor', 'Timetable', 'Payment', 'Learning or academic progress', 'Parent', 'Other']);
     expect(checkComplaint({ ...good, priority: 'URGENT' }, NOW)).toMatchObject({ value: { priority: 'URGENT' } });
     expect(Object.values(PRIORITY_LABELS)).toEqual(['Low', 'Normal', 'High', 'Urgent']);
   });

@@ -40,6 +40,12 @@ export class MentoringComplaintController {
     return this.complaints.detail(complaintId, await this.access.scopeFor(user.id));
   }
 
+  /** The tutors who teach a student, to choose the tutor a complaint is from or about. */
+  @Get('students/:activationId/complaint-tutors')
+  async tutors(@Param('activationId') activationId: string, @CurrentUser() user: RequestUser) {
+    return this.complaints.tutorsOf(activationId, await this.access.scopeFor(user.id));
+  }
+
   @Post('students/:activationId/complaints')
   @RequirePermissions('mentoring.complaint.handle')
   create(@Param('activationId') activationId: string, @Body() body: Body_, @CurrentUser() user: RequestUser) {

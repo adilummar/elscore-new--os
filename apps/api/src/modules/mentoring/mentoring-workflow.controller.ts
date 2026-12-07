@@ -91,14 +91,15 @@ export class MentoringWorkflowController {
 
   /** Fill in or correct one admission-handover field (assigned Mentor). The Sales data is never overwritten. */
   @Put(':activationId/handover/fields/:fieldKey')
-  @RequirePermissions('mentoring.stage.work')
-  updateHandoverField(
+  @RequirePermissions() // The service decides: the assigned Mentor (stage work); the Mentoring Head only for the subject schedule.
+  async updateHandoverField(
     @Param('activationId') id: string,
     @Param('fieldKey') fieldKey: string,
     @Body() dto: UpdateHandoverFieldDto,
     @CurrentUser() user: RequestUser,
   ) {
-    return this.workflow.updateHandoverField(id, fieldKey, dto.value, user.id, dto.basedOn);
+    const scope = await this.access.scopeFor(user.id);
+    return this.workflow.updateHandoverField(id, fieldKey, dto.value, user.id, dto.basedOn, scope.perms);
   }
 
   /**
@@ -113,9 +114,10 @@ export class MentoringWorkflowController {
 
   /** Add a subject the parent asked for (assigned Mentor). Its hours count toward the Mentor's monthly capacity; the Mentor cannot approve going over it. */
   @Post(':activationId/subjects')
-  @RequirePermissions('mentoring.stage.work')
-  addSubject(@Param('activationId') id: string, @Body() dto: { subjectId?: unknown; monthlyHours?: unknown }, @CurrentUser() user: RequestUser) {
-    return this.workflow.addSubject(id, user.id, dto ?? {});
+  @RequirePermissions() // The service decides: the assigned Mentor (stage work) or the Mentoring Head.
+  async addSubject(@Param('activationId') id: string, @Body() dto: { subjectId?: unknown; monthlyHours?: unknown; overCapacityReason?: unknown }, @CurrentUser() user: RequestUser) {
+    const scope = await this.access.scopeFor(user.id);
+    return this.workflow.addSubject(id, user.id, dto ?? {}, scope.perms);
   }
 
   /** Verify one of the four activation sections, or withdraw the verification (assigned Mentor). One action per section. */
@@ -135,17 +137,26 @@ export class MentoringWorkflowController {
    * fit. Assigned Mentor only. Nothing here is a decision: assigning checks everything again.
    */
   @Get(':activationId/schedule/subjects/:subjectId/tutors')
-  @RequirePermissions('mentoring.stage.work')
+  @RequirePermissions() // The service decides: the assigned Mentor (stage work) or the Mentoring Head.
   async tutorCandidates(@Param('activationId') id: string, @Param('subjectId') subjectId: string, @CurrentUser() user: RequestUser) {
     const scope = await this.access.scopeFor(user.id);
-    return this.tutors.candidates(id, subjectId, user.id, scope.perms.has('tutor.profile.manage'));
+    return this.tutors.candidates(id, subjectId, user.id, scope.perms.has('tutor.profile.manage'), scope.perms);
+  }
+
+  /** The same ranked list for a schedule that is still being edited. Nothing is saved or assigned. */
+  @Post(':activationId/schedule/subjects/:subjectId/tutors/preview')
+  @RequirePermissions()
+  async tutorPreview(@Param('activationId') id: string, @Param('subjectId') subjectId: string, @Body() body: { subject?: unknown }, @CurrentUser() user: RequestUser) {
+    const scope = await this.access.scopeFor(user.id);
+    return this.tutors.candidates(id, subjectId, user.id, scope.perms.has('tutor.profile.manage'), scope.perms, body?.subject ?? null);
   }
 
   /** Choose the tutor for a subject (assigned Mentor). Refused unless the tutor is free for every session. */
   @Put(':activationId/schedule/subjects/:subjectId/tutor')
-  @RequirePermissions('mentoring.stage.work')
-  assignTutor(@Param('activationId') id: string, @Param('subjectId') subjectId: string, @Body() dto: AssignTutorDto, @CurrentUser() user: RequestUser) {
-    return this.tutors.assign(id, subjectId, dto.tutorProfileId, user.id);
+  @RequirePermissions() // The service decides: the assigned Mentor (stage work) or the Mentoring Head.
+  async assignTutor(@Param('activationId') id: string, @Param('subjectId') subjectId: string, @Body() dto: AssignTutorDto, @CurrentUser() user: RequestUser) {
+    const scope = await this.access.scopeFor(user.id);
+    return this.tutors.assign(id, subjectId, dto.tutorProfileId, user.id, scope.perms);
   }
 
   /** Save or clear the Google Meet link of a subject (assigned Mentor). Class pages and reminders read it from here. */
@@ -157,9 +168,10 @@ export class MentoringWorkflowController {
 
   /** Remove the tutor from a subject (assigned Mentor). The assignment stays in the history. */
   @Post(':activationId/schedule/subjects/:subjectId/tutor/remove')
-  @RequirePermissions('mentoring.stage.work')
-  removeTutor(@Param('activationId') id: string, @Param('subjectId') subjectId: string, @Body() dto: RemoveTutorDto, @CurrentUser() user: RequestUser) {
-    return this.tutors.unassign(id, subjectId, dto.reason ?? null, user.id);
+  @RequirePermissions() // The service decides: the assigned Mentor (stage work) or the Mentoring Head.
+  async removeTutor(@Param('activationId') id: string, @Param('subjectId') subjectId: string, @Body() dto: RemoveTutorDto, @CurrentUser() user: RequestUser) {
+    const scope = await this.access.scopeFor(user.id);
+    return this.tutors.unassign(id, subjectId, dto.reason ?? null, user.id, scope.perms);
   }
 
   @Post(':activationId/stages/:stage/start')

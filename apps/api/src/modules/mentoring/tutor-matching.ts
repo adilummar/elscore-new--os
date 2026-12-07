@@ -271,11 +271,14 @@ export function evaluateTutorDates(required: readonly RequiredSession[], tutor: 
 const ORDER: Readonly<Record<Verdict, number>> = { FULL: 0, PARTIAL: 1, NONE: 2, NOT_ELIGIBLE: 3 };
 
 /** Fully available tutors first, then partial (most sessions first), then none, then those who cannot be assigned. */
-export function rankMatches<T extends { match: TutorMatch; name: string }>(items: readonly T[]): T[] {
+export function rankMatches<T extends { match: TutorMatch; name: string; load?: number; experience?: number }>(items: readonly T[]): T[] {
+  // Ties are broken by fewer current students (so the work is shared), then more teaching experience, then name.
   return [...items].sort(
     (a, b) =>
       ORDER[a.match.verdict] - ORDER[b.match.verdict] ||
       b.match.availableCount - a.match.availableCount ||
+      (a.load ?? 0) - (b.load ?? 0) ||
+      (b.experience ?? 0) - (a.experience ?? 0) ||
       a.name.localeCompare(b.name),
   );
 }

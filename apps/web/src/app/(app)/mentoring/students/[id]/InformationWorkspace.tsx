@@ -207,8 +207,12 @@ interface Props {
   onCreateSubject?: (name: string) => Promise<void>;
   /** Tutor selection for the subject schedule. */
   tutorTools?: TutorTools;
+  /** The assigned Mentor or the Mentoring Head: may add subjects, set the subject schedule and choose tutors. Every other field stays with the Mentor. */
+  canManageSubjects?: boolean;
+  /** The Mentoring Head: may give a reason to approve subject hours that go over the Mentor's limit. */
+  canApproveOverCapacity?: boolean;
   /** Adds a subject the parent asked for. The API counts its hours toward the Mentor's capacity and refuses it when they would not fit. */
-  onAddSubject?: (subjectId: string, monthlyHours: number) => Promise<void>;
+  onAddSubject?: (subjectId: string, monthlyHours: number, overCapacityReason?: string) => Promise<void>;
 }
 
 /** The `academic.subjects` list as the API sent it: Sales lines plus the ones the Mentor added. */
@@ -241,8 +245,9 @@ const SUBSECTIONS: Record<string, ReadonlyArray<{ label: string; fields: readonl
   SUBJECTS_TUTORS_TIMETABLE: [
     { label: 'A. Academic requirements', fields: ['academic.subjects', 'academic.weakAreas', 'academic.learningRequirements', 'academic.examPreparation', 'academic.subjectNotes'] },
     { label: 'B. Tutor preferences', fields: ['tutor.preferredQualifications', 'tutor.preferredLanguage', 'tutor.requirements'] },
-    { label: 'C. Tutor assignment', fields: ['tutor.assignments'] },
-    { label: 'D. Preferred timetable', fields: ['timetable.schedule'] },
+    { label: 'C. Preferred timetable', fields: ['timetable.schedule'] },
+    // Tutors are chosen for each subject above. This holds only notes typed before that, so it shows only when there is something saved.
+    { label: 'Earlier tutor notes', fields: ['tutor.assignments'] },
   ],
   MARKS_EXAMINATIONS: [
     { label: 'A. Previous academic performance', fields: ['academic.previousPerformance', 'academic.previousPerformanceReason', 'academic.previousMarks'] },
@@ -259,7 +264,7 @@ const SUBSECTIONS: Record<string, ReadonlyArray<{ label: string; fields: readonl
 const FIELD_HINTS: Readonly<Record<string, string>> = {
   'academic.previousPerformanceReason': 'Fill this in only if the marks cannot be collected. The reason lets the requirement be completed.',
   'examination.upcomingReason': 'Fill this in only if the examination details are pending or unavailable. The reason lets the requirement be completed.',
-  'tutor.assignments': 'Each subject can have one tutor.',
+  'tutor.assignments': 'Typed before tutors were chosen for each subject. The tutor of each subject is chosen in its card above.',
 };
 
 function groupRows(sectionId: string, rows: InventoryRow[]): Array<{ label: string | null; rows: InventoryRow[] }> {
@@ -293,7 +298,7 @@ function rowsOfSection(sections: SectionView[], rows: InventoryRow[]): Map<strin
  * its own fields, which are edited in place with no save button of their own; one button at the bottom of the section saves every edited
  * field and then verifies the section. Editing a verified section returns that section, and only that one, to Not Verified (the API does this).
  */
-export function InformationWorkspace({ handover, canEdit = false, onSave, onVerifySection, onRefresh, onDirtyChange, onCreateSubject, tutorTools, onAddSubject }: Props) {
+export function InformationWorkspace({ handover, canEdit = false, onSave, onVerifySection, onRefresh, onDirtyChange, onCreateSubject, tutorTools, onAddSubject, canManageSubjects = canEdit, canApproveOverCapacity = false }: Props) {
   const inventory = buildInventory(handover);
   // A response without the four sections (an older API) still shows every field, in one group with nothing to verify.
   const fromApi = sectionsOf(handover);
@@ -430,7 +435,7 @@ export function InformationWorkspace({ handover, canEdit = false, onSave, onVeri
       {sections.map((s, i) => {
         const isSubjects = s.sectionId === 'SUBJECTS_TUTORS_TIMETABLE';
         // The subject list has its own panel, so its read-only card is not repeated here.
-        const rows = (bySection.get(s.sectionId) ?? []).filter((r) => !(isSubjects && r.fieldKey === 'academic.subjects'));
+        const rows = (bySection.get(s.sectionId) ?? []).filter((r) => !(isSubjects && r.fieldKey === 'academic.subjects') && !(isSubjects && r.fieldKey === 'tutor.assignments' && r.collection === 'PENDING'));
         const requiredRows = rows.filter((r) => !r.optional);
         const pending = requiredRows.filter((r) => r.collection === 'PENDING').length;
         const unsaved = rows.filter((r) => dirtyKeys.has(r.fieldKey)).length;
@@ -450,8 +455,9 @@ export function InformationWorkspace({ handover, canEdit = false, onSave, onVeri
                 assignments={tutorTools?.assignments ?? []}
                 schedule={allRows.find((r) => r.fieldKey === 'timetable.schedule')?.rawValue}
                 options={allRows.find((r) => r.fieldKey === 'timetable.schedule')?.editor?.schedule?.subjects ?? []}
-                canAdd={canEdit && !!onAddSubject}
-                onAdd={onAddSubject ? async (subjectId, hours) => { await onAddSubject(subjectId, hours); await refresh(); } : undefined}
+                canAdd={canManageSubjects && !!onAddSubject}
+                canApproveOverCapacity={canApproveOverCapacity}
+                onAdd={onAddSubject ? async (subjectId, hours, reason) => { await onAddSubject(subjectId, hours, reason); await refresh(); } : undefined}
               />
             )}
             {groupRows(s.sectionId, rows).map((part, partIndex) => (
@@ -459,7 +465,7 @@ export function InformationWorkspace({ handover, canEdit = false, onSave, onVeri
                 {part.label && <h4 className="border-b border-slate-100 pb-1 text-sm font-semibold text-slate-800">{part.label}</h4>}
                 <ul role="list" className="mt-2 grid gap-2 sm:grid-cols-2 2xl:grid-cols-3">
                   {part.rows.map((row) => (
-                    <FieldCard key={row.fieldKey} row={row} canEdit={canEdit} onSave={save} onRefresh={refresh} onDirtyChange={dirty} onRegister={register} studentGrade={studentGrade} onPrimaryPhone={setPrimaryDraft} primaryPhone={primaryDraft ?? primarySaved} suggestions={suggestions} onCreateSubject={onCreateSubject} tutorTools={tutorTools} />
+                    <FieldCard key={row.fieldKey} row={row} canEdit={canEdit || (canManageSubjects && row.fieldKey === 'timetable.schedule')} onSave={save} onRefresh={refresh} onDirtyChange={dirty} onRegister={register} studentGrade={studentGrade} onPrimaryPhone={setPrimaryDraft} primaryPhone={primaryDraft ?? primarySaved} suggestions={suggestions} onCreateSubject={onCreateSubject} tutorTools={tutorTools} />
                   ))}
                 </ul>
               </div>

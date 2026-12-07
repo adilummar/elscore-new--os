@@ -85,7 +85,8 @@ export const HANDOVER_FIELDS: Readonly<Record<string, HandoverFieldDefinition>> 
       optional(text('tutor.preferredQualifications', 300)),
       optional({ ...choice('tutor.preferredLanguage', LANGUAGES), allowCustom: true }),
       optional(area('tutor.requirements')),
-      { key: 'tutor.assignments', type: 'ROWS', maxRows: 20, uniqueColumn: 'subject', columns: [col('subject', 'Subject'), col('tutor', 'Tutor')] },
+      // Older typed subject and tutor notes stay readable and editable. Tutors are now chosen for each subject (see mentoring-tutor.service.ts), so this is never "still to collect".
+      optional({ key: 'tutor.assignments', type: 'ROWS', maxRows: 20, uniqueColumn: 'subject', columns: [col('subject', 'Subject'), col('tutor', 'Tutor')] }),
       // One schedule per subject (frequency, hours, days, session lengths and times). Rules live in subject-schedule.ts.
       // Values saved before this existed are a plain list of day/start/end rows; they stay readable and are replaced on the next save.
       { key: 'timetable.schedule', type: 'SCHEDULE' },

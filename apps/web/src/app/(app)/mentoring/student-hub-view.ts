@@ -168,7 +168,7 @@ export const rowHref = (r: Pick<HubRow, 'activationId' | 'status'>): string => `
 
 export const TABS = [
   ['overview', 'Overview'], ['classes', 'Classes'], ['timetable', 'Timetable'], ['exams', 'Exams'], ['complaints', 'Complaints'], ['profile', 'Profile Details'],
-  ['tutors', 'Tutors'], ['plan', 'Learning Plan'], ['communication', 'Communication'], ['activation', 'Activation History'], ['audit', 'Audit History'],
+  ['tutors', 'Tutors'], ['plan', 'Learning Plan'], ['payment', 'Payment'], ['communication', 'Communication'], ['activation', 'Activation History'], ['audit', 'Audit History'],
 ] as const;
 export type TabKey = (typeof TABS)[number][0];
 export const tabOf = (value: unknown): TabKey => (TABS.find(([k]) => k === value)?.[0] ?? 'overview');

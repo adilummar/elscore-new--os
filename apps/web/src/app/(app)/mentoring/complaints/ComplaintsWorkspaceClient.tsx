@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from 'react';
-import { AlertCircle, Clock, Filter, Plus, RefreshCw, Search } from 'lucide-react';
+import { AlertCircle, ChevronRight, Clock, Filter, Plus, RefreshCw, Search } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
@@ -26,6 +26,10 @@ import { mentoringApi } from '../mentoring-client';
 import { ListSkeleton, Overlay, StatusChip, chipTone } from '../mentoring-ui';
 import { ComplaintDetailView, ComplaintForm, Call } from '../students/[id]/ComplaintsPanel';
 import { dayLabel } from '../timetable-view';
+import { pretty } from '../labels';
+
+/** A category the list has no name for arrives as a code such as TUTOR_PUNCTUALITY; show it as words. */
+const categoryText = (label: string) => (/^[A-Z0-9_]+$/.test(label) && label.includes('_') ? pretty(label) : label);
 
 const when = (iso: string) => `${dayLabel(iso.slice(0, 10))}, ${iso.slice(11, 16)} UTC`;
 
@@ -50,6 +54,8 @@ export function ComplaintsWorkspaceClient({
   const [sla, setSla] = React.useState('');
   const [from, setFrom] = React.useState('');
   const [to, setTo] = React.useState('');
+  const [raisedBy, setRaisedBy] = React.useState('');
+  const [tutors, setTutors] = React.useState<Array<{ userId: string; name: string }>>([]);
 
   // Data
   const [data, setData] = React.useState<ComplaintList | null>(initialData ?? null);
@@ -114,6 +120,15 @@ export function ComplaintsWorkspaceClient({
     };
   }, []);
 
+  // The tutors of the chosen student, for a complaint from or about a tutor.
+  React.useEffect(() => {
+    setTutors([]);
+    if (!selectedActivationId) return;
+    let live = true;
+    mentoringApi(`/mentoring/students/${selectedActivationId}/complaint-tutors`).then((t: Array<{ userId: string; name: string }>) => { if (live) setTutors(t); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [selectedActivationId]);
+
   const openComplaint = async (id: string) => {
     setActionError(null);
     try {
@@ -177,8 +192,9 @@ export function ComplaintsWorkspaceClient({
           r.number.toLowerCase().includes(q),
       );
     }
+    if (raisedBy) rows = rows.filter((r) => (r.raisedBy ?? 'PARENT') === raisedBy);
     return rows;
-  }, [data?.rows, studentQuery]);
+  }, [data?.rows, studentQuery, raisedBy]);
 
   // Metric cards calculations
   const metrics = React.useMemo(() => {
@@ -209,9 +225,24 @@ export function ComplaintsWorkspaceClient({
     setSla('');
     setFrom('');
     setTo('');
+    setRaisedBy('');
   };
 
-  const hasFiltersActive = !!(studentQuery || category || priority || status || sla || from || to);
+  const hasFiltersActive = !!(studentQuery || category || priority || status || sla || from || to || raisedBy);
+  const moreActive = !!(category || priority || sla || from || to || raisedBy);
+  const activeCount = [studentQuery, category, priority, status, sla, from, to, raisedBy].filter(Boolean).length;
+  type Tone = 'bad' | 'warn' | 'good' | 'plain';
+  // Most urgent first: what is late, what is waiting for a first answer, what is new.
+  const tiles: Array<{ key: string; label: string; value: number; tone: Tone; active: boolean; onClick: () => void }> = [
+    { key: 'breach', label: 'SLA Breached', value: metrics.slaBreached, tone: metrics.slaBreached > 0 ? 'bad' : 'plain', active: sla === 'BREACHED', onClick: () => { setStatus(''); setSla('BREACHED'); } },
+    { key: 'ack', label: 'Awaiting Ack', value: metrics.awaitingAck, tone: metrics.awaitingAck > 0 ? 'warn' : 'plain', active: sla === 'APPROACHING', onClick: () => { setStatus(''); setSla('APPROACHING'); } },
+    { key: 'new', label: 'New', value: metrics.newCount, tone: metrics.newCount > 0 ? 'warn' : 'plain', active: status === 'NEW', onClick: () => { setStatus('NEW'); setSla(''); } },
+    { key: 'progress', label: 'In Progress', value: metrics.inProgress, tone: 'plain', active: status === 'IN_PROGRESS', onClick: () => { setStatus('IN_PROGRESS'); setSla(''); } },
+    { key: 'waiting', label: 'Waiting Parent/Tutor', value: metrics.waitingParentTutor, tone: 'plain', active: status === 'WAITING_FOR_PARENT', onClick: () => { setStatus('WAITING_FOR_PARENT'); setSla(''); } },
+    { key: 'reopened', label: 'Reopened', value: metrics.reopened, tone: metrics.reopened > 0 ? 'warn' : 'plain', active: status === 'REOPENED', onClick: () => { setStatus('REOPENED'); setSla(''); } },
+    { key: 'resolved', label: 'Resolved', value: metrics.resolved, tone: 'good', active: status === 'RESOLVED', onClick: () => { setStatus('RESOLVED'); setSla(''); } },
+    { key: 'total', label: 'Total Assigned', value: metrics.total, tone: 'plain', active: !status && !sla, onClick: () => { setStatus(''); setSla(''); } },
+  ];
 
   return (
     <div className="space-y-6" data-testid="complaints-workspace">
@@ -247,158 +278,87 @@ export function ComplaintsWorkspaceClient({
         )}
       </div>
 
-      {/* Overview Metrics Cards */}
-      <section aria-label="Complaints Overview" className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8" data-testid="complaints-metrics">
-        <button
-          type="button"
-          onClick={() => { setStatus(''); setSla(''); }}
-          className={`rounded-lg border p-3 text-left transition-all hover:border-brand-500 ${!status && !sla ? 'border-brand-500 bg-brand-50/50' : 'border-slate-200 bg-white'}`}
-        >
-          <span className="block text-2xl font-bold text-slate-900">{metrics.total}</span>
-          <span className="block text-xs font-medium text-slate-600">Total Assigned</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => { setStatus('NEW'); setSla(''); }}
-          className={`rounded-lg border p-3 text-left transition-all hover:border-brand-500 ${status === 'NEW' ? 'border-brand-500 bg-brand-50/50' : 'border-slate-200 bg-white'}`}
-        >
-          <span className={`block text-2xl font-bold ${metrics.newCount > 0 ? 'text-amber-700' : 'text-slate-900'}`}>{metrics.newCount}</span>
-          <span className="block text-xs font-medium text-slate-600">New</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => { setStatus(''); setSla('APPROACHING'); }}
-          className={`rounded-lg border p-3 text-left transition-all hover:border-brand-500 ${sla === 'APPROACHING' ? 'border-brand-500 bg-brand-50/50' : 'border-slate-200 bg-white'}`}
-        >
-          <span className={`block text-2xl font-bold ${metrics.awaitingAck > 0 ? 'text-amber-800' : 'text-slate-900'}`}>{metrics.awaitingAck}</span>
-          <span className="block text-xs font-medium text-slate-600">Awaiting Ack</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => { setStatus('IN_PROGRESS'); setSla(''); }}
-          className={`rounded-lg border p-3 text-left transition-all hover:border-brand-500 ${status === 'IN_PROGRESS' ? 'border-brand-500 bg-brand-50/50' : 'border-slate-200 bg-white'}`}
-        >
-          <span className="block text-2xl font-bold text-slate-900">{metrics.inProgress}</span>
-          <span className="block text-xs font-medium text-slate-600">In Progress</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => { setStatus('WAITING_FOR_PARENT'); setSla(''); }}
-          className={`rounded-lg border p-3 text-left transition-all hover:border-brand-500 ${status === 'WAITING_FOR_PARENT' ? 'border-brand-500 bg-brand-50/50' : 'border-slate-200 bg-white'}`}
-        >
-          <span className="block text-2xl font-bold text-slate-900">{metrics.waitingParentTutor}</span>
-          <span className="block text-xs font-medium text-slate-600">Waiting Parent/Tutor</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => { setStatus('RESOLVED'); setSla(''); }}
-          className={`rounded-lg border p-3 text-left transition-all hover:border-brand-500 ${status === 'RESOLVED' ? 'border-brand-500 bg-brand-50/50' : 'border-slate-200 bg-white'}`}
-        >
-          <span className="block text-2xl font-bold text-emerald-700">{metrics.resolved}</span>
-          <span className="block text-xs font-medium text-slate-600">Resolved</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => { setStatus('REOPENED'); setSla(''); }}
-          className={`rounded-lg border p-3 text-left transition-all hover:border-brand-500 ${status === 'REOPENED' ? 'border-brand-500 bg-brand-50/50' : 'border-slate-200 bg-white'}`}
-        >
-          <span className={`block text-2xl font-bold ${metrics.reopened > 0 ? 'text-amber-700' : 'text-slate-900'}`}>{metrics.reopened}</span>
-          <span className="block text-xs font-medium text-slate-600">Reopened</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => { setStatus(''); setSla('BREACHED'); }}
-          className={`rounded-lg border p-3 text-left transition-all hover:border-red-500 ${sla === 'BREACHED' ? 'border-red-500 bg-red-50' : 'border-slate-200 bg-white'}`}
-        >
-          <span className={`block text-2xl font-bold ${metrics.slaBreached > 0 ? 'text-red-800' : 'text-slate-900'}`}>{metrics.slaBreached}</span>
-          <span className="block text-xs font-medium text-slate-600">SLA Breached</span>
-        </button>
+      {/* Overview: what needs action first, then the rest */}
+      <section aria-label="Complaints Overview" className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="complaints-metrics">
+        {tiles.map((t) => (
+          <button key={t.key} type="button" aria-pressed={t.active} onClick={t.onClick}
+            className={`rounded-xl border p-3.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${t.active ? 'ring-2 ring-brand-500' : ''} ${t.tone === 'bad' ? 'border-red-200 bg-red-50 hover:border-red-400' : t.tone === 'warn' ? 'border-amber-200 bg-amber-50 hover:border-amber-400' : 'border-slate-200 bg-white hover:border-brand-500'}`}>
+            <span className={`block text-3xl font-semibold leading-none ${t.tone === 'bad' ? 'text-red-800' : t.tone === 'warn' ? 'text-amber-800' : t.tone === 'good' ? 'text-emerald-700' : 'text-slate-900'}`}>{t.value}</span>
+            <span className="mt-1.5 block text-sm font-medium text-slate-700">{t.label}</span>
+          </button>
+        ))}
       </section>
 
-      {/* Filter Bar */}
-      <section aria-label="Complaints Filters" className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 shadow-xs" data-testid="complaints-filter-bar">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-600">
-          <Filter className="h-3.5 w-3.5" />
-          Filter Complaints
+      {/* Filters: the two used most are always shown, the rest open on request */}
+      <section aria-label="Complaints Filters" className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm" data-testid="complaints-filter-bar">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <Filter className="h-4 w-4 text-slate-600" aria-hidden="true" />
+            Filter Complaints
+            {activeCount > 0 && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">{activeCount} on</span>}
+          </div>
+          {hasFiltersActive && <Button type="button" size="sm" variant="ghost" onClick={clearFilters} className="min-h-11 text-sm">Clear All Filters</Button>}
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
+        <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Student / Parent / Number</label>
+            <label className="mb-1 block text-sm font-medium text-slate-700">Student / Parent / Number</label>
             <div className="relative">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-600" />
-              <Input
-                placeholder="Search..."
-                value={studentQuery}
-                onChange={(e) => setStudentQuery(e.target.value)}
-                className="pl-8 text-sm"
-              />
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-600" aria-hidden="true" />
+              <Input placeholder="Search..." value={studentQuery} onChange={(e) => setStudentQuery(e.target.value)} className="pl-8 text-sm" />
             </div>
           </div>
-
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Category</label>
-            <Select value={category} onChange={(e) => setCategory(e.target.value)}>
-              <option value="">All Categories</option>
-              {CATEGORY_CHOICES.map(([val, lbl]) => (
-                <option key={val} value={val}>{lbl}</option>
-              ))}
-            </Select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Priority</label>
-            <Select value={priority} onChange={(e) => setPriority(e.target.value)}>
-              <option value="">All Priorities</option>
-              {PRIORITY_CHOICES.map(([val, lbl]) => (
-                <option key={val} value={val}>{lbl}</option>
-              ))}
-            </Select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Status</label>
+            <label className="mb-1 block text-sm font-medium text-slate-700">Status</label>
             <Select value={status} onChange={(e) => setStatus(e.target.value)}>
               <option value="">All Statuses</option>
-              {STATUS_CHOICES.map(([val, lbl]) => (
-                <option key={val} value={val}>{lbl}</option>
-              ))}
+              {STATUS_CHOICES.map(([val, lbl]) => (<option key={val} value={val}>{lbl}</option>))}
             </Select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">SLA Status</label>
-            <Select value={sla} onChange={(e) => setSla(e.target.value)}>
-              <option value="">All SLA Statuses</option>
-              {SLA_CHOICES.map(([val, lbl]) => (
-                <option key={val} value={val}>{lbl}</option>
-              ))}
-            </Select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Received Date Range</label>
-            <div className="grid grid-cols-2 gap-1">
-              <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From date" />
-              <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To date" />
-            </div>
           </div>
         </div>
-
-        {hasFiltersActive && (
-          <div className="flex items-center justify-between border-t border-slate-100 pt-2">
-            <span className="text-xs text-slate-600">Showing {filteredRows.length} matching complaints</span>
-            <Button type="button" size="sm" variant="ghost" onClick={clearFilters} className="text-xs">
-              Clear All Filters
-            </Button>
+        <details open={moreActive} className="group" data-testid="more-filters">
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded text-sm font-medium text-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+            <ChevronRight className="h-4 w-4 transition-transform motion-safe:duration-150 group-open:rotate-90" aria-hidden="true" />More filters
+          </summary>
+          <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700">Raised by</label>
+              <Select value={raisedBy} onChange={(e) => setRaisedBy(e.target.value)}>
+                <option value="">Parents and tutors</option>
+                <option value="PARENT">Parents</option>
+                <option value="TUTOR">Tutors</option>
+              </Select>
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700">Category</label>
+              <Select value={category} onChange={(e) => setCategory(e.target.value)}>
+                <option value="">All Categories</option>
+                {CATEGORY_CHOICES.map(([val, lbl]) => (<option key={val} value={val}>{lbl}</option>))}
+              </Select>
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700">Priority</label>
+              <Select value={priority} onChange={(e) => setPriority(e.target.value)}>
+                <option value="">All Priorities</option>
+                {PRIORITY_CHOICES.map(([val, lbl]) => (<option key={val} value={val}>{lbl}</option>))}
+              </Select>
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700">SLA Status</label>
+              <Select value={sla} onChange={(e) => setSla(e.target.value)}>
+                <option value="">All SLA Statuses</option>
+                {SLA_CHOICES.map(([val, lbl]) => (<option key={val} value={val}>{lbl}</option>))}
+              </Select>
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700">Received Date Range</label>
+              <div className="grid grid-cols-2 gap-1">
+                <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From date" />
+                <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To date" />
+              </div>
+            </div>
           </div>
-        )}
+        </details>
+        {hasFiltersActive && <p className="border-t border-slate-100 pt-2 text-sm text-slate-700" aria-live="polite">Showing {filteredRows.length} matching complaints</p>}
       </section>
 
       {/* Error displays */}
@@ -420,7 +380,30 @@ export function ComplaintsWorkspaceClient({
         )}
 
         {filteredRows.length > 0 && (
-          <div className="overflow-x-auto">
+          <>
+          <ul className="divide-y divide-slate-100 xl:hidden" aria-label="Complaints">
+            {filteredRows.map((c: ComplaintRow) => (
+              <li key={c.id} className={`space-y-3 p-4 ${c.ack.state === 'BREACHED' ? 'border-l-4 border-l-red-600' : ''}`} data-testid="complaint-card" data-id={c.id}>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-mono text-xs font-semibold text-slate-700">{c.number}</p>
+                    <p className="text-base font-semibold leading-snug text-slate-900">{c.title}</p>
+                    <p className="text-sm text-slate-700">{c.studentName} · Parent: {c.parentName}</p>
+                  </div>
+                  <StatusChip tone={chipTone(PRIORITY_TONE[c.priority])}>{c.priorityLabel}</StatusChip>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusChip tone={c.raisedBy === 'TUTOR' ? 'info' : 'neutral'}>From a {c.raisedBy === 'TUTOR' ? 'tutor' : 'parent'}</StatusChip>
+                  <StatusChip tone="neutral">{categoryText(c.categoryLabel)}</StatusChip>
+                  <StatusChip tone={chipTone(STAGE_TONE[c.stage])}>{c.statusLabel}</StatusChip>
+                  {c.ack.state && <StatusChip tone={chipTone(SLA_TONE[c.ack.state])}>{c.ack.stateLabel}</StatusChip>}
+                </div>
+                <p className="text-sm text-slate-700">{ackText(c.ack)} · Received {when(c.receivedAt)}</p>
+                <Button type="button" size="sm" variant="outline" className="min-h-11 w-full" onClick={() => void openComplaint(c.id)} data-testid="open-complaint-card-btn">Open the complaint</Button>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto xl:block">
             <table className="w-full text-left text-sm" data-testid="complaints-table">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
                 <tr>
@@ -428,6 +411,7 @@ export function ComplaintsWorkspaceClient({
                   <th className="px-3 py-2.5">Title</th>
                   <th className="px-3 py-2.5">Student</th>
                   <th className="px-3 py-2.5">Parent</th>
+                  <th className="px-3 py-2.5">From</th>
                   <th className="px-3 py-2.5">Category</th>
                   <th className="px-3 py-2.5">Priority</th>
                   <th className="px-3 py-2.5">Status</th>
@@ -439,14 +423,15 @@ export function ComplaintsWorkspaceClient({
               <tbody className="divide-y divide-slate-100">
                 {filteredRows.map((c: ComplaintRow) => (
                   <tr key={c.id} className="hover:bg-slate-50/75 transition-colors" data-testid="complaint-row" data-id={c.id}>
-                    <td className="px-3 py-2.5 font-mono text-xs font-semibold text-slate-700">{c.number}</td>
+                    <td className={`px-3 py-2.5 font-mono text-xs font-semibold text-slate-700 ${c.ack.state === 'BREACHED' ? 'shadow-[inset_3px_0_0_0_#dc2626]' : ''}`}>{c.number}</td>
                     <td className="px-3 py-2.5 font-medium text-slate-900 max-w-xs truncate" title={c.title}>
                       {c.title}
                     </td>
                     <td className="px-3 py-2.5 text-slate-800">{c.studentName}</td>
                     <td className="px-3 py-2.5 text-slate-600">{c.parentName}</td>
+                    <td className="px-3 py-2.5"><StatusChip tone={c.raisedBy === 'TUTOR' ? 'info' : 'neutral'}>{c.raisedBy === 'TUTOR' ? 'Tutor' : 'Parent'}</StatusChip></td>
                     <td className="px-3 py-2.5">
-                      <StatusChip tone="neutral">{c.categoryLabel}</StatusChip>
+                      <StatusChip tone="neutral">{categoryText(c.categoryLabel)}</StatusChip>
                     </td>
                     <td className="px-3 py-2.5">
                       <StatusChip tone={chipTone(PRIORITY_TONE[c.priority])}>{c.priorityLabel}</StatusChip>
@@ -483,6 +468,7 @@ export function ComplaintsWorkspaceClient({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </section>
 
@@ -529,6 +515,7 @@ export function ComplaintsWorkspaceClient({
 
           <ComplaintForm
             draft={creating}
+            tutors={tutors}
             busy={busy !== null}
             error={actionError}
             onChange={setCreating}

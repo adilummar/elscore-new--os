@@ -326,13 +326,16 @@ export class MentoringWorkflowService {
    * `basedOn` is the value the Mentor was looking at (null for an empty field). When it is given and the stored value
    * has changed since, the save is refused instead of silently overwriting someone else's edit.
    */
-  async updateHandoverField(activationId: string, fieldKey: string, rawValue: unknown, userId: string, basedOn?: unknown) {
+  async updateHandoverField(activationId: string, fieldKey: string, rawValue: unknown, userId: string, basedOn?: unknown, perms?: ReadonlySet<string>) {
     const definition = getHandoverField(fieldKey);
     if (!definition) throw new BadRequestException('This information cannot be edited here');
 
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const activation = await this.loadLocked(tx, activationId);
-      this.assertMentor(activation, userId);
+      // The Mentoring Head may set the subject schedule (days and times) for any student; every other field stays with the assigned Mentor.
+      if (perms && fieldKey === 'timetable.schedule') MentoringAllocationService.assertCanManageSubjects(activation, userId, perms);
+      else if (perms && !perms.has('mentoring.stage.work')) throw new ForbiddenException('Only the Mentor assigned to this student can do this');
+      else this.assertMentor(activation, userId);
       this.assertWorkable(activation);
       this.assertMeetingStarted(activation);
       return this.saveHandoverField(tx, activation, definition, fieldKey, rawValue, userId, basedOn);
@@ -345,7 +348,7 @@ export class MentoringWorkflowService {
    * subject. The Mentor cannot approve going over the limit: that stays with the Mentoring Head, who raises the limit or moves a student.
    * Adding a subject returns a verified Subjects section to Not verified, and is recorded with who added it and when.
    */
-  async addSubject(activationId: string, userId: string, dto: { subjectId?: unknown; monthlyHours?: unknown }) {
+  async addSubject(activationId: string, userId: string, dto: { subjectId?: unknown; monthlyHours?: unknown; overCapacityReason?: unknown }, perms?: ReadonlySet<string>) {
     const subjectId = typeof dto.subjectId === 'string' ? dto.subjectId.trim() : '';
     const hours = typeof dto.monthlyHours === 'number' ? dto.monthlyHours : Number(dto.monthlyHours);
     if (!subjectId) throw new BadRequestException('Choose the subject to add.');
@@ -354,7 +357,7 @@ export class MentoringWorkflowService {
 
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const activation = await this.loadLocked(tx, activationId);
-      this.assertMentor(activation, userId);
+      MentoringAllocationService.assertCanManageSubjects(activation, userId, perms);
       this.assertWorkable(activation);
       this.assertMeetingStarted(activation);
 
@@ -372,9 +375,21 @@ export class MentoringWorkflowService {
       if (activation.currentMentorUserId) {
         const cap = await new MentoringCapacityService(this.prisma).capacityOf(tx, activation.currentMentorUserId);
         if (wouldExceed(cap.limitHours, cap.allocatedHours, monthlyHours)) {
+          // Only the Mentoring Head can approve going over the limit, with a reason that is stored and audited, like an over-capacity assignment.
+          const reason = typeof dto.overCapacityReason === 'string' ? dto.overCapacityReason.trim() : '';
+          if (reason && perms?.has('mentoring.exception.authorize')) {
+            await tx.mentoringCapacityException.create({
+              data: { mentorUserId: activation.currentMentorUserId, activationId, action: 'SUBJECT_ADDED', studentHours: monthlyHours, allocatedBefore: cap.allocatedHours, allocatedAfter: Math.round((cap.allocatedHours + monthlyHours) * 100) / 100, limitAtApproval: cap.limitHours, reason, approvedByUserId: userId },
+            });
+            await tx.auditEvent.create({
+              data: { entityType: 'MentorCapacity', entityId: activation.currentMentorUserId, action: 'OVER_CAPACITY_APPROVED', actorUserId: userId, newValue: { activationId, action: 'SUBJECT_ADDED', studentHours: monthlyHours, allocatedBefore: cap.allocatedHours, limitHours: cap.limitHours, reason } },
+            });
+          } else
           throw new ConflictException({
             code: 'MENTOR_OVER_CAPACITY',
-            message: `Adding ${monthlyHours} hours would put you over your monthly limit (${cap.allocatedHours} of ${cap.limitHours} hours used). Ask the Mentoring Head to raise your limit or approve it.`,
+            message: perms?.has('mentoring.exception.authorize')
+              ? `Adding ${monthlyHours} hours would put this Mentor over their monthly limit (${cap.allocatedHours} of ${cap.limitHours} hours used). Enter a reason to approve it, or raise the limit first.`
+              : `Adding ${monthlyHours} hours would put you over your monthly limit (${cap.allocatedHours} of ${cap.limitHours} hours used). Ask the Mentoring Head to raise your limit or approve it.`,
             allocatedHours: cap.allocatedHours,
             limitHours: cap.limitHours,
             monthlyHours,
@@ -617,27 +632,28 @@ export class MentoringWorkflowService {
         return { stageNumber, activationStatus: activation.status, allStagesCompleted: false };
       }
 
-      const approval = await tx.finalApproval.create({ data: { activationId, submittedByUserId: userId } });
+      // Completing the final stage is the verification: the student is activated here, with no separate approval step.
       await tx.mentoringActivation.update({
         where: { id: activationId },
-        data: { status: 'PENDING_FINAL_APPROVAL', submittedForApprovalAt: new Date(), currentStage: TOTAL_STAGES },
+        data: { status: 'ACTIVATED', activatedAt: new Date(), currentStage: TOTAL_STAGES },
       });
       await this.history.record(tx, {
         activationId,
-        type: 'SUBMITTED_FOR_APPROVAL',
+        stageId: stage.id,
+        type: 'ACTIVATED',
         actorUserId: userId,
         fromStatus: activation.status,
-        toStatus: 'PENDING_FINAL_APPROVAL',
-        payload: { approvalId: approval.id },
+        toStatus: 'ACTIVATED',
+        payload: { stageNumber },
       });
       await this.history.notify(tx, {
-        recipientUserIds: await this.history.headUserIds(tx),
-        type: 'MENTORING_APPROVAL_PENDING',
+        recipientUserIds: [activation.currentMentorUserId, ...(await this.history.headUserIds(tx))].filter((id): id is string => Boolean(id)),
+        type: 'MENTORING_ACTIVATED',
         activationId,
-        message: 'All seven stages are complete. Phase 1 activation is waiting for your approval.',
-        dedupeKey: `APPROVAL_PENDING:${approval.id}`,
+        message: 'All seven stages are complete. The student is now active.',
+        dedupeKey: `ACTIVATED:${activationId}`,
       });
-      return { stageNumber, activationStatus: 'PENDING_FINAL_APPROVAL' as const, allStagesCompleted: true };
+      return { stageNumber, activationStatus: 'ACTIVATED' as const, allStagesCompleted: true };
     });
   }
 
@@ -1258,6 +1274,8 @@ export class MentoringWorkflowService {
           manageTasks: scope.perms.has('mentoring.task.create') || scope.perms.has('mentoring.task.verify'),
         },
         canEditHandover: activation.currentMentorUserId === scope.userId && activation.status === 'ACTIVATION_IN_PROGRESS' && meetingStarted,
+        // Adding subjects, setting the subject schedule and choosing tutors: the assigned Mentor, or the Mentoring Head, while the meeting is open.
+        canManageSubjects: activation.status === 'ACTIVATION_IN_PROGRESS' && meetingStarted && ((activation.currentMentorUserId === scope.userId && scope.perms.has('mentoring.stage.work')) || (scope.perms.has('mentoring.student.read-all') && scope.perms.has('mentoring.allocation.manage'))),
         // The subject's Meet link is also kept up once the student is Active, because that is when the classes run.
         canEditMeetLink: activation.currentMentorUserId === scope.userId && scope.perms.has('mentoring.stage.work') && (activation.status === 'ACTIVATION_IN_PROGRESS' || activation.status === 'ACTIVATED'),
         // Changing a tutor's working hours is for HR and the tutor, under the existing tutor profile permissions.

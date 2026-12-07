@@ -24,7 +24,7 @@ export function TaskBoardClient() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
-      <PageHeader title="Pending actions" subtitle="Tasks given to you or by you, with their status and due date." />
+      <PageHeader title="Tasks" subtitle="Tasks given to you or by you, with their status and due date." />
       <div className="flex flex-wrap gap-3">
         <label className="text-sm"><span className={FIELD_LABEL}>Show</span>
           <Select className="w-52" value={scope} onChange={(e) => setScope(e.target.value)}>

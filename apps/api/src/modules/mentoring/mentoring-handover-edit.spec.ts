@@ -325,9 +325,9 @@ describe('Stage 1 and Stage 2 checklist definitions', () => {
     }
   });
 
-  it('stages 3 and 7 are unchanged and ungrouped; stages 4, 5 and 6 are grouped without fields', () => {
-    for (const n of [3, 7]) expect(getChecklistDefinition(n).every((d) => !d.group && !d.fields)).toBe(true);
-    for (const n of [4, 5, 6]) expect(getChecklistDefinition(n).every((d) => d.group && !d.fields)).toBe(true);
+  it('stage 7 is unchanged and ungrouped; stages 3, 4, 5 and 6 are grouped without fields', () => {
+    expect(getChecklistDefinition(7).every((d) => !d.group && !d.fields)).toBe(true);
+    for (const n of [3, 4, 5, 6]) expect(getChecklistDefinition(n).every((d) => d.group && !d.fields)).toBe(true);
     expect(Object.keys(CHECKLIST)).toEqual(['1', '2', '3', '4', '5', '6', '7']);
   });
 });
@@ -645,7 +645,7 @@ describe('Read-only and counselor restrictions on the new routes', () => {
   const operational = seed.slice(seed.indexOf('const MENTORING_OPERATIONAL_CODES'), seed.indexOf(']);', seed.indexOf('const MENTORING_OPERATIONAL_CODES')));
 
   it('editing information and items needs the Mentor stage permission; exceptions need the Head permission', () => {
-    expect(required('updateHandoverField')).toEqual(['mentoring.stage.work']);
+    expect(required('updateHandoverField')).toEqual([]); // the service decides: the assigned Mentor with stage work; the Head only for the subject schedule
     expect(required('setSectionVerification')).toEqual(['mentoring.stage.work']);
     expect(required('updateItem')).toEqual(['mentoring.stage.work']);
     expect(required('authorizeException')).toEqual(['mentoring.exception.authorize']);
@@ -1121,7 +1121,7 @@ describe('Section-based activation verification', () => {
 
 const OPTIONAL_KEYS = [
   'academic.previousMarks', 'academic.previousPerformanceReason', 'academic.subjectNotes', 'examination.upcomingReason', 'parent.altPhone1', 'student.cityLocation',
-  'student.dateOfBirth', 'student.lastName', 'student.schoolName', 'tutor.preferredLanguage', 'tutor.preferredQualifications', 'tutor.requirements',
+  'student.dateOfBirth', 'student.lastName', 'student.schoolName', 'tutor.assignments', 'tutor.preferredLanguage', 'tutor.preferredQualifications', 'tutor.requirements',
 ];
 
 describe('Optional fields and the single grade', () => {

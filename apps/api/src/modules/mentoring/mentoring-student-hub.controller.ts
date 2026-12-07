@@ -41,6 +41,12 @@ export class MentoringStudentHubController {
     return this.hub.profile(id, await this.access.scopeFor(user.id));
   }
 
+  /** Paid, class time bought and used, and when the paid time runs out. Assigned Mentor and department heads only. */
+  @Get(':activationId/payment')
+  async payment(@Param('activationId') id: string, @CurrentUser() user: RequestUser) {
+    return this.hub.payment(id, await this.access.scopeFor(user.id));
+  }
+
   @Get(':activationId/communication')
   async communication(@Param('activationId') id: string, @CurrentUser() user: RequestUser) {
     return this.hub.communication(id, await this.access.scopeFor(user.id));
