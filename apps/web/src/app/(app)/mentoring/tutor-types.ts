@@ -53,6 +53,11 @@ export interface TutorView {
   isCurrent: boolean;
   /** Set when the schedule has a start date: how many of the real class dates are free. */
   dateTotals: { available: number; total: number } | null;
+  /** What separates two fully available tutors: students taught now and years of teaching. Absent from an older API. */
+  currentStudents?: number;
+  experienceYears?: number | null;
+  /** The one tutor the list suggests: fully available, then the lighter load, then the more experienced. */
+  recommended?: boolean;
 }
 
 export interface AssignmentView {
@@ -94,6 +99,8 @@ export interface TutorTools {
   /** HR staff and the tutor themselves. A Mentor sees who to ask instead. */
   canManageAvailability: boolean;
   loadCandidates: (subjectId: string) => Promise<CandidateList>;
+  /** The same ranked list for a schedule that is still being edited. Nothing is saved. */
+  previewCandidates?: (subjectId: string, draft: unknown) => Promise<CandidateList>;
   /** The assigned Mentor, while the student is being activated or is Active: may keep a subject's Meet link. */
   canEditMeetLink?: boolean;
   setMeetLink?: (subjectId: string, link: string) => Promise<void>;

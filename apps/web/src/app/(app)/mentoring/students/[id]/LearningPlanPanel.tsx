@@ -64,9 +64,11 @@ interface CardProps {
   onChange: (next: Draft) => void;
   onReason: (reason: string) => void;
   onSave: () => void;
+  /** Where the monthly review meeting is scheduled, so an end date that is still pending has a next step. */
+  reviewHref?: string;
 }
 
-export function SubjectPlanCard({ subject, meetingDate, draft, canEdit, needsReason, reason, busy = false, error = null, onChange, onReason, onSave }: CardProps) {
+export function SubjectPlanCard({ subject, meetingDate, draft, canEdit, needsReason, reason, busy = false, error = null, onChange, onReason, onSave, reviewHref }: CardProps) {
   const set = (k: keyof Draft) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange({ ...draft, [k]: e.target.value });
   const dirty = isDirty(draft, subject, meetingDate);
   const missing = missingFor(draft);
@@ -112,7 +114,7 @@ export function SubjectPlanCard({ subject, meetingDate, draft, canEdit, needsRea
           ) : (
             <>
               <p id={id('end')} className="rounded-md border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-slate-600" data-testid="end-pending">Pending</p>
-              <p className="mt-1 text-xs text-slate-500">Set when the monthly review meeting is scheduled.</p>
+              <p className="mt-1 text-xs text-slate-600">Set when the monthly review meeting is scheduled.{reviewHref ? <> <a href={reviewHref} className="font-medium text-brand-700 underline">Schedule the meeting</a></> : null}</p>
             </>
           )}
         </div>
@@ -198,9 +200,20 @@ export function LearningPlanPanel({ activationId }: { activationId: string }) {
   return (
     <section aria-label="Individual learning plan" className="space-y-3" data-testid="stage-learning-plan">
       <PlanSummary data={data} />
-      {!data.canEdit && <p className="text-xs text-slate-500">{data.stageStatus === 'NOT_STARTED' ? 'Start this stage to write the plans. Until then they are read-only.' : 'Only the assigned Mentor can change these plans while the stage is open.'}</p>}
+      {!data.canEdit && data.stageStatus === 'COMPLETED' && (
+        <p className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900" data-testid="plan-next-month">
+          The student is active, so the plan for each month is written in the monthly review.{' '}
+          <a href={`/mentoring/meetings/${encodeURIComponent(activationId)}`} className="font-medium text-brand-700 underline">Open the monthly review</a>
+        </p>
+      )}
+      {!data.canEdit && data.stageStatus !== 'COMPLETED' && <p className="text-xs text-slate-500">{data.stageStatus === 'NOT_STARTED' ? 'Start this stage to write the plans. Until then they are read-only.' : 'Only the assigned Mentor can change these plans while the stage is open.'}</p>}
+      {data.canEdit && !meetingDate && data.subjects.length > 0 && (
+        <p className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900" data-testid="plan-next-step">
+          You can write and save each plan now. Every plan ends on the next monthly review meeting, so schedule that meeting to finish them and send them for review. <a href={`/mentoring/students/${activationId}?panel=review`} className="font-semibold underline">Schedule the monthly review meeting</a>
+        </p>
+      )}
       {data.subjects.length === 0 ? (
-        <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-500">No subjects are saved in the schedule yet. Schedule the subjects in the Meeting with Parents stage first.</p>
+        <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-700">A plan is written for each subject that has a schedule. No subject has one yet. Set each subject's days and times in the Meeting with Parents step (Subjects, Tutors and Timetable), then come back here.</p>
       ) : (
         <div className="space-y-3">
           {data.subjects.map((s) => (
@@ -216,6 +229,7 @@ export function LearningPlanPanel({ activationId }: { activationId: string }) {
               error={errors[s.subjectId] ?? null}
               onChange={(next) => setDrafts((cur) => ({ ...cur, [s.subjectId]: next }))}
               onReason={(r) => setReasons((cur) => ({ ...cur, [s.subjectId]: r }))}
+              reviewHref={`/mentoring/students/${activationId}?panel=review`}
               onSave={() => act(s.subjectId, () => mentoringApi(`${base}/subjects/${s.subjectId}`, 'PUT', payloadOf(drafts[s.subjectId] ?? draftOf(s, meetingDate), meetingDate, reasons[s.subjectId] ?? '')))}
             />
           ))}

@@ -230,7 +230,7 @@ describe('who can read it, and what they see', () => {
     const w = world();
     const proto = MentoringWorkflowController.prototype as any;
     expect(Reflect.getMetadata(PERMISSIONS_KEY, proto.timetable)).toBeUndefined(); // read scope is decided in the query, like the workspace
-    expect(Reflect.getMetadata(PERMISSIONS_KEY, proto.assignTutor)).toEqual(['mentoring.stage.work']); // writes still need the work permission
+    expect(Reflect.getMetadata(PERMISSIONS_KEY, proto.assignTutor)).toEqual([]); // writes are decided in the service: the assigned Mentor with stage work, or the Mentoring Head
     for (const bad of [{ view: 'yearly', from: '2026-11-09' }, { view: 'weekly', from: 'soon' }, { view: 'weekly', from: '2026-11-09', to: '2026-11-01' }, { view: 'monthly', from: '2026-01-01', to: '2026-12-31' }]) {
       await expect(w.service.timetable('act-1', bad, HEAD)).rejects.toBeInstanceOf(BadRequestException);
     }

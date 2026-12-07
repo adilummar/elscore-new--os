@@ -428,14 +428,15 @@ export function ExamDetailDrawer({
                               checked={isDone}
                               disabled={!canWork || busy}
                               onChange={() => toggleItem(i.kind, isDone)}
-                              className="mt-1 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer disabled:opacity-50"
-                              aria-label={`Toggle ${i.label}`}
+                              id={`exam-item-${i.kind}`}
+                              className="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-400 text-brand-600 focus:ring-brand-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
                             />
                             <div className="flex-1 min-w-0">
                               <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span className={`text-sm font-medium ${isDone ? 'text-slate-900 line-through' : 'text-slate-800'}`}>
+                                {/* The title is the checkbox's label, so a click on the words ticks it too. */}
+                                <label htmlFor={`exam-item-${i.kind}`} className={`text-sm font-medium ${canWork && !busy ? 'cursor-pointer' : ''} ${isDone ? 'text-slate-900 line-through' : 'text-slate-800'}`}>
                                   {i.label}
-                                </span>
+                                </label>
                                 <StatusChip tone={isDone ? "success" : isNotApplicable ? "neutral" : "warning"}>
                                   {ITEM_STATUS_LABELS[i.status] ?? i.status}
                                 </StatusChip>

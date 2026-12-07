@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from 'react';
-import { Plus } from 'lucide-react';
+import { ChevronRight, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { AvailabilityWindow } from '../../tutor-availability';
@@ -81,40 +81,79 @@ interface CardProps {
   onUpdateHours: (t: TutorView) => void;
 }
 
+/** "Monday (occupied), Wednesday (not working this day)": the sessions that stop this tutor, in a few words. */
+export function blockersOf(sessions: Array<{ label: string; status: string; statusLabel: string }>): string {
+  return sessions.filter((x) => x.status !== 'AVAILABLE').map((x) => `${x.label.split(',')[0]} (${x.statusLabel.toLowerCase()})`).join(', ');
+}
+
+/** One bar, one segment per session: green when the tutor is free, red when not. The words beside it say the same, so colour is never alone. */
+function FitBar({ tutor }: { tutor: TutorView }) {
+  if (tutor.sessions.length === 0) return null;
+  return (
+    <div className="mt-2 flex items-center gap-2" role="img" aria-label={`${tutor.availableCount} of ${tutor.total} sessions free`}>
+      <span className="flex h-1.5 w-28 gap-0.5" aria-hidden="true">
+        {tutor.sessions.map((x) => <span key={x.key} className={`h-full flex-1 rounded-full ${x.status === 'AVAILABLE' ? 'bg-emerald-500' : 'bg-red-500'}`} />)}
+      </span>
+      <span className="text-xs font-medium text-slate-700">{tutor.availableCount} of {tutor.total} sessions free</span>
+    </div>
+  );
+}
+
 function TutorCard({ tutor, tools, busy, onSelect, onUpdateHours }: CardProps) {
   const fixable = tutor.verdict !== 'NOT_ELIGIBLE' && tutor.sessions.some((s) => needsHours(s.status));
+  const full = tutor.verdict === 'FULL';
+  const blockers = blockersOf(tutor.sessions);
+  const needsHrText = fixable && !tools.canManageAvailability;
   return (
-    <li className={`rounded-md border p-3 ${tutor.verdict === 'FULL' ? 'border-emerald-300 bg-emerald-50/30' : 'border-slate-200 bg-white'}`} data-tutor={tutor.tutorProfileId} data-verdict={tutor.verdict}>
+    <li className={`rounded-lg border p-3 ${full ? 'border-emerald-300 bg-emerald-50/30' : 'border-slate-200 bg-white'}`} data-tutor={tutor.tutorProfileId} data-verdict={tutor.verdict}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-3">
           <Avatar name={tutor.name} initials={tutor.initials} photoUrl={tutor.photoUrl} />
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-slate-900">{tutor.name}</p>
-            <p className="text-xs text-slate-600">Teaches {tutor.subjects.join(', ') || 'no subjects listed'}</p>
-            <p className="text-xs text-slate-600">Levels: {tutor.levels.join(', ') || 'none listed'}</p>
+            <p className="text-base font-semibold text-slate-900">{tutor.name}</p>
+            <p className="text-xs text-slate-700">Teaches {tutor.subjects.join(', ') || 'no subjects listed'}</p>
+            <p className="text-xs text-slate-700">Levels: {tutor.levels.join(', ') || 'none listed'}</p>
+            {tutor.currentStudents !== undefined && <p className="text-xs text-slate-700">Teaches {tutor.currentStudents} {tutor.currentStudents === 1 ? 'student' : 'students'} now{tutor.experienceYears ? `, ${tutor.experienceYears} years of teaching` : ''}</p>}
           </div>
         </div>
         <div className="flex flex-col items-end gap-1">
+          {tutor.recommended && <Chip tone="green">Best match</Chip>}
           {verdictChip(tutor)}
           {tutor.isCurrent && <Chip tone="neutral">Current tutor</Chip>}
         </div>
       </div>
-      <p className="mt-1 text-xs text-slate-500">
-        Working hours: {tutor.hours}
-        {tutor.dateTotals && <span className="ml-2 font-medium text-slate-700">{tutor.dateTotals.available} of {tutor.dateTotals.total} class dates free</span>}
-        <a href={`/tutors/${tutor.tutorProfileId}`} target="_blank" rel="noreferrer" className="ml-2 text-brand-700 hover:underline">View timetable</a>
-      </p>
+      <FitBar tutor={tutor} />
+      {!full && blockers && <p className="mt-1 text-xs text-slate-800" data-testid="tutor-blockers"><span className="font-medium">Not free:</span> {blockers}</p>}
       {tutor.ineligible && <p className="mt-1 text-xs font-medium text-slate-700">{tutor.ineligible}</p>}
-      <SessionList sessions={tutor.sessions} />
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+
+      {full ? <SessionList sessions={tutor.sessions} /> : (
+        <details className="group mt-2 text-xs">
+          <summary className="inline-flex min-h-8 cursor-pointer list-none items-center rounded font-medium text-brand-700 hover:underline [&::-webkit-details-marker]:hidden"><ChevronRight className="mr-1 h-3.5 w-3.5 transition-transform group-open:rotate-90 motion-reduce:transition-none" aria-hidden="true" />See each session</summary>
+          <SessionList sessions={tutor.sessions} />
+        </details>
+      )}
+
+      <details className="group mt-1 text-xs text-slate-700">
+        <summary className="inline-flex min-h-8 cursor-pointer list-none items-center rounded font-medium text-brand-700 hover:underline [&::-webkit-details-marker]:hidden"><ChevronRight className="mr-1 h-3.5 w-3.5 transition-transform group-open:rotate-90 motion-reduce:transition-none" aria-hidden="true" />Working hours{tutor.dateTotals ? `, ${tutor.dateTotals.available} of ${tutor.dateTotals.total} class dates free` : ''}</summary>
+        <p className="mt-1">
+          Working hours: {tutor.hours}
+          <a href={`/tutors/${tutor.tutorProfileId}`} target="_blank" rel="noreferrer" className="ml-2 text-brand-700 hover:underline">View timetable</a>
+        </p>
+      </details>
+
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" disabled={!tutor.canAssign || !tools.canAssign || busy || tutor.isCurrent} onClick={() => onSelect(tutor)}>
           {tutor.isCurrent ? 'Selected' : 'Select tutor'}
         </Button>
         {fixable && tools.canManageAvailability && (
           <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onUpdateHours(tutor)}>Update tutor availability</Button>
         )}
-        {fixable && !tools.canManageAvailability && <span className="text-xs text-slate-500">HR staff or the tutor can add the missing working hours.</span>}
-        {!tutor.canAssign && tutor.verdict !== 'NOT_ELIGIBLE' && <span className="text-xs text-slate-500">Every session must be available before this tutor can be selected.</span>}
+        {(needsHrText || (!tutor.canAssign && tutor.verdict !== 'NOT_ELIGIBLE')) && (
+          <span className="text-xs text-slate-700">
+            {needsHrText ? 'HR staff or the tutor can add the missing working hours. ' : ''}
+            {!tutor.canAssign && tutor.verdict !== 'NOT_ELIGIBLE' ? 'Every session must be available before this tutor can be selected.' : ''}
+          </span>
+        )}
       </div>
     </li>
   );
@@ -148,7 +187,7 @@ export function TutorChoices({ data, tools, busy, onSelect, onUpdateHours }: Cho
       {data.tutors.length === 0 && <p className="text-sm text-slate-600">No active tutor teaches {data.subjectName} yet. HR staff can add the subject to a tutor profile.</p>}
       {recommended.length > 0 && (
         <div>
-          <h4 className="text-sm font-medium text-slate-800">Recommended</h4>
+          <h4 className="text-sm font-semibold text-slate-900">Recommended ({recommended.length})</h4>
           <ul role="list" className="mt-1 space-y-2">
             {recommended.map((t) => <TutorCard key={t.tutorProfileId} tutor={t} tools={tools} busy={busy} onSelect={onSelect} onUpdateHours={onUpdateHours} />)}
           </ul>
@@ -159,7 +198,8 @@ export function TutorChoices({ data, tools, busy, onSelect, onUpdateHours }: Cho
       )}
       {others.length > 0 && (
         <div>
-          <h4 className="text-sm font-medium text-slate-800">Other tutors</h4>
+          <h4 className="text-sm font-semibold text-slate-900">Other tutors ({others.length})</h4>
+          <p className="text-xs text-slate-700">Not free for every session yet. Open a card to see which times stop them.</p>
           <ul role="list" className="mt-1 space-y-2">
             {others.map((t) => <TutorCard key={t.tutorProfileId} tutor={t} tools={tools} busy={busy} onSelect={onSelect} onUpdateHours={onUpdateHours} />)}
           </ul>
@@ -321,10 +361,55 @@ interface AssignedProps {
   tools: TutorTools;
   /** The card matches the saved schedule, so tutors can be matched against it. */
   saved: boolean;
+  /** The subject's schedule as it is on the page now, saved or not: tutors are suggested from it as the days and times are chosen. */
+  draft?: unknown;
+}
+
+/** True when every chosen session has a start and an end, so a draft can be matched. */
+function draftReady(draft: unknown): boolean {
+  const d = draft as { subjectId?: string; sessions?: Array<{ start?: string; end?: string }> } | null | undefined;
+  return !!d && !!d.subjectId && Array.isArray(d.sessions) && d.sessions.length > 0 && d.sessions.every((x) => !!x.start && !!x.end);
+}
+
+/** Tutors suggested for a schedule that is not saved yet. Read only: choosing one needs the saved schedule. */
+function LiveSuggestions({ subjectId, draft, tools }: { subjectId: string; draft: unknown; tools: TutorTools }) {
+  const [data, setData] = React.useState<CandidateList | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const key = JSON.stringify(draft ?? null);
+  React.useEffect(() => {
+    if (!tools.previewCandidates || !draftReady(draft)) { setData(null); setError(null); return; }
+    let live = true;
+    const timer = window.setTimeout(() => {
+      tools.previewCandidates!(subjectId, draft).then((d) => { if (live) { setData(d); setError(null); } }).catch((e: unknown) => { if (live) { setData(null); setError(e instanceof Error && e.message ? e.message : 'Tutors could not be matched.'); } });
+    }, 500);
+    return () => { live = false; window.clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, subjectId]);
+  if (!tools.previewCandidates || !draftReady(draft)) return <p className="mt-2 text-xs text-slate-600">Choose the days and a start and end time for each session to see which tutors fit.</p>;
+  if (error) return <p className="mt-2 text-xs text-amber-900" data-testid="tutor-live-note">{error}</p>;
+  if (!data) return <p className="mt-2 text-xs text-slate-600">Looking for tutors who fit...</p>;
+  if (!data.ready) return <p className="mt-2 text-xs text-amber-900">{data.notReady}</p>;
+  const top = data.tutors.filter((t) => t.verdict !== 'NOT_ELIGIBLE').slice(0, 3);
+  if (top.length === 0) return <p className="mt-2 text-xs text-slate-700" data-testid="tutor-live">No active tutor teaches this subject at this level yet.</p>;
+  return (
+    <div className="mt-2" data-testid="tutor-live">
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Tutors who fit these times</p>
+      <ul role="list" className="mt-1 space-y-1">
+        {top.map((t) => (
+          <li key={t.tutorProfileId} className="flex flex-wrap items-center gap-x-2 text-sm text-slate-800">
+            <span className="font-medium">{t.name}</span>
+            {t.recommended && <Chip tone="green">Best match</Chip>}
+            <span className="text-xs text-slate-600">{t.summary}{t.currentStudents !== undefined ? `, teaches ${t.currentStudents} ${t.currentStudents === 1 ? 'student' : 'students'}` : ''}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1 text-xs text-slate-600">Only a tutor who is free for every session can be chosen. Save the schedule to choose.</p>
+    </div>
+  );
 }
 
 /** "Assigned tutor" inside a subject card. */
-export function AssignedTutor({ subjectId, subjectName, tools, saved }: AssignedProps) {
+export function AssignedTutor({ subjectId, subjectName, tools, saved, draft }: AssignedProps) {
   const [open, setOpen] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -382,7 +467,8 @@ export function AssignedTutor({ subjectId, subjectName, tools, saved }: Assigned
 
       {current && <SubjectMeetLink subjectId={subjectId} link={current.meetLink ?? null} tools={tools} />}
 
-      {!saved && tools.canAssign && <p className="mt-2 text-xs text-slate-500">Save the schedule to {current ? 're-check this tutor' : 'choose a tutor'}. Tutors are matched against the saved schedule.</p>}
+      {!saved && tools.canAssign && <LiveSuggestions subjectId={subjectId} draft={draft} tools={tools} />}
+      {!saved && tools.canAssign && <p className="mt-2 text-xs text-slate-600">Save the schedule to {current ? 're-check this tutor' : 'choose a tutor'}. Tutors are matched against the saved schedule.</p>}
       {error && <p role="alert" className="mt-2 text-xs font-medium text-red-600">{error}</p>}
 
       <TutorSelectionModal subjectId={subjectId} subjectName={subjectName} tools={tools} open={open} onClose={() => setOpen(false)} onChanged={() => undefined} />

@@ -431,15 +431,15 @@ export function ExamDetail({ e, canWork, busy = false, error = null, subjects, c
                     const next = ev.target.checked ? 'DONE' : 'PENDING';
                     call(i.kind, `${base}/items/${i.kind}`, 'PUT', { status: next }, next === 'DONE' ? `Recorded: ${i.label}.` : `Marked pending: ${i.label}.`);
                   }}
-                  className="mt-1 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer disabled:opacity-50"
-                  aria-label={`Toggle ${i.label}`}
+                  id={`exam-item-${i.kind}`}
+                  className="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-400 text-brand-600 focus:ring-brand-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
                 />
               )}
               <div className="flex-1 min-w-0">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className={`font-medium ${isDone ? 'text-slate-900 line-through' : 'text-slate-800'}`}>
+                  <label htmlFor={`exam-item-${i.kind}`} className={`font-medium ${canWork && sat && !busy ? 'cursor-pointer' : ''} ${isDone ? 'text-slate-900 line-through' : 'text-slate-800'}`}>
                     {i.label}
-                  </span>
+                  </label>
                   <Badge variant={i.status === 'DONE' ? 'success' : i.status === 'NOT_APPLICABLE' ? 'default' : 'warning'}>
                     {ITEM_STATUS_LABELS[i.status] ?? i.status}
                   </Badge>

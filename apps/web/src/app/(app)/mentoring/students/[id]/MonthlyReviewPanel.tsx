@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { CheckCircle2 } from 'lucide-react';
 import { mentoringApi } from '../../mentoring-client';
 import {
   ActualDraft, EXPECTATION_FIELDS, GoalDraft, MEETING_TONE, NEXT_PLAN_KIND_CHOICES, NextPlanDraft, PARTICIPATION_CHOICES, POST_MEETING_FIELDS, REMARK_FIELDS, RESULT_CHOICES, ReviewData, ReviewExam, ReviewGoal, ReviewSubject,
@@ -15,8 +16,8 @@ import { dayLabel, longDayLabel } from '../../timetable-view';
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-slate-50';
 const when = (iso: string) => `${dayLabel(iso.slice(0, 10))}, ${iso.slice(11, 16)} UTC`;
 const Section = ({ title, children, hint }: { title: string; children: React.ReactNode; hint?: string }) => (
-  <section aria-label={title} className="space-y-2 rounded-md border border-slate-200 bg-white p-3" data-testid="review-section">
-    <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+  <section aria-label={title} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm" data-testid="review-section">
+    <h3 className="text-base font-semibold text-slate-900">{title}</h3>
     {hint && <p className="text-xs text-slate-600">{hint}</p>}
     {children}
   </section>
@@ -28,18 +29,18 @@ export type Call = (label: string, path: string, method: 'POST' | 'PUT', body: u
 export function ReviewDashboard({ d }: { d: ReviewData }) {
   const m = d.meeting;
   return (
-    <section aria-label="Monthly review dashboard" className="rounded-md border border-slate-200 bg-white p-3" data-testid="review-dashboard">
+    <section aria-label="Monthly review dashboard" className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm" data-testid="review-dashboard">
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <h3 className="mr-auto text-sm font-semibold text-slate-900">Monthly review</h3>
+        <h3 className="mr-auto text-base font-semibold text-slate-900">Monthly review</h3>
         <Badge variant={MEETING_TONE[m?.state ?? 'NOT_SCHEDULED']} data-testid="meeting-state">{m?.stateLabel ?? 'Not scheduled'}</Badge>
       </div>
-      <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
+      <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
         {([
           ['Learning plan start', d.period.start ? longDayLabel(d.period.start) : 'Not set'], ['Learning plan end', d.period.end ? longDayLabel(d.period.end) : 'Monthly review meeting date pending'],
           ['Review meeting', m ? `${longDayLabel(m.date)}, ${timeLabel(m.startMinute, m.endMinute)}` : 'Not scheduled'], ['Assigned Mentor', d.mentorName ?? 'Not assigned'],
           ['Parent meeting', m ? m.stateLabel : 'Not scheduled'], ['Exam performance', d.exams.items.length ? `${d.exams.items.length} ${d.exams.items.length === 1 ? 'exam' : 'exams'} in this period` : 'No exams in this period'],
-        ] as Array<[string, string]>).map(([k, v]) => <div key={k}><dt className="text-xs text-slate-500">{k}</dt><dd className="text-slate-900">{v}</dd></div>)}
-        {m && m.date !== m.originalDate && <div><dt className="text-xs text-slate-500">First scheduled date</dt><dd className="text-slate-900">{longDayLabel(m.originalDate)}</dd></div>}
+        ] as Array<[string, string]>).map(([k, v]) => <div key={k} className="rounded-lg bg-slate-50 px-3 py-2"><dt className="text-xs font-medium text-slate-600">{k}</dt><dd className="font-medium text-slate-900">{v}</dd></div>)}
+        {m && m.date !== m.originalDate && <div className="rounded-lg bg-slate-50 px-3 py-2"><dt className="text-xs font-medium text-slate-600">First scheduled date</dt><dd className="font-medium text-slate-900">{longDayLabel(m.originalDate)}</dd></div>}
       </dl>
       {d.subjects.length > 0 && (
         <table className="mt-3 w-full text-sm" aria-label="Subject-wise learning progress">
@@ -117,10 +118,12 @@ export function MeetingRecord({ d, busy, call }: { d: ReviewData; busy: boolean;
       {m.conducted === false && <p className="text-sm text-red-700">The meeting was not held: {m.notConductedReason}. Reschedule it to continue.</p>}
       {m.conducted === true && (
         <>
-          {m.actual && <p className="text-sm text-slate-700" data-testid="actual-summary">Held on {longDayLabel(m.actual.date)}, {timeLabel(m.actual.startMinute, m.actual.endMinute)}. Attended by {m.attendees.join(', ')}. {PARTICIPATION_CHOICES.find((p) => p[0] === m.participation)?.[1]}.{m.participationNote ? ` ${m.participationNote}` : ''}</p>}
+          {m.actual && <p className="flex items-start gap-2 rounded-lg bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900" data-testid="actual-summary"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /><span>Held on {longDayLabel(m.actual.date)}, {timeLabel(m.actual.startMinute, m.actual.endMinute)}. Attended by {m.attendees.join(', ')}. {PARTICIPATION_CHOICES.find((p) => p[0] === m.participation)?.[1]}.{m.participationNote ? ` ${m.participationNote}` : ''}</span></p>}
           {d.canWork && (
-            <div className="space-y-2 rounded-md bg-slate-50 p-3">
-              <div className="grid gap-2 sm:grid-cols-3">
+            <details open={!m.actual} className="rounded-lg border border-slate-200" data-testid="actual-form">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center px-3 text-sm font-medium text-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">{m.actual ? 'Edit the meeting details' : 'Record the meeting details'}</summary>
+            <div className="space-y-3 border-t border-slate-100 bg-slate-50 p-3">
+              <div className="grid gap-3 sm:grid-cols-3">
                 <label className="block text-sm"><span className="mb-1 block text-slate-700">Date held</span><Input type="date" value={draft.actualDate} onChange={(e) => setDraft({ ...draft, actualDate: e.target.value })} /></label>
                 <label className="block text-sm"><span className="mb-1 block text-slate-700">Actual start</span><Input type="time" value={draft.start} onChange={(e) => setDraft({ ...draft, start: e.target.value })} /></label>
                 <label className="block text-sm"><span className="mb-1 block text-slate-700">Actual end</span><Input type="time" value={draft.end} onChange={(e) => setDraft({ ...draft, end: e.target.value })} /></label>
@@ -130,10 +133,11 @@ export function MeetingRecord({ d, busy, call }: { d: ReviewData; busy: boolean;
                 <Select value={draft.participation} onChange={(e) => setDraft({ ...draft, participation: e.target.value })}><option value="">Choose</option>{PARTICIPATION_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
               <label className="block text-sm"><span className="mb-1 block text-slate-700">Note about the parent</span><Input value={draft.participationNote} onChange={(e) => setDraft({ ...draft, participationNote: e.target.value })} /></label>
               <div className="flex flex-wrap items-center gap-2">
-                <Button type="button" size="sm" variant="outline" disabled={busy || problems.length > 0} onClick={() => call('actual', `${base}/actual`, 'PUT', payloadOfActual(draft), 'The meeting details are saved.')}>Save the meeting details</Button>
-                {problems.length > 0 && <p className="text-xs text-slate-500" data-testid="actual-missing">Still needed: {problems.join(', ')}.</p>}
+                <Button type="button" size="sm" disabled={busy || problems.length > 0} onClick={() => call('actual', `${base}/actual`, 'PUT', payloadOfActual(draft), 'The meeting details are saved.')}>Save the meeting details</Button>
+                {problems.length > 0 && <p className="text-xs text-slate-700" data-testid="actual-missing">Still needed: {problems.join(', ')}.</p>}
               </div>
             </div>
+            </details>
           )}
         </>
       )}
@@ -405,7 +409,7 @@ export function MonthlyReviewPanel({ activationId }: { activationId: string }) {
       {actionError && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</p>}
       {!data && !error && <p className="text-sm text-slate-500">Loading the review</p>}
       {data && <ReviewDashboard d={data} />}
-      {data && !m && data.canWork && <ScheduleForm busy={busy !== null} error={null} onSubmit={(v) => call('schedule', `${base}/schedule`, 'POST', { date: v.date, ...(v.start ? { start: v.start, end: v.end } : {}) }, 'The meeting is scheduled and is now the end date of the learning plan.')} />}
+      {data && !m && (data.canSchedule ?? data.canWork) && <ScheduleForm busy={busy !== null} error={null} onSubmit={(v) => call('schedule', `${base}/schedule`, 'POST', { date: v.date, ...(v.start ? { start: v.start, end: v.end } : {}) }, 'The meeting is scheduled and is now the end date of the learning plan.')} />}
       {data && m && data.canWork && m.conducted !== true && !moving && (
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => setMoving(true)}>Reschedule the meeting</Button>

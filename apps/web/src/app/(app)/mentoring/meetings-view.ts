@@ -51,6 +51,26 @@ export function queueCount(q: MeetingQueue, data: Pick<MeetingsData, 'counts' | 
   return data.counts[q.state] ?? 0;
 }
 
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** A meeting day the way a person says it: "Tue 10 Nov 2026". Anything that is not a plain date is returned as it came. */
+export function dayText(date: string | null): string {
+  const m = date ? /^(\d{4})-(\d{2})-(\d{2})/.exec(date) : null;
+  if (!m) return date ?? 'No date yet';
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
+/** The first part of the review that is still open, as the Mentor's next step. Null when every part is in place. */
+const STEP_ACTIONS: Record<string, string> = {
+  exams: 'Review the exam results', goals: 'Set the subject-wise goals', areas: 'Record the improvement areas',
+  tutor: 'Collect the tutor observations', next: 'Write and approve the next plan', parent: 'Record the parent feedback',
+};
+export function nextStep(r: Parameters<typeof reviewSteps>[0]): { key: string; action: string } | null {
+  const s = reviewSteps(r).find((x) => !x.done);
+  return s ? { key: s.key, action: STEP_ACTIONS[s.key] ?? s.label } : null;
+}
+
 export const whenText = (r: Pick<MeetingRow, 'date' | 'startMinute' | 'endMinute'>) => (r.date ? `${r.date}, ${timeLabel(r.startMinute, r.endMinute)}` : 'No date yet');
 
 /** What the Mentor still has to prepare before the review can be held and completed, in words. Empty when everything is in place. */

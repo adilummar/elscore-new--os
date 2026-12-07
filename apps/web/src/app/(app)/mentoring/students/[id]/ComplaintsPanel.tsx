@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import {
-  CATEGORY_CHOICES, CHANNEL_CHOICES, COMMUNICATION_CHOICES, ComplaintDetail, ComplaintDraft, ComplaintList, ComplaintRow, ENTRY_LABELS, PRIORITY_CHOICES, PRIORITY_TONE, ResolutionDraft, SETTABLE_STATUS_CHOICES, SLA_CHOICES, SLA_TONE, STAGE_CHOICES, STAGE_TONE,
+  CATEGORY_CHOICES, RAISED_BY_CHOICES, categoriesFor, whoOf, CHANNEL_CHOICES, COMMUNICATION_CHOICES, ComplaintDetail, ComplaintDraft, ComplaintList, ComplaintRow, ENTRY_LABELS, PRIORITY_CHOICES, PRIORITY_TONE, ResolutionDraft, SETTABLE_STATUS_CHOICES, SLA_CHOICES, SLA_TONE, STAGE_CHOICES, STAGE_TONE,
   ackText, complaintProblems, emptyComplaintDraft, emptyResolutionDraft, minutesText, payloadOfComplaint, payloadOfResolution, resolutionProblems,
 } from '../../complaint-view';
 import { mentoringApi } from '../../mentoring-client';
@@ -26,7 +26,7 @@ export function ComplaintCard({ c, onOpen }: { c: ComplaintRow; onOpen: () => vo
         <Badge variant={STAGE_TONE[c.stage]} data-testid="complaint-stage">{c.stageLabel}</Badge>
       </div>
       <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
-        {([['Category', c.categoryLabel], ['Status', c.statusLabel], ['Parent', c.parentName], ['Received', when(c.receivedAt)], ['Assigned to', c.assignedToName ?? 'No one'], ['Resolution time', c.resolutionMinutes !== null ? minutesText(c.resolutionMinutes) : 'Not resolved yet']] as Array<[string, string]>)
+        {([['Category', c.categoryLabel], ['Status', c.statusLabel], ['Raised by', c.raisedByLabel ?? 'Parent'], ['Parent', c.parentName], ['Received', when(c.receivedAt)], ['Assigned to', c.assignedToName ?? 'No one'], ['Resolution time', c.resolutionMinutes !== null ? minutesText(c.resolutionMinutes) : 'Not resolved yet']] as Array<[string, string]>)
           .map(([k, v]) => <div key={k}><dt className="text-xs text-slate-500">{k}</dt><dd className="text-slate-900">{v}</dd></div>)}
       </dl>
       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -39,30 +39,48 @@ export function ComplaintCard({ c, onOpen }: { c: ComplaintRow; onOpen: () => vo
 }
 
 // ─── Logging a complaint ────────────────────────────────────────────────────────────────────────────────────────
-export function ComplaintForm({ draft, busy = false, error = null, onChange, onSubmit, onCancel }: { draft: ComplaintDraft; busy?: boolean; error?: string | null; onChange: (d: ComplaintDraft) => void; onSubmit: () => void; onCancel: () => void }) {
+export function ComplaintForm({ draft, busy = false, error = null, tutors = [], onChange, onSubmit, onCancel }: { draft: ComplaintDraft; busy?: boolean; error?: string | null; tutors?: Array<{ userId: string; name: string }>; onChange: (d: ComplaintDraft) => void; onSubmit: () => void; onCancel: () => void }) {
   const set = <K extends keyof ComplaintDraft>(k: K, v: ComplaintDraft[K]) => onChange({ ...draft, [k]: v });
   const problems = complaintProblems(draft);
+  const raisedBy = draft.raisedBy ?? 'PARENT';
+  const who = whoOf(raisedBy);
+  const categories = categoriesFor(raisedBy);
+  const pick = (v: 'PARENT' | 'TUTOR') => onChange({ ...draft, raisedBy: v, category: categoriesFor(v).some(([c]) => c === draft.category) ? draft.category : '', tutorUserId: v === 'TUTOR' ? draft.tutorUserId : '' });
   return (
     <section aria-label="Log a complaint" className="rounded-md border border-slate-200 bg-slate-50 p-3" data-testid="complaint-form">
-      <h3 className="mb-2 text-sm font-semibold text-slate-900">Log a complaint for the parent</h3>
+      <h3 className="mb-2 text-sm font-semibold text-slate-900">{raisedBy === 'TUTOR' ? 'Log a complaint from a tutor' : 'Log a complaint for the parent'}</h3>
+      <fieldset className="mb-3">
+        <legend className="mb-1 text-sm font-medium text-slate-700">Who is complaining</legend>
+        <div role="radiogroup" aria-label="Who is complaining" className="inline-flex overflow-hidden rounded-md border border-slate-300 bg-white" data-testid="raised-by">
+          {RAISED_BY_CHOICES.map(([v, l]) => (
+            <button key={v} type="button" role="radio" aria-checked={raisedBy === v} onClick={() => pick(v)}
+              className={`min-h-11 px-4 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 ${raisedBy === v ? 'bg-brand-600 text-white' : 'text-slate-800 hover:bg-slate-50'}`}>{l}</button>
+          ))}
+        </div>
+      </fieldset>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Complaint title <span className="text-red-600">required</span></span><Input value={draft.title} onChange={(e) => set('title', e.target.value)} /></label>
-        <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Parent <span className="text-red-600">required</span></span><Input value={draft.parentName} onChange={(e) => set('parentName', e.target.value)} /></label>
+        <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">{raisedBy === 'TUTOR' ? 'Parent it is about' : 'Parent'} <span className="text-red-600">required</span></span><Input value={draft.parentName} onChange={(e) => set('parentName', e.target.value)} /></label>
+        {raisedBy === 'TUTOR'
+          ? <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Tutor who complained <span className="text-red-600">required</span></span>
+              <Select value={draft.tutorUserId ?? ''} onChange={(e) => set('tutorUserId', e.target.value)}><option value="">Choose a tutor</option>{tutors.map((t) => <option key={t.userId} value={t.userId}>{t.name}</option>)}</Select></label>
+          : tutors.length > 0 && <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Tutor it is about, if any</span>
+              <Select value={draft.tutorUserId ?? ''} onChange={(e) => set('tutorUserId', e.target.value)}><option value="">Not about one tutor</option>{tutors.map((t) => <option key={t.userId} value={t.userId}>{t.name}</option>)}</Select></label>}
         <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Category <span className="text-red-600">required</span></span>
-          <Select value={draft.category} onChange={(e) => set('category', e.target.value)}><option value="">Choose a category</option>{CATEGORY_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
+          <Select value={draft.category} onChange={(e) => set('category', e.target.value)}><option value="">Choose a category</option>{categories.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
         <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Priority</span>
           <Select value={draft.priority} onChange={(e) => set('priority', e.target.value)}>{PRIORITY_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
-        <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">How the parent made it <span className="text-red-600">required</span></span>
+        <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">How the {who} made it <span className="text-red-600">required</span></span>
           <Select value={draft.channel} onChange={(e) => set('channel', e.target.value)}><option value="">Choose</option>{CHANNEL_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
-        <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">When the parent made it</span><Input type="datetime-local" value={draft.receivedAtLocal} onChange={(e) => set('receivedAtLocal', e.target.value)} /></label>
-        <label className="block text-sm sm:col-span-2"><span className="mb-1 block font-medium text-slate-700">What the parent complained about <span className="text-red-600">required</span></span><textarea className={AREA} rows={4} value={draft.description} onChange={(e) => set('description', e.target.value)} /></label>
+        <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">When the {who} made it</span><Input type="datetime-local" value={draft.receivedAtLocal} onChange={(e) => set('receivedAtLocal', e.target.value)} /></label>
+        <label className="block text-sm sm:col-span-2"><span className="mb-1 block font-medium text-slate-700">What the {who} complained about <span className="text-red-600">required</span></span><textarea className={AREA} rows={4} value={draft.description} onChange={(e) => set('description', e.target.value)} /></label>
         <label className="block text-sm sm:col-span-2"><span className="mb-1 block font-medium text-slate-700">Supporting material, if any</span><Input value={draft.supportingNote} placeholder="Say what exists, for example a screenshot you kept. Files are not stored here." onChange={(e) => set('supportingNote', e.target.value)} /></label>
       </div>
-      <p className="mt-1 text-xs text-slate-600">The two-hour acknowledgement target counts working hours from the time the parent made the complaint. Leave the time empty if it is now.</p>
+      <p className="mt-1 text-xs text-slate-600">The two-hour acknowledgement target counts working hours from the time the {who} made the complaint. Leave the time empty if it is now.</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" isLoading={busy} disabled={busy || problems.length > 0} onClick={onSubmit}>Log the complaint</Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
-        {problems.length > 0 && <p className="text-xs text-slate-500" data-testid="complaint-missing">Still needed: {problems.join(', ')}.</p>}
+        {problems.length > 0 && <p className="text-xs text-slate-600" data-testid="complaint-missing">Still needed: {problems.join(', ')}.</p>}
       </div>
       {error && <p role="alert" className="mt-2 text-xs font-medium text-red-600">{error}</p>}
     </section>
@@ -96,8 +114,8 @@ export function ClockPanel({ c }: { c: ComplaintDetail }) {
 export function ParentView({ c }: { c: ComplaintDetail }) {
   const v = c.parentView;
   return (
-    <section aria-label="What the parent sees" className="rounded-md border border-slate-200 bg-white p-3" data-testid="parent-view">
-      <div className="mb-1 flex flex-wrap items-center gap-2"><h4 className="mr-auto text-sm font-semibold text-slate-900">What the parent sees</h4><Badge variant={STAGE_TONE[v.stage]}>{v.stageLabel}</Badge></div>
+    <section aria-label={`What the ${whoOf(c.raisedBy)} sees`} className="rounded-md border border-slate-200 bg-white p-3" data-testid="parent-view">
+      <div className="mb-1 flex flex-wrap items-center gap-2"><h4 className="mr-auto text-sm font-semibold text-slate-900">What the {whoOf(c.raisedBy)} sees</h4><Badge variant={STAGE_TONE[v.stage]}>{v.stageLabel}</Badge></div>
       <p className="text-sm text-slate-900">{v.title}, {v.categoryLabel}</p>
       <ol className="mt-1 space-y-0.5 text-sm" aria-label="Communication history">
         {v.history.map((h, i) => <li key={`${h.kind}-${i}`} className="text-slate-700">{when(h.at)}, {ENTRY_LABELS[h.kind] ?? h.kind}{h.text ? `: ${h.text}` : ''}</li>)}
@@ -181,7 +199,7 @@ export function ComplaintDetailView({ c, handlers, busy, error, call, onClose }:
       </div>
       <p className="whitespace-pre-wrap text-sm text-slate-800">{c.description}</p>
       <dl className="grid gap-x-4 gap-y-0.5 text-xs text-slate-600 sm:grid-cols-2">
-        {([['Parent', c.parentName], ['Made by', c.channelLabel], ['Logged by', c.loggedByName ?? 'A user'], ['Assigned to', c.assignedToName ?? 'No one'], ['Subject', c.subjectName], ['Tutor', c.tutorName], ['Supporting material', c.supportingNote]] as Array<[string, string | null]>)
+        {([['Raised by', c.raisedByLabel ?? 'Parent'], ['Parent', c.parentName], ['Made by', c.channelLabel], ['Logged by', c.loggedByName ?? 'A user'], ['Assigned to', c.assignedToName ?? 'No one'], ['Subject', c.subjectName], [c.raisedBy === 'TUTOR' ? 'Tutor who complained' : 'Tutor', c.tutorName], ['Supporting material', c.supportingNote]] as Array<[string, string | null]>)
           .map(([k, v]) => v ? <div key={k}><dt className="inline font-medium">{k}: </dt><dd className="inline">{v}</dd></div> : null)}
       </dl>
       <ClockPanel c={c} />
@@ -258,6 +276,13 @@ export function ComplaintsPanel({ activationId, parentName = '' }: { activationI
   const [open, setOpen] = React.useState<ComplaintDetail | null>(null);
   const [handlers, setHandlers] = React.useState<Array<{ userId: string; name: string }>>([]);
   const [creating, setCreating] = React.useState<ComplaintDraft | null>(null);
+  const [tutors, setTutors] = React.useState<Array<{ userId: string; name: string }>>([]);
+  React.useEffect(() => {
+    if (!creating || tutors.length > 0) return;
+    let live = true;
+    mentoringApi(`/mentoring/students/${activationId}/complaint-tutors`).then((t: Array<{ userId: string; name: string }>) => { if (live) setTutors(t); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [creating, activationId, tutors.length]);
   const [error, setError] = React.useState<string | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
@@ -308,7 +333,7 @@ export function ComplaintsPanel({ activationId, parentName = '' }: { activationI
         <h2 className="mr-auto text-base font-semibold text-slate-900">Parent complaints</h2>
         {data?.canLog && !creating && <Button type="button" size="sm" onClick={() => { setActionError(null); setCreating(emptyComplaintDraft(parentName)); }}>Log a complaint</Button>}
       </div>
-      <p className="text-xs text-slate-600">Parents have no login. You log a complaint for the parent and record every exchange with them.</p>
+      <p className="text-xs text-slate-600">Parents have no login. You log a complaint for the parent and record every exchange with them. A tutor's complaint about a parent is logged the same way.</p>
       {counts && <p className="text-sm text-slate-700" data-testid="complaint-counts">Started {counts.STARTED}, ongoing {counts.ONGOING}, resolved {counts.RESOLVED}. Acknowledgement: {counts.APPROACHING} approaching, {counts.BREACHED} breached.</p>}
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filters">
         <label className="text-sm"><span className="sr-only">Stage</span><Select value={stage} onChange={(e) => setStage(e.target.value)}><option value="">Any stage</option>{STAGE_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
@@ -319,7 +344,7 @@ export function ComplaintsPanel({ activationId, parentName = '' }: { activationI
       {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {notice && <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{notice}</p>}
       {actionError && !creating && !open && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</p>}
-      {creating && <ComplaintForm draft={creating} busy={busy !== null} error={actionError} onChange={setCreating} onCancel={() => setCreating(null)} onSubmit={() => void act('create', () => mentoringApi(`/mentoring/students/${activationId}/complaints`, 'POST', payloadOfComplaint(creating)), 'The complaint is logged. The acknowledgement clock is running.', () => setCreating(null))} />}
+      {creating && <ComplaintForm draft={creating} tutors={tutors} busy={busy !== null} error={actionError} onChange={setCreating} onCancel={() => setCreating(null)} onSubmit={() => void act('create', () => mentoringApi(`/mentoring/students/${activationId}/complaints`, 'POST', payloadOfComplaint(creating)), 'The complaint is logged. The acknowledgement clock is running.', () => setCreating(null))} />}
       {!data && !error && <p className="text-sm text-slate-500">Loading the complaints</p>}
       {data && data.rows.length === 0 && <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-500" data-testid="no-complaints">{stage || category || priority || sla ? 'No complaints match these filters.' : 'No complaint has been logged for this student.'}</p>}
       <div className="space-y-2">{data?.rows.map((c) => <ComplaintCard key={c.id} c={c} onOpen={() => void openComplaint(c.id)} />)}</div>

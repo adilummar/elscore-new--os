@@ -11,9 +11,14 @@ export const TEXT_LIMIT = 4000;
 export const REOPEN_WINDOW_DAYS = 30;
 export const BACKDATE_LIMIT_DAYS = 30;
 
-export const CATEGORIES = ['TUTOR', 'TIMETABLE', 'PAYMENT', 'ACADEMIC_PROGRESS', 'OTHER'] as const;
+export const CATEGORIES = ['TUTOR', 'TIMETABLE', 'PAYMENT', 'ACADEMIC_PROGRESS', 'PARENT', 'OTHER'] as const;
 export type Category = (typeof CATEGORIES)[number];
-export const CATEGORY_LABELS: Record<Category, string> = { TUTOR: 'Tutor', TIMETABLE: 'Timetable', PAYMENT: 'Payment', ACADEMIC_PROGRESS: 'Learning or academic progress', OTHER: 'Other' };
+export const CATEGORY_LABELS: Record<Category, string> = { TUTOR: 'Tutor', TIMETABLE: 'Timetable', PAYMENT: 'Payment', ACADEMIC_PROGRESS: 'Learning or academic progress', PARENT: 'Parent', OTHER: 'Other' };
+
+/** Who made the complaint. A parent complains about a tutor or anything else; a tutor complains about a parent. The Mentor logs both. */
+export const RAISED_BY = ['PARENT', 'TUTOR'] as const;
+export type RaisedBy = (typeof RAISED_BY)[number];
+export const RAISED_BY_LABELS: Record<RaisedBy, string> = { PARENT: 'Parent', TUTOR: 'Tutor' };
 
 export const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const;
 export type Priority = (typeof PRIORITIES)[number];
@@ -41,6 +46,10 @@ export const COMMUNICATION = ['INFORMED', 'NOT_YET_INFORMED', 'NOT_REACHABLE'] a
 export type Communication = (typeof COMMUNICATION)[number];
 export const COMMUNICATION_LABELS: Record<Communication, string> = { INFORMED: 'The parent has been told', NOT_YET_INFORMED: 'The parent has not been told yet', NOT_REACHABLE: 'The parent could not be reached' };
 
+/** What the Mentor tells the person who complained, in that person's words. */
+export const communicationLabelOf = (c: Communication, raisedBy: RaisedBy): string =>
+  raisedBy === 'TUTOR' ? { INFORMED: 'The tutor has been told', NOT_YET_INFORMED: 'The tutor has not been told yet', NOT_REACHABLE: 'The tutor could not be reached' }[c] : COMMUNICATION_LABELS[c];
+
 export const ENTRY_KINDS = ['LOGGED', 'ACKNOWLEDGED', 'INTERNAL_REMARK', 'ACTION_TAKEN', 'PARENT_RESPONSE', 'PARENT_MESSAGE', 'STATUS_CHANGED', 'ASSIGNED', 'ESCALATED', 'RESOLVED', 'REOPENED'] as const;
 export type EntryKind = (typeof ENTRY_KINDS)[number];
 
@@ -51,6 +60,7 @@ const isDate = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{
 const DAY = 86_400_000;
 
 export interface CheckedComplaint {
+  raisedBy: RaisedBy;
   title: string;
   category: Category;
   description: string;
@@ -71,31 +81,35 @@ export interface CheckedComplaint {
 export function checkComplaint(raw: unknown, now: Date): Checked<CheckedComplaint> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, message: 'Send the complaint details.' };
   const r = raw as Record<string, unknown>;
+  const raisedBy = r.raisedBy === undefined || r.raisedBy === null || r.raisedBy === '' ? 'PARENT' : r.raisedBy;
+  if (!(RAISED_BY as readonly unknown[]).includes(raisedBy)) return { ok: false, message: 'Say who raised the complaint: a parent or a tutor.' };
+  const who = raisedBy === 'TUTOR' ? 'tutor' : 'parent';
   const f = { title: text(r.title), description: text(r.description), parentName: text(r.parentName), supportingNote: text(r.supportingNote) };
   if (Object.values(f).some((v) => v === undefined)) return { ok: false, message: 'The title, description, parent name and supporting note must be text.' };
   if (!f.title) return { ok: false, message: 'Give the complaint a title.' };
   if (f.title.length > 200) return { ok: false, message: 'The title must be 200 characters or fewer.' };
   if (!(CATEGORIES as readonly unknown[]).includes(r.category)) return { ok: false, message: 'Choose a category: tutor, timetable, payment, learning or academic progress, or other.' };
-  if (!f.description) return { ok: false, message: 'Write what the parent complained about.' };
+  if (!f.description) return { ok: false, message: `Write what the ${who} complained about.` };
   if (f.description.length > TEXT_LIMIT) return { ok: false, message: `The description must be ${TEXT_LIMIT} characters or fewer.` };
-  if (!f.parentName) return { ok: false, message: 'Write the name of the parent who complained.' };
+  if (!f.parentName) return { ok: false, message: who === 'tutor' ? 'Write the name of the parent the complaint is about.' : 'Write the name of the parent who complained.' };
+  if (raisedBy === 'TUTOR' && !(typeof r.tutorUserId === 'string' && r.tutorUserId)) return { ok: false, message: 'Choose the tutor who complained.' };
   if (f.parentName.length > 100) return { ok: false, message: 'The parent name must be 100 characters or fewer.' };
   if ((f.supportingNote ?? '').length > 1000) return { ok: false, message: 'The supporting note must be 1000 characters or fewer.' };
   const priority = r.priority === undefined || r.priority === null || r.priority === '' ? 'NORMAL' : r.priority;
   if (!(PRIORITIES as readonly unknown[]).includes(priority)) return { ok: false, message: 'Choose a priority: low, normal, high or urgent.' };
-  if (!(CHANNELS as readonly unknown[]).includes(r.channel)) return { ok: false, message: 'Say how the parent made the complaint: phone, WhatsApp, email, in person or another way.' };
+  if (!(CHANNELS as readonly unknown[]).includes(r.channel)) return { ok: false, message: `Say how the ${who} made the complaint: phone, WhatsApp, email, in person or another way.` };
   let receivedAt = now;
   if (r.receivedAt !== undefined && r.receivedAt !== null && r.receivedAt !== '') {
     const t = typeof r.receivedAt === 'string' ? Date.parse(r.receivedAt) : Number.NaN;
-    if (Number.isNaN(t)) return { ok: false, message: 'Write the time the parent complained as a real date and time.' };
+    if (Number.isNaN(t)) return { ok: false, message: `Write the time the ${who} complained as a real date and time.` };
     receivedAt = new Date(t);
-    if (receivedAt.getTime() > now.getTime() + 60_000) return { ok: false, message: 'The time the parent complained cannot be in the future.' };
+    if (receivedAt.getTime() > now.getTime() + 60_000) return { ok: false, message: `The time the ${who} complained cannot be in the future.` };
     if (now.getTime() - receivedAt.getTime() > BACKDATE_LIMIT_DAYS * DAY) return { ok: false, message: `The complaint cannot be more than ${BACKDATE_LIMIT_DAYS} days old.` };
   }
   return {
     ok: true,
     value: {
-      title: f.title, category: r.category as Category, description: f.description, priority: priority as Priority, channel: r.channel as Channel, parentName: f.parentName, receivedAt,
+      raisedBy: raisedBy as RaisedBy, title: f.title, category: r.category as Category, description: f.description, priority: priority as Priority, channel: r.channel as Channel, parentName: f.parentName, receivedAt,
       subjectId: typeof r.subjectId === 'string' && r.subjectId ? r.subjectId : null, tutorUserId: typeof r.tutorUserId === 'string' && r.tutorUserId ? r.tutorUserId : null, supportingNote: f.supportingNote || null,
     },
   };

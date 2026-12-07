@@ -25,18 +25,36 @@ export function primaryNav(can: Can): NavItem[] {
   ];
 }
 
-/** Supporting areas, each reachable in one place only. */
+/**
+ * Supporting areas, each reachable in one place only. There is no Final approvals link: a student is activated when the last stage is
+ * verified, so nothing waits on that page any more.
+ */
 export function secondaryNav(can: Can): NavItem[] {
   const out: NavItem[] = [];
-  if (sees(can)) {
-    out.push({ href: ONBOARDING_HREF, label: 'Phase 1 onboarding', section: 'onboarding' });
-  }
-  if (can('mentoring.task.work') || can('mentoring.task.create')) out.push({ href: '/mentoring/tasks', label: 'Pending actions', section: 'tasks' });
+  if (can('mentoring.task.work') || can('mentoring.task.create')) out.push({ href: '/mentoring/tasks', label: 'Tasks', section: 'tasks' });
+  // Onboarding is a Students filter. The Head follows every onboarding; a Mentor sees their own on the dashboard and in My Students.
+  if (wide(can)) out.push({ href: ONBOARDING_HREF, label: 'Phase 1 onboarding', section: 'onboarding' });
   if (can('mentoring.allocation.read') || can('mentoring.staff.read')) out.push({ href: '/mentoring/allocation', label: 'Allocation', section: 'allocation' });
-  if (can('mentoring.approval.final') || wide(can)) out.push({ href: '/mentoring/approvals', label: 'Final approvals', section: 'approvals' });
-  if (can('mentoring.staff.read')) out.push({ href: '/mentoring/staff', label: 'Mentors and counselors', section: 'staff' });
-  if (sees(can)) out.push({ href: '/mentoring/overview', label: wide(can) ? 'Department overview' : 'Overview', section: 'overview' });
+  if (can('mentoring.staff.read')) out.push({ href: '/mentoring/staff', label: wide(can) ? 'Staff and capacity' : 'Mentors and counselors', section: 'staff' });
+  // The same page shows the whole department to the Head and a Mentor's own hours and students to a Mentor.
+  if (sees(can)) out.push({ href: '/mentoring/overview', label: wide(can) ? 'Department overview' : 'Hours and workload', section: 'overview' });
   return out;
+}
+
+export interface NavGroup { label: string; items: NavItem[] }
+
+/**
+ * The sidebar, in groups. Daily work is what a person opens every day: the student list, the four work lists and their tasks. The second
+ * group is for planning: the Head's department pages, or a Mentor's own hours. Empty groups are left out.
+ */
+export function navGroups(can: Can): NavGroup[] {
+  const secondary = secondaryNav(can);
+  const daily = [...primaryNav(can), ...secondary.filter((n) => n.section === 'tasks')];
+  const rest = secondary.filter((n) => n.section !== 'tasks');
+  return [
+    { label: 'Daily work', items: daily },
+    { label: wide(can) ? 'Department' : 'Planning', items: rest },
+  ].filter((g) => g.items.length > 0);
 }
 
 /** The first place a person should land, or null when Mentoring has nothing for them. */
@@ -72,8 +90,8 @@ export function readOnlyNotice(can: Can): string | null {
 
 const titleOf = (section: string, can?: Can): string => {
   const base: Record<string, string> = {
-    classes: 'Classes', exams: 'Exams', meetings: 'Meetings', complaints: 'Complaints', students: can && wide(can) ? 'Students' : 'My Students', tasks: 'Pending actions', allocation: 'Allocation',
-    approvals: 'Final approvals', staff: 'Mentors and counselors', dashboard: 'Work lists', overview: can && wide(can) ? 'Department overview' : 'Overview',
+    classes: 'Classes', exams: 'Exams', meetings: 'Meetings', complaints: 'Complaints', students: can && wide(can) ? 'Students' : 'My Students', tasks: 'Tasks', allocation: 'Allocation',
+    approvals: 'Final approvals', staff: 'Mentors and counselors', dashboard: 'Work lists', overview: can && wide(can) ? 'Department overview' : 'Hours and workload',
   };
   return base[section] ?? 'Mentoring';
 };

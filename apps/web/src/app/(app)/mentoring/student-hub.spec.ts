@@ -56,8 +56,8 @@ describe('opening a student', () => {
     expect(rowHref({ activationId: 'a2', status: 'ACTIVATION_IN_PROGRESS' })).toBe('/mentoring/students/a2?panel=checklist');
   });
 
-  it('has the eleven tabs in order, and maps the older panel links onto them', () => {
-    expect(TABS.map(([, l]) => l)).toEqual(['Overview', 'Classes', 'Timetable', 'Exams', 'Complaints', 'Profile Details', 'Tutors', 'Learning Plan', 'Communication', 'Activation History', 'Audit History']);
+  it('has the twelve tabs in order, and maps the older panel links onto them', () => {
+    expect(TABS.map(([, l]) => l)).toEqual(['Overview', 'Classes', 'Timetable', 'Exams', 'Complaints', 'Profile Details', 'Tutors', 'Learning Plan', 'Payment', 'Communication', 'Activation History', 'Audit History']);
     expect(tabOf('classes')).toBe('classes');
     expect(tabOf('nope')).toBe('overview');
     expect(TAB_FOR_PANEL.review).toBe('plan');
@@ -70,7 +70,11 @@ describe('opening a student', () => {
 describe('the Students list page', () => {
   it('renders the filters, the column headings and a loading state before any data arrives', () => {
     const html = renderToStaticMarkup(React.createElement(StudentListClient, {}));
-    for (const t of ['Search by name or student ID', 'All grades', 'All subjects', 'Any class consumption', 'Classes waiting for my verification', 'Exam in the next two weeks', 'Next parent meeting', 'Classes and hours this month', 'Subjects', 'Tutors']) expect(html).toContain(t);
+    for (const t of ['Search by name or student ID', 'All grades', 'All subjects', 'More filters', 'Classes waiting for my verification', 'Exam in the next two weeks', 'Student', 'Grade', 'Tutors', 'Mentor', 'Activated', 'Status', 'Pending']) expect(html).toContain(t);
+    expect(html).not.toContain('Any class consumption'); // kept behind More filters until asked for
+    // The directory is deliberately short: classes, exams, meetings and subjects live in the Student Workspace.
+    expect(html).not.toMatch(/<th[^>]*>(Subjects|Next class|Next exam|Next parent meeting|Classes and hours this month)</);
+    expect((html.match(/<th /g) ?? []).length).toBe(8); // the seven columns and a visually hidden Open column
     expect(html).toContain('aria-busy="true"');
   });
 
