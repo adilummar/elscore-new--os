@@ -35,7 +35,7 @@ export function PaymentTab({ data }: { data: PaymentData }) {
           <StatusChip tone={state.tone}>{state.label}</StatusChip>
         </div>
         <p className="text-lg font-medium leading-snug text-slate-900" data-testid="payment-headline">{headline(data)}</p>
-        {data.state === 'UNKNOWN' && data.paid > 0 && <p className={`text-sm ${MUTED}`}>Generate the student's quotation to record the price per hour. The hours follow from it.</p>}
+        {data.state === 'UNKNOWN' && data.paid > 0 && <p className={`text-sm ${MUTED}`}>Generate the student&apos;s quotation to record the price per hour. The hours follow from it.</p>}
       </section>
 
       <ul className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 xl:grid-cols-4" aria-label="Payment figures">
@@ -89,9 +89,9 @@ export function PaymentTab({ data }: { data: PaymentData }) {
       <details className={`${PANEL} p-4 text-sm text-slate-800`} data-testid="payment-how">
         <summary className="cursor-pointer font-medium text-brand-700">How this is worked out</summary>
         <ul className="mt-2 list-disc space-y-1 pl-5">
-          <li>Paid is every payment received on the student's issued invoices, less refunds that were carried out. A reversed payment counts for nothing.</li>
+          <li>Paid is every payment received on the student&apos;s issued invoices, less refunds that were carried out. A reversed payment counts for nothing.</li>
           <li>The registration fee is paid first, so it is taken off before the money is turned into class time.</li>
-          <li>Class time paid for is the tuition paid divided by the price per hour in the student's quotation.</li>
+          <li>Class time paid for is the tuition paid divided by the price per hour in the student&apos;s quotation.</li>
           <li>Class time used counts only classes the Mentor has verified. A class that was held but not verified yet is shown as waiting.</li>
           <li>The paid time finishes on the class that uses the last of it, counting the waiting classes first and then the classes in the timetable. Past the last scheduled class the date is an estimate from the weekly pace.</li>
           <li>As of {dateText(data.asOf)}, looking ahead to {dateText(data.horizonEnd)}. Nothing here changes a payment.</li>

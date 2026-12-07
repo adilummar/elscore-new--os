@@ -213,7 +213,7 @@ export function LearningPlanPanel({ activationId }: { activationId: string }) {
         </p>
       )}
       {data.subjects.length === 0 ? (
-        <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-700">A plan is written for each subject that has a schedule. No subject has one yet. Set each subject's days and times in the Meeting with Parents step (Subjects, Tutors and Timetable), then come back here.</p>
+        <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-700">A plan is written for each subject that has a schedule. No subject has one yet. Set each subject&apos;s days and times in the Meeting with Parents step (Subjects, Tutors and Timetable), then come back here.</p>
       ) : (
         <div className="space-y-3">
           {data.subjects.map((s) => (

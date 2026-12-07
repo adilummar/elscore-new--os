@@ -73,7 +73,6 @@ describe('the subject cards say where each subject stands', () => {
 });
 
 describe('the tutor card names what stops a tutor', () => {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
   const { blockersOf } = require('./students/[id]/TutorPanel');
   it('lists only the sessions that are not free, by day, with the reason in words', () => {
     const sessions = [

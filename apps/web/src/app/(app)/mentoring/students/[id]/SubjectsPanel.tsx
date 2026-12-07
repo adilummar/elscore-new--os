@@ -136,7 +136,7 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
             <Button type="button" size="sm" variant="ghost" onClick={() => { setOpen(false); setError(null); }}>Cancel</Button>
           </div>
           {canApproveOverCapacity && (
-            <label className="text-sm sm:col-span-3"><span className="mb-1 block font-medium text-slate-800">Reason, only if these hours go over the Mentor's limit</span>
+            <label className="text-sm sm:col-span-3"><span className="mb-1 block font-medium text-slate-800">Reason, only if these hours go over the Mentor&apos;s limit</span>
               <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} placeholder="Recorded with your name and the time" />
             </label>
           )}

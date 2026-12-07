@@ -204,7 +204,7 @@ export function AllocationClient() {
         {queue.length > 0 && load && mentors.length === 0 && (
           <Notice tone="warning">No eligible Mentors yet. Create Mentors in Settings, Users under the Mentoring department. Mentors created earlier appear after you open Mentoring, Staff and choose &quot;Add missing Mentors&quot;.</Notice>
         )}
-        {queue.some((q) => !(Number(q.monthlyHours) > 0)) && <Notice tone="warning">Hours are not set for {queue.filter((q) => !(Number(q.monthlyHours) > 0)).length} of {queue.length} waiting students, so they would add nothing to a Mentor's capacity yet. Set their monthly hours on the student's requirement first.</Notice>}
+        {queue.some((q) => !(Number(q.monthlyHours) > 0)) && <Notice tone="warning">Hours are not set for {queue.filter((q) => !(Number(q.monthlyHours) > 0)).length} of {queue.length} waiting students, so they would add nothing to a Mentor&apos;s capacity yet. Set their monthly hours on the student&apos;s requirement first.</Notice>}
         {load && queue.length === 0 && <Empty title="No students are waiting for a Mentor">New enrolled students appear here until they are allocated.</Empty>}
         {queue.length > 0 && (
           <ul className={`${PANEL} divide-y divide-slate-100 text-sm`} aria-label="Allocation queue">

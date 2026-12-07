@@ -333,7 +333,7 @@ export function ComplaintsPanel({ activationId, parentName = '' }: { activationI
         <h2 className="mr-auto text-base font-semibold text-slate-900">Parent complaints</h2>
         {data?.canLog && !creating && <Button type="button" size="sm" onClick={() => { setActionError(null); setCreating(emptyComplaintDraft(parentName)); }}>Log a complaint</Button>}
       </div>
-      <p className="text-xs text-slate-600">Parents have no login. You log a complaint for the parent and record every exchange with them. A tutor's complaint about a parent is logged the same way.</p>
+      <p className="text-xs text-slate-600">Parents have no login. You log a complaint for the parent and record every exchange with them. A tutor&apos;s complaint about a parent is logged the same way.</p>
       {counts && <p className="text-sm text-slate-700" data-testid="complaint-counts">Started {counts.STARTED}, ongoing {counts.ONGOING}, resolved {counts.RESOLVED}. Acknowledgement: {counts.APPROACHING} approaching, {counts.BREACHED} breached.</p>}
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filters">
         <label className="text-sm"><span className="sr-only">Stage</span><Select value={stage} onChange={(e) => setStage(e.target.value)}><option value="">Any stage</option>{STAGE_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
