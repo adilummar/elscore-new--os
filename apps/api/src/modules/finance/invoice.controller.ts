@@ -1,13 +1,11 @@
-import { Controller, Post, Body, Param, UseGuards, Get, Res } from '@nestjs/common';
+import { Controller, Param, UseGuards, Get, Res } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Response } from 'express';
 
-import { CurrentUser } from '../../common/auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/auth/guards/jwt-auth.guard';
 import { RbacGuard } from '../../common/rbac/rbac.guard';
 import { RequirePermissions } from '../../common/rbac/require-permissions.decorator';
 
-import { CreateInvoiceDto } from './dto/invoice.dto';
 import { InvoiceService } from './invoice.service';
 
 
@@ -18,26 +16,8 @@ import { InvoiceService } from './invoice.service';
 export class InvoiceController {
   constructor(private readonly invoiceService: InvoiceService) {}
 
-  @Post('draft')
-  @RequirePermissions('finance.invoice.create')
-  @ApiOperation({ summary: 'Create a draft invoice' })
-  createDraft(@Body() dto: CreateInvoiceDto, @CurrentUser() user: any) {
-    return this.invoiceService.createDraft(dto, user.id);
-  }
-
-  @Post(':id/issue')
-  @RequirePermissions('finance.invoice.issue')
-  @ApiOperation({ summary: 'Issue a draft invoice' })
-  issueInvoice(@Param('id') id: string, @CurrentUser() user: any) {
-    return this.invoiceService.issueInvoice(id, user.id);
-  }
-
-  @Post(':id/void')
-  @RequirePermissions('finance.invoice.void')
-  @ApiOperation({ summary: 'Void an invoice' })
-  voidInvoice(@Param('id') id: string, @CurrentUser() user: any) {
-    return this.invoiceService.voidInvoice(id, user.id);
-  }
+  // Creating, issuing and voiding invoices through Finance is retired: bills are created by Sales or
+  // Academics (POST /finance/bills) and cancelled there. Reads and the PDF below remain.
 
   @Get(':id')
   @RequirePermissions('finance.invoice.read')

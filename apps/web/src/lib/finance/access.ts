@@ -1,0 +1,68 @@
+/** What a person can see and do in Finance, worked out once from their permission list. */
+export function financeAccess(permissions: string[]) {
+  const has = (p: string) => permissions.includes(p);
+
+  const createDepartments = (['SALES', 'ACADEMICS'] as const).filter((d) => has(`finance.bill.create.${d.toLowerCase()}`));
+  const canSeeBills =
+    has('finance.bill.read.all') ||
+    has('finance.bill.read.sales') ||
+    has('finance.bill.read.academics') ||
+    createDepartments.length > 0 ||
+    has('finance.submission.create');
+
+  const canReceivables = has('finance.receivable.read') || has('finance.receivable.work');
+  const canStudentAccounts = has('finance.student-account.read');
+
+  const canReadExpenses = has('finance.expense.read');
+  const canRecordExpense = has('finance.expense.create') || has('finance.expense.submit');
+
+  return {
+    canExpenses: canReadExpenses || canRecordExpense,
+    canPayroll: has('finance.payroll.read') || has('finance.payroll.prepare') || has('finance.advance.read'),
+    canReadPayroll: has('finance.payroll.read'),
+    canSetSalaryTerms: has('finance.payroll.terms'),
+    canPreparePayroll: has('finance.payroll.prepare'),
+    canFinalizePayroll: has('finance.payroll.finalize'),
+    canReadAdvances: has('finance.advance.read'),
+    canRequestAdvance: has('finance.advance.request'),
+    canApproveAdvance: has('finance.advance.approve'),
+    canPayAdvance: has('finance.advance.pay'),
+    canTutorPayments: has('finance.tutor-payment.read') || has('finance.tutor-payment.prepare') || has('finance.tutor-payment.review'),
+    canPrepareTutorPayments: has('finance.tutor-payment.prepare'),
+    canReviewTutorPayments: has('finance.tutor-payment.review'),
+    canReadExpenses,
+    canRecordExpense,
+    canFinanceRecordExpense: has('finance.expense.create'),
+    canVerifyExpense: has('finance.expense.verify'),
+    canApproveExpense: has('finance.expense.approve'),
+    canPayExpense: has('finance.expense.pay'),
+    canCancelExpense: has('finance.expense.cancel'),
+    canReverseExpensePayment: has('finance.expense.reverse-payment'),
+    canReceivables,
+    canSeeAllReceivables: has('finance.receivable.read'),
+    canAssign: has('finance.receivable.assign'),
+    canRecordUnbilled: has('finance.receivable.unbilled'),
+    canStudentAccounts,
+    canRecordException: has('finance.hours-exception.create'),
+    canRunAlerts: has('finance.hours-alert.run'),
+    canAccounts: has('finance.account.read'),
+    canReadRefunds: has('finance.refund.read'),
+    canRequestRefund: has('finance.refund.request'),
+    canDecideRefund: has('finance.refund.decide'),
+    canReports: has('finance.report.read'),
+    canDashboard: has('finance.dashboard.read') || has('finance.account.read'),
+    canSeeBills,
+    canCreateBill: createDepartments.length > 0,
+    createDepartments,
+    canVerify: has('finance.submission.verify') && has('finance.submission.read'),
+    canReadPayments: has('finance.submission.read'),
+    canSubmitPayment: has('finance.submission.create'),
+    canEditBill: has('finance.bill.update'),
+    canCancelBill: has('finance.bill.cancel'),
+    canReverseCollection: has('finance.collection.reverse'),
+    /** Anyone with a finance role or a bill permission gets the Finance area. */
+    canEnter: has('finance.dashboard.read') || has('finance.account.read') || canSeeBills || canReceivables || canStudentAccounts || canReadExpenses || canRecordExpense || has('finance.tutor-payment.read') || has('finance.tutor-payment.prepare') || has('finance.payroll.read') || has('finance.advance.read') || has('finance.report.read') || has('finance.refund.read'),
+  };
+}
+
+export type FinanceAccess = ReturnType<typeof financeAccess>;

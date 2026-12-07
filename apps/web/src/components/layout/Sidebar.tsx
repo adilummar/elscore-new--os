@@ -18,6 +18,7 @@ import {
   GraduationCap,
   ChevronDown,
   ChevronRight,
+  Wallet,
 } from "lucide-react";
 import { logout } from "@/lib/api/auth";
 import { usePermissions } from "@/components/providers/AuthProvider";
@@ -68,6 +69,7 @@ export function Sidebar({ user }: { user: any }) {
     ...(hasMarketingRole || hasPermission("analytics.ceo.read") ? [{ name: "Marketing", href: "/marketing", icon: BarChart3 }] : []),
     ...(hasPermission("report.view") || hasPermission("analytics.ceo.read") || hasPermission("target.read.team") ? [{ name: "Reports", href: "/reports", icon: BarChart3 }] : []),
     ...(!seesMentoringWork && hasPermission("mentoring.task.work") ? [{ name: "Mentoring", href: "/mentoring", icon: Users }] : []),
+    ...(["finance.dashboard.read", "finance.account.read", "finance.bill.read.all", "finance.bill.read.sales", "finance.bill.read.academics", "finance.bill.create.sales", "finance.bill.create.academics", "finance.submission.create", "finance.receivable.read", "finance.receivable.work", "finance.student-account.read", "finance.expense.read", "finance.expense.create", "finance.expense.submit", "finance.tutor-payment.read", "finance.tutor-payment.prepare", "finance.payroll.read", "finance.advance.read", "finance.report.read", "finance.refund.read"].some((p) => hasPermission(p)) ? [{ name: "Finance", href: "/finance", icon: Wallet }] : []),
     ...(hasPermission("role.manage") || hasPermission("settings.read") || hasPermission("audit.view") || hasPermission("user.read") || hasPermission("employee.read-all") || hasPermission("reference.manage") || hasPermission("mentoring.template.manage") ? [{ name: "Settings", href: "/settings", icon: Settings }] : []),
   ];
 

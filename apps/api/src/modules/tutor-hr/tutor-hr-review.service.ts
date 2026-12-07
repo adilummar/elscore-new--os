@@ -27,7 +27,7 @@ export class TutorHrReviewService {
       orderBy: { updatedAt: 'desc' },
       include: {
         motherTongue: true,
-        salarySlab: true,
+        salarySlab: { select: { id: true, name: true, currency: true } },
         subjects: { include: { subject: true } },
         grades: { include: { grade: true } },
       },
@@ -48,10 +48,14 @@ export class TutorHrReviewService {
 
     const lead = await this.prisma.tutorLead.findUnique({
       where: { id: leadId },
-      include: { subjects: true, grades: true, availability: true },
+      include: { subjects: true, grades: true, availability: { where: { isActive: true } } },
     });
 
     if (!lead) throw new NotFoundException('Tutor lead not found');
+    if (lead.hiringStage !== null) {
+      // Candidates in the Hiring workflow move to Tutors only through Training > Ready for Assignment.
+      throw new BadRequestException('This candidate is managed in Hiring; use Training > Ready for Assignment instead');
+    }
     if (lead.currentStage !== TutorLeadStageCode.READY_FOR_ASSIGNMENT) {
       throw new BadRequestException('Lead is not in READY_FOR_ASSIGNMENT stage. Move them there first.');
     }

@@ -252,6 +252,26 @@ const ROLES: Array<{
     isProtected: false,
     isCustom: false,
   },
+  {
+    code: 'TUTOR_HEAD',
+    name: 'Tutor Head',
+    description:
+      'Tutor Management department head — oversees all candidates, manager workloads, ' +
+      'demo evaluations and recruitment reports. HR Manager / HR Executive act as Tutor Managers.',
+    isSystem: true,
+    isProtected: false,
+    isCustom: false,
+  },
+  {
+    code: 'TUTOR_COORDINATOR',
+    name: 'Tutor Coordinator',
+    description:
+      'Monitors the active tutors assigned to them, records class observations and conducts ' +
+      'training Session 1. Sees only assigned tutors; no HR notes, bank details or exports.',
+    isSystem: true,
+    isProtected: false,
+    isCustom: false,
+  },
 ];
 
 // =============================================================================
@@ -319,6 +339,61 @@ const PERMISSIONS: Array<{
   { code: 'finance.receipt.read', resource: 'receipt', action: 'read', isDelegatable: true },
   { code: 'finance.report.read', resource: 'finance_report', action: 'read', isDelegatable: false },
 
+  // Finance module foundation (Phase 0). See docs/finance/PLAN.md.
+  { code: 'finance.dashboard.read', resource: 'finance_dashboard', action: 'read', description: 'View the Finance dashboard and pending work', isDelegatable: false },
+  { code: 'finance.account.read', resource: 'finance_account', action: 'read', description: 'View bank/cash accounts, balances and ledger', isDelegatable: false },
+  { code: 'finance.account.manage', resource: 'finance_account', action: 'manage', description: 'Create and edit bank/cash accounts', isDelegatable: false },
+  { code: 'finance.account.close', resource: 'finance_account', action: 'close', description: 'Approve closing or deactivating an account', isDelegatable: false },
+  { code: 'finance.ledger.post', resource: 'finance_ledger', action: 'post', description: 'Record direct bank/cash transactions', isDelegatable: false },
+  { code: 'finance.ledger.reverse', resource: 'finance_ledger', action: 'reverse', description: 'Approve ledger reversals and adjustments', isDelegatable: false },
+  { code: 'finance.transfer.create', resource: 'finance_transfer', action: 'create', description: 'Prepare and confirm internal transfers', isDelegatable: false },
+  { code: 'finance.transfer.approve', resource: 'finance_transfer', action: 'approve', description: 'Approve transfers above limits', isDelegatable: false },
+  { code: 'finance.exchange-rate.manage', resource: 'finance_exchange_rate', action: 'manage', description: 'Enter exchange rates', isDelegatable: false },
+  { code: 'finance.reconciliation.manage', resource: 'finance_reconciliation', action: 'manage', description: 'Import bank statements, match entries and prepare reconciliations', isDelegatable: false },
+  { code: 'finance.reconciliation.approve', resource: 'finance_reconciliation', action: 'approve', description: 'Review and close reconciled periods', isDelegatable: false },
+  { code: 'finance.bill.create.sales', resource: 'finance_bill', action: 'create.sales', description: 'Create bills for new sales', isDelegatable: false },
+  { code: 'finance.bill.create.academics', resource: 'finance_bill', action: 'create.academics', description: 'Create recurring tuition bills', isDelegatable: false },
+  { code: 'finance.bill.read.all', resource: 'finance_bill', action: 'read.all', description: 'View every bill', isDelegatable: false },
+  { code: 'finance.bill.read.sales', resource: 'finance_bill', action: 'read.sales', description: 'View all Sales bills', isDelegatable: false },
+  { code: 'finance.bill.read.academics', resource: 'finance_bill', action: 'read.academics', description: 'View all Academics bills', isDelegatable: false },
+  { code: 'finance.bill.update', resource: 'finance_bill', action: 'update', description: 'Correct a bill you created, or any bill of a department you can see', isDelegatable: false },
+  { code: 'finance.bill.cancel', resource: 'finance_bill', action: 'cancel', description: 'Cancel a bill with no verified payments', isDelegatable: false },
+  { code: 'finance.receivable.read', resource: 'finance_receivable', action: 'read', description: 'View all outstanding bills and unbilled amounts', isDelegatable: false },
+  { code: 'finance.receivable.work', resource: 'finance_receivable', action: 'work', description: 'See receivables assigned to you and record follow-ups', isDelegatable: false },
+  { code: 'finance.receivable.assign', resource: 'finance_receivable', action: 'assign', description: 'Assign a receivable to an employee or department', isDelegatable: false },
+  { code: 'finance.receivable.unbilled', resource: 'finance_receivable', action: 'unbilled', description: 'Record and close unbilled outstanding amounts', isDelegatable: false },
+  { code: 'finance.student-account.read', resource: 'finance_student_account', action: 'read', description: 'View student accounts (bills, payments, hours)', isDelegatable: false },
+  { code: 'finance.hours-exception.create', resource: 'finance_hours_exception', action: 'create', description: 'Record excess hours as not chargeable', isDelegatable: false },
+  { code: 'finance.hours-alert.receive', resource: 'finance_hours_alert', action: 'receive', description: 'Receive zero-hour, negative-hour and missing-bill alerts', isDelegatable: false },
+  { code: 'finance.hours-alert.run', resource: 'finance_hours_alert', action: 'run', description: 'Check every student for hour alerts', isDelegatable: false },
+  { code: 'finance.expense.create', resource: 'finance_expense', action: 'create', description: 'Record expenses in Finance', isDelegatable: false },
+  { code: 'finance.expense.submit', resource: 'finance_expense', action: 'submit', description: 'Submit a department expense for Finance to verify', isDelegatable: false },
+  { code: 'finance.expense.read', resource: 'finance_expense', action: 'read', description: 'View all expenses', isDelegatable: false },
+  { code: 'finance.expense.verify', resource: 'finance_expense', action: 'verify', description: 'Verify, return or reject expenses', isDelegatable: false },
+  { code: 'finance.expense.approve', resource: 'finance_expense', action: 'approve', description: 'Approve expenses above the approval limit', isDelegatable: false },
+  { code: 'finance.expense.pay', resource: 'finance_expense', action: 'pay', description: 'Record payment of a verified expense', isDelegatable: false },
+  { code: 'finance.expense.cancel', resource: 'finance_expense', action: 'cancel', description: 'Cancel a verified expense with no payments', isDelegatable: false },
+  { code: 'finance.expense.reverse-payment', resource: 'finance_expense', action: 'reverse-payment', description: 'Reverse an expense payment', isDelegatable: false },
+  { code: 'finance.refund.read', resource: 'finance_refund', action: 'read', description: 'View refund requests', isDelegatable: false },
+  { code: 'finance.refund.request', resource: 'finance_refund', action: 'request', description: 'Ask for money to be given back to a student', isDelegatable: false },
+  { code: 'finance.refund.decide', resource: 'finance_refund', action: 'decide', description: 'Approve or reject a refund request', isDelegatable: false },
+  { code: 'finance.tutor-payment.read', resource: 'finance_tutor_payment', action: 'read', description: 'View tutor payment statements', isDelegatable: false },
+  { code: 'finance.tutor-payment.prepare', resource: 'finance_tutor_payment', action: 'prepare', description: 'Prepare tutor payment statements from verified classes', isDelegatable: false },
+  { code: 'finance.tutor-payment.review', resource: 'finance_tutor_payment', action: 'review', description: 'Adjust, return and finalize tutor payment statements', isDelegatable: false },
+  { code: 'finance.payroll.read', resource: 'finance_payroll', action: 'read', description: 'View payroll runs, payslips and salary terms', isDelegatable: false },
+  { code: 'finance.payroll.terms', resource: 'finance_payroll', action: 'terms', description: 'Set salary terms for employees (HR)', isDelegatable: false },
+  { code: 'finance.payroll.prepare', resource: 'finance_payroll', action: 'prepare', description: 'Prepare payroll runs and add one-off items', isDelegatable: false },
+  { code: 'finance.payroll.finalize', resource: 'finance_payroll', action: 'finalize', description: 'Review, return and finalize payroll runs', isDelegatable: false },
+  { code: 'finance.advance.request', resource: 'finance_advance', action: 'request', description: 'Request a salary advance for an employee', isDelegatable: false },
+  { code: 'finance.advance.approve', resource: 'finance_advance', action: 'approve', description: 'Approve or reject a salary advance', isDelegatable: false },
+  { code: 'finance.advance.pay', resource: 'finance_advance', action: 'pay', description: 'Pay an approved salary advance', isDelegatable: false },
+  { code: 'finance.advance.read', resource: 'finance_advance', action: 'read', description: 'View salary advances', isDelegatable: false },
+  { code: 'finance.submission.create', resource: 'finance_submission', action: 'create', description: 'Submit payment details and evidence against a bill', isDelegatable: false },
+  { code: 'finance.submission.read', resource: 'finance_submission', action: 'read', description: 'View payment submissions', isDelegatable: false },
+  { code: 'finance.submission.verify', resource: 'finance_submission', action: 'verify', description: 'Verify, return or reject payment submissions', isDelegatable: false },
+  { code: 'finance.collection.read', resource: 'finance_collection', action: 'read', description: 'View verified collections', isDelegatable: false },
+  { code: 'finance.collection.reverse', resource: 'finance_collection', action: 'reverse', description: 'Reverse a verified collection', isDelegatable: false },
+
   // ---------------------------------------------------------------------------
   // Quotations (Slice 4)
   // ---------------------------------------------------------------------------
@@ -363,6 +438,20 @@ const PERMISSIONS: Array<{
     resource: 'demo',
     action: 'reschedule_own',
     description: 'Reschedule own booked demo (before assignment)',
+    isDelegatable: false,
+  },
+  {
+    code: 'demo.reschedule',
+    resource: 'demo',
+    action: 'reschedule',
+    description: 'Reschedule any permitted demo (demo operations)',
+    isDelegatable: false,
+  },
+  {
+    code: 'demo.cancel',
+    resource: 'demo',
+    action: 'cancel',
+    description: 'Cancel any permitted demo (demo operations)',
     isDelegatable: false,
   },
   {
@@ -966,7 +1055,7 @@ const PERMISSIONS: Array<{
       code: 'tutor_hr.settings.manage',
       resource: 'tutor_hr_settings',
       action: 'manage',
-      description: 'Manage mother tongues, communication languages, and salary slabs',
+      description: 'Manage mother tongues and communication languages',
       isDelegatable: false,
     },
     // Granular tutor lead permissions (P2 — more precise than tutor_lead.manage)
@@ -996,6 +1085,167 @@ const PERMISSIONS: Array<{
       resource: 'tutor_lead',
       action: 'approve',
       description: 'Approve a READY_FOR_ASSIGNMENT tutor lead and create their Tutor Profile',
+      isDelegatable: false,
+    },
+
+    // Tutor Management — Hiring (department-level oversight; record-level scoping enforced in services)
+    {
+      code: 'tutor_hiring.read-all',
+      resource: 'tutor_hiring',
+      action: 'read-all',
+      description: 'View all candidates, demos and manager workloads across the Tutor Hiring department',
+      isDelegatable: false,
+    },
+    {
+      code: 'tutor_hiring.reassign',
+      resource: 'tutor_hiring',
+      action: 'reassign',
+      description: 'Reassign a demo or candidate to another staff member (reason required)',
+      isDelegatable: true,
+    },
+    {
+      code: 'tutor_hiring.report',
+      resource: 'tutor_hiring',
+      action: 'report',
+      description: 'View recruitment reports (enquiries, sources, outcomes, ad spend)',
+      isDelegatable: true,
+    },
+    // Tutor Management — Tutor Coordination
+    {
+      code: 'tutor_coordination.read',
+      resource: 'tutor_coordination',
+      action: 'read',
+      description: 'View your assigned tutors, their observations and assignment history',
+      isDelegatable: true,
+    },
+    {
+      code: 'tutor_coordination.observe',
+      resource: 'tutor_coordination',
+      action: 'observe',
+      description: 'Record class observations for your assigned tutors (read-only once saved)',
+      isDelegatable: true,
+    },
+    {
+      code: 'tutor_coordination.manage',
+      resource: 'tutor_coordination',
+      action: 'manage',
+      description: 'Head of Tutor Management: all coordinators and tutors, assign/reassign/unassign, edit and hide observations',
+      isDelegatable: false,
+    },
+    // Tutor Management — Tutor profile
+    {
+      code: 'tutor_hr.profile.read',
+      resource: 'tutor_hr_profile',
+      action: 'read',
+      description: 'View tutor profiles (bank account number masked unless you can manage profiles)',
+      isDelegatable: true,
+    },
+    {
+      code: 'tutor_hr.profile.manage',
+      resource: 'tutor_hr_profile',
+      action: 'manage',
+      description: 'Edit tutor profiles, qualifications and status (HR Staff and HR Head)',
+      isDelegatable: false,
+    },
+    {
+      code: 'tutor_hr.notes.manage',
+      resource: 'tutor_hr_notes',
+      action: 'manage',
+      description: 'View and write confidential HR Internal Notes and the HR-only History & Status',
+      isDelegatable: false,
+    },
+    // Tutor Management — Tutors
+    {
+      code: 'tutor_hr.ready_for_assignment',
+      resource: 'tutor_hr',
+      action: 'ready_for_assignment',
+      description: 'Final verification: mark a trainee Ready for Assignment, creating the tutor account and Tutor ID',
+      isDelegatable: false,
+    },
+    {
+      code: 'tutor_hr.tutors.read',
+      resource: 'tutor_hr_tutors',
+      action: 'read',
+      description: 'View the Tutors list (Tutor ID, contact, status, verification date)',
+      isDelegatable: true,
+    },
+    // Tutor Management — Training (two compulsory onboarding sessions)
+    {
+      code: 'tutor_training.read',
+      resource: 'tutor_training',
+      action: 'read',
+      description: 'View training sessions, participants, attendance and trainee progress',
+      isDelegatable: true,
+    },
+    {
+      code: 'tutor_training.schedule',
+      resource: 'tutor_training',
+      action: 'schedule',
+      description: 'Schedule and reschedule training sessions (Head of Tutor Management)',
+      isDelegatable: false,
+    },
+    {
+      code: 'tutor_training.participants',
+      resource: 'tutor_training',
+      action: 'participants',
+      description: 'Add Hired trainees to training sessions, including repeat sessions (HR Staff)',
+      isDelegatable: true,
+    },
+    {
+      code: 'tutor_training.record',
+      resource: 'tutor_training',
+      action: 'record',
+      description: 'Record attendance and task completion for sessions you conduct',
+      isDelegatable: true,
+    },
+    {
+      code: 'tutor_training.override',
+      resource: 'tutor_training',
+      action: 'override',
+      description: 'Record attendance for any session and correct recorded attendance (previous values kept)',
+      isDelegatable: false,
+    },
+    {
+      code: 'tutor_hiring.override',
+      resource: 'tutor_hiring',
+      action: 'override',
+      description: 'Act in place of a demo conductor: record attendance, submit the evaluation or record the candidate decision',
+      isDelegatable: false,
+    },
+    // Tutor Management — Pay Slabs (Payroll PDF). Granted to HR_MANAGER and HR_EXECUTIVE only.
+    {
+      code: 'tutor_hr.pay_slab.read',
+      resource: 'tutor_hr_pay_slab',
+      action: 'read',
+      description: 'View salary slabs and their grade-wise rates',
+      isDelegatable: false,
+    },
+    {
+      code: 'tutor_hr.pay_slab.create',
+      resource: 'tutor_hr_pay_slab',
+      action: 'create',
+      description: 'Create salary slabs (a slab can never be edited or deleted afterwards)',
+      isDelegatable: false,
+    },
+    {
+      code: 'tutor_hr.pay_slab.assign',
+      resource: 'tutor_hr_pay_slab',
+      action: 'assign',
+      description: 'Assign a salary slab to a tutor, change it from next month, or cancel a waiting change',
+      isDelegatable: false,
+    },
+    {
+      code: 'tutor_hr.tutor_salary.view',
+      resource: 'tutor_hr_tutor_salary',
+      action: 'view',
+      description: 'View the Salary tab on a tutor profile (slab, rates and slab history)',
+      isDelegatable: false,
+    },
+    {
+      code: 'tutor_hiring.settings',
+      resource: 'tutor_hiring',
+      action: 'settings',
+      description: 'Manage lead sources, advertising spend entries and the hiring working-hours schedule',
       isDelegatable: false,
     },
 
@@ -1494,7 +1744,16 @@ const PERMISSIONS: Array<{
 // at runtime by HR Manager via the UserPermission mechanism.
 // =============================================================================
 
-const ALL_PERMISSION_CODES = PERMISSIONS.map((p) => p.code);
+// Pay Slab codes are granted to HR_MANAGER and HR_EXECUTIVE only (owner decision 2026-11-24): not to the CEO
+// or Co-Founder through the automatic "all" and "read-only" rules below.
+const HR_ONLY_PAY_SLAB_CODES: ReadonlySet<string> = new Set([
+  'tutor_hr.pay_slab.read',
+  'tutor_hr.pay_slab.create',
+  'tutor_hr.pay_slab.assign',
+  'tutor_hr.tutor_salary.view',
+]);
+
+const ALL_PERMISSION_CODES = PERMISSIONS.filter((p) => !HR_ONLY_PAY_SLAB_CODES.has(p.code)).map((p) => p.code);
 
 // Mentoring operations the CEO must NOT receive automatically (CEO has company-wide visibility, not operational
 // rights). mentoring.handover.retry is deliberately here: it creates handovers, so it stays with the Sales Head only.
@@ -1522,9 +1781,10 @@ const MENTORING_OPERATIONAL_CODES = new Set([
 // Read-only permissions for Co-Founder — all *.read and *.view, no writes
 const CO_FOUNDER_PERMISSIONS = PERMISSIONS.filter(
   (p) =>
-    ['read', 'read-all', 'view'].includes(p.action) ||
-    p.code === 'audit.view' ||
-    p.code === 'report.view',
+    !HR_ONLY_PAY_SLAB_CODES.has(p.code) &&
+    (['read', 'read-all', 'view'].includes(p.action) ||
+      p.code === 'audit.view' ||
+      p.code === 'report.view'),
 ).map((p) => p.code);
 
 const ROLE_PERMISSIONS: Record<string, string[]> = {
@@ -1533,6 +1793,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   CO_FOUNDER: CO_FOUNDER_PERMISSIONS,
 
   OPERATIONS_MANAGER: [
+    'finance.expense.submit',
     'attendance.action.own',
     'attendance.read.own',
     'leave.request.own',
@@ -1554,6 +1815,14 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   ],
 
   HR_MANAGER: [
+    'finance.payroll.read',
+    'finance.payroll.terms',
+    'finance.payroll.prepare',
+    'finance.advance.request',
+    'finance.advance.approve',
+    'finance.advance.read',
+    'finance.tutor-payment.read',
+    'finance.tutor-payment.prepare',
     'attendance.action.own',
     'attendance.read.own',
     'attendance.read.team',
@@ -1588,7 +1857,26 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'tutor_lead.approve',
     'tutor_lead.training.read',
     'tutor_lead.training.manage',
+    'tutor_training.read',
+    'tutor_training.participants',
+    'tutor_training.record',
+    // HR reschedules repeat training sessions (Tutor Coordinator requirements, section 2).
+    'tutor_training.schedule',
+    // Backup for the Head of Tutor Management on Ready for Assignment (confirmed).
+    'tutor_hr.ready_for_assignment',
+    'tutor_hr.tutors.read',
+    'tutor_hr.profile.read',
+    'tutor_hr.profile.manage',
+    'tutor_hr.notes.manage',
     'tutor_hr.settings.manage',
+    'tutor_hr.pay_slab.read',
+    'tutor_hr.pay_slab.create',
+    'tutor_hr.pay_slab.assign',
+    'tutor_hr.tutor_salary.view',
+    'tutor_hiring.read-all',
+    'tutor_hiring.reassign',
+    'tutor_hiring.report',
+    'tutor_hiring.settings',
     'tutor.profile.read',
     'tutor.profile.manage',
     'tutor.rate.read',
@@ -1635,6 +1923,12 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   ],
 
   HR_EXECUTIVE: [
+    'finance.payroll.read',
+    'finance.advance.read',
+    'finance.payroll.terms',
+    'finance.payroll.prepare',
+    'finance.advance.request',
+    'finance.tutor-payment.prepare',
     'user.read',
     'user.create',
     'employee.read',
@@ -1671,7 +1965,20 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     // tutor_lead.approve: NOT granted — approval requires HR Manager
     'tutor_lead.training.read',
     'tutor_lead.training.manage',
+    'tutor_training.read',
+    'tutor_training.participants',
+    'tutor_training.record',
+    // HR reschedules repeat training sessions (Tutor Coordinator requirements, section 2).
+    'tutor_training.schedule',
+    'tutor_hr.tutors.read',
+    'tutor_hr.profile.read',
+    'tutor_hr.profile.manage',
+    'tutor_hr.notes.manage',
     'tutor_hr.settings.manage',
+    'tutor_hr.pay_slab.read',
+    'tutor_hr.pay_slab.create',
+    'tutor_hr.pay_slab.assign',
+    'tutor_hr.tutor_salary.view',
     'tutor.profile.read',
     'tutor.profile.manage',
     // tutor.rate.read: NOT granted to HR Executive per Revision 3.1
@@ -1710,6 +2017,51 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'mentoring.task.work',
   ],
 
+  // Department head for Tutor Management. No tutor_lead.approve (Tutors phase is deferred)
+  // and no tutor_hr.settings.manage (slab administration stays with HR).
+  TUTOR_HEAD: [
+    'tutor_lead.read',
+    'tutor_lead.manage',
+    'tutor_lead.create',
+    'tutor_lead.update',
+    'tutor_lead.stage.update',
+    'tutor_lead.training.read',
+    'tutor_hiring.read-all',
+    'tutor_hiring.reassign',
+    'tutor_hiring.report',
+    'tutor_hiring.settings',
+    // Confirmed: only the Head of Tutor Management may override the demo conductor.
+    'tutor_hiring.override',
+    // Training: the Head schedules sessions and is the only one who corrects recorded attendance.
+    // Adding participants stays with HR Staff (HR Manager / HR Executive).
+    'tutor_training.read',
+    'tutor_training.schedule',
+    'tutor_training.record',
+    'tutor_training.override',
+    // Final verification (Ready for Assignment) and the Tutors list.
+    'tutor_hr.ready_for_assignment',
+    'tutor_hr.tutors.read',
+    'tutor_hr.profile.read', // view only: no HR Internal Notes, no History & Status
+    'tutor_coordination.read',
+    'tutor_coordination.observe',
+    'tutor_coordination.manage',
+    'employee.read',
+    'department.read',
+    'attendance.action.own',
+    'attendance.read.own',
+  ],
+
+  // Assigned tutors only (enforced in the service). Training: read-only sessions, and records
+  // attendance only for sessions they conduct. No profile, HR notes, bank details or exports.
+  TUTOR_COORDINATOR: [
+    'tutor_coordination.read',
+    'tutor_coordination.observe',
+    'tutor_training.read',
+    'tutor_training.record',
+    'attendance.action.own',
+    'attendance.read.own',
+  ],
+
   MENTOR: [
     'mentoring.student.read-assigned',
     'mentoring.task.create',
@@ -1718,6 +2070,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'mentoring.stage.verify',
     'mentoring.workflow.pause',
     'mentoring.complaint.handle',
+    'finance.receivable.work',
     'employee.read', // scoped to Tutor-role employees at service layer
     'department.read',
     'tutor.profile.read', // scoped: no rate, no recruitment details
@@ -1814,6 +2167,18 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   // The following roles will receive domain-specific permissions in later phases.
   // Seeded with minimal read access for now.
   ACADEMIC_HEAD: [
+    'finance.receivable.work',
+    'finance.receivable.assign',
+    'finance.receivable.unbilled',
+    'finance.student-account.read',
+    'finance.hours-exception.create',
+    'finance.hours-alert.receive',
+    'finance.hours-alert.run',
+    'finance.bill.create.academics',
+    'finance.bill.read.academics',
+    'finance.bill.update',
+    'finance.bill.cancel',
+    'finance.submission.create',
     'attendance.action.own',
     'attendance.read.own',
     'leave.request.own',
@@ -1833,6 +2198,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'performance.pip.manage',
   ],
   MARKETING_HEAD: [
+    'finance.expense.submit',
     'attendance.action.own',
     'attendance.read.own',
     'leave.request.own',
@@ -1863,6 +2229,14 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'performance.review.acknowledge',
   ],
   SALES_HEAD: [
+    'finance.receivable.work',
+    'finance.receivable.assign',
+    'finance.receivable.unbilled',
+    'finance.bill.create.sales',
+    'finance.bill.read.sales',
+    'finance.bill.update',
+    'finance.bill.cancel',
+    'finance.submission.create',
     'pricing.manage',
     'mentoring.handover.retry',
     'quotation.create',
@@ -1923,6 +2297,10 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'performance.pip.manage',
   ],
   SALES_COUNSELLOR: [
+    'finance.receivable.work',
+    'finance.bill.create.sales',
+    'finance.bill.update',
+    'finance.submission.create',
     'quotation.create',
     'quotation.read',
     'quotation.update',
@@ -1979,6 +2357,32 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'performance.review.acknowledge',
   ],
   FINANCE_MANAGER: [
+    'finance.payroll.read',
+    'finance.payroll.prepare',
+    'finance.payroll.finalize',
+    'finance.advance.pay',
+    'finance.advance.read',
+    'finance.tutor-payment.read',
+    'finance.tutor-payment.prepare',
+    'finance.tutor-payment.review',
+    'finance.expense.create',
+    'finance.expense.read',
+    'finance.expense.verify',
+    'finance.expense.approve',
+    'finance.expense.pay',
+    'finance.expense.cancel',
+    'finance.expense.reverse-payment',
+    'finance.refund.read',
+    'finance.refund.request',
+    'finance.refund.decide',
+    'finance.receivable.read',
+    'finance.receivable.assign',
+    'finance.receivable.unbilled',
+    'finance.student-account.read',
+    'finance.hours-alert.receive',
+    'finance.hours-alert.run',
+    'finance.bill.read.all',
+    'finance.bill.cancel',
     'finance.invoice.create',
     'finance.invoice.read',
     'finance.invoice.issue',
@@ -2002,8 +2406,42 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'performance.read.own',
     'performance.read.team',
     'performance.review.acknowledge',
+    'finance.dashboard.read',
+    'finance.account.read',
+    'finance.account.manage',
+    'finance.account.close',
+    'finance.ledger.post',
+    'finance.ledger.reverse',
+    'finance.transfer.create',
+    'finance.transfer.approve',
+    'finance.exchange-rate.manage',
+    'finance.reconciliation.manage',
+    'finance.reconciliation.approve',
+    'finance.submission.read',
+    'finance.submission.verify',
+    'finance.collection.read',
+    'finance.collection.reverse',
   ],
   FINANCE_EXECUTIVE: [
+    'finance.payroll.read',
+    'finance.payroll.prepare',
+    'finance.advance.pay',
+    'finance.advance.read',
+    'finance.tutor-payment.read',
+    'finance.tutor-payment.prepare',
+    'finance.tutor-payment.review',
+    'finance.expense.create',
+    'finance.expense.read',
+    'finance.expense.verify',
+    'finance.expense.pay',
+    'finance.refund.read',
+    'finance.refund.request',
+    'finance.receivable.read',
+    'finance.receivable.assign',
+    'finance.receivable.unbilled',
+    'finance.student-account.read',
+    'finance.hours-alert.receive',
+    'finance.bill.read.all',
     'attendance.action.own',
     'attendance.read.own',
     'leave.request.own',
@@ -2017,6 +2455,15 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'finance.receipt.read',
     'performance.read.own',
     'performance.review.acknowledge',
+    'finance.dashboard.read',
+    'finance.account.read',
+    'finance.account.manage',
+    'finance.ledger.post',
+    'finance.transfer.create',
+    'finance.reconciliation.manage',
+    'finance.submission.read',
+    'finance.submission.verify',
+    'finance.collection.read',
   ],
   ACCOUNTANT: [
     'department.read',
@@ -2169,6 +2616,13 @@ async function seedRolePermissions() {
   }
 }
 
+/** Hiring defaults the mother tongue to Malayalam (confirmed), so that entry must exist. */
+async function seedMotherTongues() {
+  console.log('  Seeding mother tongue default...');
+  const existing = await prisma.motherTongue.findFirst({ where: { name: { equals: 'Malayalam', mode: 'insensitive' } } });
+  if (!existing) await prisma.motherTongue.create({ data: { name: 'Malayalam' } });
+}
+
 async function seedSequences() {
   console.log('  Seeding ID sequences...');
   for (const seq of SEQUENCE_DEFINITIONS) {
@@ -2281,6 +2735,7 @@ async function main() {
   await seedRolePermissions();
   await seedSequences();
   await seedReferenceData();
+  await seedMotherTongues();
   await seedAdminUser();
   await seedSystemUser();
   console.log('✅ Seed complete.');
@@ -2316,3 +2771,6 @@ async function seedSystemUser() {
   );
 }
 
+
+// Exported (read-only data) so specs can check the manual grant script against the seed mapping.
+export { ROLES, PERMISSIONS, ROLE_PERMISSIONS };

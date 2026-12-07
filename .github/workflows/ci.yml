@@ -136,6 +136,13 @@ jobs:
       - name: Run E2E tests
         run: pnpm --filter api run test:e2e
 
+      # Finance integration tests need a real database (ledger triggers, locking, period close).
+      # They are skipped in the unit-test job because FINANCE_IT_DATABASE_URL is not set there.
+      - name: Run finance integration tests
+        run: pnpm --filter api exec jest src/modules/finance
+        env:
+          FINANCE_IT_DATABASE_URL: postgresql://elscore:secret@localhost:5432/elscore_os_test
+
   # ─── Prisma schema validation ──────────────────────────────────────────────
   schema-validate:
     name: Validate Prisma Schema

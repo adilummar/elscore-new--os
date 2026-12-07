@@ -1,0 +1,28 @@
+import { cookies } from 'next/headers';
+import { NextRequest, NextResponse } from 'next/server';
+
+const BASE_URL = process.env.API_URL || (process.env.NODE_ENV === 'development' ? 'http://localhost:3001/api/v1' : '');
+
+/** Passes the signed-in person's session to the API, which applies the same visibility rules as the receipt's bill. */
+export async function GET(_request: NextRequest, { params }: { params: { id: string } }) {
+  const cookieStore = cookies();
+  const token = cookieStore.get('accessToken')?.value;
+  const godViewUserId = cookieStore.get('godViewUserId')?.value;
+  if (!token) return new NextResponse('Unauthorized', { status: 401 });
+
+  try {
+    const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+    if (godViewUserId) headers['X-God-View-Target'] = godViewUserId;
+
+    const res = await fetch(`${BASE_URL}/finance/receipts/${encodeURIComponent(params.id)}/pdf`, { headers });
+    if (!res.ok) return new NextResponse(res.status === 404 ? 'Receipt not found' : `Could not create the PDF (${res.status})`, { status: res.status });
+
+    const buffer = await res.arrayBuffer();
+    const out = new Headers();
+    out.set('Content-Type', 'application/pdf');
+    out.set('Content-Disposition', res.headers.get('Content-Disposition') ?? 'attachment; filename="receipt.pdf"');
+    return new NextResponse(buffer, { status: 200, headers: out });
+  } catch (err) {
+    return new NextResponse(err instanceof Error ? err.message : 'Could not create the PDF', { status: 500 });
+  }
+}
