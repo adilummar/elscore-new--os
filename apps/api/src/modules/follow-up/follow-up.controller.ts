@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 
 import { CurrentUser, RequestUser } from '../../common/auth/decorators/current-user.decorator';
 import { RbacGuard } from '../../common/rbac/rbac.guard';
@@ -71,6 +71,18 @@ export class FollowUpController {
     return this.followUpService.update(leadId, id, dto, user.id, readAll);
   }
 
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequirePermissions('followup.delete')
+  async remove(
+    @Param('leadId') leadId: string,
+    @Param('id') id: string,
+    @CurrentUser() user: RequestUser,
+  ) {
+    const readAll = await this.hasReadAll(user.id);
+    await this.followUpService.remove(leadId, id, user.id, readAll);
+  }
+
   @Post(':id/complete')
   @RequirePermissions('followup.complete')
   async complete(
@@ -113,9 +125,16 @@ export class FollowUpAggregateController {
 
   @Get('summary')
   @RequirePermissions('followup.read')
-  async getSummary(@CurrentUser() user: RequestUser) {
+  async getSummary(@CurrentUser() user: RequestUser, @Query('ownerUserId') ownerUserId?: string) {
     const readAll = await this.hasReadAll(user.id);
-    return this.followUpService.getSummary(user.id, readAll);
+    return this.followUpService.getSummary(user.id, readAll, ownerUserId || undefined);
+  }
+
+  /** Sales Head: per-counsellor follow-up counts. */
+  @Get('by-counsellor')
+  @RequirePermissions('followup.read-all')
+  async getByCounsellor() {
+    return this.followUpService.getCounsellorBreakdown();
   }
 
   @Get()

@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { completeFollowUp } from '../actions';
+import { leadLabel } from '../lead-label';
+import { isNextFollowUpRequired } from '../follow-up-rules';
 
 function formatDate(dateStr: string) {
   const d = new Date(dateStr);
@@ -30,13 +32,13 @@ export function CompleteFollowUpModal({ isOpen, onClose, followUp, onSuccess }: 
   const [nextTime, setNextTime] = React.useState('');
   const [nextRemarks, setNextRemarks] = React.useState('');
 
+  // Same rule as the lead page: a next follow-up is mandatory until the lead is
+  // closed (Lost, Not Interested, Enrolled) or the outcome is Junk.
+  const nextRequired = isNextFollowUpRequired(classification, followUp.lead?.status);
+
   React.useEffect(() => {
-    if (classification === 'JUNK') {
-      setScheduleNext(false);
-    } else {
-      setScheduleNext(true);
-    }
-  }, [classification]);
+    setScheduleNext(nextRequired);
+  }, [nextRequired]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,6 +46,11 @@ export function CompleteFollowUpModal({ isOpen, onClose, followUp, onSuccess }: 
 
     if (!remarks.trim()) {
       setError('Completion Notes are mandatory. Please detail the outcome.');
+      return;
+    }
+
+    if (nextRequired && !scheduleNext) {
+      setError('An active sales process requires a next follow-up. Schedule the next one, or set the outcome to Junk / close the lead first.');
       return;
     }
 
@@ -96,7 +103,7 @@ export function CompleteFollowUpModal({ isOpen, onClose, followUp, onSuccess }: 
 
         <div className="mb-6 p-3 bg-slate-50 rounded-lg text-sm border border-slate-100">
           <p className="font-medium text-slate-700">
-            {followUp.lead?.firstName} {followUp.lead?.lastName}
+            {leadLabel(followUp.lead)}
           </p>
           <p className="text-slate-500 mt-1">
             Scheduled: {formatDate(followUp.scheduledAt)}
@@ -133,10 +140,16 @@ export function CompleteFollowUpModal({ isOpen, onClose, followUp, onSuccess }: 
           {classification !== 'JUNK' && (
             <div className="pt-4 border-t border-slate-100 mt-4 space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-slate-900">Schedule Next Follow-up</h3>
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">Schedule Next Follow-up{nextRequired ? ' *' : ''}</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {nextRequired ? 'Required while the lead is active.' : 'Optional: this lead is closed.'}
+                  </p>
+                </div>
                 <input 
                   type="checkbox" 
                   checked={scheduleNext} 
+                  disabled={nextRequired}
                   onChange={(e) => setScheduleNext(e.target.checked)}
                   className="rounded text-brand-600 focus:ring-brand-500"
                 />

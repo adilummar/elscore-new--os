@@ -3,19 +3,26 @@
 import { fetchApi } from '@/lib/api/client';
 import { revalidatePath } from 'next/cache';
 
-export async function getFollowUpsSummary() {
-  return fetchApi<any>('/follow-ups/summary');
+export async function getFollowUpsSummary(ownerUserId?: string) {
+  const query = ownerUserId ? `?ownerUserId=${encodeURIComponent(ownerUserId)}` : '';
+  return fetchApi<any>(`/follow-ups/summary${query}`);
+}
+
+export async function getFollowUpsByCounsellor() {
+  return fetchApi<any[]>('/follow-ups/by-counsellor');
 }
 
 export async function getFollowUps(params: {
   view?: 'today' | 'upcoming' | 'overdue' | 'all';
   status?: string;
+  ownerUserId?: string;
   cursor?: string;
   limit?: number;
 }) {
   const query = new URLSearchParams();
   if (params.view) query.set('view', params.view);
   if (params.status) query.set('status', params.status);
+  if (params.ownerUserId) query.set('ownerUserId', params.ownerUserId);
   if (params.cursor) query.set('cursor', params.cursor);
   if (params.limit) query.set('limit', params.limit.toString());
 
@@ -40,6 +47,12 @@ export async function rescheduleFollowUp(leadId: string, id: string, data: any) 
   revalidatePath('/follow-ups');
   revalidatePath(`/leads/${leadId}`);
   return result;
+}
+
+export async function deleteFollowUp(leadId: string, id: string) {
+  await fetchApi<any>(`/leads/${leadId}/follow-ups/${id}`, { method: 'DELETE' });
+  revalidatePath('/follow-ups');
+  revalidatePath(`/leads/${leadId}`);
 }
 
 export async function createFollowUp(leadId: string, data: any) {

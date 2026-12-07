@@ -72,6 +72,14 @@ export class StudentController {
     return this.studentService.updateRequirement(id, dto, user.id, readAll);
   }
 
+  @Delete('requirements/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequirePermissions('requirement.delete')
+  async deleteRequirement(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    const readAll = await this.hasReadAll(user.id);
+    await this.studentService.deleteRequirement(id, user.id, readAll);
+  }
+
   @Post('students/bundle')
   @RequirePermissions('student.create')
   async saveBundle(@Body() dto: any, @CurrentUser() user: RequestUser) {

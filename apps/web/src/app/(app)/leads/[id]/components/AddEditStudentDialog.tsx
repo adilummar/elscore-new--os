@@ -9,6 +9,7 @@ import { createStudentAction, updateStudentAction, saveStudentBundleAction } fro
 import { getSubjectsAction, getGradesAction, getCurriculaAction } from '@/app/(app)/settings/actions';
 import { Plus, Trash } from 'lucide-react';
 import { BulletNoteField } from '@/components/ui/BulletNoteField';
+import { STUDENT_NOTE_SECTIONS, composeStudentNotes, emptyStudentNoteFields, parseStudentNotes, type StudentNoteKey } from '@/lib/student-notes';
 
 export function AddEditStudentDialog({
   leadId,
@@ -35,10 +36,9 @@ export function AddEditStudentDialog({
   const [firstName, setFirstName] = React.useState('');
   const [lastName, setLastName] = React.useState('');
   const [schoolName, setSchoolName] = React.useState('');
-  const [notes, setNotes] = React.useState('');
-  const [parentConcern, setParentConcern] = React.useState('');
-  const [studentIssue, setStudentIssue] = React.useState('');
-  const [studentEngagement, setStudentEngagement] = React.useState('');
+  const [noteFields, setNoteFields] = React.useState(emptyStudentNoteFields());
+  const setNoteField = (key: 'notes' | StudentNoteKey, value: string) =>
+    setNoteFields((prev) => ({ ...prev, [key]: value }));
 
   // Academic Info (Requirements mapped)
   const [curriculumId, setCurriculumId] = React.useState('');
@@ -55,28 +55,7 @@ export function AddEditStudentDialog({
       setLastName(student?.lastName || '');
       setSchoolName(student?.schoolName || '');
       
-      // Parse composite notes
-      let baseNotes = student?.notes || '';
-      let pc = '';
-      let si = '';
-      let se = '';
-      
-      if (baseNotes) {
-        const sections = baseNotes.split(/--- (Parent Concern|Student Issue|Student Engagement) ---/);
-        baseNotes = sections[0].trim();
-        for (let i = 1; i < sections.length; i += 2) {
-          const title = sections[i];
-          const content = sections[i+1]?.trim() || '';
-          if (title === 'Parent Concern') pc = content;
-          if (title === 'Student Issue') si = content;
-          if (title === 'Student Engagement') se = content;
-        }
-      }
-      
-      setNotes(baseNotes);
-      setParentConcern(pc);
-      setStudentIssue(si);
-      setStudentEngagement(se);
+      setNoteFields(parseStudentNotes(student?.notes));
       
       // Try to auto-populate curriculum and grade directly from student, fallback to existing requirements
       const defaultCurriculum = student?.curriculumId || student?.requirements?.[0]?.curriculumId || '';
@@ -109,12 +88,7 @@ export function AddEditStudentDialog({
     setError(null);
     
     try {
-      const combinedNotes = [
-        notes,
-        parentConcern ? `\n--- Parent Concern ---\n${parentConcern}` : '',
-        studentIssue ? `\n--- Student Issue ---\n${studentIssue}` : '',
-        studentEngagement ? `\n--- Student Engagement ---\n${studentEngagement}` : '',
-      ].filter(Boolean).join('').trim() || undefined;
+      const combinedNotes = composeStudentNotes(noteFields);
 
       const payload = {
         firstName,
@@ -217,27 +191,18 @@ export function AddEditStudentDialog({
           <BulletNoteField
             label="General Notes"
             placeholder="Any general notes about the student..."
-            value={notes}
-            onChange={setNotes}
+            value={noteFields.notes}
+            onChange={(v) => setNoteField('notes', v)}
           />
-          <BulletNoteField
-            label="Parent Concern"
-            placeholder="What is the parent's main concern or expectation?"
-            value={parentConcern}
-            onChange={setParentConcern}
-          />
-          <BulletNoteField
-            label="Student Issue"
-            placeholder="Any academic or behavioural issues to note?"
-            value={studentIssue}
-            onChange={setStudentIssue}
-          />
-          <BulletNoteField
-            label="Student Engagement"
-            placeholder="How engaged is the student? Any observations?"
-            value={studentEngagement}
-            onChange={setStudentEngagement}
-          />
+          {STUDENT_NOTE_SECTIONS.map((section) => (
+            <BulletNoteField
+              key={section.key}
+              label={section.label}
+              placeholder={section.placeholder}
+              value={noteFields[section.key]}
+              onChange={(v) => setNoteField(section.key, v)}
+            />
+          ))}
         </div>
 
         <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 sticky bottom-0 bg-white py-2">

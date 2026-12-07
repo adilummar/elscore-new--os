@@ -9,6 +9,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { Button } from '@/components/ui/Button';
 import { Timeline } from '@/components/ui/Timeline';
 import { OperationalStageBadge } from '../../components/DemoList';
+import { StudentNotesView } from '@/components/StudentNotesView';
 
 // Modals
 import { RescheduleDemoModal } from '../../components/RescheduleDemoModal';
@@ -766,6 +767,19 @@ export function DemoDetailClient({
           </div>
 
           {/* 4. Tutor Details */}
+          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
+            <h3 className="text-lg font-semibold text-slate-900 mb-1">Student Concerns & Expectations</h3>
+            <p className="text-xs text-slate-500 mb-4">Collected by the sales team. Read before the demo.</p>
+            <StudentNotesView notes={demo.student?.notes} emptyText="Sales has not recorded any notes for this student." />
+            {(demo.student?.classStartTime || demo.student?.teachingLanguage) && (
+              <p className="mt-4 text-sm text-slate-600">
+                {demo.student.classStartTime && demo.student.classEndTime && <span>Class time: {demo.student.classStartTime} - {demo.student.classEndTime}</span>}
+                {demo.student.classDays?.length > 0 && <span> | {demo.student.classDays.join(', ')}</span>}
+                {demo.student.teachingLanguage && <span> | Language: {demo.student.teachingLanguage}</span>}
+              </p>
+            )}
+          </div>
+
           <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
             <h3 className="text-lg font-semibold text-slate-900 mb-4">Tutor Details</h3>
             {demo.tutor ? (

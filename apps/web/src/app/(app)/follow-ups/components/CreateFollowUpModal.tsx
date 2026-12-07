@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { createFollowUp, searchLeads } from '../actions';
+import { leadLabel } from '../lead-label';
 
 interface CreateFollowUpModalProps {
   isOpen: boolean;
@@ -101,7 +102,7 @@ export function CreateFollowUpModal({ isOpen, onClose, onSuccess }: CreateFollow
                         }}
                         className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 focus:bg-slate-50 border-b border-slate-100 last:border-0"
                       >
-                        <span className="font-medium">{lead.firstName} {lead.lastName}</span>
+                        <span className="font-medium">{leadLabel(lead)}</span>
                         <span className="text-slate-500 ml-2">{lead.primaryPhone}</span>
                       </button>
                     ))}

@@ -283,3 +283,14 @@ export async function generateQuotationAction(
 export async function getStudentQuotationsAction(studentId: string) {
   return fetchApi<any[]>(`/quotations/student/${studentId}`);
 }
+
+export async function deleteRequirementAction(id: string, leadId: string) {
+  await fetchApi<any>(`/requirements/${id}`, { method: 'DELETE' });
+  revalidatePath(`/leads/${leadId}`);
+}
+
+export async function deleteFollowUpAction(leadId: string, id: string) {
+  await fetchApi<any>(`/leads/${leadId}/follow-ups/${id}`, { method: 'DELETE' });
+  revalidatePath(`/leads/${leadId}`);
+  revalidatePath('/follow-ups');
+}

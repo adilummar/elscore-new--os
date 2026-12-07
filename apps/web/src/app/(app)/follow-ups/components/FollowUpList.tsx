@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { getFollowUps } from '../actions';
+import { getFollowUps, deleteFollowUp } from '../actions';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -10,9 +10,11 @@ import { usePermissions } from '@/components/providers/AuthProvider';
 import { CompleteFollowUpModal } from './CompleteFollowUpModal';
 import { RescheduleModal } from './RescheduleModal';
 import Link from 'next/link';
+import { leadLabel } from '../lead-label';
 
 interface FollowUpListProps {
   view: 'today' | 'upcoming' | 'overdue' | 'all';
+  ownerUserId?: string;
   onChange: () => void;
 }
 
@@ -21,7 +23,7 @@ function formatDate(dateStr: string) {
   return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d);
 }
 
-export function FollowUpList({ view, onChange }: FollowUpListProps) {
+export function FollowUpList({ view, ownerUserId, onChange }: FollowUpListProps) {
   const [data, setData] = React.useState<any[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState('');
@@ -32,12 +34,23 @@ export function FollowUpList({ view, onChange }: FollowUpListProps) {
 
   const { hasPermission } = usePermissions();
 
+  const handleDelete = async (fup: any) => {
+    if (!window.confirm('Delete this follow-up? This cannot be undone.')) return;
+    try {
+      await deleteFollowUp(fup.leadId, fup.id);
+      loadFollowUps();
+      onChange();
+    } catch (e: any) {
+      window.alert(e.message || 'Failed to delete follow-up');
+    }
+  };
+
   const loadFollowUps = React.useCallback(async (cursor?: string) => {
     try {
       if (!cursor) setIsLoading(true);
       setError('');
       
-      const res = await getFollowUps({ view, cursor, limit: 20 });
+      const res = await getFollowUps({ view, ownerUserId, cursor, limit: 20 });
       if (cursor) {
         setData(prev => [...prev, ...(res?.data || [])]);
       } else {
@@ -49,7 +62,7 @@ export function FollowUpList({ view, onChange }: FollowUpListProps) {
     } finally {
       setIsLoading(false);
     }
-  }, [view]);
+  }, [view, ownerUserId]);
 
   React.useEffect(() => {
     loadFollowUps();
@@ -82,7 +95,7 @@ export function FollowUpList({ view, onChange }: FollowUpListProps) {
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 mb-1">
                 <Link href={`/leads/${fup.leadId}`} className="text-sm font-semibold text-brand-700 hover:underline truncate">
-                  {fup.lead?.firstName} {fup.lead?.lastName}
+                  {leadLabel(fup.lead)}
                 </Link>
                 {isOverdue && (
                   <Badge variant="danger" className="text-[10px] px-1.5 py-0">OVERDUE</Badge>
@@ -113,7 +126,17 @@ export function FollowUpList({ view, onChange }: FollowUpListProps) {
                 )}
               </div>
               {fup.remarks && (
-                <p className="mt-2 text-sm text-slate-600 line-clamp-2">{fup.remarks}</p>
+                <p className="mt-2 text-sm text-slate-600 whitespace-pre-wrap">
+                  <span className="font-medium text-slate-500">Remarks: </span>{fup.remarks}
+                </p>
+              )}
+              {fup.status === 'COMPLETED' && fup.completionRemarks && (
+                <p className="mt-1 text-sm text-slate-600 whitespace-pre-wrap">
+                  <span className="font-medium text-slate-500">Outcome: </span>{fup.completionRemarks}
+                </p>
+              )}
+              {!fup.remarks && !(fup.status === 'COMPLETED' && fup.completionRemarks) && (
+                <p className="mt-2 text-xs text-slate-400 italic">No remarks</p>
               )}
             </div>
 
@@ -123,6 +146,9 @@ export function FollowUpList({ view, onChange }: FollowUpListProps) {
               )}
               {fup.status !== 'COMPLETED' && hasPermission('followup.reschedule') && (
                 <Button size="sm" variant="outline" onClick={() => setRescheduleFup(fup)}>Reschedule</Button>
+              )}
+              {fup.status !== 'COMPLETED' && hasPermission('followup.delete') && (
+                <Button size="sm" variant="ghost" className="text-rose-600 hover:text-rose-700 hover:bg-rose-50" onClick={() => handleDelete(fup)}>Delete</Button>
               )}
             </div>
           </div>

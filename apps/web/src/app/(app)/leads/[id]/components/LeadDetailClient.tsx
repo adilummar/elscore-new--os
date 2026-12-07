@@ -11,6 +11,7 @@ import { User, Phone, Clock, FileText, CheckCircle, Calendar, Users, DollarSign,
 import { LeadStatusChangeDialog } from './LeadStatusChangeDialog';
 import { ReassignDialog } from './ReassignDialog';
 import { BookDemoDialog } from './BookDemoDialog';
+import { leadLabel } from '../../../follow-ups/lead-label';
 import { FollowUpManager } from './FollowUpManager';
 import { SalesNotes } from './SalesNotes';
 import { UnifiedTimeline } from './UnifiedTimeline';
@@ -149,7 +150,7 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
       <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 bg-white p-6 rounded-lg border border-slate-200 shadow-sm">
         <div>
           <div className="flex items-center gap-3 mb-2">
-            <h1 className="text-2xl font-bold text-slate-900">{lead.firstName} {lead.lastName}</h1>
+            <h1 className="text-2xl font-bold text-slate-900">{leadLabel(lead)}</h1>
             <Badge variant="info">{lead.status}</Badge>
             {lead.isArchived && <Badge variant="warning">ARCHIVED</Badge>}
             {hasPermission('lead.update') && (
@@ -172,6 +173,26 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
               </div>
             </div>
             
+            {(() => {
+              const fups: any[] = lead.followUps || [];
+              const open = fups.filter(f => f.status !== 'COMPLETED').sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
+              const next = open[0];
+              const overdue = next && (next.status === 'OVERDUE' || new Date(next.scheduledAt) < new Date());
+              return (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('followups')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-left ${overdue ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-slate-50 border-slate-100 text-slate-600'}`}
+                  title="Open follow-ups"
+                >
+                  <Clock className="w-4 h-4" />
+                  <span className="font-medium">
+                    {next ? `${overdue ? 'Overdue' : 'Next follow-up'}: ${new Date(next.scheduledAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : 'No follow-up scheduled'}
+                  </span>
+                  <span className="text-xs text-slate-500">· {fups.length} total, {fups.length - open.length} done</span>
+                </button>
+              );
+            })()}
             <span className="flex items-center gap-1"><User className="w-4 h-4" /> Source: {lead.source}</span>
             <span className="flex items-center gap-1"><Clock className="w-4 h-4" /> Created: {new Date(lead.createdAt).toLocaleDateString()}</span>
             <span className="flex items-center gap-1"><User className="w-4 h-4" /> Owner: {lead.assignedToUser?.employee?.firstName ? `${lead.assignedToUser.employee.firstName} ${lead.assignedToUser.employee.lastName}` : lead.assignedToUser?.email || lead.assignedToUserId || 'Unassigned'}</span>

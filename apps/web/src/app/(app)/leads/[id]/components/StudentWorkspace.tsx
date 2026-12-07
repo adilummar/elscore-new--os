@@ -11,6 +11,8 @@ import { GenerateQuotationDialog } from './GenerateQuotationDialog';
 import { QuotationHistory } from './QuotationHistory';
 import { DeleteStudentDialog } from './DeleteStudentDialog';
 import { studentsAfterDeletion } from './student-deletion';
+import { deleteRequirementAction } from '../../actions';
+import { StudentNotesView } from '@/components/StudentNotesView';
 
 export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () => void }) {
   const { hasPermission } = usePermissions();
@@ -27,6 +29,23 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
   const [openActionsFor, setOpenActionsFor] = React.useState<string | null>(null);
   const [students, setStudents] = React.useState<any[]>(lead.students ?? []);
   const [notice, setNotice] = React.useState<string | null>(null);
+  const [deletingRequirementId, setDeletingRequirementId] = React.useState<string | null>(null);
+
+  const handleDeleteRequirement = async (req: any) => {
+    const label = [req.subject?.name, req.grade?.name].filter(Boolean).join(' - ') || 'this subject';
+    if (!window.confirm(`Delete ${label}? This cannot be undone.`)) return;
+    setDeletingRequirementId(req.id);
+    setNotice(null);
+    try {
+      await deleteRequirementAction(req.id, lead.id);
+      onUpdate();
+    } catch (e: any) {
+      if (e instanceof Error && e.message === 'UNAUTHORIZED') throw e;
+      setNotice(e?.message || 'Failed to delete requirement');
+    } finally {
+      setDeletingRequirementId(null);
+    }
+  };
 
   React.useEffect(() => {
     setStudents(lead.students ?? []);
@@ -85,6 +104,15 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
                     {student.schoolName && <span>School: {student.schoolName} | </span>}
                     {student.currentGrade && <span>Grade: {student.currentGrade}</span>}
                   </p>
+                  {(student.classStartTime || student.teachingLanguage) && (
+                    <p className="text-sm text-slate-500 mt-1">
+                      {student.classStartTime && student.classEndTime && (
+                        <span>Class: {student.classStartTime} - {student.classEndTime}</span>
+                      )}
+                      {student.classDays?.length > 0 && <span> | {student.classDays.join(', ')}</span>}
+                      {student.teachingLanguage && <span> | Language: {student.teachingLanguage}</span>}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   {hasPermission('student.update') && (
@@ -122,6 +150,11 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
                 </div>
               </CardHeader>
               <CardContent className="pt-4 space-y-4">
+                <div className="space-y-2">
+                  <h4 className="font-semibold text-slate-800">Concerns, Problems & Expectations</h4>
+                  <StudentNotesView notes={student.notes} />
+                </div>
+
                 <div className="flex justify-between items-center mb-2">
                   <h3 className="text-sm font-bold text-slate-700 uppercase tracking-wider">Subjects</h3>
                   <div className="flex gap-2">
@@ -152,9 +185,22 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
                           )}
                           {req.notes && <span className="text-sm text-slate-500 italic ml-2 truncate max-w-xs">{req.notes}</span>}
                         </div>
-                        {hasPermission('requirement.update') && (
-                          <Button variant="ghost" size="sm" onClick={() => openEditRequirement(student.id, req)}>Edit</Button>
-                        )}
+                        <div className="flex items-center gap-1">
+                          {hasPermission('requirement.update') && (
+                            <Button variant="ghost" size="sm" onClick={() => openEditRequirement(student.id, req)}>Edit</Button>
+                          )}
+                          {hasPermission('requirement.delete') && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                              disabled={deletingRequirementId === req.id}
+                              onClick={() => handleDeleteRequirement(req)}
+                            >
+                              Delete
+                            </Button>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>

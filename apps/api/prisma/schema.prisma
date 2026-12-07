@@ -1408,6 +1408,12 @@ model Student {
   curriculumId    String?         @map("curriculum_id")
   gradeId         String?         @map("grade_id")
   enrollmentState EnrollmentState @default(PENDING) @map("enrollment_state")
+  /// Regular class schedule, captured when a demo is booked ("HH:mm", 24h).
+  classStartTime  String?         @map("class_start_time")
+  classEndTime    String?         @map("class_end_time")
+  /// Optional weekdays for the class: MON, TUE, WED, THU, FRI, SAT, SUN.
+  classDays       String[]        @default([]) @map("class_days")
+  teachingLanguage String?        @map("teaching_language")
   createdAt       DateTime        @default(now()) @map("created_at")
   updatedAt       DateTime        @updatedAt @map("updated_at")
 
@@ -1587,6 +1593,8 @@ model FollowUp {
   completedAt       DateTime?              @map("completed_at")
   completedByUserId String?                @map("completed_by_user_id")
   remarks           String?                @db.Text
+  /// What happened when the follow-up was completed (remarks = the plan it was scheduled with).
+  completionRemarks String?                @db.Text @map("completion_remarks")
   reminderJobId     String?                @map("reminder_job_id")
   overdueJobId      String?                @map("overdue_job_id")
   createdAt         DateTime               @default(now()) @map("created_at")

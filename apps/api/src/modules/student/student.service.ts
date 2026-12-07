@@ -170,6 +170,39 @@ export class StudentService {
     });
   }
 
+  async deleteRequirement(id: string, userId: string, hasReadAll: boolean): Promise<void> {
+    const req = await this.prisma.requirement.findUnique({ where: { id }, include: { student: true } });
+    if (!req) throw new NotFoundException('Requirement not found');
+    await this.checkLeadOwnership(req.student.leadId, userId, hasReadAll);
+
+    await this.prisma.$transaction(async (tx: PrismaTxClient) => {
+      const demoCount = await tx.demo.count({ where: { requirementId: id } });
+      if (demoCount > 0) {
+        throw new ConflictException(
+          'This requirement has ' + demoCount + ' demo(s) booked against it and cannot be deleted.',
+        );
+      }
+      try {
+        await tx.requirement.delete({ where: { id } });
+      } catch (error) {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError
+          && (error.code === 'P2003' || error.code === 'P2014')
+        ) {
+          throw new ConflictException('This requirement is in use and cannot be deleted.');
+        }
+        throw error;
+      }
+      await this.audit.recordInTx(tx, {
+        entityType: 'Requirement',
+        entityId: id,
+        action: 'DELETE',
+        actorUserId: userId,
+        oldValue: req,
+      });
+    });
+  }
+
   async saveBundle(leadId: string, studentId: string | null, dto: any, userId: string, hasReadAll: boolean) {
     await this.checkLeadOwnership(leadId, userId, hasReadAll);
 

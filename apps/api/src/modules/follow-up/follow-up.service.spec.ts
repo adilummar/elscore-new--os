@@ -21,7 +21,8 @@ describe('FollowUpService', () => {
   beforeEach(async () => {
     mockPrisma = {
       lead: { findUnique: jest.fn(), update: jest.fn() },
-      followUp: { findFirst: jest.fn(), findUnique: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn() },
+      user: { findMany: jest.fn() },
+      followUp: { findFirst: jest.fn(), findUnique: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
       followUpRescheduleHistory: { create: jest.fn() },
       leadStatusHistory: { create: jest.fn() },
       $transaction: jest.fn((cb) => cb(mockPrisma)),
@@ -81,6 +82,99 @@ describe('FollowUpService', () => {
 
       expect(mockPrisma.followUp.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'COMPLETED' }) }));
       expect(mockPrisma.lead.update).toHaveBeenCalledWith(expect.objectContaining({ data: { requiresFollowUp: false } }));
+    });
+  });
+
+  describe('remove', () => {
+    const scheduled = { id: 'fup1', businessId: 'FUP-0001', leadId: 'lead1', status: 'SCHEDULED', scheduledAt: new Date('2027-01-01T10:00:00Z'), classification: null, remarks: null, reminderJobId: 'r1', overdueJobId: 'o1' };
+
+    it('deletes a scheduled follow-up, clears requiresFollowUp, audits and cancels jobs', async () => {
+      mockPrisma.lead.findUnique.mockResolvedValue({ id: 'lead1', assignedToUserId: 'user1' });
+      mockPrisma.followUp.findFirst.mockResolvedValueOnce(scheduled).mockResolvedValueOnce(null);
+      const remove = jest.fn();
+      mockQueue.getJob.mockResolvedValue({ remove });
+
+      await service.remove('lead1', 'fup1', 'user1', false);
+
+      expect(mockPrisma.followUp.delete).toHaveBeenCalledWith({ where: { id: 'fup1' } });
+      expect(mockPrisma.lead.update).toHaveBeenCalledWith({ where: { id: 'lead1' }, data: { requiresFollowUp: false } });
+      expect(mockAudit.recordInTx).toHaveBeenCalledWith(mockPrisma, expect.objectContaining({ action: 'FOLLOW_UP_DELETED', entityId: 'fup1' }));
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(mockQueue.getJob).toHaveBeenCalledWith('r1');
+      expect(mockQueue.getJob).toHaveBeenCalledWith('o1');
+    });
+
+    it('keeps requiresFollowUp when another active follow-up remains', async () => {
+      mockPrisma.lead.findUnique.mockResolvedValue({ id: 'lead1', assignedToUserId: 'user1' });
+      mockPrisma.followUp.findFirst.mockResolvedValueOnce(scheduled).mockResolvedValueOnce({ id: 'fup2' });
+
+      await service.remove('lead1', 'fup1', 'user1', false);
+
+      expect(mockPrisma.lead.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses to delete a completed follow-up', async () => {
+      mockPrisma.lead.findUnique.mockResolvedValue({ id: 'lead1', assignedToUserId: 'user1' });
+      mockPrisma.followUp.findFirst.mockResolvedValueOnce({ ...scheduled, status: 'COMPLETED' });
+
+      await expect(service.remove('lead1', 'fup1', 'user1', false)).rejects.toThrow(ForbiddenException);
+      expect(mockPrisma.followUp.delete).not.toHaveBeenCalled();
+    });
+
+    it('refuses a counsellor who does not own the lead', async () => {
+      mockPrisma.lead.findUnique.mockResolvedValue({ id: 'lead1', assignedToUserId: 'owner' });
+
+      await expect(service.remove('lead1', 'fup1', 'other', false)).rejects.toThrow(ForbiddenException);
+      expect(mockPrisma.followUp.delete).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('counsellor breakdown and owner filter', () => {
+    it('counts follow-ups per counsellor', async () => {
+      const past = new Date(Date.now() - 3600_000);
+      const future = new Date(Date.now() + 3 * 86400_000);
+      mockPrisma.followUp.findMany.mockResolvedValue([
+        { status: 'SCHEDULED', scheduledAt: future, lead: { assignedToUserId: 'a' } },
+        { status: 'OVERDUE', scheduledAt: past, lead: { assignedToUserId: 'a' } },
+        { status: 'COMPLETED', scheduledAt: past, lead: { assignedToUserId: 'b' } },
+        { status: 'SCHEDULED', scheduledAt: future, lead: { assignedToUserId: null } },
+      ]);
+      mockPrisma.user.findMany.mockResolvedValue([
+        { id: 'a', email: 'a@x.com', employee: { firstName: 'Asha', lastName: 'K' } },
+        { id: 'b', email: 'b@x.com', employee: null },
+      ]);
+
+      const res = await service.getCounsellorBreakdown();
+
+      const asha = res.find((r) => r.userId === 'a')!;
+      expect(asha).toMatchObject({ name: 'Asha K', upcoming: 1, overdue: 1, totalOpen: 2 });
+      expect(res.find((r) => r.userId === 'b')).toMatchObject({ name: 'b@x.com', completedToday: 1, totalOpen: 0 });
+      expect(res.find((r) => r.userId === null)).toMatchObject({ name: 'Unassigned', upcoming: 1 });
+      expect(res[0].userId).toBe('a');
+    });
+
+    it('scopes the summary to the chosen counsellor for a Sales Head', async () => {
+      mockPrisma.followUp.count = jest.fn().mockResolvedValue(0);
+      await service.getSummary('head', true, 'counsellor-a');
+      expect(mockPrisma.followUp.count.mock.calls[0][0].where.lead).toEqual({ assignedToUserId: 'counsellor-a' });
+    });
+
+    it('refuses a counsellor filtering the summary by someone else', async () => {
+      await expect(service.getSummary('counsellor-a', false, 'counsellor-b')).rejects.toThrow(ForbiddenException);
+    });
+  });
+
+  describe('completion remarks', () => {
+    it('stores completion notes separately and leaves the scheduling remarks untouched', async () => {
+      mockPrisma.lead.findUnique.mockResolvedValue({ id: 'lead1', assignedToUserId: 'user1' });
+      mockPrisma.followUp.findFirst.mockResolvedValueOnce({ id: 'fup1', status: 'SCHEDULED', leadId: 'lead1', remarks: 'Call about fees' }).mockResolvedValueOnce(null);
+      mockPrisma.followUp.update.mockResolvedValue({ id: 'fup1', status: 'COMPLETED' });
+
+      await service.complete('lead1', 'fup1', { remarks: 'Parent agreed to a demo' }, 'user1', false);
+
+      const data = mockPrisma.followUp.update.mock.calls[0][0].data;
+      expect(data.completionRemarks).toBe('Parent agreed to a demo');
+      expect(data).not.toHaveProperty('remarks');
     });
   });
 

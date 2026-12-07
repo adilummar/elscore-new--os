@@ -175,7 +175,7 @@ export class FollowUpService {
     const completedFup = await this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const updated = await tx.followUp.update({
         where: { id: fupId },
-        data: { status: FollowUpStatus.COMPLETED, completedAt: new Date(), completedByUserId: actorUserId, classification: dto.classification ?? fup.classification, remarks: dto.remarks ?? fup.remarks },
+        data: { status: FollowUpStatus.COMPLETED, completedAt: new Date(), completedByUserId: actorUserId, classification: dto.classification ?? fup.classification, completionRemarks: dto.remarks ?? fup.completionRemarks },
       });
       const hasNextInDto = !!dto.nextFollowUpAt;
       const otherActive = await tx.followUp.findFirst({
@@ -238,6 +238,35 @@ export class FollowUpService {
       await this.audit.recordInTx(tx, { entityType: 'FollowUp', entityId: fupId, action: 'FOLLOW_UP_UPDATED', actorUserId, newValue: { classification: dto.classification, remarks: dto.remarks } });
       return updated;
     });
+  }
+
+  async remove(leadId: string, fupId: string, actorUserId: string, hasReadAll: boolean): Promise<void> {
+    const fup = await this.checkFollowUpAccess(fupId, leadId, actorUserId, hasReadAll, { requiresMutation: true });
+    await this.prisma.$transaction(async (tx: PrismaTxClient) => {
+      await tx.followUp.delete({ where: { id: fupId } });
+      const otherActive = await tx.followUp.findFirst({
+        where: { leadId, status: { in: [FollowUpStatus.SCHEDULED, FollowUpStatus.OVERDUE] } },
+        select: { id: true },
+      });
+      if (!otherActive) {
+        await tx.lead.update({ where: { id: leadId }, data: { requiresFollowUp: false } });
+      }
+      await this.audit.recordInTx(tx, {
+        entityType: 'FollowUp',
+        entityId: fupId,
+        action: 'FOLLOW_UP_DELETED',
+        actorUserId,
+        oldValue: {
+          businessId: fup.businessId,
+          leadId,
+          status: fup.status,
+          scheduledAt: fup.scheduledAt.toISOString(),
+          classification: fup.classification,
+          remarks: fup.remarks,
+        },
+      });
+    });
+    void this.cancelBullMqJobs(fup);
   }
 
   async findOne(leadId: string, fupId: string, userId: string, hasReadAll: boolean) {
@@ -311,9 +340,14 @@ export class FollowUpService {
     return { data, pagination: { nextCursor, hasNextPage, limit } };
   }
 
-  async getSummary(userId: string, hasReadAll: boolean) {
+  async getSummary(userId: string, hasReadAll: boolean, ownerUserId?: string) {
+    if (ownerUserId && ownerUserId !== userId && !hasReadAll) {
+      throw new ForbiddenException('Only Sales Head can filter by ownerUserId');
+    }
     const { start: todayStart, end: todayEnd } = this.getTodayBounds();
-    const ownerFilter = hasReadAll ? {} : { lead: { assignedToUserId: userId } };
+    const ownerFilter = hasReadAll
+      ? (ownerUserId ? { lead: { assignedToUserId: ownerUserId } } : {})
+      : { lead: { assignedToUserId: userId } };
 
     const [today, upcoming, overdue, completedToday] = await Promise.all([
       this.prisma.followUp.count({
@@ -337,5 +371,62 @@ export class FollowUpService {
     ]);
 
     return { today, upcoming, overdue, completedToday };
+  }
+
+  /** Sales Head view: follow-up counts per counsellor (lead owner). */
+  async getCounsellorBreakdown() {
+    const { start: todayStart, end: todayEnd } = this.getTodayBounds();
+    const now = new Date();
+    const rows = await this.prisma.followUp.findMany({
+      where: {
+        OR: [
+          { status: { in: [FollowUpStatus.SCHEDULED, FollowUpStatus.OVERDUE] } },
+          { status: FollowUpStatus.COMPLETED, completedAt: { gte: todayStart, lte: todayEnd } },
+        ],
+      },
+      select: { status: true, scheduledAt: true, lead: { select: { assignedToUserId: true } } },
+    });
+
+    type Row = { userId: string | null; today: number; upcoming: number; overdue: number; completedToday: number };
+    const byOwner = new Map<string, Row>();
+    for (const row of rows) {
+      const ownerId = row.lead?.assignedToUserId ?? null;
+      const key = ownerId ?? '__unassigned__';
+      const entry = byOwner.get(key) ?? { userId: ownerId, today: 0, upcoming: 0, overdue: 0, completedToday: 0 };
+      if (row.status === FollowUpStatus.COMPLETED) {
+        entry.completedToday += 1;
+      } else {
+        if (row.status === FollowUpStatus.OVERDUE || row.scheduledAt < now) entry.overdue += 1;
+        else entry.upcoming += 1;
+        if (row.scheduledAt >= todayStart && row.scheduledAt <= todayEnd) entry.today += 1;
+      }
+      byOwner.set(key, entry);
+    }
+
+    const ownerIds = [...byOwner.values()].map((r) => r.userId).filter((id): id is string => !!id);
+    const users = ownerIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: ownerIds } },
+          select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } },
+        })
+      : [];
+    const nameById = new Map(
+      users.map((u) => [
+        u.id,
+        [u.employee?.firstName, u.employee?.lastName].filter(Boolean).join(' ') || u.email,
+      ]),
+    );
+
+    return [...byOwner.values()]
+      .map((r) => ({
+        userId: r.userId,
+        name: r.userId ? nameById.get(r.userId) ?? 'Unknown' : 'Unassigned',
+        today: r.today,
+        upcoming: r.upcoming,
+        overdue: r.overdue,
+        completedToday: r.completedToday,
+        totalOpen: r.upcoming + r.overdue,
+      }))
+      .sort((a, b) => b.totalOpen - a.totalOpen || a.name.localeCompare(b.name));
   }
 }

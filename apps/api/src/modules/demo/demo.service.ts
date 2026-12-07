@@ -1056,6 +1056,7 @@ export class DemoService {
         student: { 
           select: { 
             id: true, firstName: true, lastName: true, currentGrade: true, cityLocation: true,
+            schoolName: true, notes: true, classStartTime: true, classEndTime: true, classDays: true, teachingLanguage: true,
             lead: { select: { id: true, assignedToUserId: true } }
           } 
         },
@@ -1141,6 +1142,7 @@ export class DemoService {
           student: { 
             select: { 
               id: true, firstName: true, lastName: true, currentGrade: true, cityLocation: true,
+              schoolName: true, notes: true, classStartTime: true, classEndTime: true, classDays: true, teachingLanguage: true,
               lead: { select: { id: true, assignedToUserId: true } }
             } 
           },

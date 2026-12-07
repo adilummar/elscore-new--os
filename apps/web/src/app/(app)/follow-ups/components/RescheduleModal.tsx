@@ -5,6 +5,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { rescheduleFollowUp } from '../actions';
+import { leadLabel } from '../lead-label';
 
 function formatDate(dateStr: string) {
   const d = new Date(dateStr);
@@ -51,7 +52,7 @@ export function RescheduleModal({ isOpen, onClose, followUp, onSuccess }: Resche
         
         <div className="mb-6 p-3 bg-slate-50 rounded-lg text-sm border border-slate-100">
           <p className="font-medium text-slate-700">
-            {followUp.lead?.firstName} {followUp.lead?.lastName}
+            {leadLabel(followUp.lead)}
           </p>
           <p className="text-slate-500 mt-1 line-through opacity-70">
             Current: {formatDate(followUp.scheduledAt)}

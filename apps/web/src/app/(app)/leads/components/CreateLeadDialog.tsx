@@ -11,6 +11,7 @@ import { createLeadAction } from '../actions';
 import { getSubjectsAction, getGradesAction, getCurriculaAction } from '@/app/(app)/settings/actions';
 import { useRouter } from 'next/navigation';
 import { Plus, Trash, ArrowRight, ArrowLeft, Check, AlertCircle } from 'lucide-react';
+import { STUDENT_NOTE_SECTIONS, composeStudentNotes, emptyStudentNoteFields } from '@/lib/student-notes';
 import { BulletNoteField } from '@/components/ui/BulletNoteField';
 
 interface RequirementForm {
@@ -32,8 +33,10 @@ interface StudentForm {
   cityLocation: string;
   notes: string;
   parentConcern: string;
+  studentConcern: string;
   studentIssue: string;
   studentEngagement: string;
+  expectation: string;
   curriculumId: string;
   gradeId: string;
   subjectIds: string[];
@@ -106,10 +109,7 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
       gender: '',
       schoolName: '',
       cityLocation: '',
-      notes: '',
-      parentConcern: '',
-      studentIssue: '',
-      studentEngagement: '',
+      ...emptyStudentNoteFields(),
       curriculumId: '',
       gradeId: '',
       subjectIds: []
@@ -217,12 +217,7 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
         gender: s.gender || undefined,
         schoolName: s.schoolName || undefined,
         cityLocation: s.cityLocation || undefined,
-        notes: [
-          s.notes,
-          s.parentConcern ? `\n--- Parent Concern ---\n${s.parentConcern}` : '',
-          s.studentIssue ? `\n--- Student Issue ---\n${s.studentIssue}` : '',
-          s.studentEngagement ? `\n--- Student Engagement ---\n${s.studentEngagement}` : '',
-        ].filter(Boolean).join('').trim() || undefined,
+        notes: composeStudentNotes(s),
         curriculumId: s.curriculumId || undefined,
         gradeId: s.gradeId || undefined,
         requirements: s.subjectIds.map(subjectId => ({
@@ -422,23 +417,20 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
               <div className="mt-6 pt-4 border-t border-gray-200 space-y-4">
                 <h4 className="font-semibold text-sm text-slate-700">Notes & Observations</h4>
                 <BulletNoteField
-                  label="Parent Concern"
-                  placeholder="What is the parent's main concern or expectation?"
-                  value={student.parentConcern}
-                  onChange={v => updateStudent(student.id, 'parentConcern', v)}
+                  label="General Notes"
+                  placeholder="Any general notes about the student..."
+                  value={student.notes}
+                  onChange={v => updateStudent(student.id, 'notes', v)}
                 />
-                <BulletNoteField
-                  label="Student Issue"
-                  placeholder="Any academic or behavioural issues to note?"
-                  value={student.studentIssue}
-                  onChange={v => updateStudent(student.id, 'studentIssue', v)}
-                />
-                <BulletNoteField
-                  label="Student Engagement"
-                  placeholder="How engaged is the student? Any observations?"
-                  value={student.studentEngagement}
-                  onChange={v => updateStudent(student.id, 'studentEngagement', v)}
-                />
+                {STUDENT_NOTE_SECTIONS.map(section => (
+                  <BulletNoteField
+                    key={section.key}
+                    label={section.label}
+                    placeholder={section.placeholder}
+                    value={student[section.key]}
+                    onChange={v => updateStudent(student.id, section.key, v)}
+                  />
+                ))}
               </div>
             </div>
           ))}

@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { getFollowUpsAction, createFollowUpAction, completeFollowUpAction, rescheduleFollowUpAction } from '../../actions';
+import { getFollowUpsAction, createFollowUpAction, completeFollowUpAction, rescheduleFollowUpAction, deleteFollowUpAction } from '../../actions';
 import { Calendar, AlertCircle } from 'lucide-react';
 import { usePermissions } from '@/components/providers/AuthProvider';
 import { Modal } from '@/components/ui/Modal';
@@ -11,6 +11,8 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Alert } from '@/components/ui/Alert';
 import { AddEditStudentDialog } from './AddEditStudentDialog';
+import { FollowUpHistory } from './FollowUpHistory';
+import { isNextFollowUpRequired } from '../../../follow-ups/follow-up-rules';
 
 export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () => void }) {
   const [followUps, setFollowUps] = React.useState<any[]>([]);
@@ -57,15 +59,7 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
   const activeFup = followUps.length > 0 ? followUps[0] : null;
   const isOverdue = activeFup?.status === 'OVERDUE' || (activeFup && new Date(activeFup.scheduledAt) < new Date());
 
-  const isFollowUpRequired = () => {
-    if (classification === 'JUNK') return false;
-    if (lead.status === 'LOST') return false;
-    if (lead.status === 'NOT_INTERESTED') return false;
-    // Check if Paid/Enrolled
-    if (lead.status === 'PAID') return false;
-    // If not closed, not lost, not junk, not not_interested -> active process -> required.
-    return true;
-  };
+  const isFollowUpRequired = () => isNextFollowUpRequired(classification, lead.status);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -149,6 +143,19 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
     finally { setActionLoading(false); }
   };
 
+  const handleDelete = async () => {
+    if (!activeFup) return;
+    if (!window.confirm('Delete this follow-up? This cannot be undone.')) return;
+    setActionLoading(true);
+    setError(null);
+    try {
+      await deleteFollowUpAction(leadId, activeFup.id);
+      loadFollowUps();
+      if (onUpdate) onUpdate();
+    } catch (e: any) { setError(e.message); }
+    finally { setActionLoading(false); }
+  };
+
   return (
     <div className="space-y-6">
       <Card className="border-slate-200 shadow-sm">
@@ -179,6 +186,9 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
                     &quot;{activeFup.remarks}&quot;
                   </p>
                 )}
+                {error && !isCreateOpen && !isCompleteOpen && !isRescheduleOpen && (
+                  <div className="mt-3 p-3 bg-red-50 text-red-600 rounded-md text-sm">{error}</div>
+                )}
                 <div className="mt-4 flex gap-3">
                   {hasPermission('followup.complete') && (
                     <Button onClick={() => setIsCompleteOpen(true)} className={isOverdue ? 'bg-rose-600 hover:bg-rose-700' : ''}>
@@ -188,6 +198,11 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
                   {hasPermission('followup.reschedule') && (
                     <Button variant="outline" onClick={() => setIsRescheduleOpen(true)} className={isOverdue ? 'border-rose-300 text-rose-700 hover:bg-rose-100' : 'border-amber-300 text-amber-700 hover:bg-amber-100'}>
                       Reschedule
+                    </Button>
+                  )}
+                  {hasPermission('followup.delete') && (
+                    <Button variant="ghost" onClick={handleDelete} disabled={actionLoading} className="text-rose-600 hover:text-rose-700 hover:bg-rose-50">
+                      Delete
                     </Button>
                   )}
                 </div>
@@ -217,6 +232,8 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
           )}
         </CardContent>
       </Card>
+
+      <FollowUpHistory followUps={lead?.followUps || []} />
 
       <Modal isOpen={isCreateOpen} onClose={() => setIsCreateOpen(false)}>
         <h2 className="text-lg font-bold mb-4">Create Follow-up</h2>
@@ -267,7 +284,7 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
                 type="checkbox" 
                 checked={scheduleNext} 
                 onChange={(e) => setScheduleNext(e.target.checked)} 
-                disabled={classification === 'JUNK' || lead.status === 'LOST' || lead.status === 'PAID'}
+                disabled={!isFollowUpRequired()}
                 className="mt-1 w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
               />
               <div>

@@ -1,3 +1,4 @@
+import { FollowUpController } from '../../modules/follow-up/follow-up.controller';
 import { PricingController } from '../../modules/pricing/pricing.controller';
 import { QuotationController } from '../../modules/quotation/quotation.controller';
 import { StudentController } from '../../modules/student/student.controller';
@@ -48,6 +49,11 @@ describe('canonical permission contracts', () => {
 
   it('student deletion requires the non-delegated student.delete permission', () => {
     expect(requiredPermissions(StudentController.prototype, 'deleteStudent')).toEqual(['student.delete']);
+  });
+
+  it('requirement and follow-up deletion require their dedicated permissions', () => {
+    expect(requiredPermissions(StudentController.prototype, 'deleteRequirement')).toEqual(['requirement.delete']);
+    expect(requiredPermissions(FollowUpController.prototype, 'remove')).toEqual(['followup.delete']);
   });
 
   it('pricing and finance-setting management keep pricing.manage', () => {
