@@ -199,7 +199,9 @@ export function EarningsView({ data }: { data: EarningsData }) {
                   <td className="px-3 py-1.5">{v.subject}</td>
                   <td className="px-3 py-1.5">{hoursText(v.verifiedMinutes)}<span className="block text-xs text-slate-600">{hoursText(v.scheduledMinutes)} scheduled{v.actualMinutes != null ? `, ${hoursText(v.actualMinutes)} reported` : ''}</span></td>
                   <td className="px-3 py-1.5">{money(v.estimatedAmount, v.currency)}</td>
-                  <td className="px-3 py-1.5">{v.payroll ? <>{v.payroll.period ?? 'Payroll run'}<span className="block text-xs text-slate-600">{v.payroll.paymentStatus === 'PAID' ? `Paid${v.payroll.paidAt ? ` ${dayLabel(v.payroll.paidAt.slice(0, 10))}` : ''}` : 'Unpaid'}, {money(v.payroll.amount, v.payroll.currency)}</span></> : <span className="text-slate-600">Not in a payroll run yet</span>}
+                  <td className="px-3 py-1.5">{v.payroll ? <>{v.payroll.period ?? 'Payroll run'}<span className="block text-xs text-slate-600">{v.payroll.paymentStatus === 'PAID' ? `Paid${v.payroll.paidAt ? ` ${dayLabel(v.payroll.paidAt.slice(0, 10))}` : ''}` : 'Unpaid'}, {money(v.payroll.amount, v.payroll.currency)}</span></>
+                    : v.finance ? <>Tutor statement {v.finance.statementNumber}<span className="block text-xs text-slate-600">{v.finance.period}, {v.finance.paymentStatus === 'PAID' ? 'Paid' : v.finance.paymentStatus === 'PART_PAID' ? 'Part paid' : 'Unpaid'}, {money(v.finance.amount, v.finance.currency)}</span></>
+                    : <span className="text-slate-600">Not in a payroll run yet</span>}
                     {v.adjustments.map((a) => <span key={a.at} className="block text-xs text-amber-800">Correction {a.deltaMinutes > 0 ? '+' : ''}{a.deltaMinutes} min: {a.reason}</span>)}</td>
                 </tr>
               ))}

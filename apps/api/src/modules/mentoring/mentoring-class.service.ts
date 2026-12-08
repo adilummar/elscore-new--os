@@ -930,6 +930,11 @@ export class MentoringClassService {
     const recordIds = rows.map((r) => r.tutorClassRecordId).filter((i): i is string => !!i);
     const items = recordIds.length ? await db.tutorPayableItem.findMany({ where: { classRecordId: { in: recordIds } } }) : [];
     const runs = items.length ? await db.tutorPayableRun.findMany({ where: { id: { in: items.map((i) => i.payableRunId) } } }) : [];
+    // Classes can also be paid through Finance's tutor payment statements. A class is on at most one live statement.
+    const financeLines = recordIds.length ? await db.tutorPaymentLine.findMany({ where: { classRecordId: { in: recordIds }, active: true } }) : [];
+    const statements = financeLines.length ? await db.tutorPaymentStatement.findMany({ where: { id: { in: [...new Set(financeLines.map((l) => l.statementId))] } } }) : [];
+    const expenseIds = statements.map((s) => s.expenseId).filter((id): id is string => !!id);
+    const expenses = expenseIds.length ? await db.expense.findMany({ where: { id: { in: expenseIds } } }) : [];
 
     const verified: Array<Record<string, unknown>> = [];
     const pending: Array<Record<string, unknown>> = [];
@@ -945,12 +950,21 @@ export class MentoringClassService {
         const amount = payableAmount(r.verifiedMinutes as number, rate?.hourlyRate ?? null);
         const item = items.find((i) => i.classRecordId === r.tutorClassRecordId);
         const run = runs.find((x) => x.id === item?.payableRunId);
+        const line = financeLines.find((l) => l.classRecordId === r.tutorClassRecordId);
+        const statement = line ? statements.find((s) => s.id === line.statementId) : undefined;
+        const expense = statement?.expenseId ? expenses.find((e) => e.id === statement.expenseId) : undefined;
+        const paidOut = expense ? Number(expense.amountPaid) : 0;
         verifiedMinutes += r.verifiedMinutes as number;
         if (amount === null) withoutRate += 1;
         else estimate += amount;
         verified.push({
           ...base, verifiedMinutes: r.verifiedMinutes, estimatedAmount: amount, currency: rate?.currency ?? null,
           payroll: item ? { period: run ? `${run.periodStart} to ${run.periodEnd}` : null, runStatus: run?.status ?? null, paymentStatus: item.paymentStatus, amount: Number(item.amount), currency: item.currency, paidAt: item.paidAt?.toISOString() ?? null } : null,
+          // Finance's tutor statement this class sits on. Paid when the expense behind it has been paid in full.
+          finance: line && statement ? {
+            statementNumber: statement.businessId, period: statement.period, statementStatus: statement.status, currency: statement.currency,
+            amount: Number(line.amount), paymentStatus: !expense || expense.cancelledAt ? 'UNPAID' : paidOut >= Number(expense.amount) ? 'PAID' : paidOut > 0 ? 'PART_PAID' : 'UNPAID',
+          } : null,
           adjustments: adjustments.filter((a) => a.sessionId === r.id).map((a) => ({ at: a.createdAt.toISOString(), deltaMinutes: a.deltaMinutes, reason: a.reason, appliedToRecord: a.appliedToRecord })),
         });
       } else if (r.status === 'AWAITING_MENTOR_VERIFICATION' || r.status === 'RETURNED_FOR_CORRECTION') {

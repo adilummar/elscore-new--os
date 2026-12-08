@@ -199,6 +199,7 @@ export interface EarningsData {
   verified: Array<{
     sessionId: string; date: string; subject: string; scheduledMinutes: number; actualMinutes: number | null; verifiedMinutes: number; estimatedAmount: number | null; currency: string | null;
     payroll: { period: string | null; runStatus: string | null; paymentStatus: string; amount: number; currency: string; paidAt: string | null } | null;
+    finance: { statementNumber: string; period: string; statementStatus: string; currency: string; amount: number; paymentStatus: 'PAID' | 'PART_PAID' | 'UNPAID' } | null;
     adjustments: Array<{ at: string; deltaMinutes: number; reason: string; appliedToRecord: boolean }>;
   }>;
   pending: Array<{ sessionId: string; date: string; subject: string; scheduledMinutes: number; actualMinutes: number | null; status: string; pendingMinutes: number }>;

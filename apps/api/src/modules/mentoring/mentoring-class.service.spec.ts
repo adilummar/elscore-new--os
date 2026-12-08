@@ -447,6 +447,23 @@ describe('my completed classes and earnings', () => {
     expect(e.verified[0].adjustments).toEqual([expect.objectContaining({ deltaMinutes: -15, reason: 'Ended early', appliedToRecord: false })]);
   });
 
+  it('shows a class paid through a Finance tutor statement: its statement number, and whether that statement is paid', async () => {
+    const { w, ids } = await week();
+    const record = w.db.rows('tutorClassRecord')[0];
+    w.db.seed('tutorPaymentStatement', { id: 'stmt-1', businessId: 'TPS-0004', period: '2026-11', currency: 'AED', status: 'FINALIZED', expenseId: 'exp-1' });
+    w.db.seed('tutorPaymentLine', { id: 'line-1', statementId: 'stmt-1', classRecordId: record.id, amount: '50.00', hours: '1.00', active: true });
+    w.db.seed('expense', { id: 'exp-1', amount: '50.00', amountPaid: '0.00', cancelledAt: null });
+    await w.service.adjustVerified(ids[0], { minutes: 45, reason: 'Ended early' }, 'mentor-1').catch(() => undefined);
+    const unpaid = await w.service.tutorEarnings('u-meera', MON, WED, at(WED, '19:00'));
+    expect(unpaid.verified[0].payroll).toBeNull();
+    expect(unpaid.verified[0].finance).toEqual({ statementNumber: 'TPS-0004', period: '2026-11', statementStatus: 'FINALIZED', currency: 'AED', amount: 50, paymentStatus: 'UNPAID' });
+
+    w.db.rows('expense')[0].amountPaid = '50.00';
+    const paid = await w.service.tutorEarnings('u-meera', MON, WED, at(WED, '19:00'));
+    expect((paid.verified[0] as { finance: { paymentStatus: string } | null }).finance?.paymentStatus).toBe('PAID');
+    expect(paid.verified[1].finance).toBeNull();
+  });
+
   it('never invents an amount for a class with no rate', async () => {
     const w = world({ rate: false });
     await w.submit();
