@@ -22,6 +22,8 @@ export class RoleService {
     return paginate(this.prisma.role, {
       ...options,
       orderBy: { id: 'asc' },
+      // The Roles screen counts each role's permissions and ticks them when editing, so it needs their ids.
+      include: { permissions: { select: { permissionId: true } } },
     });
   }
 
