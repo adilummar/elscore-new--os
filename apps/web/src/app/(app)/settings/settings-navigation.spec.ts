@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { getSettingsNavigationLinks } from './settings-navigation-links';
+import { getSettingsNavigationLinks, isSettingsTabActive, SETTINGS_HR_PATHS, showsSettingsTabs } from './settings-navigation-links';
 
 describe('Settings Navigation & Layout Regression Tests', () => {
   describe('getSettingsNavigationLinks', () => {
@@ -10,89 +10,46 @@ describe('Settings Navigation & Layout Regression Tests', () => {
       expect(links[0]).toEqual({ name: 'Overview', href: '/settings' });
     });
 
-    it('returns all 15 settings tabs when user has all relevant permissions', () => {
-      const allPermissions = new Set([
-        'user.read',
-        'employee.read-all',
-        'role.read',
-        'role.assign',
-        'pricing.manage',
-        'payroll.run.read',
-        'vacancy.read',
-        'candidate.read',
-        'onboarding.read',
-        'performance.read.own',
-        'reference.manage',
-        'attendance.settings.manage',
-        'audit.view',
-      ]);
-      const links = getSettingsNavigationLinks((p) => allPermissions.has(p));
-
-      expect(links.map((l) => l.name)).toEqual([
-        'Overview',
-        'Users',
-        'Employees',
-        'Roles',
-        'Permissions',
-        'Delegations',
-        'Pricing',
-        'Payroll & Payables',
-        'Workforce & Vacancies',
-        'Candidates & Offers',
-        'Onboarding & Probation',
-        'Performance',
-        'Reference Data',
-        'Attendance',
-        'Audit',
-      ]);
-
-      expect(links.map((l) => l.href)).toEqual([
-        '/settings',
-        '/settings/users',
-        '/settings/employees',
-        '/settings/roles',
-        '/settings/permissions',
-        '/settings/delegations',
-        '/settings/pricing',
-        '/settings/payroll',
-        '/settings/vacancies',
-        '/settings/candidates',
-        '/settings/onboarding',
-        '/settings/performance',
-        '/settings/reference-data',
-        '/settings/attendance',
-        '/settings/audit',
+    it('lists only system administration tabs, even for someone holding every permission', () => {
+      const everything = () => true;
+      expect(getSettingsNavigationLinks(everything).map((l) => [l.name, l.href])).toEqual([
+        ['Overview', '/settings'],
+        ['Users', '/settings/users'],
+        ['Roles', '/settings/roles'],
+        ['Permissions', '/settings/permissions'],
+        ['Delegations', '/settings/delegations'],
+        ['Pricing', '/settings/pricing'],
+        ['Reference Data', '/settings/reference-data'],
+        ['Attendance', '/settings/attendance'],
+        ['Mentoring Activities', '/settings/mentoring-activities'],
+        ['Audit', '/settings/audit'],
       ]);
     });
 
-    it('correctly includes HR-specific modules when HR permissions are granted', () => {
-      const hrPermissions = new Set([
-        'employee.read-all',
-        'payroll.run.read',
-        'vacancy.read',
-        'candidate.read',
-        'onboarding.read',
-        'performance.read.own',
-      ]);
-      const links = getSettingsNavigationLinks((p) => hrPermissions.has(p));
-
-      const hrTabNames = [
-        'Employees',
-        'Payroll & Payables',
-        'Workforce & Vacancies',
-        'Candidates & Offers',
-        'Onboarding & Probation',
-        'Performance',
-      ];
-
-      for (const name of hrTabNames) {
-        expect(links.some((l) => l.name === name)).toBe(true);
-      }
+    it('leaves out the HR pages, which have their own sidebar links', () => {
+      const links = getSettingsNavigationLinks(() => true).map((l) => l.href);
+      for (const hr of SETTINGS_HR_PATHS) expect(links).not.toContain(hr);
     });
 
-    it('excludes HR modules when permissions are missing', () => {
+    it('shows only the tabs a person may open', () => {
       const links = getSettingsNavigationLinks((p) => p === 'pricing.manage');
       expect(links.map((l) => l.name)).toEqual(['Overview', 'Pricing']);
+    });
+  });
+
+  describe('where the tabs show and which is current', () => {
+    it('hides the tabs on the Overview hub and on the HR pages', () => {
+      expect(showsSettingsTabs('/settings')).toBe(false);
+      expect(showsSettingsTabs('/settings/performance')).toBe(false);
+      expect(showsSettingsTabs('/settings/employees/abc')).toBe(false);
+      expect(showsSettingsTabs('/settings/users')).toBe(true);
+      expect(showsSettingsTabs('/settings/roles/123')).toBe(true);
+    });
+
+    it('marks a tab current on its sub-pages, and Overview only on the hub', () => {
+      expect(isSettingsTabActive('/settings/roles', '/settings/roles/123')).toBe(true);
+      expect(isSettingsTabActive('/settings', '/settings/roles')).toBe(false);
+      expect(isSettingsTabActive('/settings/users', '/settings/users-x')).toBe(false);
     });
   });
 
