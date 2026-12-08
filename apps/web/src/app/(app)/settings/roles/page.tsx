@@ -24,7 +24,8 @@ export default function RolesPage() {
   const { hasPermission } = usePermissions();
 
   const load = () => {
-    getRolesAction('').then(res => setRoles((res as any)?.data || []));
+    // getRolesAction already returns the list itself.
+    getRolesAction('').then(setRoles);
     getAllPermissionsAction().then(res => setAllPermissions((res as any)?.data || []));
   };
   React.useEffect(() => { load(); }, []);
