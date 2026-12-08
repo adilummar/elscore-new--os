@@ -1,4 +1,5 @@
-import { getHrSubItems, getPersonalNavItems, isHrRouteActive, isNavItemActive, HR_ROUTES } from './sidebar-navigation';
+import { defaultCollapsedSections, getHrSubItems, getNavSections, getPersonalNavItems, isHrRouteActive, isLinkActive, isNavItemActive, HR_ROUTES } from './sidebar-navigation';
+import { STAGING_ROLE_PERMISSIONS } from './sidebar-roles.fixture';
 
 describe('sidebar-navigation', () => {
   describe('getHrSubItems', () => {
@@ -205,24 +206,81 @@ describe('sidebar-navigation', () => {
   describe('getPersonalNavItems', () => {
     const itemsFor = (perms: string[]) => getPersonalNavItems((p) => perms.includes(p)).map((i) => i.name);
 
-    it('gives a tutor their classes and working hours, and no Attendance link they cannot open', () => {
-      // The tutor role on staging, as granted today.
-      const tutor = ['attendance.student.mark', 'attendance.student.read', 'attendance.tutor.mark', 'attendance.tutor.read', 'demo.complete', 'demo.read_assigned', 'department.read', 'performance.read.own', 'performance.review.acknowledge', 'tutor.portal.read', 'tutor.profile.read', 'tutor.self.update'];
-      expect(itemsFor(tutor)).toEqual(['My classes', 'My availability']);
-    });
-
     it('hides Attendance from a Mentor, who has no own-attendance permission', () => {
-      expect(itemsFor(['attendance.tutor.read', 'attendance.tutor.verify', 'mentoring.student.read-assigned', 'performance.read.own'])).toEqual([]);
+      expect(itemsFor(['attendance.tutor.read', 'attendance.tutor.verify', 'mentoring.student.read-assigned'])).toEqual([]);
     });
 
     it('shows Attendance and Leaves to staff who mark their own attendance', () => {
       expect(itemsFor(['attendance.action.own', 'attendance.read.own', 'leave.request.own'])).toEqual(['Attendance', 'Leaves']);
     });
 
-    it('shows Attendance corrections only to those who can see the team and correct it', () => {
-      expect(itemsFor(['attendance.read.team', 'attendance.correct'])).toEqual(['Attendance', 'Attendance corrections']);
-      expect(itemsFor(['attendance.read.team'])).toEqual(['Attendance']);
-      expect(itemsFor(['attendance.correct'])).toEqual([]);
+    it('shows My performance only to someone who does not also review a team', () => {
+      expect(itemsFor(['performance.read.own'])).toEqual(['My performance']);
+      expect(itemsFor(['performance.read.own', 'performance.read.team'])).toEqual([]);
+    });
+  });
+
+  describe('getNavSections for the roles on staging', () => {
+    const menuOf = (role: string, pathname = '/dashboard') => {
+      const perms = STAGING_ROLE_PERMISSIONS[role];
+      const sections = getNavSections((p) => perms.includes(p), { isCeo: role === 'CEO', roles: [role] });
+      return {
+        menu: Object.fromEntries(sections.map((s) => [s.label, s.items.map((i) => i.name)])),
+        collapsed: defaultCollapsedSections(sections, pathname),
+      };
+    };
+
+    it('gives a tutor only their own work, with no broken Attendance link and no Sales heading', () => {
+      expect(menuOf('TUTOR').menu).toEqual({ Me: ['My classes', 'My availability', 'My demos', 'My performance'] });
+    });
+
+    it('groups a sales counsellor\'s work under Sales and their own items under Me', () => {
+      expect(menuOf('SALES_COUNSELLOR').menu).toEqual({
+        Me: ['Attendance', 'Leaves', 'My performance'],
+        Sales: ['Sales overview', 'Leads', 'Follow-ups', 'Demos'],
+        Finance: ['Finance'],
+      });
+    });
+
+    it('gives a Mentor the Mentoring group without an Attendance link', () => {
+      const { menu } = menuOf('MENTOR');
+      expect(Object.keys(menu)).toEqual(['Me', 'Mentoring', 'People', 'Finance']);
+      expect(menu.Me).toEqual(['My performance']);
+    });
+
+    it('gives the Finance Head the Finance section with payroll', () => {
+      expect(menuOf('FINANCE_HEAD').menu.Finance).toEqual(['Finance', 'Payroll & Payables']);
+    });
+
+    it('keeps HR work under People for an HR Manager', () => {
+      expect(menuOf('HR_MANAGER').menu.People).toEqual([
+        'Staffs', 'Attendance corrections', 'Employees', 'Workforce & Vacancies', 'Candidates & Offers', 'Onboarding & Probation', 'Tutor HR', 'Performance',
+      ]);
+    });
+
+    it('shows demo staff their demos under Sales', () => {
+      expect(menuOf('DEMO_HEAD').menu.Sales).toEqual(['Demos']);
+    });
+
+    it('starts the CEO with every section closed but Me and the current one', () => {
+      const { menu, collapsed } = menuOf('CEO');
+      expect(Object.keys(menu)).toEqual(['Me', 'Sales', 'Mentoring', 'People', 'Finance', 'Admin']);
+      expect(menu.Me).not.toContain('My availability');
+      expect(collapsed).toEqual(['sales', 'mentoring', 'people', 'finance', 'admin']);
+      expect(menuOf('CEO', '/finance/bills').collapsed).not.toContain('finance');
+      expect(menuOf('CEO', '/mentoring/classes').collapsed).not.toContain('mentoring');
+    });
+
+    it('leaves short menus open', () => {
+      expect(menuOf('SALES_HEAD').collapsed).toEqual([]);
+    });
+  });
+
+  describe('isLinkActive', () => {
+    it('lights Employees on an employee page and nothing else for Performance', () => {
+      expect(isLinkActive('/settings/employees', '/employees/abc')).toBe(true);
+      expect(isLinkActive('/settings/performance', '/settings/performance')).toBe(true);
+      expect(isLinkActive('/settings', '/settings/performance')).toBe(false);
     });
   });
 });

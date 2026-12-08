@@ -3,7 +3,17 @@ import {
   Users,
   UserPlus,
   UserCheck,
-  DollarSign,
+  Banknote,
+  School,
+  TrendingUp,
+  Contact,
+  PhoneCall,
+  Presentation,
+  Megaphone,
+  UsersRound,
+  Wallet,
+  FileBarChart,
+  Settings,
   Award,
   GraduationCap,
   BookOpen,
@@ -81,7 +91,7 @@ export function getHrSubItems(
     items.push({
       name: 'Payroll & Payables',
       href: '/settings/payroll',
-      icon: DollarSign,
+      icon: Banknote,
       permission: 'payroll.run.read',
     });
   }
@@ -109,7 +119,7 @@ export function getHrSubItems(
     items.push({
       name: 'Tutor HR',
       href: '/tutor-hr',
-      icon: GraduationCap,
+      icon: School,
       permission: 'tutor_lead.read',
     });
   }
@@ -117,36 +127,147 @@ export function getHrSubItems(
   return items;
 }
 
-export interface PersonalNavItem {
+export interface NavLink {
   name: string;
   href: string;
   icon: LucideIcon;
 }
 
+export type NavSectionKey = 'me' | 'sales' | 'mentoring' | 'people' | 'finance' | 'admin';
+
+export interface NavSection {
+  key: NavSectionKey;
+  label: string;
+  items: NavLink[];
+}
+
+const FINANCE_LINK_PERMISSIONS = [
+  'finance.dashboard.read', 'finance.account.read', 'finance.bill.read.all', 'finance.bill.read.sales', 'finance.bill.read.academics',
+  'finance.bill.create.sales', 'finance.bill.create.academics', 'finance.submission.create', 'finance.receivable.read', 'finance.receivable.work',
+  'finance.student-account.read', 'finance.expense.read', 'finance.expense.create', 'finance.expense.submit', 'finance.tutor-payment.read',
+  'finance.tutor-payment.prepare', 'finance.payroll.read', 'finance.advance.read', 'finance.report.read', 'finance.refund.read',
+];
+
+const MARKETING_ROLES = ['MARKETING_HEAD', 'PERFORMANCE_MARKETER', 'CEO', 'CO_FOUNDER'];
+
+/** Whether the person runs Mentoring classes, and so gets the full Mentoring group rather than a single link. */
+export function seesMentoringWork(hasPermission: (perm: string) => boolean): boolean {
+  return hasPermission('mentoring.student.read-all') || hasPermission('mentoring.student.read-assigned');
+}
+
 /**
- * The everyday links a person uses for their own work: their classes, their hours, their attendance and leave.
+ * The everyday links a person uses for their own work: their classes, their hours, their attendance, leave and performance.
  * Each link shows only when the page behind it would open for this user, so nobody is sent to a permission error.
+ * Someone who also reviews a team's performance finds Performance under People instead, as both open the same page.
  */
-export function getPersonalNavItems(hasPermission: (perm: string) => boolean): PersonalNavItem[] {
-  const items: PersonalNavItem[] = [];
+export function getPersonalNavItems(hasPermission: (perm: string) => boolean, isCeo: boolean = false): NavLink[] {
+  const items: NavLink[] = [];
   if (hasPermission('tutor.portal.read')) {
     items.push({ name: 'My classes', href: '/tutor-portal', icon: BookOpen });
   }
-  if (hasPermission('tutor.self.update')) {
+  // Working hours belong to a tutor profile; the API refuses anyone else, so the CEO's broad grant does not count.
+  if (hasPermission('tutor.portal.read') && hasPermission('tutor.self.update')) {
     items.push({ name: 'My availability', href: '/tutor-availability', icon: CalendarClock });
+  }
+  if (seesOnlyOwnDemos(hasPermission)) {
+    items.push({ name: 'My demos', href: '/demos', icon: Presentation });
   }
   // The Attendance page shows a person's own record, and the team view to those who may see it.
   if (['attendance.read.own', 'attendance.action.own', 'attendance.read.team', 'employee.read-all', 'analytics.ceo.read'].some(hasPermission)) {
     items.push({ name: 'Attendance', href: '/attendance', icon: Clock });
   }
-  // Corrections to the team's punches are made on their own page, which needs the team list and the right to correct.
-  if (hasPermission('attendance.correct') && hasPermission('attendance.read.team')) {
-    items.push({ name: 'Attendance corrections', href: '/attendance/management', icon: ClipboardEdit });
-  }
   if (hasPermission('leave.request.own') || hasPermission('leave.read.all')) {
     items.push({ name: 'Leaves', href: '/leaves', icon: Calendar });
   }
+  if (hasPermission('performance.read.own') && !seesTeamPerformance(hasPermission, isCeo)) {
+    items.push({ name: 'My performance', href: '/settings/performance', icon: Award });
+  }
   return items;
+}
+
+/** A tutor or counsellor who sees only the demos given to them, and no sales work: their demos are personal, not a Sales section. */
+function seesOnlyOwnDemos(hasPermission: (perm: string) => boolean): boolean {
+  const ownDemos = hasPermission('demo.read_assigned') || hasPermission('demo.read_own');
+  const salesWork = ['demo.read', 'demo.manage_all', 'lead.read', 'lead.read-all', 'target.read.own', 'target.read.team', 'followup.read', 'followup.read-all'].some(hasPermission);
+  return ownDemos && !salesWork;
+}
+
+function seesTeamPerformance(hasPermission: (perm: string) => boolean, isCeo: boolean): boolean {
+  return isCeo || hasPermission('performance.read.team') || hasPermission('performance.read.all');
+}
+
+/**
+ * The whole sidebar below Dashboard, as sections in a fixed order: Me, Sales, Mentoring, People, Finance, Admin.
+ * A section with nothing the person may open is left out. Every rule is a permission, except Marketing, which has no permission
+ * of its own yet and still goes by role. The Mentoring section of someone who runs classes is drawn by MentoringNav, so here it is empty.
+ */
+export function getNavSections(
+  hasPermission: (perm: string) => boolean,
+  options: { isCeo?: boolean; roles?: readonly string[] } = {},
+): NavSection[] {
+  const isCeo = Boolean(options.isCeo);
+  const roles = options.roles ?? [];
+  const hr = getHrSubItems(hasPermission, isCeo);
+  const hrItem = (href: string) => hr.find((i) => i.href === href);
+  const any = (perms: string[]) => perms.some(hasPermission);
+
+  const sales: NavLink[] = [];
+  if (any(['target.read.own', 'target.read.team', 'lead.read'])) sales.push({ name: 'Sales overview', href: '/sales', icon: TrendingUp });
+  if (any(['lead.read', 'lead.read-all'])) sales.push({ name: 'Leads', href: '/leads', icon: Contact });
+  if (any(['followup.read', 'followup.read-all'])) sales.push({ name: 'Follow-ups', href: '/follow-ups', icon: PhoneCall });
+  if (any(['demo.read', 'demo.read_own', 'demo.read_assigned', 'demo.manage_all']) && !seesOnlyOwnDemos(hasPermission)) sales.push({ name: 'Demos', href: '/demos', icon: Presentation });
+  if (roles.some((r) => MARKETING_ROLES.includes(r)) || hasPermission('analytics.ceo.read')) sales.push({ name: 'Marketing', href: '/marketing', icon: Megaphone });
+
+  const mentoring: NavLink[] = [];
+  if (!seesMentoringWork(hasPermission) && hasPermission('mentoring.task.work')) mentoring.push({ name: 'Mentoring tasks', href: '/mentoring', icon: GraduationCap });
+
+  const people: NavLink[] = [];
+  if (any(['attendance.read.team', 'employee.read-all'])) people.push({ name: 'Staffs', href: '/staffs', icon: UsersRound });
+  if (hasPermission('attendance.correct') && hasPermission('attendance.read.team')) people.push({ name: 'Attendance corrections', href: '/attendance/management', icon: ClipboardEdit });
+  for (const href of ['/settings/employees', '/settings/vacancies', '/settings/candidates', '/settings/onboarding', '/tutor-hr']) {
+    const item = hrItem(href);
+    if (item) people.push({ name: item.name, href: item.href, icon: item.icon });
+  }
+  if (seesTeamPerformance(hasPermission, isCeo)) people.push({ name: 'Performance', href: '/settings/performance', icon: Award });
+
+  const finance: NavLink[] = [];
+  if (any(FINANCE_LINK_PERMISSIONS)) finance.push({ name: 'Finance', href: '/finance', icon: Wallet });
+  const payroll = hrItem('/settings/payroll');
+  if (payroll) finance.push({ name: payroll.name, href: payroll.href, icon: payroll.icon });
+
+  const admin: NavLink[] = [];
+  if (any(['report.view', 'analytics.ceo.read', 'target.read.team'])) admin.push({ name: 'Reports', href: '/reports', icon: FileBarChart });
+  if (any(['role.manage', 'settings.read', 'audit.view', 'user.read', 'employee.read-all', 'reference.manage', 'mentoring.template.manage'])) {
+    admin.push({ name: 'Settings', href: '/settings', icon: Settings });
+  }
+
+  const sections: NavSection[] = [
+    { key: 'me', label: 'Me', items: getPersonalNavItems(hasPermission, isCeo) },
+    { key: 'sales', label: 'Sales', items: sales },
+    { key: 'mentoring', label: 'Mentoring', items: mentoring },
+    { key: 'people', label: 'People', items: people },
+    { key: 'finance', label: 'Finance', items: finance },
+    { key: 'admin', label: 'Admin', items: admin },
+  ];
+  return sections.filter((s) => s.items.length > 0 || (s.key === 'mentoring' && seesMentoringWork(hasPermission)));
+}
+
+/** Whether a sidebar link is the page being shown. An employee's own page also counts as the Employees link. */
+export function isLinkActive(href: string, pathname?: string | null): boolean {
+  if (!pathname) return false;
+  if (href === '/settings/employees' && (pathname === '/employees' || pathname.startsWith('/employees/'))) return true;
+  if (href === '/settings/performance') return pathname === href || pathname.startsWith(href + '/');
+  return isNavItemActive(href, pathname);
+}
+
+/** Sections the CEO and other people with long menus start with closed: all but the one holding the current page. */
+export const LONG_MENU_LINKS = 14;
+export function defaultCollapsedSections(sections: readonly NavSection[], pathname?: string | null): NavSectionKey[] {
+  const total = sections.reduce((n, s) => n + s.items.length, 0);
+  if (total < LONG_MENU_LINKS) return [];
+  return sections
+    .filter((s) => s.key !== 'me' && !s.items.some((i) => isLinkActive(i.href, pathname)) && !(s.key === 'mentoring' && pathname?.startsWith('/mentoring')))
+    .map((s) => s.key);
 }
 
 export const HR_ROUTES = [

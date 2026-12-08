@@ -67,7 +67,7 @@ const IDLE = "text-primary-soft hover:bg-primary-hover/50 hover:text-white";
  * tasks), then the Head's department pages or a Mentor's own hours. What a person may open is decided in shell-view only. The group opens
  * by itself while a Mentoring page is showing.
  */
-export function MentoringNav({ hasPermission }: { hasPermission: (permission: string) => boolean }) {
+export function MentoringNav({ hasPermission, bare = false }: { hasPermission: (permission: string) => boolean; bare?: boolean }) {
   const pathname = usePathname() ?? "";
   const params = useSearchParams();
   const groups = navGroups(hasPermission);
@@ -116,6 +116,30 @@ export function MentoringNav({ hasPermission }: { hasPermission: (permission: st
     </div>
   );
 
+  const items = (
+    <div id="mentoring-nav-items" className={cn("flex flex-col gap-3", bare ? "" : "mt-1 pl-2")}>
+      {groups.map((g) => {
+        const headingId = `mentoring-nav-${g.label.toLowerCase().replace(/\s+/g, "-")}`;
+        return (
+          <div key={g.label} role="group" aria-labelledby={headingId} className="flex flex-col gap-0.5">
+            <p id={headingId} className="px-3 pb-1 pt-1 text-xs font-semibold uppercase tracking-wide text-primary-soft/80">
+              {g.label}
+            </p>
+            {g.items.map((n) => (
+              <React.Fragment key={n.href}>
+                {link(n)}
+                {n.section === "students" && studentGroup}
+              </React.Fragment>
+            ))}
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  // Inside a sidebar section, whose own heading opens and closes it, only the links are drawn.
+  if (bare) return <div className="flex flex-col" data-testid="mentoring-nav">{items}</div>;
+
   return (
     <div className="flex flex-col" data-testid="mentoring-nav">
       <button
@@ -135,26 +159,7 @@ export function MentoringNav({ hasPermission }: { hasPermission: (permission: st
         {expanded ? <ChevronDown className="h-4 w-4 opacity-75" aria-hidden="true" /> : <ChevronRight className="h-4 w-4 opacity-75" aria-hidden="true" />}
       </button>
 
-      {expanded && (
-        <div id="mentoring-nav-items" className="mt-1 flex flex-col gap-3 pl-2">
-          {groups.map((g) => {
-            const headingId = `mentoring-nav-${g.label.toLowerCase().replace(/\s+/g, "-")}`;
-            return (
-            <div key={g.label} role="group" aria-labelledby={headingId} className="flex flex-col gap-0.5">
-              <p id={headingId} className="px-3 pb-1 pt-1 text-xs font-semibold uppercase tracking-wide text-primary-soft/80">
-                {g.label}
-              </p>
-              {g.items.map((n) => (
-                <React.Fragment key={n.href}>
-                  {link(n)}
-                  {n.section === "students" && studentGroup}
-                </React.Fragment>
-              ))}
-            </div>
-            );
-          })}
-        </div>
-      )}
+      {expanded && items}
     </div>
   );
 }
