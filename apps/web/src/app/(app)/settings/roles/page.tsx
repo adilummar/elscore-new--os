@@ -1,6 +1,6 @@
 "use client";
 import * as React from 'react';
-import { getRolesAction, createCustomRoleAction, getPermissionsAction, updateRolePermissionAction } from '../actions';
+import { getRolesAction, createCustomRoleAction, getAllPermissionsAction, updateRolePermissionAction } from '../actions';
 import { Card } from '@/components/ui/Card';
 import { Table, TableHeader, TableHead, TableBody, TableRow, TableCell } from '@/components/ui/Table';
 import { Badge } from '@/components/ui/Badge';
@@ -25,7 +25,7 @@ export default function RolesPage() {
 
   const load = () => {
     getRolesAction('').then(res => setRoles((res as any)?.data || []));
-    getPermissionsAction('limit=1000').then(res => setAllPermissions((res as any)?.data || []));
+    getAllPermissionsAction().then(res => setAllPermissions((res as any)?.data || []));
   };
   React.useEffect(() => { load(); }, []);
 

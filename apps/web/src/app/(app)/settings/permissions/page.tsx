@@ -1,6 +1,6 @@
 "use client";
 import * as React from 'react';
-import { getPermissionsAction } from '../actions';
+import { getAllPermissionsAction } from '../actions';
 import { Card } from '@/components/ui/Card';
 import { Table, TableHeader, TableHead, TableBody, TableRow, TableCell } from '@/components/ui/Table';
 import { Badge } from '@/components/ui/Badge';
@@ -9,7 +9,7 @@ export default function PermissionsPage() {
   const [permissions, setPermissions] = React.useState<any[]>([]);
 
   React.useEffect(() => {
-    getPermissionsAction('limit=1000').then(res => setPermissions((res as any)?.data || []));
+    getAllPermissionsAction().then(res => setPermissions((res as any)?.data || []));
   }, []);
 
   return (

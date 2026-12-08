@@ -2,6 +2,7 @@
 import { fetchApi } from '@/lib/api/client';
 import { toActionResult } from '@/lib/api/action-result';
 import { revalidatePath } from 'next/cache';
+import { API_PAGE_LIMIT, collectPages } from './collect-pages';
 
 export async function getUsersAction(query: string) { return fetchApi<any>('/users?' + query); }
 export async function createUserAction(data: any) {
@@ -60,6 +61,11 @@ export async function createCustomRoleAction(data: any) { const res = await fetc
 export async function updateRolePermissionAction(roleId: string, action: 'ADD' | 'REMOVE', permissionId: string) { const res = await fetchApi<any>('/roles/' + roleId + '/permissions', { method: 'PATCH', body: JSON.stringify({ action, permissionId }) }); revalidatePath('/settings/roles'); return res; }
 
 export async function getPermissionsAction(query: string) { return fetchApi<any>('/permissions?' + query); }
+/** Every permission, page by page: the API returns at most 100 at a time and there are more than that. */
+export async function getAllPermissionsAction() {
+  const data = await collectPages((cursor) => fetchApi<any>(`/permissions?limit=${API_PAGE_LIMIT}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`));
+  return { data };
+}
 export async function delegatePermissionAction(userId: string, permissionId: string) { const res = await fetchApi<any>('/users/' + userId + '/permissions', { method: 'POST', body: JSON.stringify({ permissionId }) }); revalidatePath('/settings/delegations'); return res; }
 export async function revokeDelegationAction(userId: string, grantId: string) { const res = await fetchApi<any>('/users/' + userId + '/permissions/' + grantId, { method: 'DELETE' }); revalidatePath('/settings/delegations'); return res; }
 

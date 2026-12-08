@@ -1,6 +1,6 @@
 "use client";
 import * as React from 'react';
-import { getUsersAction, getPermissionsAction, delegatePermissionAction, revokeDelegationAction } from '../actions';
+import { getUsersAction, getAllPermissionsAction, delegatePermissionAction, revokeDelegationAction } from '../actions';
 import { Card } from '@/components/ui/Card';
 import { Table, TableHeader, TableHead, TableBody, TableRow, TableCell } from '@/components/ui/Table';
 import { Button } from '@/components/ui/Button';
@@ -21,7 +21,7 @@ export default function DelegationsPage() {
   const load = async () => {
     try {
       const uRes = await getUsersAction('limit=100');
-      const pRes = await getPermissionsAction('limit=1000');
+      const pRes = await getAllPermissionsAction();
       setUsers((uRes as any)?.data || []);
       setPermissions((pRes as any)?.data || []);
     } catch (e) {
