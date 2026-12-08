@@ -1,4 +1,4 @@
-import { LOW_DAYS, PaymentFacts, daysBetween, rateFromQuotation, runOutOf, summarizePayment } from './student-payment';
+import { LOW_DAYS, PaymentFacts, collectionAsPayment, daysBetween, rateFromQuotation, runOutOf, summarizePayment } from './student-payment';
 
 const TODAY = '2026-12-07';
 const cls = (date: string, minutes = 60, kind: 'WAITING' | 'SCHEDULED' = 'SCHEDULED') => ({ date, minutes, kind });
@@ -121,5 +121,35 @@ describe('what is still owed', () => {
   });
   it('measures days between school days', () => {
     expect(daysBetween('2026-12-07', '2026-12-21')).toBe(14);
+  });
+});
+
+describe('money verified in the Finance module (collections) counts as paid', () => {
+  const collection = (over: Partial<Parameters<typeof collectionAsPayment>[0]> = {}) => ({
+    id: 'c1', businessId: 'COL-0001', amount: '2000.00', status: 'POSTED', collectedAt: new Date('2026-11-20T00:00:00Z'), refunds: [], ...over,
+  });
+
+  it('shows a posted collection as a successful payment on the day it was collected', () => {
+    expect(collectionAsPayment(collection())).toEqual({ id: 'c1', businessId: 'COL-0001', amount: 2000, status: 'SUCCESS', receivedAt: '2026-11-20', refundedAmount: 0 });
+  });
+
+  it('counts a reversed collection for nothing', () => {
+    expect(collectionAsPayment(collection({ status: 'REVERSED' })).status).toBe('REVERSED');
+  });
+
+  it('takes off a refund only once Finance has paid it out, and never more than was approved', () => {
+    const refunds = [
+      { status: 'APPROVED', amount: '300.00', expense: { amountPaid: '300.00' } }, // paid out: counts
+      { status: 'APPROVED', amount: '200.00', expense: { amountPaid: '0.00' } }, // approved, not paid yet: 0
+      { status: 'APPROVED', amount: '100.00', expense: { amountPaid: '150.00' } }, // capped at what was approved
+      { status: 'REQUESTED', amount: '500.00', expense: null }, // only asked for: 0
+    ];
+    expect(collectionAsPayment(collection({ refunds })).refundedAmount).toBe(400);
+  });
+
+  it('is added to what the card shows as paid, next to older payments', () => {
+    const base = facts();
+    const withFinance = facts({ invoices: [{ ...base.invoices[0], payments: [...base.invoices[0].payments, collectionAsPayment(collection({ amount: '500.00' }))] }] });
+    expect(summarizePayment(withFinance).paid).toBe(summarizePayment(base).paid + 500);
   });
 });

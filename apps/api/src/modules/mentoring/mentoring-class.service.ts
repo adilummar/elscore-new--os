@@ -802,7 +802,11 @@ export class MentoringClassService {
       if (!why) throw new BadRequestException('Say why the verified time is being corrected.');
       if (n === session.verifiedMinutes) throw new ConflictException('That is already the verified time.');
       const record = session.tutorClassRecordId ? await tx.tutorClassRecord.findUnique({ where: { id: session.tutorClassRecordId } }) : null;
-      const taken = record ? await tx.tutorPayableItem.findFirst({ where: { classRecordId: record.id, payableRun: { status: { in: ['DRAFT', 'FINALIZED'] } } } }) : null;
+      // Taken means a payment already holds this class: an HR tutor payable run or a Finance tutor payment statement.
+      const taken = record
+        ? ((await tx.tutorPayableItem.findFirst({ where: { classRecordId: record.id, payableRun: { status: { in: ['DRAFT', 'FINALIZED'] } } } })) ??
+          (await tx.tutorPaymentLine.findFirst({ where: { classRecordId: record.id, active: true } })))
+        : null;
       let applied = false;
       if (record && !taken) {
         await tx.tutorClassRecord.update({ where: { id: record.id }, data: { workedMinutes: n, isCorrected: true, correctionReason: why, isPayrollReady: n > 0 } });

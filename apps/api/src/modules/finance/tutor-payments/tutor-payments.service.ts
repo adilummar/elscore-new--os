@@ -46,6 +46,8 @@ export class TutorPaymentsService {
         scheduledStart: { lt: end },
         ...(tutorUserId ? { tutorId: tutorUserId } : {}),
         paymentLines: { none: { active: true } },
+        // A class already in a live HR tutor payable run is paid there, never here as well.
+        payableItems: { none: { payableRun: { status: { in: ['DRAFT', 'FINALIZED'] } } } },
       },
       orderBy: { scheduledStart: 'asc' },
     });
@@ -209,6 +211,13 @@ export class TutorPaymentsService {
       const noRate = await tx.tutorPaymentLine.count({ where: { statementId: id, active: true, issue: TutorLineIssue.NO_RATE } });
       if (noRate > 0) throw new BadRequestException(`${noRate} class${noRate === 1 ? ' has' : 'es have'} no rate on record. Ask Tutor HR to set the rate, then refresh the statement.`);
       if (statement.totalAmount.lte(0)) throw new BadRequestException('There is nothing payable on this statement');
+
+      // HR may have put one of these classes in a tutor payable run after this statement was prepared. It is paid only once.
+      const inHrRun = await tx.tutorPaymentLine.findFirst({
+        where: { statementId: id, active: true, classRecord: { payableItems: { some: { payableRun: { status: { in: ['DRAFT', 'FINALIZED'] } } } } } },
+        include: { classRecord: { select: { businessId: true } } },
+      });
+      if (inHrRun) throw new ConflictException(`Class ${inHrRun.classRecord.businessId} is already in an HR tutor payable run. Refresh this statement to leave it out, then finalize.`);
 
       const names = await this.directory.displayNames([statement.tutorUserId]);
       const tutorName = names.get(statement.tutorUserId) ?? 'Tutor';

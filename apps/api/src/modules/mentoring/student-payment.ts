@@ -109,6 +109,32 @@ export function runOutOf(remainingAfterWaiting: number, expected: PaymentFacts['
   return { kind: 'BEYOND', coveredUntil: horizonEnd, classesCovered: covered, estimatedEnd };
 }
 
+/**
+ * A payment verified in the Finance module (a collection) in the same shape as a payment, so the card counts it.
+ * A reversed collection counts for nothing. A refund counts once Finance has actually paid it out (its expense
+ * has been paid), and never for more than was approved.
+ */
+export function collectionAsPayment(c: {
+  id: string;
+  businessId: string;
+  amount: unknown;
+  status: string;
+  collectedAt: Date;
+  refunds: Array<{ status: string; amount: unknown; expense: { amountPaid: unknown } | null }>;
+}): PaymentFacts['invoices'][number]['payments'][number] {
+  return {
+    id: c.id,
+    businessId: c.businessId,
+    amount: num(c.amount),
+    status: c.status === 'POSTED' ? 'SUCCESS' : 'REVERSED',
+    receivedAt: c.collectedAt.toISOString().slice(0, 10),
+    refundedAmount: c.refunds
+      // A refund whose expense is not paid yet has not given any money back.
+      .filter((r) => r.status === 'APPROVED' && r.expense)
+      .reduce((sum, r) => sum + Math.min(num(r.amount), num(r.expense?.amountPaid)), 0),
+  };
+}
+
 export function summarizePayment(f: PaymentFacts): PaymentSummary {
   const live = f.invoices.filter((i) => ['ISSUED', 'PARTIALLY_PAID', 'PAID', 'OVERPAID'].includes(i.status));
   const payments = live.flatMap((i) => i.payments);

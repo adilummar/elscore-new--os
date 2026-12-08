@@ -104,6 +104,9 @@ describe('TutorPayableService (HR Phase 3)', () => {
       tutorClassRecord: {
         findMany: jest.fn(),
       },
+      tutorPaymentLine: {
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
     };
 
     audit = {
@@ -217,6 +220,26 @@ describe('TutorPayableService (HR Phase 3)', () => {
       await expect(
         service.createDraftRun({ periodStart: '2026-10-15', periodEnd: '2026-11-15' }, 'finance-head-1'),
       ).rejects.toThrow(ConflictException);
+    });
+
+    it('leaves out classes that are already on a live Finance tutor payment statement', async () => {
+      prisma.tutorPayableRun.findFirst.mockResolvedValue(null);
+      prisma.tutorClassRecord.findMany.mockResolvedValue([]);
+
+      await expect(
+        service.createDraftRun({ periodStart: '2026-10-01', periodEnd: '2026-10-31' }, 'finance-head-1'),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.tutorClassRecord.findMany.mock.calls[0][0].where.paymentLines).toEqual({ none: { active: true } });
+    });
+
+    it('leaves out classes that are already on a live Finance tutor payment statement', async () => {
+      prisma.tutorPayableRun.findFirst.mockResolvedValue(null);
+      prisma.tutorClassRecord.findMany.mockResolvedValue([]);
+
+      await expect(
+        service.createDraftRun({ periodStart: '2026-10-01', periodEnd: '2026-10-31' }, 'finance-head-1'),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.tutorClassRecord.findMany.mock.calls[0][0].where.paymentLines).toEqual({ none: { active: true } });
     });
 
     it('rejects when no eligible class records are found', async () => {
@@ -337,6 +360,26 @@ describe('TutorPayableService (HR Phase 3)', () => {
       await expect(service.finalizeRun('payable-run-1', 'finance-head-1')).rejects.toThrow(
         ConflictException,
       );
+    });
+
+    it('rejects finalization if a class was put on a Finance tutor payment statement after the draft was made', async () => {
+      prisma.tutorPayableRun.findUnique.mockResolvedValue({
+        id: 'payable-run-1',
+        periodStart: '2026-10-01',
+        periodEnd: '2026-10-31',
+        status: PayrollRunStatus.DRAFT,
+        items: [{ id: 'item-1', classRecordId: 'class-rec-1' }],
+      });
+      prisma.tutorPayableRun.findFirst.mockResolvedValue(null);
+      prisma.tutorPayableItem.findFirst.mockResolvedValue(null);
+      prisma.tutorPaymentLine.findFirst.mockResolvedValue({
+        id: 'line-1',
+        classRecord: { businessId: 'TCR-0001' },
+        statement: { businessId: 'TPS-0004' },
+      });
+
+      await expect(service.finalizeRun('payable-run-1', 'finance-head-1')).rejects.toThrow(/TPS-0004/);
+      expect(prisma.tutorPayableRun.update).not.toHaveBeenCalled();
     });
   });
 

@@ -14,7 +14,7 @@ import { MentoringTutorService } from './mentoring-tutor.service';
 import {
   Balance, CONSUMPTION_FILTERS, ConsumptionFilter, DERIVED_SORTS, LIST_SORTS, ListSort, allocatedMinutes, balanceOf, classTone, compareNullable, consumptionBand, countClasses, monthWindow,
 } from './student-hub';
-import { PaymentFacts, PaymentSummary, rateFromQuotation, summarizePayment } from './student-payment';
+import { collectionAsPayment, PaymentFacts, PaymentSummary, rateFromQuotation, summarizePayment } from './student-payment';
 
 const PAGE_MAX = 100;
 /** The window the "next class", "next exam" and "next meeting" columns look into. */
@@ -390,7 +390,8 @@ export class MentoringStudentHubService {
     const [invoices, quotation, verified] = await Promise.all([
       this.db.invoice.findMany({
         where: { studentId: a.studentId, status: { in: ['ISSUED', 'PARTIALLY_PAID', 'PAID', 'OVERPAID'] } },
-        include: { lineItems: true, installments: true, payments: { include: { refunds: true } } },
+        // Money verified in the Finance module is stored as collections, not payments, so both are read.
+        include: { lineItems: true, installments: true, payments: { include: { refunds: true } }, collections: { include: { refunds: { include: { expense: { select: { amountPaid: true } } } } } } },
         orderBy: { createdAt: 'asc' },
       }),
       this.db.quotation.findFirst({ where: { studentId: a.studentId, status: 'GENERATED' }, orderBy: { createdAt: 'desc' }, include: { lineItems: true } }),
@@ -422,7 +423,10 @@ export class MentoringStudentHubService {
         status: i.status,
         total: Number(i.total),
         registrationFee: i.lineItems.filter((l) => l.type === 'REGISTRATION_FEE').reduce((sum, l) => sum + Number(l.totalAmount), 0),
-        payments: i.payments.map((p) => ({ id: p.id, businessId: p.businessId, amount: Number(p.amount), status: p.status, receivedAt: p.receivedAt.toISOString().slice(0, 10), refundedAmount: p.refunds.filter((r) => r.status === 'EXECUTED').reduce((sum, r) => sum + Number(r.amount), 0) })),
+        payments: [
+          ...i.payments.map((p) => ({ id: p.id, businessId: p.businessId, amount: Number(p.amount), status: p.status, receivedAt: p.receivedAt.toISOString().slice(0, 10), refundedAmount: p.refunds.filter((r) => r.status === 'EXECUTED').reduce((sum, r) => sum + Number(r.amount), 0) })),
+          ...i.collections.map(collectionAsPayment),
+        ],
         installments: i.installments.map((x) => ({ sequence: x.sequence, amount: Number(x.amount), amountPaid: Number(x.amountPaid), dueDate: x.dueDate.toISOString().slice(0, 10), status: x.status })),
       })),
       hourlyRate: rate?.rate ?? null,

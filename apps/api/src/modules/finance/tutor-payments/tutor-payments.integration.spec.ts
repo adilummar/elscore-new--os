@@ -178,6 +178,56 @@ describeDb('Tutor payments (real database)', () => {
     });
   });
 
+  describe('one class, one payment (HR tutor payables and Finance tutor payments)', () => {
+    /** Puts a class into an HR tutor payable run with the given status, as HR's Payroll & Payables would. */
+    const intoHrRun = async (tutorId: string, classRecordId: string, status: 'DRAFT' | 'FINALIZED' | 'CANCELLED') => {
+      const department = (await prisma.department.upsert({ where: { code: 'TUTOR_PAY_IT' }, create: { code: 'TUTOR_PAY_IT', name: 'Tutor pay test' }, update: {} })).id;
+      const employee = await prisma.employee.findUnique({ where: { userId: tutorId } })
+        ?? (await prisma.employee.create({ data: { businessId: `EMP-${run}-${++seq}`, userId: tutorId, departmentId: department, firstName: 'Tutor', lastName: 'Tester' } }));
+      const profile = await prisma.tutorProfile.upsert({ where: { employeeId: employee.id }, create: { employeeId: employee.id }, update: {} });
+      // Only one finalized HR run may exist per period, so each test run uses its own period label.
+      const hrRun = await prisma.tutorPayableRun.create({ data: { businessId: `TPR-${run}-${++seq}`, periodStart: `2026-03-01#${run}-${seq}`, periodEnd: '2026-03-31', status, createdByUserId: preparer } });
+      await prisma.tutorPayableItem.create({
+        data: { payableRunId: hrRun.id, tutorId, tutorProfileId: profile.id, classRecordId, classDate: new Date('2026-03-05'), workedMinutes: 60, hourlyRate: 50, amount: 50 },
+      });
+      return hrRun;
+    };
+
+    it('leaves out a class that HR has already put in a live tutor payable run', async () => {
+      const tutor = await newUser('tutor-hr');
+      const inHr = await classFor(tutor, '2026-03-05');
+      await classFor(tutor, '2026-03-06');
+      await intoHrRun(tutor, inHr.id, 'DRAFT');
+
+      const result = await payments.prepare({ period: '2026-03', tutorUserId: tutor }, preparer);
+      expect(result).toMatchObject({ statementsCreated: 1, classesAdded: 1 });
+      expect(await prisma.tutorPaymentLine.count({ where: { classRecordId: inHr.id } })).toBe(0);
+    });
+
+    it('counts a class again once the HR run holding it is cancelled', async () => {
+      const tutor = await newUser('tutor-hr-cancel');
+      const c = await classFor(tutor, '2026-03-07');
+      await intoHrRun(tutor, c.id, 'CANCELLED');
+      expect(await payments.prepare({ period: '2026-03', tutorUserId: tutor }, preparer)).toMatchObject({ classesAdded: 1 });
+    });
+
+    it('refuses to finalize a statement if HR took one of its classes after it was prepared, until it is refreshed', async () => {
+      const tutor = await newUser('tutor-hr-late');
+      const taken = await classFor(tutor, '2026-03-08');
+      await classFor(tutor, '2026-03-09');
+      await payments.prepare({ period: '2026-03', tutorUserId: tutor }, preparer);
+      const statement = (await payments.list({ period: '2026-03' })).data.find((s) => s.tutorUserId === tutor)!;
+
+      await intoHrRun(tutor, taken.id, 'FINALIZED');
+      await expect(payments.finalize(statement.id, reviewer)).rejects.toThrow(/HR tutor payable run/);
+
+      await payments.refresh(statement.id, preparer);
+      expect((await live(statement.id)).eligibleAmount.toFixed(2)).toBe('50.00');
+      await payments.finalize(statement.id, reviewer);
+      expect((await live(statement.id)).status).toBe('FINALIZED');
+    });
+  });
+
   describe('late classes and cancellation', () => {
     it('carries a class verified after finalization into the next month, and frees classes when a statement is cancelled', async () => {
       const tutor = await newUser('tutor');

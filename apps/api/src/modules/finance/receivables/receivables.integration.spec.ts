@@ -272,6 +272,53 @@ describeDb('Receivables and Student Accounts (real database)', () => {
       expect(await alertsFor(student.id)).toHaveLength(0);
     });
 
+    it('counts Mentoring classes the Mentor verified, once each, alongside regular classes', async () => {
+      const student = await newStudent('Mentoring');
+      await newBill(student.id, { hoursPurchased: 10 });
+      await classWith(student.id, 60); // a regular class: 1h
+
+      // A Mentoring student: classes are verified by the Mentor, with no attendance rows.
+      const handover = await prisma.enrollmentHandover.create({
+        data: { leadId: student.leadId, studentId: student.id, sourceSnapshot: {}, transferredFields: [], missingFields: [], triggeredByUserId: admin },
+      });
+      const activation = await prisma.mentoringActivation.create({ data: { leadId: student.leadId, studentId: student.id, handoverId: handover.id } });
+      const subject = await prisma.subject.create({ data: { code: `MATH_${run}_${++seq}`, name: `Maths ${run} ${seq}` } });
+      const departmentId = (await prisma.department.upsert({ where: { code: 'RECV_IT' }, create: { code: 'RECV_IT', name: 'Receivables test' }, update: {} })).id;
+      const tutorUser = await newUser('mentoring-tutor', []);
+      const employee = await prisma.employee.create({ data: { businessId: `EMP-${run}-${++seq}`, userId: tutorUser, departmentId, firstName: 'Tutor', lastName: 'Test' } });
+      const tutorProfileId = (await prisma.tutorProfile.create({ data: { employeeId: employee.id } })).id;
+      const assignment = await prisma.mentoringTutorAssignment.create({
+        data: { activationId: activation.id, subjectId: subject.id, tutorProfileId, scheduleSnapshot: {}, assignedByUserId: admin },
+      });
+      const session = (day: string, status: 'VERIFIED' | 'SCHEDULED', verifiedMinutes: number | null) =>
+        prisma.mentoringClassSession.create({
+          data: {
+            activationId: activation.id, assignmentId: assignment.id, subjectId: subject.id, tutorProfileId, tutorUserId: admin,
+            originalDate: new Date(day), originalStartMinute: 600, date: new Date(day), startMinute: 600, endMinute: 690, status, verifiedMinutes,
+            ...(status === 'VERIFIED' ? { verifiedAt: new Date(`${day}T12:00:00Z`), verifiedByUserId: admin } : {}),
+          },
+        });
+      const recordFor = (sessionId: string, minutes: number) =>
+        prisma.tutorClassRecord.create({
+          data: { businessId: `TCR-${run}-${++seq}`, sessionId, tutorId: admin, status: 'VERIFIED', scheduledStart: new Date('2026-11-11T10:00:00Z'), scheduledEnd: new Date(Date.parse('2026-11-11T10:00:00Z') + minutes * 60_000), workedMinutes: minutes },
+        });
+
+      // As in real use: the Mentor's verification makes a class record for tutor pay, and no attendance.
+      const verified = await session('2026-11-11', 'VERIFIED', 90); // 1.5h counted
+      await recordFor(verified.id, 90);
+      await session('2026-11-12', 'VERIFIED', 0); // pay cancelled by the Mentor: nothing used
+      await session('2026-11-13', 'SCHEDULED', null); // not held yet: not counted
+
+      // Even if a Mentoring class also had an attendance row, it is counted once, from the Mentor's minutes.
+      const both = await session('2026-11-14', 'VERIFIED', 60); // 1h counted once
+      const bothRecord = await recordFor(both.id, 60);
+      await prisma.studentAttendance.create({ data: { businessId: `STA-${run}-${++seq}`, sessionId: both.id, studentId: student.id, tutorClassRecId: bothRecord.id, status: 'PRESENT', markedByUserId: admin } });
+
+      // 1h regular + 1.5h + 1h Mentoring. Before the fix this showed 2h (the Mentoring classes were missed).
+      const account = await accounts.get(student.id);
+      expect(account.hours).toMatchObject({ purchased: '10.00', consumed: '3.50', remaining: '6.50' });
+    });
+
     it('alerts once when hours hit zero, then again for negative and missing bill, never repeatedly', async () => {
       const student = await newStudent('Alerts');
       await newBill(student.id, { hoursPurchased: 4 });

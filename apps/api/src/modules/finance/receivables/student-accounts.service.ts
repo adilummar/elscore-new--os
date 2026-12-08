@@ -67,7 +67,10 @@ export class StudentAccountsService {
     const result = new Map<string, HoursSummary>();
     if (studentIds.length === 0) return result;
 
-    const [bought, used, exceptions, additional] = await Promise.all([
+    // Hours used come from two places: regular classes (student attendance on a verified class record) and Mentoring
+    // classes (the minutes the Mentor verified). A Mentoring class has no attendance rows, and any class record that
+    // belongs to a Mentoring session is left out of the first query, so no class is ever counted twice.
+    const [bought, used, mentoringUsed, exceptions, additional] = await Promise.all([
       db.invoice.groupBy({
         by: ['studentId'],
         where: { studentId: { in: studentIds }, billType: { not: null }, status: { not: InvoiceStatus.VOIDED }, hoursPurchased: { not: null } },
@@ -86,7 +89,16 @@ export class StudentAccountsService {
         WHERE tcr."status" = 'VERIFIED'
           AND sa."status" IN ('PRESENT', 'LATE')
           AND sa."student_id" IN (${Prisma.join(studentIds)})
+          AND NOT EXISTS (SELECT 1 FROM "mentoring_class_sessions" mcs WHERE mcs."id" = tcr."session_id")
         GROUP BY sa."student_id"`,
+      db.$queryRaw<Array<{ studentId: string; minutes: number | null }>>`
+        SELECT ma."student_id" AS "studentId", SUM(mcs."verified_minutes")::float8 AS "minutes"
+        FROM "mentoring_class_sessions" mcs
+        JOIN "mentoring_activations" ma ON ma."id" = mcs."activation_id"
+        WHERE mcs."status" = 'VERIFIED'
+          AND mcs."verified_minutes" > 0
+          AND ma."student_id" IN (${Prisma.join(studentIds)})
+        GROUP BY ma."student_id"`,
       db.hourException.groupBy({ by: ['studentId'], where: { studentId: { in: studentIds } }, _sum: { hours: true } }),
       db.invoice.groupBy({
         by: ['studentId'],
@@ -96,7 +108,9 @@ export class StudentAccountsService {
     ]);
 
     const boughtMap = new Map(bought.map((b) => [b.studentId, b._sum.hoursPurchased ?? ZERO]));
-    const usedMap = new Map(used.map((u) => [u.studentId, new Prisma.Decimal(((u.minutes ?? 0) / 60).toFixed(2))]));
+    const minutesUsed = new Map<string, number>();
+    for (const u of [...used, ...mentoringUsed]) minutesUsed.set(u.studentId, (minutesUsed.get(u.studentId) ?? 0) + (u.minutes ?? 0));
+    const usedMap = new Map([...minutesUsed].map(([id, minutes]) => [id, new Prisma.Decimal((minutes / 60).toFixed(2))]));
     const excMap = new Map(exceptions.map((e) => [e.studentId, e._sum.hours ?? ZERO]));
     const additionalSet = new Set(additional.map((a) => a.studentId));
     for (const id of studentIds) {

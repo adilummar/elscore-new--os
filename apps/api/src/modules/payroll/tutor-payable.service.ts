@@ -96,6 +96,8 @@ export class TutorPayableService {
               },
             },
           },
+          // A class already on a live Finance tutor payment statement is paid there, never here as well.
+          paymentLines: { none: { active: true } },
         },
         include: {
           tutor: {
@@ -418,6 +420,17 @@ export class TutorPayableService {
         if (conflictingItem) {
           throw new ConflictException(
             `Cannot finalize run: class record ${conflictingItem.classRecord.businessId} has already been finalized in tutor payable run ${conflictingItem.payableRun.businessId}`,
+          );
+        }
+
+        // 4. A class may also have been taken by Finance (Tutor Payments) after this draft was made. It is paid only once.
+        const onFinanceStatement = await tx.tutorPaymentLine.findFirst({
+          where: { classRecordId: { in: classRecordIds }, active: true },
+          include: { statement: { select: { businessId: true } }, classRecord: { select: { businessId: true } } },
+        });
+        if (onFinanceStatement) {
+          throw new ConflictException(
+            `Cannot finalize run: class record ${onFinanceStatement.classRecord.businessId} is already on Finance tutor payment statement ${onFinanceStatement.statement.businessId}. Cancel this run and create it again to leave that class out.`,
           );
         }
       }
