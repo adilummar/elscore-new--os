@@ -6,6 +6,11 @@ import {
   DollarSign,
   Award,
   GraduationCap,
+  BookOpen,
+  CalendarClock,
+  Clock,
+  ClipboardEdit,
+  Calendar,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -112,6 +117,38 @@ export function getHrSubItems(
   return items;
 }
 
+export interface PersonalNavItem {
+  name: string;
+  href: string;
+  icon: LucideIcon;
+}
+
+/**
+ * The everyday links a person uses for their own work: their classes, their hours, their attendance and leave.
+ * Each link shows only when the page behind it would open for this user, so nobody is sent to a permission error.
+ */
+export function getPersonalNavItems(hasPermission: (perm: string) => boolean): PersonalNavItem[] {
+  const items: PersonalNavItem[] = [];
+  if (hasPermission('tutor.portal.read')) {
+    items.push({ name: 'My classes', href: '/tutor-portal', icon: BookOpen });
+  }
+  if (hasPermission('tutor.self.update')) {
+    items.push({ name: 'My availability', href: '/tutor-availability', icon: CalendarClock });
+  }
+  // The Attendance page shows a person's own record, and the team view to those who may see it.
+  if (['attendance.read.own', 'attendance.action.own', 'attendance.read.team', 'employee.read-all', 'analytics.ceo.read'].some(hasPermission)) {
+    items.push({ name: 'Attendance', href: '/attendance', icon: Clock });
+  }
+  // Corrections to the team's punches are made on their own page, which needs the team list and the right to correct.
+  if (hasPermission('attendance.correct') && hasPermission('attendance.read.team')) {
+    items.push({ name: 'Attendance corrections', href: '/attendance/management', icon: ClipboardEdit });
+  }
+  if (hasPermission('leave.request.own') || hasPermission('leave.read.all')) {
+    items.push({ name: 'Leaves', href: '/leaves', icon: Calendar });
+  }
+  return items;
+}
+
 export const HR_ROUTES = [
   '/settings/employees',
   '/employees',
@@ -140,6 +177,10 @@ export function isNavItemActive(itemHref: string, pathname?: string | null): boo
   if (!pathname) return false;
   if (itemHref === '/settings') {
     return pathname === '/settings' || (pathname.startsWith('/settings/') && !isHrRouteActive(pathname));
+  }
+  // Attendance corrections has its own link, so it does not also light up Attendance.
+  if (itemHref === '/attendance' && (pathname === '/attendance/management' || pathname.startsWith('/attendance/management/'))) {
+    return false;
   }
   return pathname === itemHref || pathname.startsWith(itemHref + '/');
 }

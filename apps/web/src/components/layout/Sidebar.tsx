@@ -12,8 +12,6 @@ import {
   BarChart3,
   Settings,
   LogOut,
-  Clock,
-  Calendar,
   Briefcase,
   GraduationCap,
   ChevronDown,
@@ -22,7 +20,7 @@ import {
 } from "lucide-react";
 import { logout } from "@/lib/api/auth";
 import { usePermissions } from "@/components/providers/AuthProvider";
-import { getHrSubItems, isHrRouteActive, isNavItemActive } from "./sidebar-navigation";
+import { getHrSubItems, getPersonalNavItems, isHrRouteActive, isNavItemActive } from "./sidebar-navigation";
 import { MentoringNav } from "./MentoringNav";
 
 export function Sidebar({ user }: { user: any }) {
@@ -56,8 +54,7 @@ export function Sidebar({ user }: { user: any }) {
     { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   ];
   const afterMentoringNavItems = [
-    { name: "Attendance", href: "/attendance", icon: Clock },
-    ...(hasPermission("leave.request.own") || hasPermission("leave.read.all") ? [{ name: "Leaves", href: "/leaves", icon: Calendar }] : []),
+    ...getPersonalNavItems(hasPermission),
     ...(hasPermission("attendance.read.team") || hasPermission("employee.read-all") ? [{ name: "Staffs", href: "/staffs", icon: Users }] : []),
   ];
 

@@ -1,4 +1,4 @@
-import { getHrSubItems, isHrRouteActive, isNavItemActive, HR_ROUTES } from './sidebar-navigation';
+import { getHrSubItems, getPersonalNavItems, isHrRouteActive, isNavItemActive, HR_ROUTES } from './sidebar-navigation';
 
 describe('sidebar-navigation', () => {
   describe('getHrSubItems', () => {
@@ -193,6 +193,36 @@ describe('sidebar-navigation', () => {
       expect(isNavItemActive('/settings', null)).toBe(false);
       expect(isNavItemActive('/settings', undefined)).toBe(false);
       expect(isNavItemActive('/settings', '')).toBe(false);
+    });
+
+    it('lights Attendance corrections, not Attendance, on the corrections page', () => {
+      expect(isNavItemActive('/attendance', '/attendance/management')).toBe(false);
+      expect(isNavItemActive('/attendance/management', '/attendance/management')).toBe(true);
+      expect(isNavItemActive('/attendance', '/attendance')).toBe(true);
+    });
+  });
+
+  describe('getPersonalNavItems', () => {
+    const itemsFor = (perms: string[]) => getPersonalNavItems((p) => perms.includes(p)).map((i) => i.name);
+
+    it('gives a tutor their classes and working hours, and no Attendance link they cannot open', () => {
+      // The tutor role on staging, as granted today.
+      const tutor = ['attendance.student.mark', 'attendance.student.read', 'attendance.tutor.mark', 'attendance.tutor.read', 'demo.complete', 'demo.read_assigned', 'department.read', 'performance.read.own', 'performance.review.acknowledge', 'tutor.portal.read', 'tutor.profile.read', 'tutor.self.update'];
+      expect(itemsFor(tutor)).toEqual(['My classes', 'My availability']);
+    });
+
+    it('hides Attendance from a Mentor, who has no own-attendance permission', () => {
+      expect(itemsFor(['attendance.tutor.read', 'attendance.tutor.verify', 'mentoring.student.read-assigned', 'performance.read.own'])).toEqual([]);
+    });
+
+    it('shows Attendance and Leaves to staff who mark their own attendance', () => {
+      expect(itemsFor(['attendance.action.own', 'attendance.read.own', 'leave.request.own'])).toEqual(['Attendance', 'Leaves']);
+    });
+
+    it('shows Attendance corrections only to those who can see the team and correct it', () => {
+      expect(itemsFor(['attendance.read.team', 'attendance.correct'])).toEqual(['Attendance', 'Attendance corrections']);
+      expect(itemsFor(['attendance.read.team'])).toEqual(['Attendance']);
+      expect(itemsFor(['attendance.correct'])).toEqual([]);
     });
   });
 });

@@ -2490,6 +2490,11 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   ],
 };
 
+// The Finance Head runs the Finance module, so it holds every finance permission the Finance Manager holds.
+ROLE_PERMISSIONS.FINANCE_HEAD = [
+  ...new Set([...ROLE_PERMISSIONS.FINANCE_HEAD, ...ROLE_PERMISSIONS.FINANCE_MANAGER.filter((p) => p.startsWith('finance.'))]),
+];
+
 // =============================================================================
 // ID SEQUENCES
 // =============================================================================
