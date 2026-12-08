@@ -15,6 +15,8 @@ export async function GET(_request: NextRequest, { params }: { params: { id: str
   try {
     const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
     if (godViewUserId) headers['X-God-View-Target'] = godViewUserId;
+
+    else if (cookieStore.get('activeRole')?.value) headers['X-Active-Role'] = cookieStore.get('activeRole')!.value;
     const res = await fetch(`${BASE_URL}/finance/documents/${params.id}`, { headers });
     if (!res.ok) return new NextResponse(res.status === 404 ? 'File not found' : `Could not open the file (${res.status})`, { status: res.status });
 

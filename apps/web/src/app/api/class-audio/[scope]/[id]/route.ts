@@ -23,6 +23,8 @@ export async function GET(request: NextRequest, { params }: { params: { scope: s
     const godViewUserId = cookies().get('godViewUserId')?.value;
     const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
     if (godViewUserId) headers['X-God-View-Target'] = godViewUserId;
+
+    else if (cookies().get('activeRole')?.value) headers['X-Active-Role'] = cookies().get('activeRole')!.value;
     const range = request.headers.get('range');
     if (range && RANGE.test(range.trim())) headers.Range = range.trim();
     const res = await fetch(`${resolveServerApiUrl()}${base}/${params.id}`, { method: 'GET', headers });

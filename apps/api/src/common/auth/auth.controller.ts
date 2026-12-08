@@ -14,7 +14,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request as ExpressRequest } from 'express';
 
 import { PrismaService } from '../prisma/prisma.service';
-import { RbacService } from '../rbac/rbac.service';
+import { activeRoleFor, RbacService } from '../rbac/rbac.service';
 import { AuditService } from '../audit/audit.service';
 
 import { AuthService, ValidatedUser } from './auth.service';
@@ -99,15 +99,16 @@ export class AuthController {
   @ApiOperation({ summary: 'Get current authenticated user identity and permissions' })
   async me(@CurrentUser() user: RequestUser) {
     const permissionsSet = await this.rbacService.getPermissionsForUser(user.id);
-    const userRoles = await this.prisma.userRole.findMany({
-      where: { userId: user.id },
-      include: { role: true },
-    });
-    
+    const allRoles = await this.rbacService.getRoleCodesForUser(user.id);
+    // A person working in one of their roles is that role only, for every screen; allRoles still lists them all for the switch.
+    const activeRole = activeRoleFor(user.id) ?? null;
+
     return {
       id: user.id,
       email: user.email,
-      roles: userRoles.map((ur) => ur.role.code),
+      roles: activeRole ? [activeRole] : allRoles,
+      allRoles,
+      activeRole,
       permissions: Array.from(permissionsSet),
     };
   }

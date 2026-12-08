@@ -31,6 +31,7 @@ import { IdGeneratorModule } from './common/id-generator/id-generator.module';
 import { AppLoggerModule } from './common/logger/logger.module';
 import { PrismaModule } from './common/prisma/prisma.module';
 import { QueueModule } from './common/queue/queue.module';
+import { ActiveRoleGuard } from './common/rbac/active-role.guard';
 import { GodViewGuard } from './common/rbac/god-view.guard';
 import { RbacGuard } from './common/rbac/rbac.guard';
 import { RbacModule } from './common/rbac/rbac.module';
@@ -150,6 +151,10 @@ import { AuditMiddleware } from './common/audit/audit.middleware';
     {
       provide: APP_GUARD,
       useClass: GodViewGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: ActiveRoleGuard,
     },
     {
       provide: APP_GUARD,

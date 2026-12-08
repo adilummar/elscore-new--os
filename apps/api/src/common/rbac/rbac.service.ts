@@ -2,10 +2,34 @@ import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import type { Cache } from 'cache-manager';
 
+import { AuditContext } from '../audit/audit.context';
 import { PrismaService } from '../prisma/prisma.service';
 
 const RBAC_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const RBAC_CACHE_KEY = (userId: string) => `rbac:perms:${userId}`;
+
+/** A user's permissions as held: per role, and the direct grants apart. This is what the cache keeps. */
+export interface PermissionBreakdown {
+  byRole: Record<string, string[]>;
+  direct: string[];
+}
+
+/**
+ * The role a person chose to work in for this request, when it is theirs. Set by ActiveRoleGuard; absent means every role counts.
+ * It applies only to the person who chose it, so a lookup of another user's permissions is never narrowed.
+ */
+export function activeRoleFor(userId: string): string | undefined {
+  const active = AuditContext.getStore()?.activeRole;
+  return active && active.userId === userId ? active.role : undefined;
+}
+
+/** The permissions that count: those of the active role, or of every role, with the person's direct grants either way. */
+export function permissionsOf(breakdown: PermissionBreakdown, activeRole?: string): Set<string> {
+  const out = new Set<string>(breakdown.direct);
+  const roles = activeRole && breakdown.byRole[activeRole] ? [activeRole] : Object.keys(breakdown.byRole);
+  for (const role of roles) for (const p of breakdown.byRole[role]) out.add(p);
+  return out;
+}
 
 /**
  * RbacService — resolves a user's effective permissions.
@@ -73,14 +97,43 @@ export class RbacService {
    * is created or revoked for this user.
    */
   async getPermissionsForUser(userId: string): Promise<Set<string>> {
+    const activeRole = activeRoleFor(userId);
     const cacheKey = RBAC_CACHE_KEY(userId);
 
-    // Try cache first
-    const cached = await this.cache.get<string[]>(cacheKey).catch(() => null);
-    if (cached) {
+    // Try cache first. An older entry is a plain list of every permission: good enough unless one role is active.
+    const cached = await this.cache.get<string[] | PermissionBreakdown>(cacheKey).catch(() => null);
+    if (Array.isArray(cached) && !activeRole) {
       return new Set(cached);
     }
+    if (cached && !Array.isArray(cached)) {
+      return permissionsOf(cached, activeRole);
+    }
 
+    const breakdown = await this.loadBreakdown(userId);
+
+    // Cache the result (non-fatal on failure — will retry on next request)
+    await this.cache.set(cacheKey, breakdown, RBAC_CACHE_TTL_MS).catch((err: unknown) => {
+      this.logger.warn(
+        `[RBAC] Cache write failed for user ${userId}. Continuing without caching. Error: ${String(err)}`,
+      );
+    });
+
+    return permissionsOf(breakdown, activeRole);
+  }
+
+  /**
+   * The codes of every role the user holds, whatever role is active. A role with no permissions of its own is included.
+   */
+  async getRoleCodesForUser(userId: string): Promise<string[]> {
+    const cached = await this.cache.get<string[] | PermissionBreakdown>(RBAC_CACHE_KEY(userId)).catch(() => null);
+    if (cached && !Array.isArray(cached)) return Object.keys(cached.byRole);
+    const breakdown = await this.loadBreakdown(userId);
+    await this.cache.set(RBAC_CACHE_KEY(userId), breakdown, RBAC_CACHE_TTL_MS).catch(() => undefined);
+    return Object.keys(breakdown.byRole);
+  }
+
+  /** Every permission of the user, held per role, and the direct grants apart. */
+  private async loadBreakdown(userId: string): Promise<PermissionBreakdown> {
     // Source 1: role-based permissions
     const userRoles = await this.prisma.userRole.findMany({
       where: { userId },
@@ -95,30 +148,23 @@ export class RbacService {
       },
     });
 
-    const permissions = new Set<string>();
+    const byRole: Record<string, string[]> = {};
     for (const ur of userRoles) {
+      const code = (ur.role as { code?: string }).code ?? ur.roleId;
+      const held = new Set(byRole[code] ?? []);
       for (const rp of ur.role.permissions) {
-        permissions.add(rp.permission.code);
+        held.add(rp.permission.code);
       }
+      byRole[code] = Array.from(held);
     }
 
-    // Source 2: active direct grants (HR duty delegation)
+    // Source 2: active direct grants (HR duty delegation). They belong to the person, so they stay whichever role is active.
     const directGrants = await this.prisma.userPermission.findMany({
       where: { userId, revokedAt: null },
       include: { permission: true },
     });
-    for (const dg of directGrants) {
-      permissions.add(dg.permission.code);
-    }
 
-    // Cache the merged result (non-fatal on failure — will retry on next request)
-    await this.cache.set(cacheKey, Array.from(permissions), RBAC_CACHE_TTL_MS).catch((err: unknown) => {
-      this.logger.warn(
-        `[RBAC] Cache write failed for user ${userId}. Continuing without caching. Error: ${String(err)}`,
-      );
-    });
-
-    return permissions;
+    return { byRole, direct: directGrants.map((dg) => dg.permission.code) };
   }
 
   /**

@@ -14,6 +14,8 @@ export async function GET(_request: NextRequest, { params }: { params: { id: str
     const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
     if (godViewUserId) headers['X-God-View-Target'] = godViewUserId;
 
+    else if (cookieStore.get('activeRole')?.value) headers['X-Active-Role'] = cookieStore.get('activeRole')!.value;
+
     const res = await fetch(`${BASE_URL}/finance/receipts/${encodeURIComponent(params.id)}/pdf`, { headers });
     if (!res.ok) return new NextResponse(res.status === 404 ? 'Receipt not found' : `Could not create the PDF (${res.status})`, { status: res.status });
 

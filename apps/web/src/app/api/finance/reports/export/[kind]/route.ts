@@ -15,6 +15,8 @@ export async function GET(request: NextRequest, { params }: { params: { kind: st
   try {
     const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
     if (godViewUserId) headers['X-God-View-Target'] = godViewUserId;
+
+    else if (cookieStore.get('activeRole')?.value) headers['X-Active-Role'] = cookieStore.get('activeRole')!.value;
     const query = request.nextUrl.searchParams.toString();
     const res = await fetch(`${BASE_URL}/finance/reports/export/${params.kind}${query ? `?${query}` : ''}`, { headers });
     if (!res.ok) return new NextResponse(`Could not create the file (${res.status})`, { status: res.status });

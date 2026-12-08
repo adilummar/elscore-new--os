@@ -19,6 +19,8 @@ export async function POST(request: NextRequest) {
 
     const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
     if (godViewUserId) headers['X-God-View-Target'] = godViewUserId;
+
+    else if (cookieStore.get('activeRole')?.value) headers['X-Active-Role'] = cookieStore.get('activeRole')!.value;
     const res = await fetch(`${BASE_URL}/finance/documents`, { method: 'POST', headers, body });
     const data: unknown = await res.json().catch(() => ({ message: 'The file could not be uploaded' }));
     return NextResponse.json(data, { status: res.status });

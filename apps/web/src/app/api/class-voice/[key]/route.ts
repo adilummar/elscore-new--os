@@ -23,6 +23,8 @@ export async function POST(request: NextRequest, { params }: { params: { key: st
     const godViewUserId = cookies().get('godViewUserId')?.value;
     const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
     if (godViewUserId) headers['X-God-View-Target'] = godViewUserId;
+
+    else if (cookies().get('activeRole')?.value) headers['X-Active-Role'] = cookies().get('activeRole')!.value;
     const form = await request.formData();
     const file = form.get('file');
     if (!(file instanceof File)) return NextResponse.json({ message: 'Choose a recording first.' }, { status: 400 });

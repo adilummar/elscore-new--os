@@ -6,6 +6,7 @@ import { NotificationBell } from '@/components/layout/NotificationBell';
 import { BackButton } from '@/components/ui/BackButton';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { NavToggle } from './NavDrawer';
+import { RoleSwitcher } from './RoleSwitcher';
 
 /** MENTORING_HEAD becomes Mentoring Head. */
 export const roleLabel = (r: string) => r.toLowerCase().split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
@@ -34,6 +35,8 @@ export function TopHeader({ user }: { user: any }) {
             God View
           </button>
         )}
+
+        {!isInGodView && <RoleSwitcher roles={user?.allRoles ?? []} activeRole={user?.activeRole ?? null} label={roleLabel} />}
 
         <NotificationBell />
 

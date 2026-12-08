@@ -1,6 +1,8 @@
 import { cookies } from 'next/headers';
 import { unstable_noStore as noStore } from 'next/cache';
 
+import { ACTIVE_ROLE_COOKIE, ACTIVE_ROLE_HEADER } from '@/lib/rbac/active-role';
+
 import { ApiUrlNotConfiguredError, resolveServerApiUrl } from './server-api-url';
 
 export async function fetchApi<T>(endpoint: string, options: RequestInit & { skipGodView?: boolean } = {}): Promise<T> {
@@ -35,6 +37,12 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit & { ski
   // Propagate God View target to the backend for audit logging
   if (godViewUserId && !options.skipGodView) {
     headers.set('X-God-View-Target', godViewUserId);
+  }
+
+  // The role a person with several is working in. Not sent while viewing someone else in God View.
+  const activeRole = cookieStore.get(ACTIVE_ROLE_COOKIE)?.value;
+  if (activeRole && !(godViewUserId && !options.skipGodView)) {
+    headers.set(ACTIVE_ROLE_HEADER, activeRole);
   }
 
   const response = await fetch(`${baseUrl}${endpoint}`, {

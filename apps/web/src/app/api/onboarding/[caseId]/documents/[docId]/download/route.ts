@@ -22,6 +22,10 @@ export async function GET(
     };
     if (godViewUserId) {
       headers['X-God-View-Target'] = godViewUserId;
+    } else if (cookieStore.get('activeRole')?.value) {
+
+      headers['X-Active-Role'] = cookieStore.get('activeRole')!.value;
+
     }
 
     const baseUrl = resolveServerApiUrl();

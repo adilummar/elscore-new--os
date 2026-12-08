@@ -2,6 +2,7 @@
 import { cookies } from 'next/headers';
 
 import { authCookieOptions } from '@/lib/auth/auth-cookie-options';
+import { ACTIVE_ROLE_COOKIE, ACTIVE_ROLE_MAX_AGE, defaultActiveRole } from '@/lib/rbac/active-role';
 
 import { fetchApi } from './client';
 import { ApiUrlNotConfiguredError, resolveServerApiUrl } from './server-api-url';
@@ -52,6 +53,17 @@ export async function login(credentials: { email: string; password: string }): P
   cookieStore.set('accessToken', data.accessToken, authCookieOptions(15 * 60));
   cookieStore.set('refreshToken', data.refreshToken, authCookieOptions(7 * 24 * 60 * 60));
 
+  // A person with several roles starts in their most senior one; anyone else works with every role they hold, as before.
+  cookieStore.delete(ACTIVE_ROLE_COOKIE);
+  try {
+    const meRes = await fetch(`${apiBase}/auth/me`, { headers: { Authorization: `Bearer ${data.accessToken}` }, cache: 'no-store' });
+    const meJson = meRes.ok ? await meRes.json() : null;
+    const start = defaultActiveRole((meJson?.data ?? meJson)?.allRoles ?? []);
+    if (start) cookieStore.set(ACTIVE_ROLE_COOKIE, start, authCookieOptions(ACTIVE_ROLE_MAX_AGE));
+  } catch {
+    // Without the list the person signs in with every role; the switch in the header still works.
+  }
+
   // Return data so client can decide where to navigate
   return {
     mustChangePassword: data.mustChangePassword ?? false,
@@ -76,6 +88,7 @@ export async function logout() {
   cookieStore.delete('accessToken');
   cookieStore.delete('refreshToken');
   cookieStore.delete('godViewUserId');
+  cookieStore.delete(ACTIVE_ROLE_COOKIE);
 }
 
 export async function getSession() {

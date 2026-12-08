@@ -6,6 +6,7 @@ export async function GET(request: Request) {
   cookieStore.delete('accessToken');
   cookieStore.delete('refreshToken');
   cookieStore.delete('godViewUserId');
+  cookieStore.delete('activeRole');
   
   return NextResponse.redirect(new URL('/login', request.url));
 }

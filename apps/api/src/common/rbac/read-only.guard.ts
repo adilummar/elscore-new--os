@@ -4,6 +4,8 @@ import type { Request } from 'express';
 import { RequestUser } from '../auth/decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 
+import { activeRoleFor } from './rbac.service';
+
 /**
  * ReadOnlyGuard — Enforces Co-Founder read-only exclusivity.
  *
@@ -40,7 +42,9 @@ export class ReadOnlyGuard implements CanActivate {
       include: { role: { select: { code: true } } },
     });
 
-    const isCoFounder = userRoles.some((ur) => ur.role.code === 'CO_FOUNDER');
+    // A Co-Founder is read-only while working as Co-Founder; working in another role they hold, that role's rules apply.
+    const activeRole = activeRoleFor(user.id);
+    const isCoFounder = activeRole ? activeRole === 'CO_FOUNDER' : userRoles.some((ur) => ur.role.code === 'CO_FOUNDER');
     const isGodViewReadOnly = (request as any).isGodViewReadOnly === true;
 
     if (isCoFounder || isGodViewReadOnly) {
