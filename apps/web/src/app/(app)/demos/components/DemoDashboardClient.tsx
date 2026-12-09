@@ -1,7 +1,9 @@
 'use client';
 
 import * as React from 'react';
+import { useSearchParams } from 'next/navigation';
 import { usePermissions } from '@/components/providers/AuthProvider';
+import { demoViewOf } from '@/components/dashboard/demo-home-view';
 import { getDemosSummary } from '../actions';
 import { DemoList } from './DemoList';
 import { Button } from '@/components/ui/Button';
@@ -11,7 +13,9 @@ import { Sparkles, Users, Clock, AlertTriangle, CheckCircle2, ChevronRight, Filt
 
 export function DemoDashboardClient() {
   const { hasPermission } = usePermissions();
-  const [view, setView] = React.useState<string>('all');
+  const searchParams = useSearchParams();
+  // A home tile opens a queue directly with ?view=.
+  const [view, setView] = React.useState<string>(() => demoViewOf(searchParams?.get('view')));
   const [stage, setStage] = React.useState<string>('');
   const [summary, setSummary] = React.useState<any>(null);
   const [isBookModalOpen, setIsBookModalOpen] = React.useState(false);
@@ -40,6 +44,7 @@ export function DemoDashboardClient() {
     { id: 'all', label: 'All Demos' },
     { id: 'ready_for_sales', label: '★ Ready for Sales', highlight: true, count: summary?.readyForSales },
     { id: 'my_queue', label: 'My Queue', count: summary?.myQueue },
+    { id: 'pending', label: 'No tutor', count: summary?.pending, alert: (summary?.pending || 0) > 0 },
     { id: 'unassigned', label: 'Unassigned', count: summary?.unassigned, alert: (summary?.unassigned || 0) > 0 },
     { id: 'overdue', label: 'Overdue', count: summary?.overdue, alert: (summary?.overdue || 0) > 0 },
     { id: 'today', label: 'Today', count: summary?.today },
