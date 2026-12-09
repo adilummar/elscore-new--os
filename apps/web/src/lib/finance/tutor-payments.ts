@@ -31,6 +31,8 @@ export interface TutorStatement {
     amountPaid: string;
     remaining: string;
     requiresApproval: boolean;
+    /** The accounts the payments so far came from, or null before anything is paid. */
+    paidFrom: string | null;
   } | null;
 }
 

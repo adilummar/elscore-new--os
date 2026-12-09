@@ -217,4 +217,6 @@ export interface TransactionRow {
   currency: Currency;
   status: TransactionStatus;
   href: string;
+  /** Where the money went or came from: account names, "Bank, not confirmed yet" before Finance picks one, or null when no money has moved. */
+  account: string | null;
 }

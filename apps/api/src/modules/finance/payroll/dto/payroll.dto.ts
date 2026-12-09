@@ -3,6 +3,8 @@ import { AdvanceStatus, Currency, PayrollItemKind, FinancePayrollRunStatus } fro
 import { Type } from 'class-transformer';
 import { IsBoolean, IsDateString, IsEnum, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
 
+import { PAYMENT_METHODS, PAYMENT_METHOD_MESSAGE } from '../../payment-methods';
+
 const MONEY = /^\d{1,12}(\.\d{1,2})?$/;
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 const MONEY_MESSAGE = 'must be an amount with at most 2 decimals';
@@ -35,7 +37,7 @@ export class DecideAdvanceDto {
 export class PayAdvanceDto {
   @ApiProperty() @IsString() @IsNotEmpty() accountId: string;
   @ApiProperty({ example: '2026-12-03' }) @IsDateString() paidAt: string;
-  @ApiPropertyOptional({ example: 'Bank transfer' }) @IsOptional() @IsString() @MaxLength(60) method?: string;
+  @ApiPropertyOptional({ example: 'Bank transfer', enum: PAYMENT_METHODS }) @IsOptional() @IsIn(PAYMENT_METHODS, { message: `method ${PAYMENT_METHOD_MESSAGE}` }) method?: string;
   @ApiPropertyOptional({ description: 'Bank or transfer reference' }) @IsOptional() @IsString() @MaxLength(120) reference?: string;
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(120) idempotencyKey: string;
 }

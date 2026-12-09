@@ -55,7 +55,7 @@ export default async function TutorStatementPage({ params }: { params: { id: str
       {s.status === 'CANCELLED' && s.cancelReason && <p role="status" className="rounded-md bg-slate-50 px-4 py-3 text-sm text-slate-700">Cancelled: {s.cancelReason}</p>}
       {s.status === 'FINALIZED' && s.expense && (
         <p role="status" className="rounded-md border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-slate-800">
-          Finalized{s.finalizedByName ? ` by ${s.finalizedByName}` : ''}. {s.expense.paymentStatus === 'PAID' ? 'It has been paid.' : s.expense.requiresApproval ? 'A manager has to approve it before it can be paid.' : `${formatMoney(s.expense.remaining, s.currency)} is still to pay.`}{' '}
+          Finalized{s.finalizedByName ? ` by ${s.finalizedByName}` : ''}. {s.expense.paymentStatus === 'PAID' ? `It has been paid${s.expense.paidFrom ? ` from ${s.expense.paidFrom}` : ''}.` : s.expense.requiresApproval ? 'A manager has to approve it before it can be paid.' : `${formatMoney(s.expense.remaining, s.currency)} is still to pay.`}{' '}
           <Link href={`/finance/money-out/${s.expense.id}`} className="font-medium text-brand-700 hover:underline">Open {s.expense.businessId} to pay it</Link>
         </p>
       )}

@@ -61,7 +61,7 @@ describeDb('Income (real database)', () => {
   });
 
   const submit = (billId: string, amount: string, by = seller) =>
-    income.submit(billId, { amountReceived: amount, paymentDate: TODAY, paymentMethod: 'Bank transfer', transactionReference: `TX-${++seq}`, idempotencyKey: `${run}-${++seq}` }, by);
+    income.submit(billId, { amountReceived: amount, paymentDate: TODAY, paymentMethod: 'Bank transfer', receivedInto: 'BANK' as const, transactionReference: `TX-${++seq}`, idempotencyKey: `${run}-${++seq}` }, by);
 
   /** The verification queue is global and oldest first, so look through its pages for one submission. */
   const findInQueue = async (id: string) => {
@@ -310,7 +310,7 @@ describeDb('Income (real database)', () => {
     it('requires proof, a different verifier, a matching-currency active account', async () => {
       const bill = await bills.create(billDto(), seller);
       await expect(
-        income.submit(bill.id, { amountReceived: '100.00', paymentDate: TODAY, paymentMethod: 'Cash', idempotencyKey: `${run}-nop` }, seller),
+        income.submit(bill.id, { amountReceived: '100.00', paymentDate: TODAY, paymentMethod: 'Cash', receivedInto: 'CASH' as const, idempotencyKey: `${run}-nop` }, seller),
       ).rejects.toThrow(/proof/);
 
       const sub = await submit(bill.id, '100.00');
@@ -321,7 +321,7 @@ describeDb('Income (real database)', () => {
 
     it('is idempotent on retry and refuses a reused key for a different payment', async () => {
       const bill = await bills.create(billDto(), seller);
-      const dto = { amountReceived: '50.00', paymentDate: TODAY, paymentMethod: 'UPI', transactionReference: 'UPI-1', idempotencyKey: `${run}-idem` };
+      const dto = { amountReceived: '50.00', paymentDate: TODAY, paymentMethod: 'UPI', receivedInto: 'BANK' as const, transactionReference: 'UPI-1', idempotencyKey: `${run}-idem` };
       const first = await income.submit(bill.id, dto, seller);
       expect((await income.submit(bill.id, dto, seller)).id).toBe(first.id);
       await expect(income.submit(bill.id, { ...dto, amountReceived: '60.00' }, seller)).rejects.toBeInstanceOf(ConflictException);
@@ -334,9 +334,9 @@ describeDb('Income (real database)', () => {
       await expect(income.verify(sub.id, { accountId: aed }, exec)).rejects.toBeInstanceOf(ConflictException);
 
       await expect(
-        income.resubmit(sub.id, { amountReceived: '100.00', paymentDate: TODAY, paymentMethod: 'UPI', transactionReference: 'FIXED' }, outsider),
+        income.resubmit(sub.id, { amountReceived: '100.00', paymentDate: TODAY, paymentMethod: 'UPI', receivedInto: 'BANK' as const, transactionReference: 'FIXED' }, outsider),
       ).rejects.toBeInstanceOf(ForbiddenException);
-      const again = await income.resubmit(sub.id, { amountReceived: '100.00', paymentDate: TODAY, paymentMethod: 'UPI', transactionReference: 'FIXED' }, seller);
+      const again = await income.resubmit(sub.id, { amountReceived: '100.00', paymentDate: TODAY, paymentMethod: 'UPI', receivedInto: 'BANK' as const, transactionReference: 'FIXED' }, seller);
       expect(again.verification).toBe('PENDING_VERIFICATION');
       await expect(income.verify(sub.id, { accountId: aed }, exec)).resolves.toBeDefined();
     });

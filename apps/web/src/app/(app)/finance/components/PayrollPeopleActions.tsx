@@ -11,6 +11,7 @@ import type { FinanceAccount } from '@/lib/finance/types';
 
 import { decideAdvanceAction, payAdvanceAction, requestAdvanceAction, setSalaryTermsAction } from '../actions';
 import { Field, FormError, inputClass, normaliseAmount, todayISO } from './FormBits';
+import { PAYMENT_METHODS } from '@/lib/finance/payment-methods';
 
 /** HR sets the terms. A new set applies from the month chosen; the old ones stay as history. */
 export function SetTermsButton({ employee }: { employee: PayrollEmployee }) {
@@ -198,7 +199,7 @@ export function AdvanceActions({
   );
 }
 
-const ADVANCE_METHODS = ['Bank transfer', 'Cash', 'Cheque', 'UPI', 'Other'];
+const ADVANCE_METHODS: readonly string[] = PAYMENT_METHODS;
 
 function PayAdvanceDialog({ advance, accounts, onClose }: { advance: AdvanceRow; accounts: FinanceAccount[]; onClose: () => void }) {
   const router = useRouter();

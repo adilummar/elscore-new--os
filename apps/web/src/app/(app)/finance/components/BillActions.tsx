@@ -13,8 +13,9 @@ import type { BillDetail, ReceivedInto, Submission } from '@/lib/finance/money-i
 import { cancelBillAction, resubmitPaymentAction, reverseCollectionAction, submitPaymentAction, updateBillAction } from '../actions';
 import { ProofInput } from './ProofInput';
 import { Field, FormError, fromCents, inputClass, normaliseAmount, toCents, todayISO } from './FormBits';
+import { PAYMENT_METHODS } from '@/lib/finance/payment-methods';
 
-const METHODS = ['Bank transfer', 'UPI', 'Cash', 'Card', 'Cheque', 'Other'];
+const METHODS: readonly string[] = PAYMENT_METHODS;
 
 interface Can {
   submit: boolean;
@@ -135,10 +136,10 @@ function ReasonDialog({
 /** Submit a new payment, or (with a submission) correct one that Finance sent back. */
 function PayDialog({ bill, submission, onClose }: { bill: BillDetail; submission?: Submission; onClose: () => void }) {
   const router = useRouter();
-  const methods = submission && !METHODS.includes(submission.paymentMethod) ? [...METHODS, submission.paymentMethod] : METHODS;
+  // Only the fixed list is accepted now; a payment sent with an older free-text method starts on Other.
   const [amount, setAmount] = React.useState(submission ? Number(submission.amountReceived).toFixed(2) : bill.outstanding);
   const [date, setDate] = React.useState(submission ? submission.paymentDate.slice(0, 10) : todayISO());
-  const [method, setMethod] = React.useState(submission?.paymentMethod ?? METHODS[0]);
+  const [method, setMethod] = React.useState(submission ? (METHODS.includes(submission.paymentMethod) ? submission.paymentMethod : 'Other') : METHODS[0]);
   const [into, setInto] = React.useState<ReceivedInto | null>(submission?.receivedInto ?? null);
   const [reference, setReference] = React.useState(submission?.transactionReference ?? '');
   const [proof, setProof] = React.useState(submission?.evidenceUrl ?? '');
@@ -209,7 +210,7 @@ function PayDialog({ bill, submission, onClose }: { bill: BillDetail; submission
                 setInto(e.target.value === 'Cash' ? 'CASH' : 'BANK');
               }}
             >
-              {methods.map((m) => <option key={m}>{m}</option>)}
+              {METHODS.map((m) => <option key={m}>{m}</option>)}
             </select>
           </Field>
           <ReceivedIntoChoice value={into} onChange={setInto} error={fieldErrors.into} />

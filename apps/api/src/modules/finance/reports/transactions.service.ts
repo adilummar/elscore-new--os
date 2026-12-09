@@ -26,11 +26,16 @@ export interface TransactionRow {
   currency: Currency;
   status: TransactionStatus;
   href: string;
+  /** Where the money went or came from: the account names, "Bank, not confirmed yet" before Finance picks one, or null when no money has moved. */
+  account: string | null;
 }
 
 const ISO = /^\d{4}-\d{2}-\d{2}/;
 const day = (s: string) => new Date(`${s.slice(0, 10)}T00:00:00Z`);
 const paidUp = (e: { amount: Prisma.Decimal; amountPaid: Prisma.Decimal } | null | undefined) => !!e && e.amountPaid.gte(e.amount);
+const POSTED_ACCOUNTS = { where: { status: 'POSTED' as const }, select: { accountId: true } };
+const INTO_LABEL = { BANK: 'Bank, not confirmed yet', CASH: 'Cash, not confirmed yet' } as const;
+
 const OTHER_CATEGORIES = { notIn: ['SALARIES', 'TUTOR_PAYMENTS', 'REFUNDS'] } as Prisma.EnumExpenseCategoryFilter;
 
 /**
@@ -60,6 +65,13 @@ export class TransactionsService {
     const wanted = (t: TransactionType) => !q.type || q.type === t;
     const acct = q.accountId;
     const out: TransactionRow[] = [];
+    // Payments keep only the account id; there are few accounts, so read every name once.
+    const accountName = new Map((await this.prisma.financeAccount.findMany({ select: { id: true, name: true } })).map((a) => [a.id, a.name]));
+    /** The distinct accounts of the payments made so far, or null when nothing is paid yet. */
+    const accountsOf = (payments: ReadonlyArray<{ accountId: string }> | undefined) => {
+      const names = [...new Set((payments ?? []).map((p) => accountName.get(p.accountId) ?? 'Unknown account'))];
+      return names.length ? names.join(', ') : null;
+    };
 
     // Bills issued in the period. Bills have no account, so an account filter leaves them out.
     if (wanted('revenue') && (!dep || billDep) && !acct) {
@@ -85,6 +97,7 @@ export class TransactionsService {
           currency: b.currency,
           status,
           href: `/finance/money-in/bills/${b.id}`,
+          account: null,
         });
       }
     }
@@ -97,7 +110,7 @@ export class TransactionsService {
           ...(billDep ? { invoice: { sourceDepartment: billDep } } : {}),
           ...(acct ? { collection: { accountId: acct } } : {}),
         },
-        include: { invoice: { select: { businessId: true, sourceDepartment: true, student: { select: { firstName: true, lastName: true } } } }, collection: { select: { status: true } } },
+        include: { invoice: { select: { businessId: true, sourceDepartment: true, student: { select: { firstName: true, lastName: true } } } }, collection: { select: { status: true, account: { select: { name: true } } } } },
         orderBy: { paymentDate: 'desc' },
         take,
       });
@@ -116,6 +129,7 @@ export class TransactionsService {
           currency: s.currency,
           status,
           href: `/finance/money-in/bills/${s.invoiceId}`,
+          account: s.collection?.account.name ?? (s.receivedInto ? INTO_LABEL[s.receivedInto] : null),
         });
       }
     }
@@ -129,6 +143,7 @@ export class TransactionsService {
           ...(dep ? { department: dep as never } : {}),
           ...(acct ? { payments: { some: { accountId: acct, status: 'POSTED' } } } : {}),
         },
+        include: { payments: POSTED_ACCOUNTS },
         orderBy: { expenseDate: 'desc' },
         take,
       });
@@ -158,6 +173,7 @@ export class TransactionsService {
           currency: e.currency,
           status,
           href: `/finance/money-out/${e.id}`,
+          account: accountsOf(e.payments),
         });
       }
     }
@@ -170,7 +186,7 @@ export class TransactionsService {
           ...(billDep ? { collection: { invoice: { sourceDepartment: billDep } } } : {}),
           ...(acct ? { expense: { payments: { some: { accountId: acct, status: 'POSTED' } } } } : {}),
         },
-        include: { expense: true, collection: { select: { invoice: { select: { id: true, businessId: true, sourceDepartment: true, student: { select: { firstName: true, lastName: true } } } } } } },
+        include: { expense: { include: { payments: POSTED_ACCOUNTS } }, collection: { select: { invoice: { select: { id: true, businessId: true, sourceDepartment: true, student: { select: { firstName: true, lastName: true } } } } } } },
         orderBy: { requestedAt: 'desc' },
         take,
       });
@@ -190,6 +206,7 @@ export class TransactionsService {
           currency: r.currency,
           status,
           href: `/finance/money-in/bills/${inv.id}`,
+          account: accountsOf(r.expense?.payments),
         });
       }
     }
@@ -203,7 +220,7 @@ export class TransactionsService {
       });
       const expenses = await this.prisma.expense.findMany({
         where: { id: { in: statements.map((s) => s.expenseId).filter((v): v is string => !!v) } },
-        include: { payments: { where: { status: 'POSTED' }, select: { accountId: true } } },
+        include: { payments: POSTED_ACCOUNTS },
       });
       const byId = new Map(expenses.map((e) => [e.id, e]));
       const names = await this.directory.displayNames(statements.map((s) => s.tutorUserId));
@@ -224,6 +241,7 @@ export class TransactionsService {
           currency: s.currency,
           status,
           href: `/finance/money-out/tutors/${s.id}`,
+          account: accountsOf(e?.payments),
         });
       }
     }
@@ -238,18 +256,19 @@ export class TransactionsService {
       });
       const refs = runs.flatMap((r) => r.entries.map((e) => `PAYROLL-${e.id}`));
       const expenses = refs.length
-        ? await this.prisma.expense.findMany({ where: { sourceModule: 'HR', sourceReference: { in: refs } }, include: { payments: { where: { status: 'POSTED' }, select: { accountId: true } } } })
+        ? await this.prisma.expense.findMany({ where: { sourceModule: 'HR', sourceReference: { in: refs } }, include: { payments: POSTED_ACCOUNTS } })
         : [];
       const byRef = new Map(expenses.map((e) => [e.sourceReference, e]));
       for (const r of runs) {
-        const byCurrency = new Map<Currency, { total: Prisma.Decimal; people: number; paid: boolean; viaAccount: boolean }>();
+        const byCurrency = new Map<Currency, { total: Prisma.Decimal; people: number; paid: boolean; viaAccount: boolean; accounts: Array<{ accountId: string }> }>();
         for (const entry of r.entries) {
           const e = byRef.get(`PAYROLL-${entry.id}`);
-          const t = byCurrency.get(entry.currency) ?? { total: new Prisma.Decimal(0), people: 0, paid: true, viaAccount: false };
+          const t = byCurrency.get(entry.currency) ?? { total: new Prisma.Decimal(0), people: 0, paid: true, viaAccount: false, accounts: [] as Array<{ accountId: string }> };
           t.total = t.total.add(entry.netPay);
           t.people++;
           t.paid = t.paid && (entry.netPay.lte(0) || paidUp(e));
           t.viaAccount = t.viaAccount || !!e?.payments.some((p) => p.accountId === acct);
+          t.accounts.push(...(e?.payments ?? []));
           byCurrency.set(entry.currency, t);
         }
         for (const [currency, t] of byCurrency) {
@@ -268,6 +287,7 @@ export class TransactionsService {
             currency,
             status,
             href: `/finance/money-out/payroll/${r.id}`,
+            account: accountsOf(t.accounts),
           });
         }
       }
@@ -288,12 +308,13 @@ export class TransactionsService {
           reference: l.businessId,
           date: l.entryDate,
           title: l.description,
-          detail: `${l.account.name}${l.category ? ` · ${l.category.toLowerCase()}` : ''}`,
+          detail: l.category ? l.category.toLowerCase() : 'Direct payment',
           department: null,
           amount: l.amount.toFixed(2),
           currency: l.currency,
           status: l.status === 'REVERSED' ? 'CANCELLED' : 'PAID',
           href: `/finance/accounts/${l.accountId}`,
+          account: l.account.name,
         });
       }
     }

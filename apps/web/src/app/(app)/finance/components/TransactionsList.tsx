@@ -17,6 +17,9 @@ const STATUS: Record<TransactionStatus, { label: string; className: string }> = 
   OPEN: { label: 'Not paid yet', className: 'bg-slate-50 text-slate-700 ring-slate-200' },
 };
 
+/** Bills and collections bring money in; every other type pays money out. */
+const MONEY_IN = new Set(['revenue', 'collections']);
+
 const typeLabel = (t: string) => TRANSACTION_TYPES.find((x) => x.value === t)?.label ?? t;
 
 /** The records behind Home, newest first, each opening its own page. */
@@ -31,12 +34,13 @@ export function TransactionsList({ rows, more, heading }: { rows: TransactionRow
       ) : (
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-sm">
+            <table className="w-full min-w-[760px] text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
                   <th scope="col" className="px-4 py-2.5 font-medium">Date</th>
                   <th scope="col" className="px-4 py-2.5 font-medium">Type</th>
                   <th scope="col" className="px-4 py-2.5 font-medium">Record</th>
+                  <th scope="col" className="px-4 py-2.5 font-medium">Account</th>
                   <th scope="col" className="px-4 py-2.5 text-right font-medium">Amount</th>
                   <th scope="col" className="px-4 py-2.5 font-medium">Status</th>
                 </tr>
@@ -53,6 +57,16 @@ export function TransactionsList({ rows, more, heading }: { rows: TransactionRow
                       <p className="truncate text-xs text-slate-500">
                         {r.reference} · {r.detail}
                       </p>
+                    </td>
+                    <td className="max-w-[200px] px-4 py-3" data-testid="tx-account">
+                      {r.account ? (
+                        <>
+                          <span className="block text-xs text-slate-500">{MONEY_IN.has(r.type) ? 'Into' : 'From'}</span>
+                          <span className={`block truncate ${r.account.endsWith('not confirmed yet') ? 'text-amber-800' : 'text-slate-700'}`} title={r.account}>{r.account}</span>
+                        </>
+                      ) : (
+                        <span className="text-slate-400">{r.type === 'revenue' ? 'Bill only' : r.type === 'collections' ? 'Not stated' : 'Not paid yet'}</span>
+                      )}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums text-slate-900">{formatMoney(r.amount, r.currency)}</td>
                     <td className="whitespace-nowrap px-4 py-3">

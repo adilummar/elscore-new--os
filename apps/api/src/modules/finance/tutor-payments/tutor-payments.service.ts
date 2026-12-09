@@ -339,8 +339,9 @@ export class TutorPaymentsService {
       this.prisma.tutorPaymentStatement.findMany({ where, orderBy: [{ period: 'desc' }, { createdAt: 'desc' }], skip: (page - 1) * pageSize, take: pageSize }),
     ]);
     const names = await this.directory.displayNames(rows.map((r) => r.tutorUserId));
-    const expenses = await this.prisma.expense.findMany({ where: { id: { in: rows.map((r) => r.expenseId).filter((v): v is string => !!v) } } });
+    const expenses = await this.prisma.expense.findMany({ where: { id: { in: rows.map((r) => r.expenseId).filter((v): v is string => !!v) } }, include: { payments: { where: { status: 'POSTED' }, select: { accountId: true } } } });
     const byId = new Map(expenses.map((e) => [e.id, e]));
+    const accountName = await this.accountNames();
     const issues = await this.prisma.tutorPaymentLine.groupBy({
       by: ['statementId'],
       where: { statementId: { in: rows.map((r) => r.id) }, active: true, issue: { not: TutorLineIssue.NONE } },
@@ -354,7 +355,7 @@ export class TutorPaymentsService {
     const employeeOf = new Map(employees.map((e) => [e.userId, e]));
     return {
       data: rows.map((r) => ({
-        ...this.present(r, names.get(r.tutorUserId), r.expenseId ? byId.get(r.expenseId) : undefined, issueMap.get(r.id) ?? 0),
+        ...this.present(r, names.get(r.tutorUserId), r.expenseId ? byId.get(r.expenseId) : undefined, issueMap.get(r.id) ?? 0, accountName),
         tutorCode: employeeOf.get(r.tutorUserId)?.businessId ?? null,
         tutorDepartment: employeeOf.get(r.tutorUserId)?.department.name ?? null,
       })),
@@ -448,10 +449,10 @@ export class TutorPaymentsService {
       ...statement.lines.map((l) => l.classRecord.verifiedByUserId ?? ''),
     ]);
     const tutor = await this.prisma.employee.findUnique({ where: { userId: statement.tutorUserId }, select: { businessId: true, department: { select: { name: true } } } });
-    const expense = statement.expenseId ? await this.prisma.expense.findUnique({ where: { id: statement.expenseId } }) : null;
+    const expense = statement.expenseId ? await this.prisma.expense.findUnique({ where: { id: statement.expenseId }, include: { payments: { where: { status: 'POSTED' }, select: { accountId: true } } } }) : null;
     const issueCount = statement.lines.filter((l) => l.issue !== TutorLineIssue.NONE).length;
     return {
-      ...this.present(statement, names.get(statement.tutorUserId), expense ?? undefined, issueCount),
+      ...this.present(statement, names.get(statement.tutorUserId), expense ?? undefined, issueCount, await this.accountNames()),
       preparedByName: names.get(statement.preparedBy) ?? null,
       finalizedByName: statement.finalizedBy ? (names.get(statement.finalizedBy) ?? null) : null,
       tutorCode: tutor?.businessId ?? null,
@@ -479,11 +480,17 @@ export class TutorPaymentsService {
     };
   }
 
+  /** Payments keep only the account id; there are few accounts, so read every name at once. */
+  private async accountNames(): Promise<Map<string, string>> {
+    return new Map((await this.prisma.financeAccount.findMany({ select: { id: true, name: true } })).map((a) => [a.id, a.name]));
+  }
+
   private present(
     s: Prisma.TutorPaymentStatementGetPayload<object>,
     tutorName: string | undefined,
-    expense: Prisma.ExpenseGetPayload<object> | undefined,
+    expense: (Prisma.ExpenseGetPayload<object> & { payments?: Array<{ accountId: string }> }) | undefined,
     needAttention: number,
+    accountName: ReadonlyMap<string, string>,
   ) {
     return {
       id: s.id,
@@ -511,6 +518,8 @@ export class TutorPaymentsService {
             amountPaid: expense.amountPaid.toFixed(2),
             remaining: expense.amount.sub(expense.amountPaid).toFixed(2),
             requiresApproval: !expense.cancelledAt && needsApproval(expense),
+            /** The accounts the payments so far came from, or null before anything is paid. */
+            paidFrom: [...new Set((expense.payments ?? []).map((p) => accountName.get(p.accountId) ?? 'Unknown account'))].join(', ') || null,
           }
         : null,
     };

@@ -1,7 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Currency, ExpenseCategory, ExpenseDepartment, ExpenseSource, VerificationStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { IsDateString, IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { IsDateString, IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, Matches, Max, MaxLength, Min, IsIn } from 'class-validator';
+
+import { PAYMENT_METHODS, PAYMENT_METHOD_MESSAGE } from '../../payment-methods';
 
 const MONEY = /^\d{1,12}(\.\d{1,2})?$/;
 const MONEY_MESSAGE = 'must be an amount with at most 2 decimals';
@@ -39,7 +41,7 @@ export class PayExpenseDto {
   @ApiProperty({ description: 'The account the money actually left' }) @IsString() @IsNotEmpty() accountId: string;
   @ApiProperty({ example: '850.00' }) @Matches(MONEY, { message: `amount ${MONEY_MESSAGE}` }) amount: string;
   @ApiProperty({ example: '2026-11-28' }) @IsDateString() paidAt: string;
-  @ApiProperty({ example: 'Bank transfer' }) @IsString() @IsNotEmpty() @MaxLength(60) method: string;
+  @ApiProperty({ example: 'Bank transfer', enum: PAYMENT_METHODS }) @IsIn(PAYMENT_METHODS, { message: `method ${PAYMENT_METHOD_MESSAGE}` }) method: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) reference?: string;
   @ApiProperty({ description: 'Client-generated unique key so a retry never pays twice' }) @IsString() @IsNotEmpty() @MaxLength(120) idempotencyKey: string;
 }

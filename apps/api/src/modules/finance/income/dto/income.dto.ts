@@ -21,6 +21,8 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+import { PAYMENT_METHODS, PAYMENT_METHOD_MESSAGE } from '../../payment-methods';
+
 const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const HOURS = /^\d{1,6}(\.\d{1,2})?$/;
@@ -91,10 +93,10 @@ export class ListBillsQueryDto {
 export class SubmitPaymentDto {
   @ApiProperty({ example: '600.00' }) @Matches(MONEY, { message: 'amountReceived must be an amount with at most 2 decimals' }) amountReceived: string;
   @ApiProperty({ example: '2026-11-25' }) @IsDateString() paymentDate: string;
-  @ApiProperty({ example: 'Bank transfer', description: 'Bank transfer, UPI, cash, or another configured method' })
-  @IsString() @IsNotEmpty() @MaxLength(60) paymentMethod: string;
-  @ApiPropertyOptional({ enum: FinanceAccountType, description: 'Whether the money went to a bank account or was taken as cash' })
-  @IsOptional() @IsEnum(FinanceAccountType) receivedInto?: FinanceAccountType;
+  @ApiProperty({ example: 'Bank transfer', enum: PAYMENT_METHODS })
+  @IsIn(PAYMENT_METHODS, { message: `paymentMethod ${PAYMENT_METHOD_MESSAGE}` }) paymentMethod: string;
+  @ApiProperty({ enum: FinanceAccountType, description: 'Whether the money went to a bank account or was taken as cash. Finance picks the exact account when verifying.' })
+  @IsEnum(FinanceAccountType, { message: 'receivedInto must be BANK or CASH' }) receivedInto: FinanceAccountType;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) transactionReference?: string;
   @ApiPropertyOptional({ description: 'Link to the screenshot, receipt or bank reference' }) @IsOptional() @IsString() @MaxLength(500) evidenceUrl?: string;
   @ApiProperty({ description: 'Client-generated unique key so a retry never creates a second submission' })
@@ -104,8 +106,8 @@ export class SubmitPaymentDto {
 export class ResubmitPaymentDto {
   @ApiProperty() @Matches(MONEY, { message: 'amountReceived must be an amount with at most 2 decimals' }) amountReceived: string;
   @ApiProperty() @IsDateString() paymentDate: string;
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(60) paymentMethod: string;
-  @ApiPropertyOptional({ enum: FinanceAccountType }) @IsOptional() @IsEnum(FinanceAccountType) receivedInto?: FinanceAccountType;
+  @ApiProperty({ enum: PAYMENT_METHODS }) @IsIn(PAYMENT_METHODS, { message: `paymentMethod ${PAYMENT_METHOD_MESSAGE}` }) paymentMethod: string;
+  @ApiProperty({ enum: FinanceAccountType }) @IsEnum(FinanceAccountType, { message: 'receivedInto must be BANK or CASH' }) receivedInto: FinanceAccountType;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) transactionReference?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) evidenceUrl?: string;
 }

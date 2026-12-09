@@ -56,7 +56,7 @@ describeDb('Refunds (real database)', () => {
       },
       seller,
     );
-    const sub = await income.submit(bill.id, { amountReceived: '1000.00', paymentDate: TODAY, paymentMethod: 'Bank transfer', transactionReference: `TX-${++seq}`, idempotencyKey: `${run}-${++seq}` }, seller);
+    const sub = await income.submit(bill.id, { amountReceived: '1000.00', paymentDate: TODAY, paymentMethod: 'Bank transfer', receivedInto: 'BANK' as const, transactionReference: `TX-${++seq}`, idempotencyKey: `${run}-${++seq}` }, seller);
     const { collection } = await income.verify(sub.id, { accountId: aed }, exec);
     return { bill, collection };
   }
@@ -161,7 +161,7 @@ describeDb('Refunds (real database)', () => {
       seller,
     );
     const pay = async (amount: string) => {
-      const sub = await income.submit(bill.id, { amountReceived: amount, paymentDate: TODAY, paymentMethod: 'Bank transfer', transactionReference: `TX-${++seq}`, idempotencyKey: `${run}-${++seq}` }, seller);
+      const sub = await income.submit(bill.id, { amountReceived: amount, paymentDate: TODAY, paymentMethod: 'Bank transfer', receivedInto: 'BANK' as const, transactionReference: `TX-${++seq}`, idempotencyKey: `${run}-${++seq}` }, seller);
       return (await income.verify(sub.id, { accountId: aed }, exec)).collection;
     };
     const first = await pay('600.00');

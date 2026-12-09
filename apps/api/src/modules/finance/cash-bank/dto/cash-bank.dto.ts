@@ -16,6 +16,7 @@ import {
   IsArray,
   IsDateString,
   IsEnum,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -27,6 +28,8 @@ import {
   IsUUID,
   ValidateNested,
 } from 'class-validator';
+
+import { PAYMENT_METHODS, PAYMENT_METHOD_MESSAGE } from '../../payment-methods';
 
 /** Money is sent as a decimal string ("1250.50") so no float rounding ever happens. */
 const MONEY = /^\d{1,12}(\.\d{1,2})?$/;
@@ -89,7 +92,7 @@ export class PostDirectEntryDto {
   @ApiProperty() @IsDateString() entryDate: string;
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(300) description: string;
   @ApiProperty({ description: 'Category such as BANK_FEE, INTEREST, OTHER' }) @IsString() @IsNotEmpty() @MaxLength(60) category: string;
-  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(60) paymentMethod?: string;
+  @ApiPropertyOptional({ enum: PAYMENT_METHODS }) @IsOptional() @IsIn(PAYMENT_METHODS, { message: `paymentMethod ${PAYMENT_METHOD_MESSAGE}` }) paymentMethod?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) bankReference?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(300) evidenceRef?: string;
   @ApiProperty({ description: 'Client-generated unique key so a retry never posts twice' })

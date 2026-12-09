@@ -19,8 +19,9 @@ import {
 } from '../actions';
 import { ProofInput } from './ProofInput';
 import { Field, FormError, inputClass, normaliseAmount, todayISO } from './FormBits';
+import { PAYMENT_METHODS } from '@/lib/finance/payment-methods';
 
-const METHODS = ['Bank transfer', 'Cash', 'Card', 'Cheque', 'UPI', 'Other'];
+const METHODS: readonly string[] = PAYMENT_METHODS;
 
 export interface ExpenseCan {
   verify: boolean;
