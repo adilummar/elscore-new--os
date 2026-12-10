@@ -6,6 +6,8 @@ import { IdGeneratorModule } from '../../common/id-generator/id-generator.module
 import { PrismaModule } from '../../common/prisma/prisma.module';
 import { QUEUES } from '../../common/queue/queue.constants';
 
+import { BorrowingController } from './borrowing/borrowing.controller';
+import { BorrowingService } from './borrowing/borrowing.service';
 import { AccountService } from './cash-bank/account.service';
 import { CashBankController } from './cash-bank/cash-bank.controller';
 import { ExchangeRateService } from './cash-bank/exchange-rate.service';
@@ -42,7 +44,7 @@ import { TutorPaymentsService } from './tutor-payments/tutor-payments.service';
 
 @Module({
   imports: [PrismaModule, IdGeneratorModule, AuditModule, BullModule.registerQueue({ name: QUEUES.FINANCE })],
-  controllers: [InvoiceController, CashBankController, ReconciliationController, IncomeController, ReceiptsController, ReceivablesController, ExpenseController, TutorPaymentsController, PayrollController, ReportsController, RefundsController, FinanceDocumentsController],
+  controllers: [InvoiceController, CashBankController, ReconciliationController, IncomeController, ReceiptsController, ReceivablesController, ExpenseController, TutorPaymentsController, PayrollController, ReportsController, RefundsController, FinanceDocumentsController, BorrowingController],
   providers: [
     InvoiceService,
     LedgerService,
@@ -66,6 +68,7 @@ import { TutorPaymentsService } from './tutor-payments/tutor-payments.service';
     FinanceHoursAlertScheduler,
     RefundsService,
     FinanceDocumentsService,
+    BorrowingService,
   ],
   // LedgerService is exported so Income, Expense, Payroll and Tutor Payment modules post through it.
   exports: [InvoiceService, LedgerService, ExchangeRateService, ExpenseService, HoursAlertProcessor],

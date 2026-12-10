@@ -24,6 +24,7 @@ export default async function FinanceLayout({ children }: { children: React.Reac
     ...(access.canExpenses || access.canTutorPayments || access.canPayroll || access.canReadRefunds ? [{ name: 'Money out', href: '/finance/money-out', exact: false }] : []),
     ...(access.canReceivables ? [{ name: 'Receivables', href: '/finance/receivables', exact: false }] : []),
     ...(access.canStudentAccounts ? [{ name: 'Students', href: '/finance/students', exact: false }] : []),
+    ...(access.canReadBorrowing ? [{ name: 'Borrowing & lending', href: '/finance/borrowing', exact: false }] : []),
     ...(access.canReports ? [{ name: 'Reports', href: '/finance/reports', exact: false }] : []),
     ...(access.canAccounts ? [{ name: 'Accounts', href: '/finance/accounts', exact: false }] : []),
   ];

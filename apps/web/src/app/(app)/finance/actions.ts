@@ -6,6 +6,7 @@ import { fetchApi } from '@/lib/api/client';
 import type { BillDetail, StudentOption, Submission } from '@/lib/finance/money-in';
 import type { Expense, ExpenseDetail } from '@/lib/finance/expenses';
 import type { AdvanceRow, PayrollRunDetail } from '@/lib/finance/payroll';
+import type { BorrowingRow } from '@/lib/finance/borrowing';
 import type { RefundRow } from '@/lib/finance/refunds';
 import type { PrepareResult, PreviewRow, TutorStatementDetail } from '@/lib/finance/tutor-payments';
 import type { Assignee, ContactOutcome, ReceivableDetail } from '@/lib/finance/receivables';
@@ -520,5 +521,56 @@ export async function decideRefundAction(id: string, approve: boolean, note?: st
 export async function cancelRefundAction(id: string) {
   const result = await run(() => post<RefundRow>(`/finance/refunds/${id}/cancel`));
   if (result.ok) refreshRefunds();
+  return result;
+}
+
+// ── Borrowing & lending ──────────────────────────────────────────────────────
+
+function refreshBorrowing(id?: string, accountIds: Array<string | null | undefined> = []) {
+  revalidatePath('/finance/borrowing');
+  if (id) revalidatePath(`/finance/borrowing/${id}`);
+  for (const a of accountIds) if (a) refresh(a);
+  revalidatePath('/finance');
+  revalidatePath('/finance/reports');
+}
+
+export async function createBorrowingAction(input: {
+  direction: 'BORROWED' | 'LENT';
+  partyName: string;
+  partyContact?: string;
+  amount: string;
+  currency: 'AED' | 'INR';
+  startDate: string;
+  expectedReturnDate?: string;
+  openingBalance: boolean;
+  accountId?: string;
+  paymentMethod?: string;
+  reference?: string;
+  notes?: string;
+  idempotencyKey: string;
+}) {
+  const result = await run(() => post<BorrowingRow>('/finance/borrowings', input));
+  if (result.ok) refreshBorrowing(result.data.id, [input.accountId]);
+  return result;
+}
+
+export async function recordBorrowingRepaymentAction(
+  id: string,
+  input: { amount: string; date: string; accountId: string; paymentMethod?: string; reference?: string; note?: string; idempotencyKey: string },
+) {
+  const result = await run(() => post<BorrowingRow>(`/finance/borrowings/${id}/repayments`, input));
+  if (result.ok) refreshBorrowing(id, [input.accountId]);
+  return result;
+}
+
+export async function reverseBorrowingMovementAction(id: string, movementId: string, reason: string, accountId?: string | null) {
+  const result = await run(() => post<BorrowingRow>(`/finance/borrowings/${id}/movements/${movementId}/reverse`, { reason }));
+  if (result.ok) refreshBorrowing(id, [accountId]);
+  return result;
+}
+
+export async function updateBorrowingAction(id: string, input: { expectedReturnDate?: string | null; partyContact?: string; notes?: string }) {
+  const result = await run(() => fetchApi<BorrowingRow>(`/finance/borrowings/${id}`, { method: 'PATCH', body: JSON.stringify(input) }));
+  if (result.ok) refreshBorrowing(id);
   return result;
 }

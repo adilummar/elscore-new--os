@@ -410,8 +410,52 @@ export class ReportsService {
       refunds,
       adjustments,
       cash: { ...cash, accounts: accountRows },
+      borrowing: dep ? null : await this.borrowingSection(fromDay, toDay, acct, cur),
       consolidated,
     };
+  }
+
+  /**
+   * Money borrowed and lent. Kept apart from income, expenses and the result on purpose: borrowing is a debt, not income,
+   * and repaying it is not an expense. Movements count when posted (reversed ones are left out); "now owed" is the
+   * position at the end of the period. Opening balances moved no money, so an account filter leaves them out of the movements.
+   */
+  private async borrowingSection(fromDay: string, toDay: string, acct: string | null, cur: string | null) {
+    const [moves, positions] = await Promise.all([
+      this.prisma.$queryRaw<Array<{ direction: string; kind: string; opening: boolean; currency: Currency; amount: Prisma.Decimal; n: bigint }>>`
+        SELECT b.direction::text AS direction, m.kind::text AS kind, (m.account_id IS NULL) AS opening, b.currency, SUM(m.amount) AS amount, COUNT(*) AS n
+        FROM borrowing_movements m JOIN borrowings b ON b.id = m.borrowing_id
+        WHERE m.status = 'POSTED' AND m.movement_date BETWEEN ${fromDay}::date AND ${toDay}::date
+          AND (${acct}::text IS NULL OR m.account_id::text = ${acct})
+          AND (${cur}::text IS NULL OR b.currency::text = ${cur})
+        GROUP BY 1, 2, 3, 4`,
+      this.prisma.$queryRaw<Array<{ direction: string; currency: Currency; owed: Prisma.Decimal; n: bigint }>>`
+        SELECT direction, currency, SUM(owed) AS owed, COUNT(*) AS n FROM (
+          SELECT b.direction::text AS direction, b.currency,
+                 SUM(CASE WHEN m.kind = 'START' THEN m.amount ELSE -m.amount END) AS owed
+          FROM borrowing_movements m JOIN borrowings b ON b.id = m.borrowing_id
+          WHERE m.status = 'POSTED' AND m.movement_date <= ${toDay}::date
+            AND (${cur}::text IS NULL OR b.currency::text = ${cur})
+          GROUP BY b.id, 1, 2
+        ) per WHERE owed > 0 GROUP BY 1, 2`,
+    ]);
+    const side = () => ({ received: none(), paidOut: none(), openingBalances: none(), repaid: none(), owedNow: none(), openCount: 0 });
+    const result = { borrowed: side(), lent: side() };
+    for (const r of moves) {
+      const s = r.direction === 'BORROWED' ? result.borrowed : result.lent;
+      if (r.kind === 'START') {
+        // Borrowed money comes in; lent money goes out. Opening balances moved nothing.
+        add(r.opening ? s.openingBalances : r.direction === 'BORROWED' ? s.received : s.paidOut, r.currency, r.amount);
+      } else {
+        add(s.repaid, r.currency, r.amount);
+      }
+    }
+    for (const r of positions) {
+      const s = r.direction === 'BORROWED' ? result.borrowed : result.lent;
+      add(s.owedNow, r.currency, r.owed);
+      s.openCount += Number(r.n);
+    }
+    return result;
   }
 
   /**

@@ -2,6 +2,7 @@ import { fetchApi } from '@/lib/api/client';
 
 import type { ExpenseDetail, ExpenseSummaryRow, Expense } from './expenses';
 import type { AdvanceRow, PayrollEmployee, PayrollRecordsPage, PayrollRunDetail, PayrollRunRow, Payslip, SalaryHistory } from './payroll';
+import type { BorrowingRow, BorrowingSummary } from './borrowing';
 import type { RefundRow } from './refunds';
 import type { ExceptionsReport, ExchangeRate, FinanceDashboard, RecordKind, ReportOverview, ReportRecord, TransactionRow } from './reports';
 import type { TutorPayFilterOptions, TutorPaySummaryRow, TutorStatementDetail, TutorStatementsPage } from './tutor-payments';
@@ -114,6 +115,13 @@ export const financeApi = {
     for (const [k, v] of Object.entries(params)) if (v) q.set(k, v);
     return fetchApi<RefundRow[]>(`/finance/refunds${q.toString() ? `?${q.toString()}` : ''}`);
   },
+  borrowings: (params: { direction?: string; status?: string; search?: string } = {}) => {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) if (v) q.set(k, v);
+    return fetchApi<BorrowingRow[]>(`/finance/borrowings${q.toString() ? `?${q.toString()}` : ''}`);
+  },
+  borrowing: (id: string) => fetchApi<BorrowingRow>(`/finance/borrowings/${id}`),
+  borrowingSummary: () => fetchApi<BorrowingSummary>('/finance/borrowings/summary'),
   reportOverview: (params: Record<string, string | undefined>) => {
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) if (v) q.set(k, v);

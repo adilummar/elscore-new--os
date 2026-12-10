@@ -25,6 +25,16 @@ export interface AccountPosition {
   balance: string;
 }
 
+/** Money borrowed or lent: kept out of income, expenses and the result. */
+export interface BorrowingReportSide {
+  received: MoneyByCurrency;
+  paidOut: MoneyByCurrency;
+  openingBalances: MoneyByCurrency;
+  repaid: MoneyByCurrency;
+  owedNow: MoneyByCurrency;
+  openCount: number;
+}
+
 export interface ReportOverview {
   range: { from: string; to: string };
   department: string | null;
@@ -69,6 +79,11 @@ export interface ReportOverview {
     adjustmentsOut: MoneyByCurrency;
     adjustmentCount: number;
   };
+  /** Null when a department filter is set: borrowing belongs to the company, not a department. */
+  borrowing: {
+    borrowed: BorrowingReportSide;
+    lent: BorrowingReportSide;
+  } | null;
   cash: {
     asOf: string;
     totals: Array<{ currency: Currency; total: string }>;

@@ -5974,6 +5974,7 @@ enum LedgerSourceModule {
   TRANSFER
   DIRECT
   ADJUSTMENT
+  BORROWING
 }
 
 enum LedgerEntryStatus {
@@ -6147,6 +6148,7 @@ model FinanceAccount {
   collections   Collection[]
   transfersOut  FundTransfer[]  @relation("TransferSource")
   transfersIn   FundTransfer[]  @relation("TransferDestination")
+  borrowingMovements BorrowingMovement[]
 
   @@index([status, currency])
   @@map("finance_accounts")
@@ -6185,6 +6187,7 @@ model LedgerEntry {
   transfer      FundTransfer?  @relation(fields: [transferId], references: [id], onDelete: Restrict)
   collection    Collection?
   statementLine StatementLine?
+  borrowingMovement BorrowingMovement?
 
   @@index([accountId, entryDate])
   @@index([sourceModule, sourceRecordType, sourceRecordId])
@@ -6700,6 +6703,90 @@ model CollectionRefund {
   @@index([collectionId])
   @@index([status, requestedAt])
   @@map("collection_refunds")
+}
+
+/// BORROWED: the company took money and owes it back. LENT: the company gave money and is owed it.
+enum BorrowingDirection {
+  BORROWED
+  LENT
+}
+
+/// OPEN while money is still owed, SETTLED when fully paid back, CANCELLED when the start was reversed.
+enum BorrowingStatus {
+  OPEN
+  SETTLED
+  CANCELLED
+}
+
+/// START: the money changing hands at the beginning. REPAYMENT: some or all of it coming back.
+enum BorrowingMovementKind {
+  START
+  REPAYMENT
+}
+
+enum BorrowingMovementStatus {
+  POSTED
+  REVERSED
+}
+
+/// Money borrowed by or lent by the company (no interest). Never income or an expense: what is
+/// still owed is the START amount minus posted repayments. The terms are immutable once recorded.
+model Borrowing {
+  id                 String             @id @default(uuid())
+  businessId         String             @unique @map("business_id")
+  direction          BorrowingDirection
+  /// Free text for now: a person, company or bank.
+  partyName          String             @map("party_name")
+  partyContact       String?            @map("party_contact")
+  amount             Decimal            @db.Decimal(14, 2)
+  currency           Currency
+  startDate          DateTime           @map("start_date") @db.Date
+  expectedReturnDate DateTime?          @map("expected_return_date") @db.Date
+  /// True when it existed before it was entered here: no money moves in any account at the start.
+  isOpeningBalance   Boolean            @default(false) @map("is_opening_balance")
+  notes              String?            @db.Text
+  evidenceRef        String?            @map("evidence_ref")
+  status             BorrowingStatus    @default(OPEN)
+  /// Same key returns the existing record, so a double click or retry never records it twice.
+  idempotencyKey     String             @unique @map("idempotency_key")
+  createdBy          String             @map("created_by")
+  createdAt          DateTime           @default(now()) @map("created_at")
+
+  movements BorrowingMovement[]
+
+  @@index([direction, status])
+  @@index([status, expectedReturnDate])
+  @@map("borrowings")
+}
+
+/// Append-only. A mistake is undone by reversing the movement (and its ledger entry), never by editing it.
+model BorrowingMovement {
+  id               String                  @id @default(uuid())
+  borrowingId      String                  @map("borrowing_id")
+  kind             BorrowingMovementKind
+  amount           Decimal                 @db.Decimal(14, 2)
+  movementDate     DateTime                @map("movement_date") @db.Date
+  /// Null only for the START of an opening balance, where no money moved.
+  accountId        String?                 @map("account_id")
+  ledgerEntryId    String?                 @unique @map("ledger_entry_id")
+  paymentMethod    String?                 @map("payment_method")
+  reference        String?
+  note             String?
+  status           BorrowingMovementStatus @default(POSTED)
+  reversedBy       String?                 @map("reversed_by")
+  reversedAt       DateTime?               @map("reversed_at")
+  reversalReason   String?                 @map("reversal_reason")
+  idempotencyKey   String                  @unique @map("idempotency_key")
+  createdBy        String                  @map("created_by")
+  createdAt        DateTime                @default(now()) @map("created_at")
+
+  borrowing   Borrowing       @relation(fields: [borrowingId], references: [id], onDelete: Restrict)
+  account     FinanceAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  ledgerEntry LedgerEntry?    @relation(fields: [ledgerEntryId], references: [id], onDelete: Restrict)
+
+  @@index([borrowingId, status])
+  @@index([accountId])
+  @@map("borrowing_movements")
 }
 
 /// A file uploaded as proof (a payment screenshot, a supplier invoice). Stored privately on disk; records point at it by id.

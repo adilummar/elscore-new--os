@@ -49,6 +49,8 @@ export function financeAccess(permissions: string[]) {
     canReadRefunds: has('finance.refund.read'),
     canRequestRefund: has('finance.refund.request'),
     canDecideRefund: has('finance.refund.decide'),
+    canReadBorrowing: has('finance.borrowing.read'),
+    canManageBorrowing: has('finance.borrowing.manage'),
     canReports: has('finance.report.read'),
     canDashboard: has('finance.dashboard.read') || has('finance.account.read'),
     canSeeBills,
@@ -61,7 +63,7 @@ export function financeAccess(permissions: string[]) {
     canCancelBill: has('finance.bill.cancel'),
     canReverseCollection: has('finance.collection.reverse'),
     /** Anyone with a finance role or a bill permission gets the Finance area. */
-    canEnter: has('finance.dashboard.read') || has('finance.account.read') || canSeeBills || canReceivables || canStudentAccounts || canReadExpenses || canRecordExpense || has('finance.tutor-payment.read') || has('finance.tutor-payment.prepare') || has('finance.payroll.read') || has('finance.advance.read') || has('finance.report.read') || has('finance.refund.read'),
+    canEnter: has('finance.dashboard.read') || has('finance.account.read') || canSeeBills || canReceivables || canStudentAccounts || canReadExpenses || canRecordExpense || has('finance.tutor-payment.read') || has('finance.tutor-payment.prepare') || has('finance.payroll.read') || has('finance.advance.read') || has('finance.report.read') || has('finance.refund.read') || has('finance.borrowing.read'),
   };
 }
 

@@ -126,7 +126,10 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
       {tab === 'income' && <Income report={report} drill={drill} />}
       {tab === 'expenses' && <Expenses report={report} drill={drill} />}
       {tab === 'cash' && (
-        <Cash report={report} canSetRates={permissions.includes('finance.exchange-rate.manage')} rates={await financeApi.exchangeRates().catch(() => [] as ExchangeRate[])} />
+        <div className="space-y-6">
+          <Cash report={report} canSetRates={permissions.includes('finance.exchange-rate.manage')} rates={await financeApi.exchangeRates().catch(() => [] as ExchangeRate[])} />
+          <BorrowingFigures report={report} />
+        </div>
       )}
       {tab === 'people' && <People report={report} drill={drill} canPayroll={access.canReadPayroll} />}
       {tab === 'receivables' && (
@@ -580,6 +583,30 @@ function Receivables({ report, drill, status, bills, canOpen }: { report: Report
         )}
       </Section>
     </div>
+  );
+}
+
+// ── Borrowing & lending ─────────────────────────────────────────────────────
+
+/** Money borrowed or lent moves cash but is a debt, not income or an expense, so it is shown here and never in the result. */
+function BorrowingFigures({ report }: { report: ReportOverview }) {
+  const b = report.borrowing;
+  if (!b) return null;
+  return (
+    <Section
+      title="Borrowing & lending"
+      description="Money borrowed or lent changes account balances, but it is not income or an expense, so it is not in the result. Owed now is at the end of the period."
+      action={<Link href="/finance/borrowing" className="text-sm font-medium text-brand-700 hover:underline">See borrowing &amp; lending</Link>}
+    >
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Figure label="Borrowed (money in)" amounts={b.borrowed.received} hint="Received in this period" />
+        <Figure label="Paid back (money out)" amounts={b.borrowed.repaid} hint="Repaid in this period" />
+        <Figure label={`We owe now (${b.borrowed.openCount})`} amounts={b.borrowed.owedNow} tone="alert" hint="A debt of the company" />
+        <Figure label="Lent (money out)" amounts={b.lent.paidOut} hint="Given in this period" />
+        <Figure label="Received back (money in)" amounts={b.lent.repaid} hint="Returned in this period" />
+        <Figure label={`Owed to us now (${b.lent.openCount})`} amounts={b.lent.owedNow} tone="result" hint="Money others still have to return" />
+      </div>
+    </Section>
   );
 }
 

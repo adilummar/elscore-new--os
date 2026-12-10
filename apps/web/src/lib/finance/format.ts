@@ -33,6 +33,7 @@ export const SOURCE_LABELS: Record<string, string> = {
   TRANSFER: 'Transfer',
   DIRECT: 'Direct entry',
   ADJUSTMENT: 'Adjustment',
+  BORROWING: 'Borrowing or lending',
 };
 
 export const RECONCILIATION_LABELS: Record<string, string> = {

@@ -211,6 +211,7 @@ export const SOURCE_LABELS: Record<string, string> = {
   TRANSFER: 'Transfers',
   DIRECT: 'Direct entries',
   ADJUSTMENT: 'Reconciliation adjustments',
+  BORROWING: 'Borrowing & lending',
 };
 
 const titleCase = (v: string) => (v === 'HR' ? 'HR' : v).replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());

@@ -2,6 +2,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 
 import { PERMISSIONS_KEY } from '../../../common/rbac/require-permissions.decorator';
+import { BorrowingController } from '../borrowing/borrowing.controller';
 import { FinanceDocumentsController } from '../documents/finance-documents.controller';
 import { ExpenseController } from '../expenses/expense.controller';
 import { IncomeController } from '../income/income.controller';
@@ -15,7 +16,7 @@ import { TutorPaymentsController } from '../tutor-payments/tutor-payments.contro
 import { CashBankController } from './cash-bank.controller';
 import { ReconciliationController } from './reconciliation.controller';
 
-const controllers = [CashBankController, ReconciliationController, IncomeController, ReceiptsController, ReceivablesController, ExpenseController, TutorPaymentsController, PayrollController, ReportsController, RefundsController, FinanceDocumentsController];
+const controllers = [CashBankController, ReconciliationController, IncomeController, ReceiptsController, ReceivablesController, ExpenseController, TutorPaymentsController, PayrollController, ReportsController, RefundsController, FinanceDocumentsController, BorrowingController];
 
 /**
  * Bill create / list / get depend on the department (finance.bill.create.sales, .academics, read.all ...),
@@ -57,6 +58,11 @@ describe('Cash & Bank permission contract', () => {
     expect(requiredOn(IncomeController, 'updateBill')).toEqual(['finance.bill.update']);
     expect(required('adjust')).toEqual(['finance.reconciliation.manage', 'finance.ledger.reverse']);
     expect(required('recordMissing')).toEqual(['finance.reconciliation.manage', 'finance.ledger.post']);
+  });
+
+  it('borrowing and lending: reading is separate from recording, repaying and reversing', () => {
+    for (const name of ['list', 'summary', 'get']) expect(requiredOn(BorrowingController, name)).toEqual(['finance.borrowing.read']);
+    for (const name of ['create', 'repay', 'reverse', 'update']) expect(requiredOn(BorrowingController, name)).toEqual(['finance.borrowing.manage']);
   });
 
   it('every permission used by the controller exists in the seed', () => {
