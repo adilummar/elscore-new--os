@@ -289,11 +289,13 @@ describe('Demo Module Test Environment and Tutor Metadata Readiness (20 E2E Scen
         { id: 'counsellor-1' } as any,
       );
 
+      // One demo per subject: two bookings of 60 minutes, each with one session.
       expect(mockPrisma.demoSession.create).toHaveBeenCalledTimes(2);
+      expect(mockPrisma.demoBooking.create).toHaveBeenCalledTimes(2);
       expect(mockPrisma.demoBooking.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
-            totalDurationMin: 120,
+            totalDurationMin: 60,
           }),
         }),
       );
@@ -899,6 +901,8 @@ describe('Demo Module Test Environment and Tutor Metadata Readiness (20 E2E Scen
 
       mockPrisma.demo.update.mockResolvedValue({ id: 'demo-comp-all', status: DemoStatus.COMPLETED });
       mockPrisma.demoBooking.update.mockResolvedValue({ id: 'demo-comp-all', status: DemoBookingStatus.COMPLETED });
+      // This was the family's last open demo, and it is now completed.
+      mockPrisma.demo.count = jest.fn().mockImplementation(({ where }: any) => Promise.resolve(where.status === DemoStatus.COMPLETED ? 1 : 0));
 
       await demoService.completeDemo(
         'demo-comp-all',

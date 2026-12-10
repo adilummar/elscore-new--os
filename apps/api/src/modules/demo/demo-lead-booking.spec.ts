@@ -415,16 +415,22 @@ describe('Demo Module — Lead-to-Demo Booking Workflow', () => {
       );
 
       expect(result).toBeDefined();
-      expect(mockTx.demoBooking.create).toHaveBeenCalledWith(
+      // One demo per subject: two subjects make two bookings, each with its own single session.
+      expect(mockTx.demoBooking.create).toHaveBeenCalledTimes(2);
+      expect(mockTx.demoBooking.create).toHaveBeenNthCalledWith(
+        1,
         expect.objectContaining({
-          data: expect.objectContaining({
-            studentId: 'student-1',
-            leadId: 'lead-1',
-            totalDurationMin: 120,
-            status: DemoBookingStatus.SCHEDULED,
-          }),
+          data: expect.objectContaining({ studentId: 'student-1', leadId: 'lead-1', totalDurationMin: 60, status: DemoBookingStatus.SCHEDULED }),
         }),
       );
+      expect(mockTx.demoBooking.create).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          data: expect.objectContaining({ studentId: 'student-1', leadId: 'lead-1', totalDurationMin: 60, status: DemoBookingStatus.SCHEDULED }),
+        }),
+      );
+      expect(mockTx.demo.create).toHaveBeenCalledTimes(2);
+      expect((result as any).bookings).toHaveLength(2);
       expect(mockTx.demoSession.create).toHaveBeenCalledTimes(2);
       expect(mockTx.demoSession.create).toHaveBeenNthCalledWith(
         1,
@@ -441,13 +447,67 @@ describe('Demo Module — Lead-to-Demo Booking Workflow', () => {
         2,
         expect.objectContaining({
           data: expect.objectContaining({
-            sessionOrder: 2,
+            sessionOrder: 1,
             requirementId: 'req-2',
             subjectId: 'sub-physics',
             durationMinutes: 60,
           }),
         }),
       );
+    });
+  });
+
+  describe('One demo per subject: families with several children and subjects', () => {
+    const studentOf = (status: LeadStatus) => ({
+      id: 'student-2',
+      leadId: 'lead-1',
+      firstName: 'Second',
+      lead: { id: 'lead-1', status, assignedToUserId: 'counsellor-1' },
+      requirements: [
+        {
+          id: 'req-9',
+          studentId: 'student-2',
+          subjectId: 'sub-1',
+          curriculumId: 'cur-1',
+          gradeId: 'grd-1',
+          subject: { id: 'sub-1', name: 'Math' },
+          curriculum: { id: 'cur-1', name: 'CBSE' },
+          grade: { id: 'grd-1', name: 'Grade 10' },
+        },
+      ],
+    });
+    const book = (demoService: DemoService) =>
+      demoService.bookDemo(
+        { studentId: 'student-2', requirementId: 'req-9', scheduledAt: futureIso, durationMinutes: 60 },
+        { id: 'counsellor-1', email: 'c@example.com' } as any,
+      );
+
+    it('books another child while the lead is already Demo booked, without changing the lead status', async () => {
+      const { demoService, mockTx } = buildMockContext(['demo.book', 'lead.view_all']);
+      mockTx.student.findUnique.mockResolvedValue(studentOf(LeadStatus.DEMO_BOOKED));
+
+      await expect(book(demoService)).resolves.toBeDefined();
+      expect(mockTx.demoBooking.create).toHaveBeenCalledTimes(1);
+      expect(mockTx.lead.update).not.toHaveBeenCalled();
+    });
+
+    it('books a new subject after the lead reached Demo completed and moves it back to Demo booked', async () => {
+      const { demoService, mockTx } = buildMockContext(['demo.book', 'lead.view_all']);
+      mockTx.student.findUnique.mockResolvedValue(studentOf(LeadStatus.DEMO_COMPLETED));
+
+      await expect(book(demoService)).resolves.toBeDefined();
+      expect(mockTx.lead.update).toHaveBeenCalledWith({ where: { id: 'lead-1' }, data: { status: LeadStatus.DEMO_BOOKED } });
+    });
+
+    it('refuses a second open demo for the same student and subject', async () => {
+      const { demoService, mockTx } = buildMockContext(['demo.book', 'lead.view_all']);
+      mockTx.student.findUnique.mockResolvedValue(studentOf(LeadStatus.DEMO_BOOKED));
+      mockTx.demoSession.findMany.mockImplementation(({ where }: any) =>
+        Promise.resolve(where?.requirementId ? [{ id: 's-open', subject: { name: 'Math' }, booking: { businessId: 'DMO-0007' } }] : []),
+      );
+
+      await expect(book(demoService)).rejects.toThrow(/already has an open demo for Math \(DMO-0007\)/);
+      expect(mockTx.demoBooking.create).not.toHaveBeenCalled();
     });
   });
 
@@ -487,7 +547,7 @@ describe('Demo Module — Lead-to-Demo Booking Workflow', () => {
     });
   });
 
-  describe('Scenario 6: Lead status guard — only INTERESTED leads can have demos booked', () => {
+  describe('Scenario 6: Lead status guard — only leads in the demo stage (Interested, Demo booked, Demo completed) can have demos booked', () => {
     it('rejects booking for lead status NEW with BadRequestException', async () => {
       const { demoService, mockTx } = buildMockContext(['demo.book', 'lead.view_all']);
       const studentWithNewLead = {
@@ -584,8 +644,6 @@ describe('Demo Module — Lead-to-Demo Booking Workflow', () => {
       LeadStatus.NEGOTIATION,
       LeadStatus.ENROLLED,
       LeadStatus.PAID,
-      LeadStatus.DEMO_BOOKED,
-      LeadStatus.DEMO_COMPLETED,
       LeadStatus.NURTURE,
       LeadStatus.NO_RESPONSE,
       LeadStatus.LOST,
@@ -1096,6 +1154,8 @@ describe('Demo Module — Lead-to-Demo Booking Workflow', () => {
             },
           }),
           update: jest.fn().mockResolvedValue({ id: 'demo-comp-1', status: DemoStatus.COMPLETED }),
+          // No other demo of this family is still open, and this one is now completed.
+          count: jest.fn().mockImplementation(({ where }) => Promise.resolve(where.status === DemoStatus.COMPLETED ? 1 : 0)),
         },
         demoFeedback: {
           create: jest.fn().mockResolvedValue({ id: 'fb-legacy-1' }),
@@ -1204,6 +1264,21 @@ describe('Demo Module — Lead-to-Demo Booking Workflow', () => {
           }),
         })
       );
+
+      // While another demo of the same family is still open, completing one leaves the lead at Demo booked.
+      mockTx.lead.update.mockClear();
+      mockTx.leadStatusHistory.create.mockClear();
+      mockTx.demo.findUnique.mockResolvedValue({
+        id: 'demo-comp-1',
+        status: DemoStatus.ASSIGNED,
+        tutorId: 'tutor-1',
+        bookedByUserId: 'counsellor-1',
+        student: { firstName: 'TestStudent', lead: { id: 'lead-comp-1', status: LeadStatus.DEMO_BOOKED } },
+      });
+      mockTx.demo.count.mockImplementation(({ where }: any) => Promise.resolve(where.status === DemoStatus.COMPLETED ? 1 : 1));
+      await demoService.completeDemo('demo-comp-1', { rating: 4, comments: 'Good' } as any, { id: 'tutor-1' } as any);
+      expect(mockTx.lead.update).not.toHaveBeenCalled();
+      expect(mockTx.leadStatusHistory.create).not.toHaveBeenCalled();
     });
   });
 

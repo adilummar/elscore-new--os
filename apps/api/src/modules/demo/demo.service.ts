@@ -1,5 +1,5 @@
 import { InjectQueue } from '@nestjs/bullmq';
-import { Injectable, ForbiddenException, BadRequestException, NotFoundException, Logger } from '@nestjs/common';
+import { Injectable, ForbiddenException, BadRequestException, ConflictException, NotFoundException, Logger } from '@nestjs/common';
 import {
   DemoStatus,
   DemoBookingStatus,
@@ -39,6 +39,13 @@ import {
   ConfirmParentMeetingDto,
   ReassignCoordinatorDto,
 } from './dto/demo.dto';
+
+/** Demos that are still to happen. */
+const OPEN_BOOKING_STATUSES: DemoBookingStatus[] = [DemoBookingStatus.SCHEDULED, DemoBookingStatus.ASSIGNED, DemoBookingStatus.IN_PROGRESS];
+/** A lead can be booked for more demos (another child or subject) while it is in the demo stage. */
+const BOOKABLE_LEAD_STATUSES: LeadStatus[] = [LeadStatus.INTERESTED, LeadStatus.DEMO_BOOKED, LeadStatus.DEMO_COMPLETED];
+/** Later sales stages that demo activity never moves back. */
+const PROTECTED_LEAD_STATUSES: LeadStatus[] = [LeadStatus.NEGOTIATION, LeadStatus.ENROLLED, LeadStatus.PAID];
 
 @Injectable()
 export class DemoService {
@@ -255,10 +262,11 @@ export class DemoService {
 
       const lead = student.lead;
 
-      // 3. Status eligibility check: only leads in INTERESTED status can have demos booked
-      if (lead.status !== LeadStatus.INTERESTED) {
+      // 3. Status eligibility: a family can have several children and subjects, each with its own demo, so booking
+      // stays open while the lead is in the demo stage, not just before the first demo (owner decision 2026-12-10).
+      if (!BOOKABLE_LEAD_STATUSES.includes(lead.status)) {
         throw new BadRequestException(
-          `Cannot book demo for a lead with status ${lead.status || 'UNKNOWN'}. Lead must be in INTERESTED status to book a demo.`,
+          `Cannot book demo for a lead with status ${lead.status || 'UNKNOWN'}. Lead must be Interested, Demo booked or Demo completed to book a demo.`,
         );
       }
 
@@ -326,8 +334,27 @@ export class DemoService {
       }
 
       // Validate session structure and non-overlapping sequence within the booking
-      const { totalDurationMinutes, orderedSessions } =
-        this.multiSessionService.validateMultiSessionStructure(multiSessionInputs);
+      const { orderedSessions } = this.multiSessionService.validateMultiSessionStructure(multiSessionInputs);
+
+      // One open demo per student and subject. A completed, no-show or cancelled demo can be booked again.
+      const requirementIds = orderedSessions.map((s) => s.requirementId);
+      if (new Set(requirementIds).size !== requirementIds.length) {
+        throw new BadRequestException('The same subject is listed twice. Each subject gets one demo.');
+      }
+      if (tx.demoSession?.findMany) {
+        const alreadyOpen = await tx.demoSession.findMany({
+          where: {
+            requirementId: { in: requirementIds },
+            status: { in: [DemoSessionStatus.SCHEDULED, DemoSessionStatus.ASSIGNED, DemoSessionStatus.IN_PROGRESS] },
+            booking: { status: { in: OPEN_BOOKING_STATUSES } },
+          },
+          include: { subject: true, booking: { select: { businessId: true } } },
+        });
+        if (alreadyOpen.length > 0) {
+          const which = alreadyOpen.map((o: any) => `${o.subject?.name ?? 'This subject'} (${o.booking?.businessId ?? 'open demo'})`).join(', ');
+          throw new ConflictException(`This student already has an open demo for ${which}. Finish or cancel it before booking again.`);
+        }
+      }
 
       // Check external overlaps against existing bookings/demos for this student
       for (const s of orderedSessions) {
@@ -347,176 +374,245 @@ export class DemoService {
         });
       }
 
-      // 6. Generate Business ID
-      const businessId = await this.idGenerator.nextIdInTx(tx, 'DMO');
-
-      // 7. Round-robin coordinator
+      // 6. Coordinator: a family's demos stay with one coordinator. If the lead already has an open demo, the new
+      // ones go to the same person; otherwise the next coordinator in the round-robin. Reassigning works as before.
       let coordinatorId: string | null = null;
-      try {
-        if (tx.roundRobinCoordinatorState) {
-          const nextCoordinator = await this.multiSessionService.getRoundRobinNextCoordinator(tx);
-          if (nextCoordinator) {
-            coordinatorId = nextCoordinator.userId;
-            await tx.roundRobinCoordinatorState.update({
-              where: { userId: nextCoordinator.userId },
-              data: {
-                currentLoad: nextCoordinator.currentLoad + 1,
-                lastReturnedAt: new Date(),
-              },
-            });
+      if (tx.demoBooking?.findFirst) {
+        const family = await tx.demoBooking.findFirst({
+          where: { leadId: lead.id, coordinatorId: { not: null }, status: { in: OPEN_BOOKING_STATUSES } },
+          orderBy: { createdAt: 'desc' },
+          select: { coordinatorId: true },
+        });
+        coordinatorId = family?.coordinatorId ?? null;
+      }
+      if (!coordinatorId) {
+        try {
+          if (tx.roundRobinCoordinatorState) {
+            const nextCoordinator = await this.multiSessionService.getRoundRobinNextCoordinator(tx);
+            if (nextCoordinator) {
+              coordinatorId = nextCoordinator.userId;
+              await tx.roundRobinCoordinatorState.update({
+                where: { userId: nextCoordinator.userId },
+                data: {
+                  currentLoad: nextCoordinator.currentLoad + orderedSessions.length,
+                  lastReturnedAt: new Date(),
+                },
+              });
+            }
           }
+        } catch {
+          // Coordinator round-robin is optional / graceful fallback
         }
-      } catch (e) {
-        // Coordinator round-robin is optional / graceful fallback
       }
 
-      // 8. Create Parent DemoBooking (if table available)
-      let booking: any = null;
-      if (tx.demoBooking) {
-        booking = await tx.demoBooking.create({
-          data: {
-            id: deterministicBookingId || undefined,
-            businessId,
+      // 7. One demo per subject (owner decision 2026-12-10): each subject gets its own booking with one session, so
+      // preparation, tutor, link, parent confirmation, completion, no-show and feedback all happen per subject.
+      const created: Array<{ legacyDemo: any; booking: any; session: any }> = [];
+      for (let i = 0; i < orderedSessions.length; i++) {
+        const bookingId =
+          i === 0
+            ? deterministicBookingId
+            : dto.idempotencyKey
+              ? uuidv5(`${dto.idempotencyKey}:${i + 1}`, DEMO_BACKFILL_NAMESPACE)
+              : null;
+        created.push(
+          await this.createSubjectDemo(tx, {
+            bookingId,
             studentId: student.id,
             leadId: lead.id,
             coordinatorId,
-            bookedByUserId: user.id,
-            status: DemoBookingStatus.SCHEDULED,
-            operationalStage: DemoOperationalStage.VALID_DEMO,
-            scheduledDate: orderedSessions[0].scheduledStart,
-            totalDurationMin: totalDurationMinutes,
+            userId: user.id,
+            session: orderedSessions[i],
+          }),
+        );
+      }
+
+      // 8. The lead's status follows all of the family's demos.
+      await this.syncLeadDemoStatus(tx, lead.id, user.id, `Demo booked for student ${student.firstName || ''}`, {
+        currentStatus: lead.status,
+        hasOpenDemo: true,
+        note:`${created.map((c) => c.legacyDemo.businessId).join(', ')} (${created.length} subject demo(s))`,
+      });
+
+      const first = created[0];
+      return {
+        ...first.legacyDemo,
+        bookingId: first.booking ? first.booking.id : undefined,
+        sessions: created.map((c) => c.session).filter(Boolean),
+        bookings: created.map((c) => ({
+          id: c.booking ? c.booking.id : c.legacyDemo.id,
+          businessId: c.legacyDemo.businessId,
+          subjectId: c.legacyDemo.subjectId,
+          scheduledAt: c.legacyDemo.scheduledAt,
+        })),
+      };
+    });
+  }
+
+  /** Creates one subject demo: its booking, the single session, the legacy demo row, the audit and the coordinators' notice. */
+  private async createSubjectDemo(
+    tx: PrismaTxClient,
+    p: {
+      bookingId: string | null;
+      studentId: string;
+      leadId: string;
+      coordinatorId: string | null;
+      userId: string;
+      session: {
+        requirementId: string;
+        subjectId: string;
+        curriculumId: string;
+        gradeId: string;
+        scheduledStart: Date;
+        scheduledEnd: Date;
+        durationMinutes: number;
+      };
+    },
+  ) {
+    const s = p.session;
+    const businessId = await this.idGenerator.nextIdInTx(tx, 'DMO');
+
+    let booking: any = null;
+    if (tx.demoBooking) {
+      booking = await tx.demoBooking.create({
+        data: {
+          id: p.bookingId || undefined,
+          businessId,
+          studentId: p.studentId,
+          leadId: p.leadId,
+          coordinatorId: p.coordinatorId,
+          bookedByUserId: p.userId,
+          status: DemoBookingStatus.SCHEDULED,
+          operationalStage: DemoOperationalStage.VALID_DEMO,
+          scheduledDate: s.scheduledStart,
+          totalDurationMin: s.durationMinutes,
+        },
+      });
+
+      if (tx.demoOperationalStageHistory) {
+        await tx.demoOperationalStageHistory.create({
+          data: {
+            bookingId: booking.id,
+            previousStage: null,
+            newStage: DemoOperationalStage.VALID_DEMO,
+            changedByUserId: p.userId,
+            reason: 'Initial demo booking',
           },
         });
-
-        if (tx.demoOperationalStageHistory) {
-          await tx.demoOperationalStageHistory.create({
-            data: {
-              bookingId: booking.id,
-              previousStage: null,
-              newStage: DemoOperationalStage.VALID_DEMO,
-              changedByUserId: user.id,
-              reason: 'Initial demo booking',
-            },
-          });
-        }
       }
+    }
 
-      // 9. Create Child DemoSessions
-      const createdSessions = [];
-      if (tx.demoSession && booking) {
-        for (const s of orderedSessions) {
-          const createdSession = await tx.demoSession.create({
-            data: {
-              bookingId: booking.id,
-              sessionOrder: s.sessionOrder,
-              requirementId: s.requirementId,
-              subjectId: s.subjectId,
-              curriculumId: s.curriculumId,
-              gradeId: s.gradeId,
-              status: DemoSessionStatus.SCHEDULED,
-              scheduledStart: s.scheduledStart,
-              scheduledEnd: s.scheduledEnd,
-              durationMinutes: s.durationMinutes,
-            },
-            include: {
-              subject: true,
-              grade: true,
-              curriculum: true,
-            },
-          });
-          createdSessions.push(createdSession);
-        }
-      }
-
-      // 10. Dual-write primary session to legacy demos table for backward compatibility
-      const primarySession = orderedSessions[0];
-      const legacyDemo = await tx.demo.create({
+    let session: any = null;
+    if (tx.demoSession && booking) {
+      session = await tx.demoSession.create({
         data: {
-          id: booking ? booking.id : undefined,
-          businessId,
-          studentId: student.id,
-          requirementId: primarySession.requirementId,
-          status: DemoStatus.SCHEDULED,
-          scheduledAt: primarySession.scheduledStart,
-          durationMinutes: primarySession.durationMinutes,
-          subjectId: primarySession.subjectId,
-          curriculumId: primarySession.curriculumId,
-          gradeId: primarySession.gradeId,
-          bookedByUserId: user.id,
+          bookingId: booking.id,
+          sessionOrder: 1,
+          requirementId: s.requirementId,
+          subjectId: s.subjectId,
+          curriculumId: s.curriculumId,
+          gradeId: s.gradeId,
+          status: DemoSessionStatus.SCHEDULED,
+          scheduledStart: s.scheduledStart,
+          scheduledEnd: s.scheduledEnd,
+          durationMinutes: s.durationMinutes,
         },
+        include: { subject: true, grade: true, curriculum: true },
       });
+    }
 
-      if (tx.demoBooking && booking) {
-        await tx.demoBooking.update({
-          where: { id: booking.id },
-          data: { legacyDemoId: legacyDemo.id },
-        });
-      }
+    // Dual-write to the legacy demos table, which the lists and actions still read.
+    const legacyDemo = await tx.demo.create({
+      data: {
+        id: booking ? booking.id : undefined,
+        businessId,
+        studentId: p.studentId,
+        requirementId: s.requirementId,
+        status: DemoStatus.SCHEDULED,
+        scheduledAt: s.scheduledStart,
+        durationMinutes: s.durationMinutes,
+        subjectId: s.subjectId,
+        curriculumId: s.curriculumId,
+        gradeId: s.gradeId,
+        bookedByUserId: p.userId,
+      },
+    });
 
-      // 11. LEAD STATUS TRANSITION:
-      // "A successful save persists the booking and sessions and changes the lead to DEMO_BOOKED according to the existing canonical status model."
-      if (tx.lead && lead.id) {
-        const oldStatus = lead.status;
-        const newStatus = LeadStatus.DEMO_BOOKED;
+    if (tx.demoBooking && booking) {
+      await tx.demoBooking.update({ where: { id: booking.id }, data: { legacyDemoId: legacyDemo.id } });
+    }
 
-        await tx.lead.update({
-          where: { id: lead.id },
-          data: { status: newStatus },
-        });
-
-        if (tx.leadStatusHistory) {
-          await tx.leadStatusHistory.create({
-            data: {
-              leadId: lead.id,
-              oldStatus,
-              newStatus,
-              reason: `Demo booked for student ${student.firstName || ''}`,
-              note: `Booking ${businessId} (${orderedSessions.length} session(s))`,
-              changedByUserId: user.id,
-            },
-          });
-        }
-
-        await this.audit.recordInTx(tx, {
-          entityType: 'Lead',
-          entityId: lead.id,
-          action: 'STATUS_CHANGE',
-          actorUserId: user.id,
-          oldValue: { status: oldStatus },
-          newValue: { status: newStatus },
-        });
-      }
-
-      // 12. Record audit log for demo booking
-      await this.audit.recordInTx(tx, {
-        entityType: 'demo',
-        entityId: booking ? booking.id : legacyDemo.id,
-        action: 'DEMO_BOOKED',
-        actorUserId: user.id,
-        newValue: {
-          bookingId: booking ? booking.id : undefined,
-          businessId,
-          studentId: student.id,
-          leadId: lead.id,
-          sessionsCount: orderedSessions.length,
-          legacyDemoId: legacyDemo.id,
-        },
-      });
-
-      // 13. Queue Notification for coordinator
-      await this.notificationsQueue.add('send', {
-        recipientRole: 'DEMO_COORDINATOR',
-        type: 'DEMO_BOOKED',
-        entityType: booking ? 'demo_booking' : 'demo',
-        entityId: booking ? booking.id : legacyDemo.id,
-        message: `New Demo Booked: ${businessId} (${orderedSessions.length} session(s))`,
-      });
-
-      return {
-        ...legacyDemo,
+    await this.audit.recordInTx(tx, {
+      entityType: 'demo',
+      entityId: booking ? booking.id : legacyDemo.id,
+      action: 'DEMO_BOOKED',
+      actorUserId: p.userId,
+      newValue: {
         bookingId: booking ? booking.id : undefined,
-        sessions: createdSessions,
-      };
+        businessId,
+        studentId: p.studentId,
+        leadId: p.leadId,
+        subjectId: s.subjectId,
+        sessionsCount: 1,
+        legacyDemoId: legacyDemo.id,
+      },
+    });
+
+    await this.notificationsQueue.add('send', {
+      recipientRole: 'DEMO_COORDINATOR',
+      type: 'DEMO_BOOKED',
+      entityType: booking ? 'demo_booking' : 'demo',
+      entityId: booking ? booking.id : legacyDemo.id,
+      message: `New Demo Booked: ${businessId}`,
+    });
+
+    return { legacyDemo, booking, session };
+  }
+
+  /**
+   * Keeps the lead's status in step with all of its demos (owner decision 2026-12-10): Demo booked while any demo is
+   * still open; Demo completed once none is open and at least one was completed. If every demo ended as a no-show or
+   * cancelled, the status is left alone. Negotiation, Enrolled and Paid are never moved back.
+   */
+  private async syncLeadDemoStatus(
+    tx: PrismaTxClient,
+    leadId: string,
+    actorUserId: string,
+    reason: string,
+    opts: { onlyFrom?: LeadStatus[]; note?: string; currentStatus?: LeadStatus; hasOpenDemo?: boolean } = {},
+  ) {
+    if (!tx.lead) return;
+    let current = opts.currentStatus;
+    if (current === undefined) {
+      const found = tx.lead.findUnique ? await tx.lead.findUnique({ where: { id: leadId }, select: { status: true } }) : null;
+      if (!found) return;
+      current = found.status as LeadStatus;
+    }
+    const lead = { status: current };
+    if (PROTECTED_LEAD_STATUSES.includes(lead.status)) return;
+    if (opts.onlyFrom && !opts.onlyFrom.includes(lead.status)) return;
+
+    // A booking that was just made is open, so there is nothing to count.
+    const open = opts.hasOpenDemo
+      ? 1
+      : await tx.demo.count({ where: { student: { leadId }, status: { in: [DemoStatus.SCHEDULED, DemoStatus.ASSIGNED] } } });
+    const completed = open > 0 ? 0 : await tx.demo.count({ where: { student: { leadId }, status: DemoStatus.COMPLETED } });
+    const target = open > 0 ? LeadStatus.DEMO_BOOKED : completed > 0 ? LeadStatus.DEMO_COMPLETED : null;
+    if (!target || target === lead.status) return;
+
+    await tx.lead.update({ where: { id: leadId }, data: { status: target } });
+    if (tx.leadStatusHistory) {
+      await tx.leadStatusHistory.create({
+        data: { leadId, oldStatus: lead.status, newStatus: target, reason, note: opts.note ?? null, changedByUserId: actorUserId },
+      });
+    }
+    await this.audit.recordInTx(tx, {
+      entityType: 'Lead',
+      entityId: leadId,
+      action: 'STATUS_CHANGE',
+      actorUserId,
+      oldValue: { status: lead.status },
+      newValue: { status: target },
     });
   }
 
@@ -2003,36 +2099,14 @@ export class DemoService {
         });
       }
 
-      // 8. ATOMIC LEAD STATUS TRANSITION:
-      // "When the demo is marked COMPLETED, the lead status automatically updates to DEMO_COMPLETED"
-      // "Do not regress NEGOTIATION, ENROLLED, or PAID leads."
+      // 8. ATOMIC LEAD STATUS TRANSITION: the lead becomes Demo completed only once all of its demos are finished
+      // (owner decision 2026-12-10). Negotiation, Enrolled and Paid are never moved back.
       const lead = demo.student?.lead;
       if (lead && lead.id) {
-        const isProtectedStatus = lead.status && ['NEGOTIATION', 'ENROLLED', 'PAID'].includes(lead.status);
-        const shouldTransition = !isProtectedStatus && lead.status !== LeadStatus.DEMO_COMPLETED;
-
-        if (tx.lead && shouldTransition) {
-          const oldStatus = lead.status;
-          const newStatus = LeadStatus.DEMO_COMPLETED;
-
-          await tx.lead.update({
-            where: { id: lead.id },
-            data: { status: newStatus },
-          });
-
-          if (tx.leadStatusHistory) {
-            await tx.leadStatusHistory.create({
-              data: {
-                leadId: lead.id,
-                oldStatus,
-                newStatus,
-                reason: `Demo completed for student ${demo.student?.firstName || ''}`,
-                note: dto.comments,
-                changedByUserId: user.id,
-              },
-            });
-          }
-        }
+        await this.syncLeadDemoStatus(tx, lead.id, user.id, `Demo completed for student ${demo.student?.firstName || ''}`, {
+          currentStatus: lead.status,
+          note: dto.comments,
+        });
       }
 
       await this.audit.recordInTx(tx, {
@@ -2071,7 +2145,7 @@ export class DemoService {
       const demo = await tx.demo.findUnique({
         where: { id },
         include: {
-          student: { select: { lead: { select: { assignedToUserId: true } } } },
+          student: { select: { leadId: true, lead: { select: { assignedToUserId: true } } } },
         },
       });
       if (!demo) throw new NotFoundException('Demo not found');
@@ -2140,6 +2214,13 @@ export class DemoService {
         await tx.demoSession.updateMany({
           where: { bookingId: booking?.id || id },
           data: { status: DemoSessionStatus.CANCELLED },
+        });
+      }
+
+      // If this was the family's last open demo and an earlier one was completed, the lead is now Demo completed.
+      if (demo.student?.leadId) {
+        await this.syncLeadDemoStatus(tx, demo.student.leadId, user.id, 'Demo cancelled; all demos for this lead are finished', {
+          onlyFrom: BOOKABLE_LEAD_STATUSES,
         });
       }
 
@@ -2258,6 +2339,16 @@ export class DemoService {
               },
             });
           }
+        }
+      }
+
+      // If this was the family's last open demo and an earlier one was completed, the lead is now Demo completed.
+      if (shouldUpdateBookingToNoShow && tx.student?.findUnique) {
+        const owner = await tx.student.findUnique({ where: { id: demo.studentId }, select: { leadId: true } });
+        if (owner?.leadId) {
+          await this.syncLeadDemoStatus(tx, owner.leadId, user.id, 'Demo marked no-show; all demos for this lead are finished', {
+            onlyFrom: BOOKABLE_LEAD_STATUSES,
+          });
         }
       }
 
