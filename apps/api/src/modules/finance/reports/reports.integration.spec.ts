@@ -182,13 +182,14 @@ describeDb('Reports (real database)', () => {
     const all = await tx.list(q);
     const status = new Map(all.rows.map((r) => [r.id, r.status]));
     expect(status.get(waiting.id)).toBe('PENDING_VERIFICATION');
-    expect(status.get(big.id)).toBe('PENDING_APPROVAL');
+    // No extra approval for large amounts: verified means ready to pay, whatever the size.
+    expect(status.get(big.id)).toBe('APPROVED');
     expect(status.get(ready.id)).toBe('APPROVED');
     expect(status.get(paid.id)).toBe('PAID');
     expect(status.get(gone.id)).toBe('CANCELLED');
 
     const onlyApproval = await tx.list({ ...q, status: 'PENDING_APPROVAL' });
-    expect(onlyApproval.rows.map((r) => r.id)).toEqual([big.id]);
+    expect(onlyApproval.rows).toEqual([]);
     // Bills are not expenses, and other departments never issue bills.
     expect(all.rows.every((r) => r.type === 'expenses')).toBe(true);
     const revenue = await tx.list({ ...q, type: 'revenue' });

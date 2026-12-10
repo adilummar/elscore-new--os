@@ -362,7 +362,6 @@ export const STAGING_ROLE_PERMISSIONS: Record<string, string[]> = {
     'finance.expense.create',
     'finance.expense.pay',
     'finance.expense.read',
-    'finance.expense.verify',
     'finance.hours-alert.receive',
     'finance.invoice.create',
     'finance.invoice.issue',
