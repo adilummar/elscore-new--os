@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { bookDemoAction, saveStudentBundleAction } from '../../actions';
 import { getSubjectsAction, getGradesAction, getCurriculaAction } from '@/app/(app)/settings/actions';
 import { AddEditRequirementDialog } from './AddEditRequirementDialog';
+import { canBookDemoForLead, DEMO_BOOKABLE_LEAD_STATUS_TEXT } from '@/lib/demo/booking-rules';
 import {
   Calendar,
   Clock,
@@ -24,6 +25,8 @@ interface SessionRow {
   requirementId: string;
   startTime: string;
   endTime: string;
+  /** Optional own date for this subject's demo; empty means the main demo date. */
+  date?: string;
 }
 
 interface SubjectOption {
@@ -274,10 +277,13 @@ export function BookDemoDialog({
     setSessionRows(prev => prev.filter((_, i) => i !== index));
   };
 
+  // Each subject is its own demo and may be on its own date; empty means the main demo date.
+  const rowDate = (row: SessionRow) => row.date || date;
+
   // Validation calculations
   const sessionDurations = sessionRows.map(row => {
     if (!row.startTime || !row.endTime) return 0;
-    const refDate = date || '2000-01-01';
+    const refDate = rowDate(row) || '2000-01-01';
     const s = new Date(`${refDate}T${row.startTime}`).getTime();
     const e = new Date(`${refDate}T${row.endTime}`).getTime();
     return Math.round((e - s) / 60000);
@@ -285,7 +291,7 @@ export function BookDemoDialog({
 
   const totalDuration = sessionDurations.reduce((acc, d) => acc + (d > 0 ? d : 0), 0);
 
-  // Check overlap among session rows
+  // The same child cannot be in two demos at once: check overlap among rows on the same day.
   let hasOverlap = false;
   let hasInvalidDuration = false;
   for (let i = 0; i < sessionRows.length; i++) {
@@ -298,9 +304,10 @@ export function BookDemoDialog({
         sessionRows[i].startTime &&
         sessionRows[i].endTime &&
         sessionRows[j].startTime &&
-        sessionRows[j].endTime
+        sessionRows[j].endTime &&
+        rowDate(sessionRows[i]) === rowDate(sessionRows[j])
       ) {
-        const refDate = date || '2000-01-01';
+        const refDate = rowDate(sessionRows[i]) || '2000-01-01';
         const s1 = new Date(`${refDate}T${sessionRows[i].startTime}`).getTime();
         const e1 = new Date(`${refDate}T${sessionRows[i].endTime}`).getTime();
         const s2 = new Date(`${refDate}T${sessionRows[j].startTime}`).getTime();
@@ -316,8 +323,8 @@ export function BookDemoDialog({
     e.preventDefault();
     setError(null);
 
-    if (lead?.status !== 'INTERESTED') {
-      setError(`Cannot book demo for a lead with status ${lead?.status || 'UNKNOWN'}. Lead must be in INTERESTED status to book a demo.`);
+    if (!canBookDemoForLead(lead?.status)) {
+      setError(`Cannot book demo for a lead with status ${lead?.status || 'UNKNOWN'}. The lead must be ${DEMO_BOOKABLE_LEAD_STATUS_TEXT}.`);
       return;
     }
 
@@ -386,12 +393,12 @@ export function BookDemoDialog({
     const selectedSubjects = sessionRows.map(r => r.subjectId).filter(Boolean);
     const uniqueSubjects = new Set(selectedSubjects);
     if (uniqueSubjects.size < selectedSubjects.length) {
-      setError('Each session must be for a different subject.');
+      setError('Each subject can be listed once. Every subject gets its own demo.');
       return;
     }
 
     if (hasOverlap) {
-      setError('Sessions cannot have overlapping time ranges.');
+      setError('Two subject demos on the same day overlap. The child cannot be in both at once.');
       return;
     }
 
@@ -458,8 +465,8 @@ export function BookDemoDialog({
           req = targetRequirements[0];
         }
 
-        const startIso = new Date(`${date}T${row.startTime}`).toISOString();
-        const endIso = new Date(`${date}T${row.endTime}`).toISOString();
+        const startIso = new Date(`${rowDate(row)}T${row.startTime}`).toISOString();
+        const endIso = new Date(`${rowDate(row)}T${row.endTime}`).toISOString();
 
         return {
           sessionOrder: idx + 1,
@@ -505,7 +512,7 @@ export function BookDemoDialog({
         </div>
         <div>
           <h2 className="text-xl font-bold text-slate-800">Book Demo</h2>
-          <p className="text-sm text-slate-500">Schedule multi-session or single-session trial for student</p>
+          <p className="text-sm text-slate-500">Each subject becomes its own demo. Book one child at a time; open this again for the next child.</p>
         </div>
       </div>
 
@@ -524,10 +531,10 @@ export function BookDemoDialog({
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        {lead?.status !== 'INTERESTED' && (
+        {!canBookDemoForLead(lead?.status) && (
           <div className="flex items-center gap-2 p-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg text-sm">
             <AlertCircle className="w-4 h-4 flex-shrink-0 text-amber-600" />
-            <span>This lead is currently in <strong>{lead?.status || 'UNKNOWN'}</strong> status. Demos can only be booked for leads in <strong>INTERESTED</strong> status.</span>
+            <span>This lead is currently in <strong>{lead?.status || 'UNKNOWN'}</strong> status. Demos can be booked when the lead is <strong>{DEMO_BOOKABLE_LEAD_STATUS_TEXT}</strong>.</span>
           </div>
         )}
         {error && (
@@ -671,6 +678,7 @@ export function BookDemoDialog({
             <Calendar className="w-4 h-4 text-slate-400" />
             Demo Date *
           </label>
+          <p className="text-xs text-slate-500">Used for every subject unless you give a subject its own date below.</p>
           <Input
             type="date"
             required
@@ -685,7 +693,7 @@ export function BookDemoDialog({
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
               <Calendar className="w-4 h-4 text-slate-400" />
-              Sessions ({sessionRows.length})
+              Subject demos ({sessionRows.length})
             </h3>
             {studentId && (
               <button
@@ -705,7 +713,7 @@ export function BookDemoDialog({
                 <div key={index} className="p-3 bg-white rounded-lg border border-slate-200 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
-                      Session {index + 1}
+                      Subject demo {index + 1}
                     </span>
                     {sessionRows.length > 1 && (
                       <button
@@ -719,7 +727,7 @@ export function BookDemoDialog({
                     )}
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                     <div>
                       <label className="text-xs font-medium text-slate-600 mb-1 block">Subject *</label>
                       <Select
@@ -745,6 +753,17 @@ export function BookDemoDialog({
                           );
                         })}
                       </Select>
+                    </div>
+
+                    <div>
+                      <label htmlFor={`demo-row-date-${index}`} className="text-xs font-medium text-slate-600 mb-1 block">Date</label>
+                      <Input
+                        id={`demo-row-date-${index}`}
+                        type="date"
+                        value={row.date || date}
+                        onChange={e => handleSessionChange(index, 'date', e.target.value)}
+                        className="w-full"
+                      />
                     </div>
 
                     <div>
@@ -799,20 +818,20 @@ export function BookDemoDialog({
             onClick={addSessionRow}
             className="w-full flex items-center justify-center gap-1 text-slate-600 border-dashed"
           >
-            <Plus className="w-4 h-4" /> Add Another Subject Session
+            <Plus className="w-4 h-4" /> Add Another Subject
           </Button>
 
           {totalDuration > 0 && (
             <div className="text-sm pt-2 flex items-center justify-between border-t border-slate-200">
-              <span className="text-slate-600 font-medium">Total Demo Duration:</span>
+              <span className="text-slate-600 font-medium">This books:</span>
               <span className="font-bold text-brand-700">
-                {totalDuration} minutes ({sessionRows.length} {sessionRows.length === 1 ? 'session' : 'sessions'})
+                {sessionRows.length} {sessionRows.length === 1 ? 'demo' : 'separate demos'}, {totalDuration} minutes in total
               </span>
             </div>
           )}
           {hasOverlap && (
             <div className="text-xs text-red-600 bg-red-50 p-2 rounded border border-red-100">
-              Warning: Some sessions have overlapping time ranges. Please adjust the times.
+              Two subject demos on the same day overlap. Please adjust the times or dates.
             </div>
           )}
         </div>
@@ -881,7 +900,7 @@ export function BookDemoDialog({
           </Button>
           <Button
             type="submit"
-            disabled={loading || !date || totalDuration <= 0 || hasOverlap || hasInvalidDuration || classTimeInvalid || lead?.status !== 'INTERESTED'}
+            disabled={loading || !date || totalDuration <= 0 || hasOverlap || hasInvalidDuration || classTimeInvalid || !canBookDemoForLead(lead?.status)}
             className="w-36"
           >
             {loading ? 'Booking...' : 'Book Demo'}

@@ -6,6 +6,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
+import { canBookDemoForLead } from '@/lib/demo/booking-rules';
 import Link from 'next/link';
 import { User, Phone, Clock, FileText, CheckCircle, Calendar, Users, DollarSign, Activity, AlertCircle, MessageSquare, RefreshCw, ArrowLeft } from 'lucide-react';
 import { LeadStatusChangeDialog } from './LeadStatusChangeDialog';
@@ -202,7 +203,7 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
           {hasPermission('lead.status.change') && (
             <Button onClick={() => setIsStatusOpen(true)} variant="outline">Change Status</Button>
           )}
-          {hasPermission('demo.book') && lead.status === 'INTERESTED' && (
+          {hasPermission('demo.book') && canBookDemoForLead(lead.status) && (
             <Button onClick={() => setIsDemoOpen(true)} variant="outline">Book Demo</Button>
           )}
           {hasPermission('lead.reassign') && (
@@ -261,7 +262,7 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
             <DemosTab
               lead={lead}
               onUpdate={loadLead}
-              onBookDemo={lead.status === 'INTERESTED' ? () => setIsDemoOpen(true) : undefined}
+              onBookDemo={canBookDemoForLead(lead.status) ? () => setIsDemoOpen(true) : undefined}
             />
           )}
           {activeTab === 'finance' && (
@@ -284,7 +285,7 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
       </div>
 
       {isStatusOpen && <LeadStatusChangeDialog leadId={leadId} currentStatus={lead.status} isOpen={isStatusOpen} onClose={() => setIsStatusOpen(false)} onSuccess={loadLead} />}
-      {isDemoOpen && lead.status === 'INTERESTED' && (
+      {isDemoOpen && canBookDemoForLead(lead.status) && (
         <BookDemoDialog
           lead={lead}
           isOpen={isDemoOpen}

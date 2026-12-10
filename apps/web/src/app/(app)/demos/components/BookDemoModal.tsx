@@ -5,6 +5,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { bookDemo, searchLeads } from '../actions';
+import { canBookDemoForLead, DEMO_BOOKABLE_LEAD_STATUS_TEXT } from '@/lib/demo/booking-rules';
 import { Calendar, Clock, User, ArrowRight, Video, Search } from 'lucide-react';
 
 interface BookDemoModalProps {
@@ -75,8 +76,8 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (selectedLead?.status !== 'INTERESTED') {
-      alert(`Cannot book demo. Lead is in status "${selectedLead?.status || 'UNKNOWN'}". Demos can only be booked for leads in INTERESTED status.`);
+    if (!canBookDemoForLead(selectedLead?.status)) {
+      alert(`Cannot book demo. Lead is in status "${selectedLead?.status || 'UNKNOWN'}". Demos can be booked when the lead is ${DEMO_BOOKABLE_LEAD_STATUS_TEXT}.`);
       return;
     }
 
@@ -151,7 +152,7 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
                 {leadResults.length > 0 && (
                   <div className="absolute z-10 w-full mt-1 bg-white border border-slate-200 rounded-md shadow-lg max-h-60 overflow-auto">
                     {leadResults.map((lead) => {
-                      const isEligible = lead.status === 'INTERESTED';
+                      const isEligible = canBookDemoForLead(lead.status);
                       return (
                         <button
                           key={lead.id}
@@ -197,7 +198,7 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
                   <div className="text-sm font-medium text-slate-900 flex items-center gap-2">
                     {selectedLead.firstName} {selectedLead.lastName}
                     <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                      selectedLead.status === 'INTERESTED' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'
+                      canBookDemoForLead(selectedLead.status) ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'
                     }`}>
                       {selectedLead.status || 'UNKNOWN'}
                     </span>
@@ -215,9 +216,9 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
           </div>
         )}
 
-        {selectedLead && selectedLead.status !== 'INTERESTED' && (
+        {selectedLead && !canBookDemoForLead(selectedLead.status) && (
           <div className="p-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg text-sm">
-            This lead is currently in <strong>{selectedLead.status || 'UNKNOWN'}</strong> status. Demos can only be booked for leads in <strong>INTERESTED</strong> status.
+            This lead is currently in <strong>{selectedLead.status || 'UNKNOWN'}</strong> status. Demos can be booked when the lead is <strong>{DEMO_BOOKABLE_LEAD_STATUS_TEXT}</strong>.
           </div>
         )}
 
@@ -351,7 +352,7 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
           <Button 
             type="submit" 
             isLoading={isLoading} 
-            disabled={!selectedRequirement || !date || !startTime || !endTime || duration <= 0 || selectedLead?.status !== 'INTERESTED'}
+            disabled={!selectedRequirement || !date || !startTime || !endTime || duration <= 0 || !canBookDemoForLead(selectedLead?.status)}
             className="w-32"
           >
             {isLoading ? 'Booking...' : 'Book Demo'}

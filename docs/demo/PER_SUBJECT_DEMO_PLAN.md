@@ -52,11 +52,15 @@ subject with no new tables.
   - `NEGOTIATION`, `ENROLLED` and `PAID` are never moved back (as today).
 - Existing bookings that already hold several subjects keep working as they are.
 
-### Stage 2: booking screen
+### Stage 2: booking screen (done)
 
-- From the lead page: pick a child, tick subjects, set a date and time for each, and add rows
-  for other children in the same dialog.
-- Clear errors per row (already booked, overlapping times, in the past).
+- The Book Demo button shows while the lead is Interested, Demo booked or Demo completed.
+- In the dialog, pick a child and add one row per subject. Each row can have its own date;
+  empty uses the main demo date. Each row becomes its own demo.
+- One child per booking: open the dialog again for the next child. (Booking several children
+  in one dialog was left out to keep it simple; the API books one student per request.)
+- Clear messages: duplicate subject, overlapping times on the same day, already open demo
+  (from the API).
 
 ### Stage 3: lead page and lists
 

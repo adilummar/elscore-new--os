@@ -6,6 +6,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
+import { canBookDemoForLead, DEMO_BOOKABLE_LEAD_STATUS_TEXT } from '@/lib/demo/booking-rules';
 import { Calendar, Video, Plus, Share2, CheckCircle, AlertCircle, ExternalLink } from 'lucide-react';
 
 import { RescheduleDemoModal } from '../../../demos/components/RescheduleDemoModal';
@@ -177,7 +178,7 @@ export function DemosTab({
       <Card>
         <CardHeader className="flex flex-row items-center justify-between pb-2">
           <CardTitle>Demos</CardTitle>
-          {onBookDemo && hasPermission('demo.book') && lead?.status === 'INTERESTED' && (
+          {onBookDemo && hasPermission('demo.book') && canBookDemoForLead(lead?.status) && (
             <Button size="sm" onClick={onBookDemo} className="flex items-center gap-1.5">
               <Video className="w-4 h-4" />
               Book Demo
@@ -191,11 +192,11 @@ export function DemosTab({
             </div>
             <p className="text-slate-800 font-semibold text-base mb-1">No demos scheduled for this lead</p>
             <p className="text-slate-500 text-sm max-w-sm mx-auto mb-5">
-              {lead?.status === 'INTERESTED'
-                ? "Schedule a single-session or multi-session demo trial for this lead's student."
-                : "Demos can only be scheduled when the lead is in INTERESTED status."}
+              {canBookDemoForLead(lead?.status)
+                ? 'Book a demo for each subject a child wants. Every subject becomes its own demo.'
+                : `Demos can be booked when the lead is ${DEMO_BOOKABLE_LEAD_STATUS_TEXT}.`}
             </p>
-            {onBookDemo && hasPermission('demo.book') && lead?.status === 'INTERESTED' && (
+            {onBookDemo && hasPermission('demo.book') && canBookDemoForLead(lead?.status) && (
               <Button onClick={onBookDemo} className="inline-flex items-center gap-2">
                 <Video className="w-4 h-4" />
                 Book Demo Now
@@ -211,7 +212,7 @@ export function DemosTab({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h3 className="text-lg font-bold">Demos</h3>
-        {onBookDemo && hasPermission('demo.book') && lead?.status === 'INTERESTED' && (
+        {onBookDemo && hasPermission('demo.book') && canBookDemoForLead(lead?.status) && (
           <Button size="sm" onClick={onBookDemo} variant="outline" className="flex items-center gap-1.5">
             <Plus className="w-4 h-4" />
             Book Another Demo
