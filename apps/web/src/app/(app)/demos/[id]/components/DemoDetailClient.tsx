@@ -23,6 +23,7 @@ import { MeetingLinkModal } from '../../components/MeetingLinkModal';
 import { ParentConfirmationModal } from '../../components/ParentConfirmationModal';
 import { ReassignCoordinatorModal } from '../../components/ReassignCoordinatorModal';
 import { WhatsAppPreviewModal } from '../../components/WhatsAppPreviewModal';
+import { EditDemoReportModal } from '../../components/EditDemoReportModal';
 
 import {
   CheckCircle2,
@@ -85,7 +86,7 @@ export function DemoDetailClient({
   const [isWhatsAppLoading, setIsWhatsAppLoading] = React.useState(false);
   
   const [modalState, setModalState] = React.useState<
-    'none' | 'reschedule' | 'edit' | 'assign' | 'complete' | 'cancel' | 'noshow' | 'preparation' | 'meetingLink' | 'parentConfirm' | 'reassignCoord' | 'whatsappPreview'
+    'none' | 'reschedule' | 'edit' | 'assign' | 'complete' | 'cancel' | 'noshow' | 'preparation' | 'meetingLink' | 'parentConfirm' | 'reassignCoord' | 'whatsappPreview' | 'editReport'
   >('none');
 
   const loadDemo = React.useCallback(async () => {
@@ -185,6 +186,11 @@ export function DemoDetailClient({
   const canMarkExceptions = hasPermission('demo.mark_exceptions') || hasPermission('demo.manage_team') || hasPermission('demo.manage_all') || hasPermission('demo.manage_operations');
   const canManageCoord = hasPermission('demo.manage_all') || hasPermission('demo.manage_team') || hasPermission('demo.manage_operations') || hasPermission('demo.coordinate');
   const canRecordMeetingLink = hasPermission('demo.manage_operations') || hasPermission('demo.assign_tutor') || hasPermission('demo.coordinate') || hasPermission('demo.manage_all');
+  // Sales on the lead and the Demo team correct a completed demo's report until handover; the API checks it again.
+  const isDemoCoordinator = Boolean(currentUserId && (demo.coordinatorId || demo.booking?.coordinatorId) === currentUserId);
+  const canEditReport =
+    (demo.status === 'COMPLETED' || currentStage === 'COMPLETED') &&
+    (isLeadOwner || hasPermission('lead.read-all') || isDemoCoordinator || (hasPermission('lead.work.demo') && hasPermission('demo.read_all')));
 
   // Multi-session & booking info
   const sessions = demo.booking?.sessions || [];
@@ -816,11 +822,18 @@ export function DemoDetailClient({
                     <Award className="w-5 h-5 text-emerald-700" />
                     Demo Outcome & Multi-Role Evaluation
                   </h3>
-                  {fb?.rating && (
-                    <span className="px-3 py-1 bg-emerald-100 text-emerald-900 rounded-full font-bold text-sm shadow-2xs">
-                      {fb.rating} ⭐ Overall Rating
-                    </span>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {fb?.rating && (
+                      <span className="px-3 py-1 bg-emerald-100 text-emerald-900 rounded-full font-bold text-sm shadow-2xs">
+                        {fb.rating} ⭐ Overall Rating
+                      </span>
+                    )}
+                    {canEditReport && (
+                      <Button size="sm" variant="outline" onClick={() => setModalState('editReport')}>
+                        Edit report
+                      </Button>
+                    )}
+                  </div>
                 </div>
 
                 {/* Tutor Evaluation */}
@@ -1023,12 +1036,22 @@ export function DemoDetailClient({
         demo={demo} 
         onSuccess={handleActionSuccess} 
       />
-      <NoShowDemoModal 
-        isOpen={modalState === 'noshow'} 
-        onClose={() => setModalState('none')} 
-        demo={demo} 
-        onSuccess={handleActionSuccess} 
+      <NoShowDemoModal
+        isOpen={modalState === 'noshow'}
+        onClose={() => setModalState('none')}
+        demo={demo}
+        onSuccess={handleActionSuccess}
       />
+      {modalState === 'editReport' && (
+        <EditDemoReportModal
+          demoId={demo.booking?.id || demo.id}
+          feedback={demo.feedbackRecord || demo.booking?.feedbackRecord || null}
+          roadmap={demo.roadmap || demo.booking?.roadmap || null}
+          academicPlan={demo.academicPlan || demo.booking?.academicPlan || null}
+          onClose={() => setModalState('none')}
+          onSuccess={handleActionSuccess}
+        />
+      )}
     </div>
   );
 }

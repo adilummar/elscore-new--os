@@ -212,7 +212,9 @@ export function getNavSections(
   const any = (perms: string[]) => perms.some(hasPermission);
 
   const sales: NavLink[] = [];
-  if (any(['target.read.own', 'target.read.team', 'lead.read'])) sales.push({ name: 'Sales overview', href: '/sales', icon: TrendingUp });
+  // The Demo team reads leads only for the families it works on (lead.work.demo); the Sales overview is not for them.
+  const salesLeadWork = hasPermission('lead.read') && !hasPermission('lead.work.demo');
+  if (any(['target.read.own', 'target.read.team']) || salesLeadWork) sales.push({ name: 'Sales overview', href: '/sales', icon: TrendingUp });
   if (any(['lead.read', 'lead.read-all'])) sales.push({ name: 'Leads', href: '/leads', icon: Contact });
   if (any(['followup.read', 'followup.read-all'])) sales.push({ name: 'Follow-ups', href: '/follow-ups', icon: PhoneCall });
   if (any(['demo.read', 'demo.read_own', 'demo.read_assigned', 'demo.manage_all']) && !seesOnlyOwnDemos(hasPermission)) sales.push({ name: 'Demos', href: '/demos', icon: Presentation });

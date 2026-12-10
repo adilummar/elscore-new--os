@@ -19,6 +19,7 @@ import {
   RecordMeetingLinkDto,
   ConfirmParentMeetingDto,
   ReassignCoordinatorDto,
+  UpdateDemoReportDto,
 } from './dto/demo.dto';
 
 
@@ -169,6 +170,17 @@ export class DemoController {
     @CurrentUser() user: ValidatedUser,
   ) {
     return this.demoService.completeDemo(id, dto, user);
+  }
+
+  /** Corrects a completed demo's report. Who may do it (Sales on the lead, the Demo team) is checked in the service. */
+  @Patch(':id/report')
+  @RequirePermissions('demo.read')
+  async updateReport(
+    @Param('id') id: string,
+    @Body() dto: UpdateDemoReportDto,
+    @CurrentUser() user: ValidatedUser,
+  ) {
+    return this.demoService.updateReport(id, dto, user);
   }
 
   @Patch(':id/cancel')

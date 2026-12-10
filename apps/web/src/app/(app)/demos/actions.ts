@@ -44,6 +44,21 @@ export async function bookDemo(data: any) {
   return result;
 }
 
+/** Corrects a completed demo's report. Sales on the lead and the Demo team can do this until handover. */
+export async function updateDemoReport(id: string, data: Record<string, unknown>) {
+  try {
+    const result = await fetchApi<{ id: string; changed: number }>(`/demos/${id}/report`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+    revalidatePath(`/demos/${id}`);
+    revalidatePath('/leads');
+    return { success: true as const, data: result };
+  } catch (err: any) {
+    return { success: false as const, error: err.message || 'Failed to save the report' };
+  }
+}
+
 export async function rescheduleDemo(id: string, data: any) {
   try {
     const result = await fetchApi<any>(`/demos/${id}/reschedule`, {

@@ -67,6 +67,24 @@ subject with no new tables.
 - Lead page: a child x subject grid with each demo's status.
 - Demo lists, dashboards and counts show subject demos (each booking is one subject).
 
+## Sales and the Demo team share the family's details until handover (done)
+
+Owner decision 2026-12-10: everything from Sales to the handover to Mentoring can be edited by
+both Sales and the Demo team, by anyone working on the lead.
+
+- New permission `lead.work.demo` for Demo Head, Demo Admin and Demo Coordinator, with
+  `lead.read/update`, `student.read/create/update` and `requirement.read/create/update`.
+  A coordinator works on the families whose demos they coordinate; Demo Head and Admin
+  (`demo.read_all`) on every family with a demo. No student or requirement delete.
+- The Demo team's lead view leaves out invoices, sales notes, follow-ups and marketing, and
+  only Sales changes the lead source. Their home page and sidebar stay demo-first.
+- A completed demo's report (feedback, roadmap, academic plan) can be corrected without
+  completing it again: `PATCH /demos/:id/report`, by the lead owner, `lead.read-all`, the
+  demo's coordinator, or Demo Head/Admin. The "Edit report" button is on the demo page.
+- After the student is handed over to Mentoring, all of it is locked.
+- Every change is audited with who made it (`DEMO_REPORT_EDITED` for reports).
+- On staging the new permissions must be inserted, with the owner's go-ahead.
+
 ## Database impact
 
 No schema change is expected for stages 1-3. If one is needed (for example a database-level

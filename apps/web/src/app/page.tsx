@@ -13,7 +13,8 @@ export default async function HomePage() {
   
   if (perms.includes('analytics.ceo.read')) {
     redirect("/dashboard");
-  } else if (perms.includes('lead.read') || perms.includes('lead.read-all')) {
+  } else if ((perms.includes('lead.read') && !perms.includes('lead.work.demo')) || perms.includes('lead.read-all')) {
+    // The Demo team reads the leads of its demo families (lead.work.demo) but keeps landing on its demos.
     redirect("/dashboard");
   } else if (perms.includes('demo.read') || perms.includes('demo.read_own')) {
     redirect("/demos");

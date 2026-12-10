@@ -1,9 +1,11 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { EnrollmentState, Prisma } from '@prisma/client';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
+import { demoTeamWorksOnLead } from '../../common/lead-access/demo-lead-access';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
+import { RbacService } from '../../common/rbac/rbac.service';
 import { MentoringHandoverService } from '../mentoring/mentoring-handover.service';
 
 import { CreateRequirementDto } from './dto/create-requirement.dto';
@@ -22,6 +24,7 @@ export class StudentService {
     private readonly audit: AuditService,
     private readonly idGen: IdGeneratorService,
     private readonly mentoringHandover: MentoringHandoverService,
+    @Optional() private readonly rbac?: RbacService,
   ) {}
 
   /**
@@ -41,6 +44,10 @@ export class StudentService {
     if (!lead) throw new NotFoundException('Lead not found');
 
     if (!hasReadAll && lead.assignedToUserId !== userId) {
+      // The Demo team works on the families whose demos it handles (lead.work.demo). What it may change is still
+      // decided by the endpoint permission, and handed-over students stay locked (assertStudentEditableBySales).
+      const permissions = this.rbac ? await this.rbac.getPermissionsForUser(userId) : new Set<string>();
+      if (await demoTeamWorksOnLead(this.prisma, leadId, userId, permissions)) return;
       throw new ForbiddenException('You do not have access to this lead');
     }
   }

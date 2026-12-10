@@ -11,7 +11,8 @@ export function homeFor(perms: readonly string[], roles: readonly string[]): Hom
   const has = (p: string) => perms.includes(p);
   if (has('analytics.ceo.read')) return 'ceo';
 
-  const isSales = has('lead.read') || has('followup.read');
+  // The Demo team reads the leads of the families it works on (lead.work.demo); that alone is not Sales work.
+  const isSales = (has('lead.read') && !has('lead.work.demo')) || has('followup.read');
   if (isSales) return 'sales';
 
   const isMentoringHead = roles.includes('MENTORING_HEAD') || has('mentoring.student.read-all');

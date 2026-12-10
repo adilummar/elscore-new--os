@@ -1,6 +1,7 @@
 import { ArrayUnique, IsString, IsNotEmpty, IsDateString, IsNumber, Matches, MaxLength, Min, Max, IsOptional, IsArray, ValidateNested, MinLength, IsUrl, IsEnum, IsIn } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ParentConfirmationChannel } from '@prisma/client';
+import { OmitType, PartialType } from '@nestjs/swagger';
 
 export const CLASS_DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] as const;
 const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -283,6 +284,12 @@ export class CompleteDemoDto {
     tutorStatus?: any;
   };
 }
+
+/**
+ * Corrects the report of a completed demo without completing it again. Sales and the Demo team can both do this
+ * until the student is handed over to Mentoring (owner decision 2026-12-10). Every field is optional.
+ */
+export class UpdateDemoReportDto extends OmitType(PartialType(CompleteDemoDto), ['attendances'] as const) {}
 
 export class CancelDemoDto {
   @IsString()

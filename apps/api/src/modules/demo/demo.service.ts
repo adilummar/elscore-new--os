@@ -20,6 +20,7 @@ import { v5 as uuidv5 } from 'uuid';
 import { AuditService } from '../../common/audit/audit.service';
 import { ValidatedUser } from '../../common/auth/auth.service';
 import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
+import { DEMO_LEAD_WORK_PERMISSION } from '../../common/lead-access/demo-lead-access';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 import { QUEUES } from '../../common/queue/queue.constants';
 import { RbacService } from '../../common/rbac/rbac.service';
@@ -38,6 +39,7 @@ import {
   RecordMeetingLinkDto,
   ConfirmParentMeetingDto,
   ReassignCoordinatorDto,
+  UpdateDemoReportDto,
 } from './dto/demo.dto';
 
 /** Demos that are still to happen. */
@@ -2135,6 +2137,94 @@ export class DemoService {
       });
 
       return updated;
+    });
+  }
+
+  /**
+   * Corrects the report of a completed demo (feedback, roadmap, academic plan) without completing it again.
+   * Sales (the lead's owner, or lead.read-all) and the Demo team (the demo's coordinator, or Demo Head/Admin with
+   * lead.work.demo) can do this until the student is handed over to Mentoring (owner decision 2026-12-10).
+   */
+  async updateReport(id: string, dto: UpdateDemoReportDto, user: ValidatedUser) {
+    const permissions = await this.rbac.getPermissionsForUser(user.id);
+
+    return this.prisma.$transaction(async (tx: PrismaTxClient) => {
+      await tx.$executeRaw`SELECT 1 FROM demo_bookings WHERE id = ${id} OR legacy_demo_id = ${id} FOR UPDATE`;
+      const booking = await tx.demoBooking.findFirst({
+        where: { OR: [{ id }, { legacyDemoId: id }] },
+        include: { lead: { select: { assignedToUserId: true } }, feedbackRecord: true, roadmap: true, academicPlan: true },
+      });
+      if (!booking) throw new NotFoundException('Demo not found');
+
+      const isSales = permissions.has('lead.read-all') || booking.lead.assignedToUserId === user.id;
+      const isDemoTeam =
+        booking.coordinatorId === user.id || (permissions.has(DEMO_LEAD_WORK_PERMISSION) && permissions.has('demo.read_all'));
+      if (!isSales && !isDemoTeam) throw new ForbiddenException('You cannot change the report of this demo');
+
+      if (booking.status !== DemoBookingStatus.COMPLETED) {
+        throw new BadRequestException('Only a completed demo has a report to correct.');
+      }
+      if (!booking.feedbackRecord || !booking.roadmap || !booking.academicPlan) {
+        throw new BadRequestException('This demo has no report yet.');
+      }
+      const handedOver = await tx.enrollmentHandover.findUnique({ where: { studentId: booking.studentId }, select: { id: true } });
+      if (handedOver) {
+        throw new ForbiddenException('This student has been handed over to Mentoring. Corrections are now made in Mentoring.');
+      }
+
+      const pick = <T extends object>(source: T, keys: readonly (keyof T & string)[], values: Record<string, unknown>) => {
+        const data: Record<string, unknown> = {};
+        const before: Record<string, unknown> = {};
+        for (const key of keys) {
+          const next = values[key];
+          if (next === undefined) continue;
+          const value = typeof next === 'string' ? next.trim() || null : next;
+          if (JSON.stringify(value) === JSON.stringify(source[key])) continue;
+          data[key] = value;
+          before[key] = source[key];
+        }
+        return { data, before };
+      };
+
+      const values = dto as Record<string, unknown>;
+      const feedback = pick(booking.feedbackRecord, [
+        'rating', 'comments', 'studentPerformance', 'strengths', 'weaknesses', 'tutorRecommendations', 'tutorRating',
+        'academicAssessment', 'engagementLevel', 'learningBehaviour', 'coordinatorRemarks', 'parentFeedback',
+        'parentConcerns', 'parentInterestLevel',
+      ], values);
+      const roadmap = pick(booking.roadmap, [
+        'recommendationPlan', 'recommendedClassCount', 'recommendedFrequency', 'preferredDurationMin', 'preferredTiming',
+        'recommendedSubjects', 'remarks',
+      ], { ...values, remarks: values.roadmapRemarks });
+      const plan = pick(booking.academicPlan, ['learningGoal', 'targetChapters', 'studyApproach', 'milestones'], values);
+
+      // The rating and the main comment stay required, as when the demo was completed.
+      if ('comments' in feedback.data && !feedback.data.comments) throw new BadRequestException('The comments cannot be empty.');
+      if ('rating' in feedback.data && feedback.data.rating === null) throw new BadRequestException('The rating cannot be empty.');
+      for (const key of ['recommendationPlan', 'recommendedFrequency', 'preferredTiming'] as const) {
+        if (key in roadmap.data && roadmap.data[key] === null) throw new BadRequestException(`${key} cannot be empty.`);
+      }
+      for (const key of ['learningGoal', 'targetChapters', 'studyApproach'] as const) {
+        if (key in plan.data && plan.data[key] === null) throw new BadRequestException(`${key} cannot be empty.`);
+      }
+
+      const changed = Object.keys(feedback.data).length + Object.keys(roadmap.data).length + Object.keys(plan.data).length;
+      if (changed === 0) return { id: booking.id, changed: 0 };
+
+      if (Object.keys(feedback.data).length) await tx.demoFeedbackRecord.update({ where: { bookingId: booking.id }, data: feedback.data });
+      if (Object.keys(roadmap.data).length) await tx.demoRoadmap.update({ where: { bookingId: booking.id }, data: roadmap.data });
+      if (Object.keys(plan.data).length) await tx.demoAcademicPlan.update({ where: { bookingId: booking.id }, data: plan.data });
+
+      await this.audit.recordInTx(tx, {
+        entityType: 'demo',
+        entityId: booking.id,
+        action: 'DEMO_REPORT_EDITED',
+        actorUserId: user.id,
+        oldValue: { ...feedback.before, ...roadmap.before, ...plan.before },
+        newValue: { ...feedback.data, ...roadmap.data, ...plan.data },
+      });
+
+      return { id: booking.id, changed };
     });
   }
 

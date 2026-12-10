@@ -145,6 +145,12 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
     tabs = tabs.filter(t => t.id !== 'assignments');
   }
 
+  // The Demo team works on the family's details and demos (lead.work.demo); follow-ups, finance, sales notes and
+  // assignment history stay with Sales, and the API does not send them that data.
+  if (hasPermission('lead.work.demo') && !hasPermission('followup.read')) {
+    tabs = tabs.filter(t => ['students', 'demos', 'history'].includes(t.id));
+  }
+
   return (
     <div className="space-y-6">
       {/* HEADER */}

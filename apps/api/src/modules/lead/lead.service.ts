@@ -1,10 +1,12 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { LeadStatus, Prisma } from '@prisma/client';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
+import { demoTeamLeadWhere, demoTeamWorksOnLead } from '../../common/lead-access/demo-lead-access';
 import { encodeCursor, decodeCursor } from '../../common/pagination/paginate.util';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
+import { RbacService } from '../../common/rbac/rbac.service';
 import { HANDOVER_TRIGGER_STATUS, MentoringHandoverService, OPEN_ACTIVATION_STATUSES } from '../mentoring/mentoring-handover.service';
 import { RoundRobinService } from '../round-robin/round-robin.service';
 
@@ -24,12 +26,18 @@ export class LeadService {
     private readonly idGen: IdGeneratorService,
     private readonly roundRobin: RoundRobinService,
     private readonly mentoringHandover: MentoringHandoverService,
+    @Optional() private readonly rbac?: RbacService,
   ) {}
 
+  private async permissionsOf(userId: string): Promise<ReadonlySet<string>> {
+    return this.rbac ? this.rbac.getPermissionsForUser(userId) : new Set<string>();
+  }
+
   /**
-   * Ownership verification helper. Throws if forbidden.
+   * Ownership verification helper. Throws if forbidden. Sales: the lead's owner or lead.read-all. Demo team: the
+   * families whose demos they work on (lead.work.demo). What each may do is still decided by the endpoint permission.
    */
-  private async checkOwnership(leadId: string, userId: string, hasReadAll: boolean) {
+  private async checkOwnership(leadId: string, userId: string, hasReadAll: boolean): Promise<'SALES' | 'DEMO_TEAM'> {
     const lead = await this.prisma.lead.findUnique({
       where: { id: leadId },
       select: { assignedToUserId: true },
@@ -37,8 +45,10 @@ export class LeadService {
     if (!lead) throw new NotFoundException('Lead not found');
 
     if (!hasReadAll && lead.assignedToUserId !== userId) {
+      if (await demoTeamWorksOnLead(this.prisma, leadId, userId, await this.permissionsOf(userId))) return 'DEMO_TEAM';
       throw new ForbiddenException('You do not have access to this lead');
     }
+    return 'SALES';
   }
 
   async create(dto: CreateLeadDto, actorUserId: string, hasReadAll: boolean, providedTx?: Prisma.TransactionClient) {
@@ -238,7 +248,10 @@ export class LeadService {
     // Ownership is part of the database predicate. A missing user id must not
     // drop the filter, and a client assignee filter cannot widen it.
     if (!hasReadAll) {
-      where.assignedToUserId = userId;
+      // The Demo team also sees the families it works on (lead.work.demo); everyone else only their own leads.
+      const demoWhere = demoTeamLeadWhere(userId, await this.permissionsOf(userId));
+      if (demoWhere) where.OR = [{ assignedToUserId: userId }, demoWhere];
+      else where.assignedToUserId = userId;
     } else if (query.assignedToUserId !== undefined) {
       // Allow Sales Head to filter by assignee, including null
       where.assignedToUserId = query.assignedToUserId === 'null' ? null : query.assignedToUserId;
@@ -343,7 +356,16 @@ export class LeadService {
   }
 
   async findOne(id: string, userId: string, hasReadAll: boolean) {
-    await this.checkOwnership(id, userId, hasReadAll);
+    const access = await this.checkOwnership(id, userId, hasReadAll);
+    const lead = await this.findOneFull(id);
+    // The Demo team works on the family's details and demos; invoices, sales notes, follow-ups and marketing stay with Sales.
+    if (lead && access === 'DEMO_TEAM') {
+      return { ...lead, invoices: [], salesNotes: [], followUps: [], marketingAttribution: null, marketingInteractions: [] };
+    }
+    return lead;
+  }
+
+  private findOneFull(id: string) {
     return this.prisma.lead.findUnique({
       where: { id },
       include: {
@@ -443,7 +465,11 @@ export class LeadService {
   }
 
   async update(id: string, dto: UpdateLeadDto, userId: string, hasReadAll: boolean) {
-    await this.checkOwnership(id, userId, hasReadAll);
+    const access = await this.checkOwnership(id, userId, hasReadAll);
+    // The Demo team keeps the family's names and numbers up to date; where the lead came from stays with Sales.
+    if (access === 'DEMO_TEAM' && dto.source !== undefined) {
+      throw new ForbiddenException('Only Sales can change where a lead came from');
+    }
 
     const oldLead = await this.prisma.lead.findUnique({ where: { id } });
 
@@ -457,6 +483,7 @@ export class LeadService {
         entityType: 'Lead',
         entityId: id,
         action: 'UPDATE',
+        actorUserId: userId,
         oldValue: oldLead as any,
         newValue: updated,
       });
@@ -792,7 +819,7 @@ export class LeadService {
   }
 
   async getTimeline(id: string, userId: string, hasReadAll: boolean) {
-    await this.checkOwnership(id, userId, hasReadAll);
+    const access = await this.checkOwnership(id, userId, hasReadAll);
     const lead = await this.prisma.lead.findUnique({
       where: { id },
       include: {
@@ -808,8 +835,11 @@ export class LeadService {
       entityIds.push(s.id); // Student
       s.demos.forEach(d => entityIds.push(d.id)); // Demo
     });
-    lead.invoices.forEach(inv => entityIds.push(inv.id)); // Invoice
-    lead.followUps.forEach(f => entityIds.push(f.id)); // FollowUp
+    // Invoices and follow-ups are Sales and Finance work; the Demo team's timeline leaves them out.
+    if (access === 'SALES') {
+      lead.invoices.forEach(inv => entityIds.push(inv.id)); // Invoice
+      lead.followUps.forEach(f => entityIds.push(f.id)); // FollowUp
+    }
 
     const events = await this.prisma.auditEvent.findMany({
       where: {

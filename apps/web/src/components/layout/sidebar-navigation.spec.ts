@@ -258,8 +258,8 @@ describe('sidebar-navigation', () => {
       ]);
     });
 
-    it('shows demo staff their demos under Sales', () => {
-      expect(menuOf('DEMO_HEAD').menu.Sales).toEqual(['Demos']);
+    it('shows demo staff their demos, and the leads of the families they work on, under Sales', () => {
+      expect(menuOf('DEMO_HEAD').menu.Sales).toEqual(['Leads', 'Demos']);
     });
 
     it('starts the CEO with every section closed but Me and the current one', () => {
