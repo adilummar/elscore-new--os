@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useAuth, usePermissions } from '@/components/providers/AuthProvider';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Search, Plus, Calendar, User, ChevronRight, X } from 'lucide-react';
+import { leadStatusLabel } from '@/lib/leads/lead-status';
 import { CreateLeadDialog } from './CreateLeadDialog';
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
@@ -279,7 +280,9 @@ export function LeadList() {
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          <Select className="w-full md:w-40" value={status} onChange={(e) => setStatus(e.target.value)}>
+          {/* Select wraps itself in a full-width box, so each filter sits in a fixed-width one; the search keeps the rest. */}
+          <div className="w-full md:w-44 md:shrink-0">
+          <Select value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">All Statuses</option>
             <option value="NEW">New</option>
             <option value="CONTACTED">Contacted</option>
@@ -295,7 +298,9 @@ export function LeadList() {
             <option value="JUNK">Junk</option>
             <option value="PAID">Paid</option>
           </Select>
-          <Select className="w-full md:w-40" value={source} onChange={(e) => setSource(e.target.value)}>
+          </div>
+          <div className="w-full md:w-40 md:shrink-0">
+          <Select value={source} onChange={(e) => setSource(e.target.value)}>
             <option value="">All Sources</option>
             <option value="META_FACEBOOK">Facebook</option>
             <option value="INSTAGRAM">Instagram</option>
@@ -305,8 +310,9 @@ export function LeadList() {
             <option value="DIRECT">Direct</option>
             <option value="OTHER">Other</option>
           </Select>
+          </div>
+          <div className="w-full md:w-32 md:shrink-0">
           <Select
-            className="w-full md:w-32"
             value={String(limit)}
             onChange={(e) => { setLimit(Number(e.target.value)); }}
             title="Rows per page"
@@ -315,31 +321,38 @@ export function LeadList() {
             <option value="50">50 / page</option>
             <option value="100">100 / page</option>
           </Select>
+          </div>
         </div>
 
         {/* Row 2: Classification + Owner + Follow-up */}
         <div className="flex flex-col md:flex-row gap-3">
-          <Select className="w-full md:w-48" value={classification} onChange={(e) => setClassification(e.target.value)}>
+          <div className="w-full md:w-48 md:shrink-0">
+          <Select value={classification} onChange={(e) => setClassification(e.target.value)}>
             <option value="">All Classifications</option>
             <option value="QUALIFIED">Qualified</option>
             <option value="NON_QUALIFIED">Non-Qualified</option>
             <option value="NO_RESPONSE">No Response</option>
             <option value="JUNK">Junk</option>
           </Select>
+          </div>
           {canReadAllLeads && (
-            <Select className="w-full md:w-48" value={ownerId} onChange={(e) => setOwnerId(e.target.value)}>
+            <div className="w-full md:w-48 md:shrink-0">
+            <Select value={ownerId} onChange={(e) => setOwnerId(e.target.value)}>
               <option value="">All Owners</option>
               {employees.map(emp => (
                 <option key={emp.id} value={emp.userId}>{emp.firstName} {emp.lastName}</option>
               ))}
             </Select>
+            </div>
           )}
-          <Select className="w-full md:w-48" value={followUpState} onChange={(e) => setFollowUpState(e.target.value)}>
+          <div className="w-full md:w-48 md:shrink-0">
+          <Select value={followUpState} onChange={(e) => setFollowUpState(e.target.value)}>
             <option value="">All Follow-Ups</option>
             <option value="SCHEDULED">Scheduled</option>
             <option value="OVERDUE">Overdue</option>
             <option value="NONE">None</option>
           </Select>
+          </div>
         </div>
 
         {/* Row 3: Date Filters */}
@@ -451,7 +464,7 @@ export function LeadList() {
                     <h3 className="font-semibold text-slate-900">{lead.firstName} {lead.lastName}</h3>
                     <p className="text-sm text-slate-500 mt-0.5">{lead.primaryPhone}</p>
                   </div>
-                  <Badge>{lead.status}</Badge>
+                  <Badge>{leadStatusLabel(lead.status)}</Badge>
                 </div>
                 <div className="flex flex-col gap-1.5 text-sm text-slate-600">
                   <div className="flex items-center gap-2">
@@ -563,7 +576,7 @@ export function LeadList() {
                         </div>
                       </div>
                     </TableCell>
-                    <TableCell><Badge>{lead.status}</Badge></TableCell>
+                    <TableCell><Badge>{leadStatusLabel(lead.status)}</Badge></TableCell>
                     <TableCell>
                       <span className="text-sm text-slate-500 capitalize">{lead.source?.replace(/_/g, ' ').toLowerCase()}</span>
                     </TableCell>

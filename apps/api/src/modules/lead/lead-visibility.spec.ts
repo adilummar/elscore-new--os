@@ -240,3 +240,30 @@ describe('Sales counsellor lead visibility', () => {
     expect(prisma.lead.count.mock.calls[4][0].where).toEqual({ isArchived: false });
   });
 });
+
+describe('lead list next follow-up', () => {
+  it('returns the earliest open follow-up as nextFollowUpAt (the column was always "-" before)', async () => {
+    const due = new Date('2026-12-12T09:00:00Z');
+    const prisma: any = {
+      lead: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 'with', status: 'NEW', followUps: [{ scheduledAt: due }] },
+          { id: 'without', status: 'NEW', followUps: [] },
+        ]),
+      },
+    };
+    const service = serviceWith(prisma);
+
+    const list = await service.findAll({}, 'sales-head', true);
+
+    const include = prisma.lead.findMany.mock.calls[0][0].include;
+    expect(include.followUps).toEqual({
+      where: { status: { in: ['SCHEDULED', 'OVERDUE'] } },
+      orderBy: { scheduledAt: 'asc' },
+      take: 1,
+      select: { scheduledAt: true },
+    });
+    expect(list.data.map((l: any) => [l.id, l.nextFollowUpAt])).toEqual([['with', due], ['without', null]]);
+    expect(list.data[0]).not.toHaveProperty('followUps');
+  });
+});

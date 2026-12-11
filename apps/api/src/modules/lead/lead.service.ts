@@ -345,11 +345,21 @@ export class LeadService {
           }
         },
         students: { select: { id: true, firstName: true, lastName: true, currentGrade: true } },
+        // The list's "Next follow-up" column: the earliest follow-up still open (scheduled or overdue).
+        followUps: {
+          where: { status: { in: ['SCHEDULED', 'OVERDUE'] } },
+          orderBy: { scheduledAt: 'asc' },
+          take: 1,
+          select: { scheduledAt: true },
+        },
       }
     });
 
     const hasNextPage = items.length > limit;
-    const data = hasNextPage ? items.slice(0, limit) : items;
+    const data = (hasNextPage ? items.slice(0, limit) : items).map(({ followUps, ...lead }: any) => ({
+      ...lead,
+      nextFollowUpAt: followUps?.[0]?.scheduledAt ?? null,
+    }));
     const nextCursor = hasNextPage && data.length > 0 ? encodeCursor(data[data.length - 1].id) : null;
 
     return { data, pagination: { nextCursor, hasNextPage, limit } };
