@@ -259,7 +259,13 @@ describe('sidebar-navigation', () => {
     });
 
     it('shows demo staff their demos, and the leads of the families they work on, under Sales', () => {
-      expect(menuOf('DEMO_HEAD').menu.Sales).toEqual(['Leads', 'Demos']);
+      expect(menuOf('DEMO_HEAD').menu.Sales).toEqual(['Leads', 'Demos', 'Meeting links']);
+    });
+
+    it('lights up Meeting links, not Demos, on the meeting links page', () => {
+      expect(isNavItemActive('/demos/meeting-links', '/demos/meeting-links')).toBe(true);
+      expect(isNavItemActive('/demos', '/demos/meeting-links')).toBe(false);
+      expect(isNavItemActive('/demos', '/demos/abc')).toBe(true);
     });
 
     it('starts the CEO with every section closed but Me and the current one', () => {

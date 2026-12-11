@@ -2087,6 +2087,24 @@ model DemoFeedbackRecord {
   @@map("demo_feedback_records")
 }
 
+/// A saved meeting room (Google Meet, Zoom, Teams) the Demo team picks when sharing a demo's link. Managed by the Demo Head
+/// (owner decision 2026-12-11). A booking keeps its own copy of the URL, so editing or switching off a saved link never
+/// changes demos that already used it. Rows are switched off, never deleted.
+model DemoMeetingLink {
+  id              String   @id @default(uuid())
+  name            String
+  url             String
+  platform        String   @default("GOOGLE_MEET")
+  isActive        Boolean  @default(true) @map("is_active")
+  createdByUserId String   @map("created_by_user_id")
+  updatedByUserId String?  @map("updated_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@index([isActive])
+  @@map("demo_meeting_links")
+}
+
 model DemoRoadmap {
   id                    String   @id @default(uuid())
   bookingId             String   @unique @map("booking_id")

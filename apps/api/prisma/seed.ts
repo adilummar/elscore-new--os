@@ -450,6 +450,14 @@ const PERMISSIONS: Array<{
     isDelegatable: false,
   },
   {
+    // Owner decision 2026-12-11: the Demo Head keeps the list of saved meeting links (Link 1, Link 2, ...).
+    code: 'demo.meeting_link.manage',
+    resource: 'demo.meeting_link',
+    action: 'manage',
+    description: 'Add, edit and switch off the saved meeting links the Demo team picks for demos',
+    isDelegatable: false,
+  },
+  {
     code: 'demo.cancel',
     resource: 'demo',
     action: 'cancel',
@@ -2130,6 +2138,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'department.read',
     'tutor.profile.read',
     'tutor.feedback.read',
+    'demo.meeting_link.manage', // saved meeting links (owner decision 2026-12-11)
     'demo.read',
     'demo.read_all',
     'demo.manage_all',

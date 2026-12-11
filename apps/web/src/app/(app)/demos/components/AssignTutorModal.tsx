@@ -23,6 +23,22 @@ export function AssignTutorModal({ isOpen, onClose, demo, onSuccess }: AssignTut
   const [search, setSearch] = React.useState('');
   const [results, setResults] = React.useState<any[]>([]);
   const [selectedTutor, setSelectedTutor] = React.useState<any | null>(null);
+  const [reason, setReason] = React.useState('');
+  const [error, setError] = React.useState<string | null>(null);
+
+  // A demo that already has a tutor: this dialog changes the tutor (owner decision 2026-12-11).
+  const currentTutorId: string | null = demo?.tutor?.id || demo?.tutorId || null;
+  const currentTutorName: string | null = demo?.tutor
+    ? `${demo.tutor.firstName || demo.tutor.employee?.firstName || ''} ${demo.tutor.lastName || demo.tutor.employee?.lastName || ''}`.trim() || demo.tutor.email
+    : null;
+  const isChange = Boolean(currentTutorId);
+
+  React.useEffect(() => {
+    if (isOpen) {
+      setReason('');
+      setError(null);
+    }
+  }, [isOpen]);
 
   React.useEffect(() => {
     if (isOpen && demo?.id) {
@@ -61,16 +77,21 @@ export function AssignTutorModal({ isOpen, onClose, demo, onSuccess }: AssignTut
   }, [search, selectedTutor]);
 
   const handleAssign = async (tutorId: string) => {
+    if (tutorId === currentTutorId) {
+      setError('This tutor is already assigned. Choose a different tutor.');
+      return;
+    }
     setIsLoading(true);
+    setError(null);
     try {
-      const res = await assignTutor(demo.id, tutorId);
+      const res = await assignTutor(demo.id, tutorId, isChange ? reason.trim() || undefined : undefined);
       if (res && res.success === false) {
-        alert(res.error || 'Failed to assign tutor');
+        setError(res.error || (isChange ? 'The tutor could not be changed' : 'Failed to assign tutor'));
         return;
       }
       onSuccess();
     } catch (err: any) {
-      alert(err.message || 'Failed to assign tutor');
+      setError(err.message || (isChange ? 'The tutor could not be changed' : 'Failed to assign tutor'));
     } finally {
       setIsLoading(false);
     }
@@ -84,8 +105,36 @@ export function AssignTutorModal({ isOpen, onClose, demo, onSuccess }: AssignTut
 
   return (
     <Modal isOpen={isOpen} onClose={onClose}>
-      <h2 className="text-lg font-bold mb-3">Assign Tutor</h2>
-      
+      <h2 className="text-lg font-bold mb-3">{isChange ? 'Change tutor' : 'Assign Tutor'}</h2>
+
+      {isChange && (
+        <div className="mb-4 space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
+          <p className="text-amber-900">
+            Current tutor: <span className="font-semibold">{currentTutorName ?? 'Assigned'}</span>. The new tutor is notified, and the current tutor
+            is told they are off this demo. The meeting link and stage stay as they are.
+          </p>
+          <div>
+            <label htmlFor="change-tutor-reason" className="mb-1 block text-xs font-medium text-amber-900">
+              Reason for the change (optional)
+            </label>
+            <Input
+              id="change-tutor-reason"
+              value={reason}
+              maxLength={500}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="e.g. Tutor is unwell, parent asked for a female tutor"
+              className="bg-white"
+            />
+          </div>
+        </div>
+      )}
+
+      {error && (
+        <p role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+
       <div className="p-3 bg-slate-50 border border-slate-100 rounded-lg text-sm mb-4">
         <div className="flex items-center justify-between">
           <p className="font-semibold text-slate-800">
@@ -116,7 +165,7 @@ export function AssignTutorModal({ isOpen, onClose, demo, onSuccess }: AssignTut
 
           {suggestions.length > 0 ? (
             <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-              {suggestions.slice(0, 4).map((tutor) => (
+              {suggestions.filter((t) => t.id !== currentTutorId).slice(0, 4).map((tutor) => (
                 <div
                   key={tutor.id}
                   className="p-2.5 bg-white border border-slate-200 hover:border-brand-300 rounded-lg flex items-center justify-between gap-3 text-sm transition-colors"
@@ -149,7 +198,7 @@ export function AssignTutorModal({ isOpen, onClose, demo, onSuccess }: AssignTut
                     isLoading={isLoading}
                     onClick={() => handleAssign(tutor.id)}
                   >
-                    Assign
+                    {isChange ? 'Choose' : 'Assign'}
                   </Button>
                 </div>
               ))}
@@ -217,7 +266,7 @@ export function AssignTutorModal({ isOpen, onClose, demo, onSuccess }: AssignTut
           disabled={!selectedTutor}
           onClick={handleSubmit}
         >
-          Assign Selected Tutor
+          {isChange ? 'Change to selected tutor' : 'Assign Selected Tutor'}
         </Button>
       </div>
     </Modal>

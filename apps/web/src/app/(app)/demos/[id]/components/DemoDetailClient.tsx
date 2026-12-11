@@ -801,6 +801,12 @@ export function DemoDetailClient({
                   </p>
                   <p className="text-slate-500 text-sm">Assigned Tutor</p>
                 </div>
+                {/* Change the tutor of a scheduled demo (owner decision 2026-12-11) */}
+                {canAssign && !isTerminal && !isNoShow && (
+                  <Button size="sm" variant="outline" className="ml-auto" onClick={() => setModalState('assign')}>
+                    Change tutor
+                  </Button>
+                )}
               </div>
             ) : (
               <div className="text-slate-500 text-sm italic">

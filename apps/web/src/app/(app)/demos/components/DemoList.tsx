@@ -290,7 +290,19 @@ export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
                   {/* Tutor */}
                   <td className="px-6 py-4 whitespace-nowrap">
                     {tutorName ? (
-                      <span className="text-slate-900 text-xs font-medium">{tutorName}</span>
+                      <span className="inline-flex items-center gap-2">
+                        <span className="text-slate-900 text-xs font-medium">{tutorName}</span>
+                        {canAssign && !isTerminal && !isNoShow && (
+                          <button
+                            type="button"
+                            onClick={() => { setActiveDemo(demo); setModalState('assign'); }}
+                            className="text-xs font-medium text-purple-700 underline-offset-2 hover:underline"
+                            aria-label={`Change the tutor (${tutorName})`}
+                          >
+                            Change
+                          </button>
+                        )}
+                      </span>
                     ) : (
                       <button
                         onClick={() => { setActiveDemo(demo); setModalState('assign'); }}

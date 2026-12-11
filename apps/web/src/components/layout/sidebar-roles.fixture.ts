@@ -396,6 +396,7 @@ export const STAGING_ROLE_PERMISSIONS: Record<string, string[]> = {
     'demo.assign_tutor',
     'demo.cancel',
     'demo.manage_all',
+    'demo.meeting_link.manage',
     'demo.read',
     'demo.read_all',
     'demo.reports.company',

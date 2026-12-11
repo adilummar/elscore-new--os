@@ -4,7 +4,7 @@ import * as React from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { recordMeetingLink } from '../actions';
+import { listMeetingLinks, recordMeetingLink, type DemoMeetingLink } from '../actions';
 import { Link2, AlertCircle, Video, ExternalLink } from 'lucide-react';
 
 interface MeetingLinkModalProps {
@@ -20,6 +20,30 @@ export function MeetingLinkModal({ isOpen, onClose, demo, onSuccess }: MeetingLi
   const [platform, setPlatform] = React.useState('GOOGLE_MEET');
   const [reason, setReason] = React.useState('');
   const [error, setError] = React.useState<string | null>(null);
+  // Saved links the Demo Head keeps (Link 1, Link 2, ...); choosing one fills in the address and platform.
+  const [savedLinks, setSavedLinks] = React.useState<DemoMeetingLink[]>([]);
+  const [savedLinksError, setSavedLinksError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    listMeetingLinks().then((r) => {
+      if (cancelled) return;
+      if (r.success) {
+        setSavedLinks(r.data);
+        setSavedLinksError(null);
+      } else setSavedLinksError(r.error);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
+
+  const pickSaved = (link: DemoMeetingLink) => {
+    setMeetingLink(link.url);
+    setPlatform(link.platform === 'OTHER' ? platform : link.platform);
+    setError(null);
+  };
 
   React.useEffect(() => {
     if (demo && isOpen) {
@@ -94,6 +118,37 @@ export function MeetingLinkModal({ isOpen, onClose, demo, onSuccess }: MeetingLi
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          <fieldset>
+            <legend className="text-xs font-semibold text-slate-700 uppercase tracking-wider block mb-1.5">
+              Saved links
+            </legend>
+            {savedLinksError ? (
+              <p className="text-xs text-rose-700">{savedLinksError}</p>
+            ) : savedLinks.length === 0 ? (
+              <p className="text-xs text-slate-500">No saved links yet. The Demo Head adds them under Demos, Meeting links. You can still paste a link below.</p>
+            ) : (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {savedLinks.map((l) => {
+                  const chosen = meetingLink.trim() === l.url;
+                  return (
+                    <button
+                      type="button"
+                      key={l.id}
+                      onClick={() => pickSaved(l)}
+                      aria-pressed={chosen}
+                      title={l.url}
+                      className={`truncate p-2.5 text-xs font-medium rounded-lg border text-center transition-all ${
+                        chosen ? 'bg-blue-50 border-blue-600 text-blue-700 shadow-sm' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      {l.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </fieldset>
+
           <div>
             <label className="text-xs font-semibold text-slate-700 uppercase tracking-wider block mb-1.5">
               Platform

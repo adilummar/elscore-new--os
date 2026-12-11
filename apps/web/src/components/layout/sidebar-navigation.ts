@@ -9,6 +9,7 @@ import {
   Contact,
   PhoneCall,
   Presentation,
+  Link2,
   Megaphone,
   UsersRound,
   Wallet,
@@ -218,6 +219,8 @@ export function getNavSections(
   if (any(['lead.read', 'lead.read-all'])) sales.push({ name: 'Leads', href: '/leads', icon: Contact });
   if (any(['followup.read', 'followup.read-all'])) sales.push({ name: 'Follow-ups', href: '/follow-ups', icon: PhoneCall });
   if (any(['demo.read', 'demo.read_own', 'demo.read_assigned', 'demo.manage_all']) && !seesOnlyOwnDemos(hasPermission)) sales.push({ name: 'Demos', href: '/demos', icon: Presentation });
+  // The Demo Head's saved meeting links (owner decision 2026-12-11).
+  if (hasPermission('demo.meeting_link.manage')) sales.push({ name: 'Meeting links', href: '/demos/meeting-links', icon: Link2 });
   if (roles.some((r) => MARKETING_ROLES.includes(r)) || hasPermission('analytics.ceo.read')) sales.push({ name: 'Marketing', href: '/marketing', icon: Megaphone });
 
   const mentoring: NavLink[] = [];
@@ -303,6 +306,10 @@ export function isNavItemActive(itemHref: string, pathname?: string | null): boo
   }
   // Attendance corrections has its own link, so it does not also light up Attendance.
   if (itemHref === '/attendance' && (pathname === '/attendance/management' || pathname.startsWith('/attendance/management/'))) {
+    return false;
+  }
+  // Meeting links has its own link, so it does not also light up Demos.
+  if (itemHref === '/demos' && (pathname === '/demos/meeting-links' || pathname.startsWith('/demos/meeting-links/'))) {
     return false;
   }
   return pathname === itemHref || pathname.startsWith(itemHref + '/');

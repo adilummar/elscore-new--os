@@ -1737,6 +1737,11 @@ export class DemoService {
       await this.checkOverlap(tx, demo.studentId, dto.tutorId, demo.scheduledAt, end, demo.id, effectiveBookingId);
 
       const oldTutorId = demo.tutorId;
+      // Changing the tutor of a scheduled demo (owner decision 2026-12-11) goes through this same step.
+      if (oldTutorId && oldTutorId === dto.tutorId && !dto.sessionId) {
+        throw new BadRequestException('This tutor is already assigned to this demo. Choose a different tutor.');
+      }
+      const changeReason = dto.reason?.trim() || undefined;
 
       const updated = await tx.demo.update({
         where: { id },
@@ -1768,7 +1773,7 @@ export class DemoService {
             session.id,
             dto.tutorId,
             user.id,
-            'Assigned by Coordinator'
+            changeReason ?? (oldTutorId ? 'Tutor changed by the Demo team' : 'Assigned by Coordinator')
           );
         }
 
@@ -1788,7 +1793,14 @@ export class DemoService {
             where: { id: effectiveBookingId },
           });
 
-          if (currentBooking && currentBooking.operationalStage !== DemoOperationalStage.COMPLETED) {
+          // Only an earlier stage moves forward to Tutor Assigned. Changing the tutor after the link was shared or the
+          // parent confirmed keeps the demo where it is instead of sending it back.
+          const stagesBeforeTutor: DemoOperationalStage[] = [
+            DemoOperationalStage.VALID_DEMO,
+            DemoOperationalStage.PREPARATION,
+            DemoOperationalStage.RESCHEDULED,
+          ];
+          if (currentBooking && stagesBeforeTutor.includes(currentBooking.operationalStage)) {
             const oldStage = currentBooking.operationalStage;
             const newStage = DemoOperationalStage.TUTOR_ASSIGNED;
 
@@ -1820,7 +1832,7 @@ export class DemoService {
         action: oldTutorId ? 'DEMO_TUTOR_REASSIGNED' : 'DEMO_TUTOR_ASSIGNED',
         actorUserId: user.id,
         oldValue: { tutorId: oldTutorId },
-        newValue: { tutorId: dto.tutorId },
+        newValue: { tutorId: dto.tutorId, ...(changeReason ? { reason: changeReason } : {}) },
       });
 
       await this.notificationsQueue.add('send', {
@@ -1830,6 +1842,16 @@ export class DemoService {
         entityId: id,
         message: 'You have been assigned a new Demo',
       });
+      // The tutor taken off the demo is told too, so they do not join it.
+      if (oldTutorId && oldTutorId !== dto.tutorId) {
+        await this.notificationsQueue.add('send', {
+          recipientUserId: oldTutorId,
+          type: 'DEMO_UNASSIGNED',
+          entityType: 'demo',
+          entityId: id,
+          message: 'You have been taken off a demo. Another tutor will take it.',
+        });
+      }
 
       return updated;
     });

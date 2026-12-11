@@ -166,6 +166,12 @@ export class AssignTutorDto {
   @IsString()
   @IsOptional()
   sessionId?: string;
+
+  /** Why the tutor is being changed (optional; recorded in the history). */
+  @IsString()
+  @IsOptional()
+  @MaxLength(500)
+  reason?: string;
 }
 
 export class CompleteDemoDto {

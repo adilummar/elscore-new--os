@@ -44,6 +44,34 @@ export async function bookDemo(data: any) {
   return result;
 }
 
+export type DemoMeetingLink = { id: string; name: string; url: string; platform: string; isActive: boolean; updatedAt: string };
+type LinkResult<T> = { success: true; data: T } | { success: false; error: string };
+
+/** Saved meeting links. includeInactive only takes effect for people who manage them. */
+export async function listMeetingLinks(includeInactive = false): Promise<LinkResult<DemoMeetingLink[]>> {
+  try {
+    return { success: true, data: await fetchApi<DemoMeetingLink[]>(`/demo-meeting-links${includeInactive ? '?includeInactive=true' : ''}`) };
+  } catch (err: any) {
+    return { success: false, error: err.message || 'The saved meeting links could not be loaded' };
+  }
+}
+
+export async function saveMeetingLink(
+  id: string | null,
+  data: { name?: string; url?: string; platform?: string; isActive?: boolean },
+): Promise<LinkResult<DemoMeetingLink>> {
+  try {
+    const result = await fetchApi<DemoMeetingLink>(id ? `/demo-meeting-links/${id}` : '/demo-meeting-links', {
+      method: id ? 'PATCH' : 'POST',
+      body: JSON.stringify(data),
+    });
+    revalidatePath('/demos/meeting-links');
+    return { success: true, data: result };
+  } catch (err: any) {
+    return { success: false, error: err.message || 'The meeting link could not be saved' };
+  }
+}
+
 /** Corrects a completed demo's report. Sales on the lead and the Demo team can do this until handover. */
 export async function updateDemoReport(id: string, data: Record<string, unknown>) {
   try {
@@ -103,11 +131,11 @@ export async function markNoShowDemo(id: string, data: any) {
   return result;
 }
 
-export async function assignTutor(id: string, tutorId: string) {
+export async function assignTutor(id: string, tutorId: string, reason?: string) {
   try {
     const result = await fetchApi<any>(`/demos/${id}/assign`, {
       method: 'PATCH',
-      body: JSON.stringify({ tutorId }),
+      body: JSON.stringify(reason ? { tutorId, reason } : { tutorId }),
     });
     revalidatePath('/demos');
     revalidatePath(`/demos/${id}`);
