@@ -987,7 +987,15 @@ export class DemoService {
     let overdueCount = 0;
 
     if (this.prisma.demoBooking) {
+      // The cards and stage counts cover only the demos this person may see, as the list does. They used to count every
+      // booking in the company, so a Sales Counsellor's "Overdue" was the company total and never matched their list.
+      let bookingScope: Record<string, unknown> = {};
+      if (Object.keys(where).length > 0) {
+        const visibleIds = (await this.prisma.demo.findMany({ where, select: { id: true } })).map((d: { id: string }) => d.id);
+        bookingScope = { OR: [{ id: { in: visibleIds } }, { legacyDemoId: { in: visibleIds } }] };
+      }
       const activeBookings = await this.prisma.demoBooking.findMany({
+        where: bookingScope,
         select: {
           id: true,
           operationalStage: true,

@@ -53,6 +53,10 @@ export async function login(credentials: { email: string; password: string }): P
   cookieStore.set('accessToken', data.accessToken, authCookieOptions(15 * 60));
   cookieStore.set('refreshToken', data.refreshToken, authCookieOptions(7 * 24 * 60 * 60));
 
+  // A new sign-in always starts as the person who signed in: a God View left over from an expired session
+  // would otherwise make every request act as that other user (or be refused for someone without God View).
+  cookieStore.delete('godViewUserId');
+
   // A person with several roles starts in their most senior one; anyone else works with every role they hold, as before.
   cookieStore.delete(ACTIVE_ROLE_COOKIE);
   try {

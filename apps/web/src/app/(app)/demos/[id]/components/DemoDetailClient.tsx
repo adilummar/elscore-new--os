@@ -4,6 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { getDemoById, recordWhatsAppOutreach } from '../../actions';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
+import { canRunDemoOperations, isDemoCompanyWide } from '@/lib/demo/demo-access';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Button } from '@/components/ui/Button';
@@ -188,6 +189,8 @@ export function DemoDetailClient({
   const canRecordMeetingLink = hasPermission('demo.manage_operations') || hasPermission('demo.assign_tutor') || hasPermission('demo.coordinate') || hasPermission('demo.manage_all');
   // Sales on the lead and the Demo team correct a completed demo's report until handover; the API checks it again.
   const isDemoCoordinator = Boolean(currentUserId && (demo.coordinatorId || demo.booking?.coordinatorId) === currentUserId);
+  // Preparation and the meeting link: demo staff, or this demo's coordinator (as the API decides).
+  const canOperate = canRunDemoOperations(isDemoCompanyWide(hasPermission, effectiveUser?.roles), demo.coordinatorId || demo.booking?.coordinatorId, currentUserId);
   const canEditReport =
     (demo.status === 'COMPLETED' || currentStage === 'COMPLETED') &&
     (isLeadOwner || hasPermission('lead.read-all') || isDemoCoordinator || (hasPermission('lead.work.demo') && hasPermission('demo.read_all')));
@@ -277,7 +280,7 @@ export function DemoDetailClient({
           {/* Action Buttons */}
           <div className="flex flex-wrap items-center gap-2">
             {/* Contextual / Stage-Driven Primary Actions */}
-            {currentStage === 'VALID_DEMO' && (
+            {currentStage === 'VALID_DEMO' && canOperate && (
               <Button onClick={() => setModalState('preparation')} className="bg-amber-600 hover:bg-amber-700 text-white gap-1.5">
                 <BookOpen className="w-4 h-4" />
                 <span>Prepare Class Guidelines</span>
@@ -290,7 +293,7 @@ export function DemoDetailClient({
               </Button>
             )}
 
-            {currentStage === 'TUTOR_ASSIGNED' && (
+            {currentStage === 'TUTOR_ASSIGNED' && canOperate && (
               <Button onClick={() => setModalState('meetingLink')} className="bg-indigo-600 hover:bg-indigo-700 text-white gap-1.5">
                 <Link2 className="w-4 h-4" />
                 <span>Add Meeting Link</span>
@@ -314,7 +317,7 @@ export function DemoDetailClient({
                     </Button>
                   </>
                 )}
-                {canRecordMeetingLink && (
+                {canRecordMeetingLink && canOperate && (
                   <Button onClick={() => setModalState('meetingLink')} variant="outline" className="text-indigo-700 border-indigo-200 hover:bg-indigo-50 gap-1.5">
                     <Link2 className="w-4 h-4" />
                     <span>{demo.meetingLink ? 'Update Meeting Link' : 'Add Meeting Link'}</span>
@@ -482,14 +485,14 @@ export function DemoDetailClient({
                     ? `Prepared by ${demo.preparedByUser.employee.firstName}` 
                     : demo.preparedByUser?.email || 'Coordinator Gate'}
                 </span>
-                <Button 
+                {canOperate && <Button 
                   size="sm" 
                   variant="outline" 
                   onClick={() => setModalState('preparation')}
                   className="text-xs"
                 >
                   {demo.preparationNotes ? 'Edit Instructions' : 'Draft Instructions'}
-                </Button>
+                </Button>}
               </div>
             </div>
 

@@ -1,0 +1,32 @@
+import { canRunDemoOperations, isDemoCompanyWide, personName } from './demo-access';
+
+const perms = (...codes: string[]) => (code: string) => codes.includes(code);
+
+describe('who may run demo preparation and the meeting link', () => {
+  it('is not a Sales Counsellor with the staging demo permissions', () => {
+    const sales = perms('demo.book', 'demo.cancel_own', 'demo.create', 'demo.read', 'demo.read_own', 'demo.reschedule_own', 'demo.update');
+    const wide = isDemoCompanyWide(sales, ['SALES_COUNSELLOR']);
+    expect(wide).toBe(false);
+    expect(canRunDemoOperations(wide, 'coord-1', 'sales-1')).toBe(false);
+    expect(canRunDemoOperations(wide, null, 'sales-1')).toBe(false);
+  });
+
+  it('is the demo staff, as the API counts them', () => {
+    for (const role of ['CEO', 'DEMO_HEAD', 'DEMO_ADMIN', 'ACADEMIC_HEAD', 'OPERATIONS_MANAGER']) expect(isDemoCompanyWide(perms(), [role])).toBe(true);
+    for (const code of ['demo.manage_team', 'demo.manage_all', 'demo.read_all']) expect(isDemoCompanyWide(perms(code), [])).toBe(true);
+  });
+
+  it('is the coordinator of this demo, and not another coordinator', () => {
+    const wide = isDemoCompanyWide(perms('demo.coordinate'), ['DEMO_COORDINATOR']);
+    expect(canRunDemoOperations(wide, 'coord-1', 'coord-1')).toBe(true);
+    expect(canRunDemoOperations(wide, 'coord-2', 'coord-1')).toBe(false);
+  });
+});
+
+describe('personName', () => {
+  it('never shows "null" for a missing last name', () => {
+    expect(personName('Student A', null)).toBe('Student A');
+    expect(personName('Noor', 'Khan')).toBe('Noor Khan');
+    expect(personName(' ', undefined)).toBe('Unknown Student');
+  });
+});

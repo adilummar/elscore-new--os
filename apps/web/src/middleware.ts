@@ -31,6 +31,10 @@ export async function middleware(request: NextRequest) {
         const response = NextResponse.redirect(new URL('/login', request.url), 303);
         response.cookies.delete('accessToken');
         response.cookies.delete('refreshToken');
+
+        // A God View target set in the old session must never carry into the next sign-in.
+
+        response.cookies.delete('godViewUserId');
         return response;
       }
 
@@ -47,6 +51,10 @@ export async function middleware(request: NextRequest) {
           const response = NextResponse.redirect(new URL('/login', request.url), 303);
           response.cookies.delete('accessToken');
           response.cookies.delete('refreshToken');
+
+          // A God View target set in the old session must never carry into the next sign-in.
+
+          response.cookies.delete('godViewUserId');
           return response;
         }
         // Seamlessly continue the request with new cookies
@@ -84,6 +92,10 @@ export async function middleware(request: NextRequest) {
         const response = NextResponse.redirect(new URL(inactive ? '/login?notice=account-inactive' : '/login', request.url), 303);
         response.cookies.delete('accessToken');
         response.cookies.delete('refreshToken');
+
+        // A God View target set in the old session must never carry into the next sign-in.
+
+        response.cookies.delete('godViewUserId');
         return response;
       }
     } catch (error) {
@@ -91,6 +103,10 @@ export async function middleware(request: NextRequest) {
       const response = NextResponse.redirect(new URL('/login', request.url), 303);
       response.cookies.delete('accessToken');
       response.cookies.delete('refreshToken');
+
+      // A God View target set in the old session must never carry into the next sign-in.
+
+      response.cookies.delete('godViewUserId');
       return response;
     }
   }

@@ -69,3 +69,27 @@ describe('login API_URL handling', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:3001/api/v1/auth/login');
   });
 });
+
+describe('login and a God View left from an earlier session', () => {
+  const originalUrl = process.env.API_URL;
+  afterEach(() => {
+    if (originalUrl === undefined) delete process.env.API_URL;
+    else process.env.API_URL = originalUrl;
+    jest.restoreAllMocks();
+  });
+
+  it('clears the God View target, so the new sign-in acts as the person who signed in', async () => {
+    process.env.API_URL = 'https://api.internal.example/api/v1';
+    const store = { get: jest.fn(), set: jest.fn(), delete: jest.fn() };
+    const { cookies } = jest.requireMock('next/headers') as { cookies: jest.Mock };
+    cookies.mockReturnValue(store);
+    jest.spyOn(global, 'fetch')
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ data: { accessToken: 'test-access', refreshToken: 'test-refresh' } }) } as Response)
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ data: { allRoles: [] } }) } as Response);
+
+    await login({ email: 'person@example.com', password: 'not-a-real-secret' });
+
+    expect(store.set).toHaveBeenCalledWith('accessToken', 'test-access', expect.anything());
+    expect(store.delete).toHaveBeenCalledWith('godViewUserId');
+  });
+});

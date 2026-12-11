@@ -1,0 +1,23 @@
+/**
+ * Who may run a demo's operational steps (preparation and the meeting link), in step with the API
+ * (DemoService.savePreparation and recordMeetingLink): the company-wide demo staff, or the demo's own coordinator.
+ * Buttons follow this so a Sales Counsellor is not offered a step the server will refuse.
+ */
+const COMPANY_WIDE_ROLES = ['CEO', 'DEMO_HEAD', 'DEMO_ADMIN', 'ACADEMIC_HEAD', 'OPERATIONS_MANAGER'];
+const COMPANY_WIDE_PERMISSIONS = ['demo.manage_team', 'demo.manage_all', 'demo.read_all'];
+
+/** Mirrors getDemoActorContext().isCompanyWide on the API. */
+export function isDemoCompanyWide(hasPermission: (code: string) => boolean, roles: readonly string[] | null | undefined): boolean {
+  return (roles ?? []).some((r) => COMPANY_WIDE_ROLES.includes(r)) || COMPANY_WIDE_PERMISSIONS.some((p) => hasPermission(p));
+}
+
+/** Preparation and the meeting link: company-wide demo staff, or the coordinator of this demo. */
+export function canRunDemoOperations(companyWide: boolean, coordinatorId: string | null | undefined, userId: string | null | undefined): boolean {
+  return companyWide || Boolean(userId && coordinatorId && coordinatorId === userId);
+}
+
+/** A person's name without "null" or "undefined" when a part is missing. */
+export function personName(first: string | null | undefined, last: string | null | undefined, fallback = 'Unknown Student'): string {
+  const name = [first, last].map((p) => (typeof p === 'string' ? p.trim() : '')).filter(Boolean).join(' ');
+  return name || fallback;
+}

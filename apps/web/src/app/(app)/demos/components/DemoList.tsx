@@ -4,6 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { getDemos, recordWhatsAppOutreach } from '../actions';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
+import { canRunDemoOperations, isDemoCompanyWide, personName } from '@/lib/demo/demo-access';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -88,6 +89,8 @@ export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
   const { hasPermission } = usePermissions();
   const { user, effectiveUser } = useAuth();
   const currentUserId = effectiveUser?.id || user?.id;
+  // Preparation and the meeting link: demo staff, or the demo's own coordinator (as the API decides).
+  const demoCompanyWide = isDemoCompanyWide(hasPermission, effectiveUser?.roles);
 
   const isSalesHead = hasPermission('demo.manage_team') || (effectiveUser?.roles?.includes('SALES_HEAD') ?? false);
   const isCeo = hasPermission('analytics.ceo.read') || (effectiveUser?.roles?.includes('CEO') ?? false);
@@ -196,7 +199,7 @@ export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white">
             {data.map((demo) => {
-              const studentName = demo.student ? `${demo.student.firstName} ${demo.student.lastName}` : 'Unknown Student';
+              const studentName = personName(demo.student?.firstName, demo.student?.lastName);
               const subjectName = demo.subject?.name || demo.booking?.sessions?.[0]?.subject?.name || 'Subject';
               const gradeName = demo.grade?.name || demo.booking?.sessions?.[0]?.grade?.name || '';
               const stage = demo.operationalStage || 'VALID_DEMO';
@@ -221,6 +224,7 @@ export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
               const isLeadOwner = Boolean(currentUserId && leadOwnerId && currentUserId === leadOwnerId);
               const isBooker = Boolean(!leadOwnerId && currentUserId && bookerId && currentUserId === bookerId);
               const canSalesOutreach = Boolean(isLeadOwner || isBooker || canManageSales);
+              const canOperate = canRunDemoOperations(demoCompanyWide, coordinator?.id || demo.coordinatorId || demo.booking?.coordinatorId, currentUserId);
 
               return (
                 <tr key={demo.id} className="hover:bg-slate-50/60 transition-colors">
@@ -303,13 +307,15 @@ export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
                           </button>
                         )}
                       </span>
-                    ) : (
+                    ) : canAssign ? (
                       <button
                         onClick={() => { setActiveDemo(demo); setModalState('assign'); }}
                         className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100"
                       >
                         <span>Assign Tutor</span>
                       </button>
+                    ) : (
+                      <span className="text-xs text-slate-500">Not assigned yet</span>
                     )}
                   </td>
 
@@ -317,7 +323,7 @@ export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
                   <td className="px-6 py-4 text-right whitespace-nowrap">
                     <div className="flex items-center justify-end gap-2 text-xs">
                       {/* Contextual primary action based on stage */}
-                      {stage === 'VALID_DEMO' && (
+                      {stage === 'VALID_DEMO' && canOperate && (
                         <button
                           onClick={() => { setActiveDemo(demo); setModalState('preparation'); }}
                           className="px-2.5 py-1 rounded-md bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 font-medium flex items-center gap-1"
@@ -336,7 +342,7 @@ export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
                         </button>
                       )}
 
-                      {stage === 'TUTOR_ASSIGNED' && (
+                      {stage === 'TUTOR_ASSIGNED' && canOperate && (
                         <button
                           onClick={() => { setActiveDemo(demo); setModalState('meetingLink'); }}
                           className="px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 font-medium flex items-center gap-1"
@@ -367,7 +373,7 @@ export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
                               </button>
                             </>
                           )}
-                          {canRecordMeetingLink && (
+                          {canRecordMeetingLink && canOperate && (
                             <button
                               onClick={() => { setActiveDemo(demo); setModalState('meetingLink'); }}
                               className="px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 font-medium flex items-center gap-1"
