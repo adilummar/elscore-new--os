@@ -413,18 +413,20 @@ describe('playing a recording', () => {
 describe('strict verification', () => {
   const verify = (w: ReturnType<typeof world>, user = 'mentor-1') => w.classes.verify(w.session().id, {}, user, at(MON, '18:00'));
 
-  it('refuses a class whose tutor update, voice recording or activities are missing, and says which', async () => {
+  it('says which tutor steps are missing for their pay, one at a time, without ever blocking the Mentor', async () => {
     const w = world();
     await w.submit();
-    await expect(verify(w)).rejects.toThrow('The tutor voice recording has not been uploaded. At least 3 post-class activities are needed. 0 created.');
+    const missing = async () => (await w.ws.mentorWorkspace(await w.scope('mentor-1'), KEY, AFTER)).review.blockers.join(' ');
+    expect(await missing()).toBe('The tutor voice recording has not been uploaded. At least 3 post-class activities are needed. 0 created.');
     await w.ws.uploadVoice('u-meera', KEY, audio(), AFTER);
-    await expect(verify(w)).rejects.toThrow('Sharing the voice recording in the group has not been confirmed.');
+    expect(await missing()).toContain('Sharing the voice recording in the group has not been confirmed.');
     await w.ws.confirmVoiceShared('u-meera', KEY, AFTER);
     for (const i of [1, 2]) await w.ws.addActivity('u-meera', KEY, activity(i), AFTER);
-    await expect(verify(w)).rejects.toThrow('At least 3 post-class activities are needed. 2 created.');
+    expect(await missing()).toBe('At least 3 post-class activities are needed. 2 created.');
     await w.ws.addActivity('u-meera', KEY, activity(3), AFTER);
-    await expect(verify(w)).rejects.toThrow('Sharing at least 3 activities in the group has not been confirmed. 0 confirmed.');
-    expect(w.session().status).toBe('AWAITING_MENTOR_VERIFICATION');
+    expect(await missing()).toBe('Sharing at least 3 activities in the group has not been confirmed. 0 confirmed.');
+    expect((await w.ws.mentorWorkspace(await w.scope('mentor-1'), KEY, AFTER)).review.canVerify).toBe(true);
+    await expect(verify(w)).resolves.toMatchObject({ status: 'VERIFIED', tutorPay: { recorded: false, missing: ['Sharing at least 3 activities in the group has not been confirmed. 0 confirmed.'] } });
     expect(w.db.rows('tutorClassRecord')).toHaveLength(0);
   });
 
@@ -1032,7 +1034,7 @@ describe('11: a class verified for no minutes is not consumed and earns nothing'
     const w = world();
     await w.submit();
     await w.prepare();
-    await expect(w.classes.verify(w.session().id, { verifiedMinutes: 0, reason: 'Checked' }, 'mentor-1', at(MON, '18:00'))).rejects.toThrow('more than 0 verified minutes');
+    await expect(w.classes.verify(w.session().id, { verifiedMinutes: 0, reason: 'Checked' }, 'mentor-1', at(MON, '18:00'))).rejects.toThrow('needs more than 0 minutes');
     expect(w.session().status).toBe('AWAITING_MENTOR_VERIFICATION');
     expect(w.db.rows('tutorClassRecord')).toHaveLength(0);
   });
@@ -1786,7 +1788,7 @@ describe('Stage 1: activity topic, grade, level and option groups', () => {
     for (const id of ids) await w.ws.shareActivity('u-meera', id, AFTER);
     let counts = (await w.ws.mentorWorkspace(await w.scope('mentor-1'), KEY, AFTER)).after.activityCounts;
     expect(counts).toEqual({ created: 1, shared: 1 });
-    await expect(w.classes.verify(w.session().id, {}, 'mentor-1', at(MON, '18:00'))).rejects.toThrow('At least 3 post-class activities are needed. 1 created.');
+    expect((await w.ws.mentorWorkspace(await w.scope('mentor-1'), KEY, AFTER)).review.blockers).toEqual(['At least 3 post-class activities are needed. 1 created.']);
     expect((await w.classes.daily('act-A', MON, {}, await w.scope('mentor-1'), AFTER)).classes[0].activityCounts).toMatchObject({ created: 1, shared: 1 });
     // Two more separate activities make three.
     for (const i of [2, 3]) await w.ws.shareActivity('u-meera', (await add(w, i)).activityId, AFTER);
