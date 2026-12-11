@@ -751,7 +751,7 @@ export class MentoringClassService {
       const working = await this.sla.workingNow(tx, now);
       const date = dayOf(session.date) as string;
       const local = localMomentOf(now, working.timeZone);
-      if (date > local.date || (date === local.date && clockMinutes(local) < session.startMinute)) throw new ConflictException('This class has not started yet, so it cannot be verified.');
+      if (date > local.date || (date === local.date && local.minutes < session.startMinute)) throw new ConflictException('This class has not started yet, so it cannot be verified.');
       if (input.conducted !== undefined && input.conducted !== null && typeof input.conducted !== 'boolean') throw new BadRequestException('Say whether the class took place.');
       const reported = !!session.tutorSubmittedAt;
       const conducted = typeof input.conducted === 'boolean' ? input.conducted : reported ? session.conducted : null;
