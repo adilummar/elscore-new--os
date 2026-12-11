@@ -10,7 +10,7 @@ import {
   ChecklistItem, ClassStatus, DisplayState, Occurrence, ReminderState, STATE_LABELS, TUTOR_CAN_UPDATE, CAN_REMIND, MENTOR_CAN_REVIEW, checkMentorNotes, checkTutorUpdate, checklistOf, displayState,
   occurrencesBetween, parseClassKey, payableAmount, verificationWarnings, MAX_CLASS_MINUTES, CAN_RESCHEDULE,
  OverrideRow, RuleRow } from './class-session';
-import { CLASS_CONDUCT_LABELS, ClassConduct, DOCUMENTATION_LABELS, DocumentationStatus, checkReason, classConduct, countActivities, documentationStatus, verificationBlockers } from './class-workspace';
+import { CLASS_CONDUCT_LABELS, ClassConduct, DOCUMENTATION_LABELS, DocumentationStatus, checkReason, classConduct, countActivities, documentationStatus, tutorStepsMissing, verificationBlockers } from './class-workspace';
 import { MentoringAccessService, MentoringScope } from './mentoring-access.service';
 import { MentoringAllocationService } from './mentoring-allocation.service';
 import { loadLockedActivation } from './mentoring-guards';
@@ -82,8 +82,10 @@ export interface ClassView {
   exception: { status: string | null; reason: string | null; decisionNote: string | null };
   /** A class is consumed only after the Mentor verified it. The same row drives the student's and the tutor's views. */
   consumption: 'CONSUMED' | 'NOT_CONSUMED';
-  /** What stands between this class and its verification. Empty when it can be verified, or when it has not been reported yet. */
+  /** What the tutor still has to do before their pay for this class is recorded. It never stops the Mentor verifying. */
   blockers: string[];
+  /** The tutor's pay for this class: recorded, waiting for the tutor's steps, waiting for the Mentor to verify, or none (not conducted, cancelled). */
+  tutorPay: 'RECORDED' | 'WAITING_FOR_TUTOR' | 'WAITING_FOR_MENTOR' | 'NONE';
 }
 
 export interface UpdateView {
@@ -251,9 +253,12 @@ export class MentoringClassService {
       const workspace = { voiceUploaded: !!att, voiceShared: !!att?.sharedAt, activitiesCreated: counted.created, activitiesShared: counted.shared, exceptionStatus: s?.exceptionStatus ?? null };
       const conduct = classConduct({ status, conducted: s?.conducted ?? null, state });
       const docs = documentationStatus({ status, conducted: s?.conducted ?? null, tutorSubmitted: !!s?.tutorSubmittedAt, voiceUploaded: workspace.voiceUploaded, voiceShared: workspace.voiceShared, activitiesCreated: workspace.activitiesCreated, activitiesShared: workspace.activitiesShared, exceptionApproved: s?.exceptionStatus === 'APPROVED' });
-      const blockers = s && s.tutorSubmittedAt && s.conducted === true && status === 'AWAITING_MENTOR_VERIFICATION'
-        ? verificationBlockers({ conducted: s.conducted, tutorSubmitted: true, voiceUploaded: workspace.voiceUploaded, voiceShared: workspace.voiceShared, activitiesCreated: workspace.activitiesCreated, activitiesShared: workspace.activitiesShared, exceptionApproved: s.exceptionStatus === 'APPROVED' })
+      const closed = status === 'CANCELLED' || status === 'NOT_CONDUCTED';
+      const paid = !!s?.tutorClassRecordId;
+      const blockers = s && !closed && !paid && (status === 'VERIFIED' || !!s.tutorSubmittedAt)
+        ? tutorStepsMissing({ tutorSubmitted: !!s.tutorSubmittedAt, voiceUploaded: workspace.voiceUploaded, voiceShared: workspace.voiceShared, activitiesCreated: workspace.activitiesCreated, activitiesShared: workspace.activitiesShared, exceptionApproved: s.exceptionStatus === 'APPROVED' })
         : [];
+      const tutorPay = paid ? 'RECORDED' as const : closed ? 'NONE' as const : status === 'VERIFIED' ? ((s?.verifiedMinutes ?? 0) > 0 ? 'WAITING_FOR_TUTOR' as const : 'NONE' as const) : 'WAITING_FOR_MENTOR' as const;
       out.push({
         key, sessionId: s?.id ?? null, activationId: base.activationId, studentName: studentName(base.activationId), subjectId: base.subjectId, subjectName: subjects.find((x) => x.id === base.subjectId)?.name ?? 'Subject',
         tutorProfileId: base.tutorProfileId, tutorName: tutorName(base.tutorProfileId), date, startMinute, endMinute, scheduledMinutes: endMinute - startMinute, moved: b.occurrence?.moved ?? false,
@@ -278,6 +283,7 @@ export class MentoringClassService {
         exception: { status: s?.exceptionStatus ?? null, reason: s?.exceptionReason ?? null, decisionNote: s?.exceptionDecisionNote ?? null },
         consumption: status === 'VERIFIED' && (s?.verifiedMinutes ?? 0) > 0 ? 'CONSUMED' : 'NOT_CONSUMED',
         blockers,
+        tutorPay,
       });
     }
     return out;
@@ -591,7 +597,9 @@ export class MentoringClassService {
       const session = await this.ensureSession(tx, o);
       if (session.tutorUserId !== userId) throw new ForbiddenException('This class is not yours.');
       if (session.status === 'CANCELLED') throw new ConflictException('This class was cancelled, so it cannot be updated.');
-      if (!TUTOR_CAN_UPDATE.includes(session.status)) throw new ConflictException('This class has already been verified, so it cannot be changed here.');
+      // After the Mentor verified, the tutor can still send their first update, so they can complete their steps and be paid.
+      const afterVerify = session.status === 'VERIFIED' && !session.tutorClassRecordId && !session.tutorSubmittedAt;
+      if (!TUTOR_CAN_UPDATE.includes(session.status) && !afterVerify) throw new ConflictException('This class has already been verified, so it cannot be changed here.');
       const working = await this.sla.workingNow(tx, now);
       if ((dayOf(session.date) as string) > localMomentOf(now, working.timeZone).date) throw new ConflictException('This class has not happened yet.');
       const subject = await tx.subject.findUnique({ where: { id: session.subjectId } });
@@ -613,13 +621,19 @@ export class MentoringClassService {
           attendance: v.attendance, participation: v.participation, classNotes: v.classNotes, notConductedReason: v.notConductedReason, activities: v.activities, otherActivity: v.otherActivity,
           evaluationRemarks: v.evaluationRemarks, coveredRemarks: v.coveredRemarks, voiceSentAt: v.voiceSent ? session.voiceSentAt ?? now : session.voiceSentAt, tutorSubmittedAt: now, tutorSubmittedByUserId: userId,
           homework: v.homework, portionsCompleted: v.portionsCompleted, updateVersion: version,
-          status: 'AWAITING_MENTOR_VERIFICATION', returnedReason: null, returnedKind: null,
+          ...(afterVerify ? {} : { status: 'AWAITING_MENTOR_VERIFICATION', returnedReason: null, returnedKind: null }),
         },
       });
       // The chapters listed in this version replace the ones before. The earlier list stays whole in the version history.
       await tx.mentoringClassPortion.deleteMany({ where: { sessionId: session.id } });
       for (const chapter of v.chapters) await tx.mentoringClassPortion.create({ data: { sessionId: session.id, subjectId: session.subjectId, chapter, source: 'TYPED', createdByUserId: userId } });
       // The Mentor now has two working hours: to review a new update, or to act on one the tutor has corrected.
+      if (afterVerify) {
+        await this.logEvent(tx, session.id, 'TUTOR_SUBMITTED', userId, { from: previous, to: previous, payload: { version, conducted: v.conducted, actualMinutes: v.actualMinutes, afterVerification: true } });
+        await this.history.record(tx, { activationId: o.activationId, type: 'MENTORING_CLASS_UPDATE_SUBMITTED', actorUserId: userId, payload: { sessionId: session.id, conducted: v.conducted, afterVerification: true } });
+        const pay = await this.settleTutorPay(tx, session.id, userId, now);
+        return { sessionId: session.id, status: 'VERIFIED' as const, tutorPay: { recorded: pay.recorded, missing: pay.missing } };
+      }
       if (returned && (session.conducted !== v.conducted || session.actualStartMinute !== v.actualStartMinute || session.actualEndMinute !== v.actualEndMinute)) await this.invalidateException(tx, session, userId, 'The corrected update changed whether or when the class took place.');
       await this.sla.start(tx, { policyKey: returned ? 'RETURNED_UPDATE_ACTION' : 'CLASS_UPDATE_REVIEW', entityType: ENTITY, entityId: session.id, activationId: o.activationId, startedAt: now });
       // Every submission is kept whole, so the history shows each version as it was sent.
@@ -720,71 +734,115 @@ export class MentoringClassService {
   }
 
   /**
-   * Verifies the class. Only now is it complete. The confirmed minutes become a tutor class record (verified, payroll
-   * ready), which the existing payroll run can pick up later. Nothing is paid, and verifying twice makes nothing twice.
+   * The Mentor verifies the class. The Mentor decides whether it took place and how many minutes it took, and only that makes the class
+   * consumed: it does not wait for the tutor. If the tutor reported, their time is the default and a different answer needs a reason.
+   * The tutor's pay record is separate: it is made only once the tutor has also completed their own steps (see settleTutorPay), and
+   * nothing is paid here. Verifying twice makes nothing twice.
    */
-  async verify(sessionId: string, input: { verifiedMinutes?: unknown; reason?: unknown }, userId: string, now: Date = new Date()) {
+  async verify(sessionId: string, input: { verifiedMinutes?: unknown; reason?: unknown; conducted?: unknown }, userId: string, now: Date = new Date()) {
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       // The class row is locked first, so two verifications of one class run one after the other and the second sees the first.
       await tx.$executeRaw`SELECT 1 FROM mentoring_class_sessions WHERE id = ${sessionId} FOR UPDATE`;
       const { session, activation } = await this.sessionForMentor(tx, sessionId, userId);
-      if (session.status === 'VERIFIED' || session.status === 'NOT_CONDUCTED') return { sessionId, status: session.status, classRecordId: session.tutorClassRecordId, warnings: [] as string[], alreadyVerified: true };
-      if (!MENTOR_CAN_REVIEW.includes(session.status) || !session.tutorSubmittedAt) throw new ConflictException('Only a submitted update can be verified.');
+      if (session.status === 'VERIFIED' || session.status === 'NOT_CONDUCTED') return { sessionId, status: session.status, classRecordId: session.tutorClassRecordId, warnings: [] as string[], alreadyVerified: true, tutorPay: await this.tutorPayOf(tx, session) };
+      if (session.status === 'CANCELLED') throw new ConflictException('This class was cancelled, so it cannot be verified.');
+      if (!TUTOR_CAN_UPDATE.includes(session.status)) throw new ConflictException('This class cannot be verified.');
       const fromStatus: string = session.status;
       const working = await this.sla.workingNow(tx, now);
+      const date = dayOf(session.date) as string;
+      const local = localMomentOf(now, working.timeZone);
+      if (date > local.date || (date === local.date && clockMinutes(local) < session.startMinute)) throw new ConflictException('This class has not started yet, so it cannot be verified.');
+      if (input.conducted !== undefined && input.conducted !== null && typeof input.conducted !== 'boolean') throw new BadRequestException('Say whether the class took place.');
+      const reported = !!session.tutorSubmittedAt;
+      const conducted = typeof input.conducted === 'boolean' ? input.conducted : reported ? session.conducted : null;
+      if (conducted === null) throw new BadRequestException('The tutor has not reported this class. Say whether it took place.');
+      const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+      if (reason.length > 1000) throw new BadRequestException('The reason must be 1000 characters or fewer.');
 
-      if (session.conducted === false) {
+      if (conducted === false) {
+        // Saying a class did not take place when the tutor did not say so is the Mentor's call, and it needs a reason.
+        if (!(reported && session.conducted === false) && !reason) throw new BadRequestException('Say why the class did not take place.');
         await tx.mentoringClassSession.update({ where: { id: sessionId }, data: { status: 'NOT_CONDUCTED', verifiedAt: now, verifiedByUserId: userId, verifiedMinutes: 0 } });
         for (const key of ['CLASS_UPDATE_REVIEW', 'RETURNED_UPDATE_ACTION']) await this.sla.complete(tx, key, ENTITY, sessionId, now);
-        await this.logEvent(tx, sessionId, 'CONFIRMED_NOT_CONDUCTED', userId, { from: fromStatus, to: 'NOT_CONDUCTED', reason: session.notConductedReason });
+        await this.logEvent(tx, sessionId, 'CONFIRMED_NOT_CONDUCTED', userId, { from: fromStatus, to: 'NOT_CONDUCTED', reason: reason || session.notConductedReason, payload: { tutorReported: reported } });
         await this.history.record(tx, { activationId: activation.id, type: 'MENTORING_CLASS_NOT_CONDUCTED', actorUserId: userId, payload: { sessionId } });
-        return { sessionId, status: 'NOT_CONDUCTED' as const, classRecordId: null, warnings: [] as string[], alreadyVerified: false };
+        return { sessionId, status: 'NOT_CONDUCTED' as const, classRecordId: null, warnings: [] as string[], alreadyVerified: false, tutorPay: { recorded: false, missing: [] as string[] } };
       }
 
-      // Strict verification: the voice, the sharing and three activities are conditions, unless the Mentoring Head approved an exception.
-      const facts = await this.workspaceFacts(tx, session);
-      const blockers = verificationBlockers({ conducted: session.conducted, tutorSubmitted: !!session.tutorSubmittedAt, ...facts, exceptionApproved: session.exceptionStatus === 'APPROVED' });
-      if (blockers.length) throw new ConflictException(`This class cannot be verified yet. ${blockers.join(' ')}`);
-
-      const actual = session.actualMinutes ?? 0;
-      let minutes = actual;
+      const tutorMinutes = reported && session.conducted === true ? session.actualMinutes : null;
+      let minutes: number;
       if (input.verifiedMinutes !== undefined && input.verifiedMinutes !== null) {
         const n = input.verifiedMinutes;
         if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > MAX_CLASS_MINUTES) throw new BadRequestException('The verified minutes must be a whole number of minutes, from 0 to 720.');
-        if (n !== actual && !(typeof input.reason === 'string' && input.reason.trim())) throw new BadRequestException('Say why the verified time differs from the time the tutor reported.');
         minutes = n;
-      }
-      if (minutes <= 0) throw new BadRequestException('A conducted class needs more than 0 verified minutes. If the class did not take place, confirm it as not conducted instead.');
-      const date = dayOf(session.date) as string;
-      const scheduledStart = zonedInstant(date, session.startMinute, working.timeZone);
-      const rate = await this.rateAt(tx, session.tutorProfileId, scheduledStart);
+      } else if (tutorMinutes !== null) minutes = tutorMinutes;
+      else throw new BadRequestException('Enter how many minutes the class took.');
+      if (minutes <= 0) throw new BadRequestException('A class that took place needs more than 0 minutes. If it did not take place, confirm it as not conducted instead.');
+      // When the Mentor's answer differs from what the tutor reported, the reason is kept with it.
+      if (reported && (session.conducted !== true || minutes !== tutorMinutes) && !reason) throw new BadRequestException('Say why the verified time differs from what the tutor reported.');
 
-      let classRecordId = session.tutorClassRecordId;
-      if (minutes > 0 && !classRecordId) {
-        const existing = await tx.tutorClassRecord.findUnique({ where: { sessionId_tutorId: { sessionId: session.id, tutorId: session.tutorUserId } } });
-        if (existing) classRecordId = existing.id; // verifying again never makes a second record
-        else {
-          const subject = await tx.subject.findUnique({ where: { id: session.subjectId } });
-          const record = await tx.tutorClassRecord.create({
-            data: {
-              businessId: await this.ids.nextIdInTx(tx, 'TCR'), sessionId: session.id, tutorId: session.tutorUserId, status: 'VERIFIED', cancellation: 'NOT_CANCELLED',
-              scheduledStart, scheduledEnd: zonedInstant(date, session.endMinute, working.timeZone),
-              actualStart: session.actualStartMinute !== null ? zonedInstant(date, session.actualStartMinute, working.timeZone) : null, actualEnd: session.actualEndMinute !== null ? zonedInstant(date, session.actualEndMinute, working.timeZone) : null,
-              workedMinutes: minutes, appliedRate: rate ? String(rate.hourlyRate) : null, currency: rate?.currency ?? null, rateSubject: subject?.name ?? null, submittedAt: session.tutorSubmittedAt,
-              verifiedAt: now, verifiedByUserId: userId, isPayrollReady: true,
-            },
-          });
-          classRecordId = record.id;
-          await this.logEvent(tx, sessionId, 'COMPENSATION_RECORD_CREATED', userId, { payload: { classRecordId: record.id, minutes, hourlyRate: rate?.hourlyRate ?? null, estimatedAmount: payableAmount(minutes, rate?.hourlyRate ?? null) } });
-        }
-      }
-      await tx.mentoringClassSession.update({ where: { id: sessionId }, data: { status: 'VERIFIED', verifiedAt: now, verifiedByUserId: userId, verifiedMinutes: minutes, tutorClassRecordId: classRecordId } });
+      await tx.mentoringClassSession.update({ where: { id: sessionId }, data: { status: 'VERIFIED', verifiedAt: now, verifiedByUserId: userId, verifiedMinutes: minutes } });
       for (const a of await tx.mentoringClassAttachment.findMany({ where: { sessionId, supersededAt: null } })) if (!a.mentorVerifiedAt) await tx.mentoringClassAttachment.update({ where: { id: a.id }, data: { mentorVerifiedAt: now, mentorVerifiedByUserId: userId } });
       for (const key of ['CLASS_UPDATE_REVIEW', 'RETURNED_UPDATE_ACTION']) await this.sla.complete(tx, key, ENTITY, sessionId, now);
-      await this.logEvent(tx, sessionId, 'MENTOR_VERIFIED', userId, { from: fromStatus, to: 'VERIFIED', reason: typeof input.reason === 'string' ? input.reason.trim() || null : null, payload: { scheduledMinutes: session.endMinute - session.startMinute, actualMinutes: actual, verifiedMinutes: minutes } });
+      await this.logEvent(tx, sessionId, 'MENTOR_VERIFIED', userId, { from: fromStatus, to: 'VERIFIED', reason: reason || null, payload: { scheduledMinutes: session.endMinute - session.startMinute, actualMinutes: tutorMinutes, verifiedMinutes: minutes, tutorReported: reported } });
       await this.history.record(tx, { activationId: activation.id, type: 'MENTORING_CLASS_VERIFIED', actorUserId: userId, payload: { sessionId, verifiedMinutes: minutes } });
-      return { sessionId, status: 'VERIFIED' as const, classRecordId, warnings: verificationWarnings(session, rate !== null), alreadyVerified: false };
+      const pay = await this.settleTutorPay(tx, sessionId, userId, now);
+      if (!pay.recorded) {
+        await this.notify(tx, session.tutorUserId, 'MENTORING_CLASS_PAY_WAITING', sessionId, `Your class on ${date} was verified. Complete your steps to be paid for it: ${pay.missing.join(' ')}`, `class-pay-waiting:${sessionId}`, '/tutor-portal');
+      }
+      const rate = await this.rateAt(tx, session.tutorProfileId, zonedInstant(date, session.startMinute, working.timeZone));
+      return { sessionId, status: 'VERIFIED' as const, classRecordId: pay.classRecordId, warnings: verificationWarnings(session, rate !== null), alreadyVerified: false, tutorPay: { recorded: pay.recorded, missing: pay.missing } };
     });
+  }
+
+  /** What the tutor still has to do for this class before their pay is recorded. */
+  async tutorStepsMissing(tx: PrismaTxClient, session: SessionRow): Promise<string[]> {
+    const facts = await this.workspaceFacts(tx, session);
+    return tutorStepsMissing({ tutorSubmitted: !!session.tutorSubmittedAt, ...facts, exceptionApproved: session.exceptionStatus === 'APPROVED' });
+  }
+
+  private async tutorPayOf(tx: PrismaTxClient, session: SessionRow) {
+    if (session.tutorClassRecordId) return { recorded: true, missing: [] as string[] };
+    if (session.status !== 'VERIFIED') return { recorded: false, missing: [] as string[] };
+    return { recorded: false, missing: await this.tutorStepsMissing(tx, session) };
+  }
+
+  /**
+   * Records the tutor's pay for a class, once both sides are done: the Mentor verified it with more than 0 minutes, and the tutor
+   * completed their steps (the update, the recording shared in the group and three shared activities, unless the Mentoring Head
+   * approved an exception). The pay uses the Mentor's minutes and the tutor's rate on the class date. It runs after every step that
+   * could finish either side, and it never makes a second record.
+   */
+  async settleTutorPay(tx: PrismaTxClient, sessionId: string, actorUserId: string, now: Date = new Date()): Promise<{ recorded: boolean; missing: string[]; classRecordId: string | null }> {
+    const session = (await tx.mentoringClassSession.findUnique({ where: { id: sessionId } })) as SessionRow | null;
+    if (!session || session.status !== 'VERIFIED' || !session.verifiedMinutes || session.verifiedMinutes <= 0) return { recorded: false, missing: [], classRecordId: session?.tutorClassRecordId ?? null };
+    if (session.tutorClassRecordId) return { recorded: true, missing: [], classRecordId: session.tutorClassRecordId };
+    const missing = await this.tutorStepsMissing(tx, session);
+    if (missing.length) return { recorded: false, missing, classRecordId: null };
+    const minutes = session.verifiedMinutes;
+    const working = await this.sla.workingNow(tx, now);
+    const date = dayOf(session.date) as string;
+    const scheduledStart = zonedInstant(date, session.startMinute, working.timeZone);
+    const rate = await this.rateAt(tx, session.tutorProfileId, scheduledStart);
+    let classRecordId: string;
+    const existing = await tx.tutorClassRecord.findUnique({ where: { sessionId_tutorId: { sessionId: session.id, tutorId: session.tutorUserId } } });
+    if (existing) classRecordId = existing.id; // never a second record
+    else {
+      const subject = await tx.subject.findUnique({ where: { id: session.subjectId } });
+      const record = await tx.tutorClassRecord.create({
+        data: {
+          businessId: await this.ids.nextIdInTx(tx, 'TCR'), sessionId: session.id, tutorId: session.tutorUserId, status: 'VERIFIED', cancellation: 'NOT_CANCELLED',
+          scheduledStart, scheduledEnd: zonedInstant(date, session.endMinute, working.timeZone),
+          actualStart: session.actualStartMinute !== null ? zonedInstant(date, session.actualStartMinute, working.timeZone) : null, actualEnd: session.actualEndMinute !== null ? zonedInstant(date, session.actualEndMinute, working.timeZone) : null,
+          workedMinutes: minutes, appliedRate: rate ? String(rate.hourlyRate) : null, currency: rate?.currency ?? null, rateSubject: subject?.name ?? null, submittedAt: session.tutorSubmittedAt,
+          verifiedAt: session.verifiedAt ?? now, verifiedByUserId: session.verifiedByUserId ?? actorUserId, isPayrollReady: true,
+        },
+      });
+      classRecordId = record.id;
+      await this.logEvent(tx, sessionId, 'COMPENSATION_RECORD_CREATED', actorUserId, { payload: { classRecordId: record.id, minutes, hourlyRate: rate?.hourlyRate ?? null, estimatedAmount: payableAmount(minutes, rate?.hourlyRate ?? null) } });
+    }
+    await tx.mentoringClassSession.update({ where: { id: sessionId }, data: { tutorClassRecordId: classRecordId } });
+    return { recorded: true, missing: [], classRecordId };
   }
 
   /**
@@ -814,6 +872,8 @@ export class MentoringClassService {
       }
       await tx.mentoringClassCompensationAdjustment.create({ data: { sessionId, classRecordId: record?.id ?? null, previousMinutes: session.verifiedMinutes, newMinutes: n, deltaMinutes: n - session.verifiedMinutes, reason: why, appliedToRecord: applied, createdByUserId: userId } });
       await tx.mentoringClassSession.update({ where: { id: sessionId }, data: { verifiedMinutes: n } });
+      // A class whose pay was never recorded is settled with the corrected minutes once the tutor's steps are done.
+      if (!record) await this.settleTutorPay(tx, sessionId, userId);
       await this.logEvent(tx, sessionId, 'COMPENSATION_ADJUSTED', userId, { reason: why, payload: { previousMinutes: session.verifiedMinutes, newMinutes: n, appliedToRecord: applied } });
       return { sessionId, previousMinutes: session.verifiedMinutes, newMinutes: n, appliedToRecord: applied };
     });
@@ -945,7 +1005,8 @@ export class MentoringClassService {
     for (const r of rows) {
       const name = subjects.find((s) => s.id === r.subjectId)?.name ?? 'Subject';
       const base = { sessionId: r.id, date: dayOf(r.date), subject: name, scheduledMinutes: r.endMinute - r.startMinute, actualMinutes: r.actualMinutes };
-      if (r.status === 'VERIFIED' && (r.verifiedMinutes ?? 0) > 0) {
+      // Earnings are only classes whose pay is recorded: verified by the Mentor and the tutor's steps done.
+      if (r.status === 'VERIFIED' && (r.verifiedMinutes ?? 0) > 0 && r.tutorClassRecordId) {
         const rate = await this.rateAt(db, r.tutorProfileId, zonedInstant(dayOf(r.date) as string, r.startMinute, working.timeZone));
         const amount = payableAmount(r.verifiedMinutes as number, rate?.hourlyRate ?? null);
         const item = items.find((i) => i.classRecordId === r.tutorClassRecordId);
@@ -967,6 +1028,10 @@ export class MentoringClassService {
           } : null,
           adjustments: adjustments.filter((a) => a.sessionId === r.id).map((a) => ({ at: a.createdAt.toISOString(), deltaMinutes: a.deltaMinutes, reason: a.reason, appliedToRecord: a.appliedToRecord })),
         });
+      } else if (r.status === 'VERIFIED' && (r.verifiedMinutes ?? 0) > 0) {
+        // Verified by the Mentor, but the tutor has not finished their steps, so the pay is not recorded yet.
+        pendingMinutes += r.verifiedMinutes as number;
+        pending.push({ ...base, status: 'WAITING_FOR_TUTOR_STEPS', pendingMinutes: r.verifiedMinutes });
       } else if (r.status === 'AWAITING_MENTOR_VERIFICATION' || r.status === 'RETURNED_FOR_CORRECTION') {
         const minutes = r.actualMinutes ?? r.endMinute - r.startMinute;
         pendingMinutes += minutes;

@@ -10,6 +10,8 @@ import {
 } from '../../class-view';
 import { ClassWorkspaceDrawer } from '../../ClassWorkspaceDrawer';
 import { mentoringApi } from '../../mentoring-client';
+import { VERIFIABLE, VerifyForm, VerifyInput, payloadOfVerify } from '../../VerifyForm';
+import { TUTOR_PAY_TEXT } from '../../workspace-view';
 import { addDays, dayLabel, longDayLabel } from '../../timetable-view';
 
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-slate-50';
@@ -33,7 +35,8 @@ interface CardProps {
 
 export function ClassCard({ c, canWork, busy = false, onPrepare, onSend, onReschedule, onReview, onWorkspace }: CardProps) {
   const remindable = c.status === 'SCHEDULED' || c.status === 'RESCHEDULED' || c.status === 'RETURNED_FOR_CORRECTION';
-  const reviewable = c.sessionId !== null && ['AWAITING_MENTOR_VERIFICATION', 'RETURNED_FOR_CORRECTION', 'VERIFIED', 'NOT_CONDUCTED'].includes(c.status);
+  // A class the tutor has not reported can still be verified by the Mentor once it is over: the Mentor decides.
+  const reviewable = c.sessionId !== null && (['AWAITING_MENTOR_VERIFICATION', 'RETURNED_FOR_CORRECTION', 'VERIFIED', 'NOT_CONDUCTED'].includes(c.status) || c.state === 'AWAITING_TUTOR_UPDATE');
   return (
     <article aria-label={`${c.subjectName} ${timeLabel(c)}`} className="rounded-md border border-slate-200 bg-white p-3" data-testid="class-card" data-key={c.key} data-state={c.state}>
       <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -57,7 +60,7 @@ export function ClassCard({ c, canWork, busy = false, onPrepare, onSend, onResch
           {remindable && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onPrepare}>Prepare reminder</Button>}
           {remindable && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onSend}>Send reminder</Button>}
           {(c.status === 'SCHEDULED' || c.status === 'RESCHEDULED') && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onReschedule}>Reschedule</Button>}
-          {reviewable && <Button type="button" size="sm" disabled={busy} onClick={onReview}>{c.status === 'AWAITING_MENTOR_VERIFICATION' ? 'Review and verify' : 'View update'}</Button>}
+          {reviewable && <Button type="button" size="sm" disabled={busy} onClick={onReview}>{VERIFIABLE.includes(c.status) ? 'Review and verify' : 'View update'}</Button>}
         </div>
       )}
       {onWorkspace && c.status !== 'CANCELLED' && <div className="mt-2"><Button type="button" size="sm" variant="outline" onClick={onWorkspace}>Open class workspace</Button></div>}
@@ -74,7 +77,7 @@ interface ReviewProps {
   error?: string | null;
   onClose: () => void;
   onNotes: (notes: Record<string, unknown>) => void;
-  onVerify: (verifiedMinutes: number | null, reason: string) => void;
+  onVerify: (v: VerifyInput) => void;
   onReturn: (reason: string, kind: 'CORRECTION' | 'INCOMPLETE') => void;
   onAdjust: (minutes: number, reason: string) => void;
 }
@@ -83,12 +86,9 @@ export function ClassReview({ c, canWork, busy = false, error = null, onClose, o
   const u = c.update;
   const [remarks, setRemarks] = React.useState(c.mentorRemarks ?? '');
   const [voiceRemarks, setVoiceRemarks] = React.useState(u?.voice.remarks ?? '');
-  const [minutes, setMinutes] = React.useState(String(u?.actualMinutes ?? c.verified?.minutes ?? c.scheduledMinutes));
-  const [reason, setReason] = React.useState('');
   const [returnReason, setReturnReason] = React.useState('');
   const [adjustMinutes, setAdjustMinutes] = React.useState(String(c.verified?.minutes ?? 0));
   const [adjustReason, setAdjustReason] = React.useState('');
-  const differs = u?.actualMinutes != null && Number(minutes) !== u.actualMinutes;
   const waiting = c.status === 'AWAITING_MENTOR_VERIFICATION';
   const verified = c.status === 'VERIFIED';
   const field = (label: string, value: React.ReactNode) => (value ? <div><dt className="text-xs text-slate-500">{label}</dt><dd className="whitespace-pre-wrap text-slate-900">{value}</dd></div> : null);
@@ -120,13 +120,14 @@ export function ClassReview({ c, canWork, busy = false, error = null, onClose, o
       <ul className="mt-3 space-y-0.5 text-sm" aria-label="Review checklist">
         {c.checklist.map((i) => <li key={i.key} data-done={i.done}><span className="font-medium">{i.label}</span>: {i.detail}</li>)}
       </ul>
-      {(c.blockers ?? []).length > 0 && waiting && (
-        <div className="mt-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900" data-testid="verify-blockers">
-          <p className="mb-0.5 font-medium">This class cannot be verified yet</p>
-          <ul role="list" aria-label="What is missing" className="space-y-0.5">{(c.blockers ?? []).map((b) => <li key={b}>{b}</li>)}</ul>
-          <p className="mt-1">Open the class workspace to add what is missing, or ask the Mentoring Head for an exception.</p>
+      {(c.blockers ?? []).length > 0 && (
+        <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="tutor-steps-missing">
+          <p className="mb-0.5 font-medium">The tutor's steps still missing</p>
+          <ul role="list" aria-label="What the tutor still has to do" className="space-y-0.5">{(c.blockers ?? []).map((b) => <li key={b}>{b}</li>)}</ul>
+          <p className="mt-1">These do not stop you verifying. The tutor is paid for this class only after they are done, or after the Mentoring Head approves an exception.</p>
         </div>
       )}
+      {c.tutorPay && c.tutorPay !== 'WAITING_FOR_MENTOR' && <p className="mt-2 text-xs text-slate-700" data-testid="tutor-pay">{TUTOR_PAY_TEXT[c.tutorPay]}</p>}
       {(c.warnings ?? []).length > 0 && waiting && (
         <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
           <p className="mb-0.5 font-medium">Before you verify</p>
@@ -148,15 +149,6 @@ export function ClassReview({ c, canWork, busy = false, error = null, onClose, o
 
           {waiting && (
             <div className="space-y-2 rounded-md bg-slate-50 p-3">
-              {u.conducted && (
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Verified minutes</span><Input type="number" min={0} max={720} value={minutes} onChange={(e) => setMinutes(e.target.value)} /></label>
-                  {differs && <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Why does it differ from the tutor? <span className="text-red-600">required</span></span><textarea className={AREA} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></label>}
-                </div>
-              )}
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" size="sm" isLoading={busy} disabled={busy || (differs && !reason.trim()) || (!!u.conducted && (c.blockers ?? []).length > 0)} onClick={() => onVerify(u.conducted ? Number(minutes) : null, reason)}>{u.conducted ? 'Verify class' : 'Confirm class not conducted'}</Button>
-              </div>
               <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Reason to send it back</span><textarea className={AREA} rows={2} value={returnReason} onChange={(e) => setReturnReason(e.target.value)} /></label>
               <div className="flex flex-wrap gap-2">
                 <Button type="button" size="sm" variant="outline" disabled={busy || !returnReason.trim()} onClick={() => onReturn(returnReason, 'CORRECTION')}>Return to tutor for correction</Button>
@@ -177,6 +169,7 @@ export function ClassReview({ c, canWork, busy = false, error = null, onClose, o
           )}
         </div>
       )}
+      {canWork && VERIFIABLE.includes(c.status) && <div className="mt-3"><VerifyForm c={c} busy={busy} onVerify={onVerify} /></div>}
       {error && <p role="alert" className="mt-2 text-xs font-medium text-red-600">{error}</p>}
       {(c.history ?? []).length > 0 && (
         <details className="mt-3 text-xs text-slate-600"><summary className="cursor-pointer font-medium">History</summary>
@@ -321,7 +314,7 @@ export function DailyClassesPanel({ activationId }: { activationId: string }) {
         <ClassReview
           c={reviewing} canWork={canWork} busy={busy !== null} error={actionError} onClose={() => setReviewing(null)}
           onNotes={(n) => act('notes', () => mentoringApi(`/mentoring/classes/${reviewing.sessionId}/notes`, 'PUT', n), 'Saved.', reload)}
-          onVerify={(m, reason) => act('verify', () => mentoringApi(`/mentoring/classes/${reviewing.sessionId}/verify`, 'POST', { ...(m !== null ? { verifiedMinutes: m } : {}), ...(reason.trim() ? { reason } : {}) }), 'The class is verified.', async () => setReviewing(null))}
+          onVerify={(v) => act('verify', () => mentoringApi(`/mentoring/classes/${reviewing.sessionId}/verify`, 'POST', payloadOfVerify(v)), 'The class is verified.', async () => setReviewing(null))}
           onReturn={(reason, kind) => act('return', () => mentoringApi(`/mentoring/classes/${reviewing.sessionId}/return`, 'POST', { reason, kind }), kind === 'INCOMPLETE' ? 'Marked incomplete and returned to the tutor.' : 'Returned to the tutor for correction.', async () => setReviewing(null))}
           onAdjust={(minutes, reason) => act('adjust', () => mentoringApi(`/mentoring/classes/${reviewing.sessionId}/adjust`, 'POST', { minutes, reason }), 'The correction is recorded.', reload)}
         />

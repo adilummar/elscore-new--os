@@ -197,7 +197,7 @@ describe('the tutor class update form', () => {
     expect(updateProblems({ ...good, actualEnd: '15:00' })).toEqual(['an end time after the start time']);
     expect(updateProblems({ ...good, topicsCovered: ' ', attendance: '' })).toEqual(['the topics covered', 'attendance']);
     expect(updateProblems({ ...good, actualStart: '' })).toEqual(['the actual start and end times', 'the topics covered'].slice(0, 1));
-    expect(text(form(good))).toContain('The class counts as completed only after the Mentor verifies it.');
+    expect(text(form(good))).toContain('The Mentor decides whether the class counts and for how long. You are paid for it once the Mentor verifies it and you have completed your steps.');
   });
 
   it('turns the draft into the request the server expects', () => {

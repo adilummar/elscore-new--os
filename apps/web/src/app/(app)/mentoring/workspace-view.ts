@@ -52,7 +52,7 @@ export interface WorkspaceData {
     activityCounts?: { created: number; shared: number }; activityOptions?: ActivityOptions; versions?: VersionInfo[];
   };
   review: {
-    blockers: string[]; canVerify: boolean; mentorRemarks: string | null; exception: ExceptionInfo; followUps?: FollowUpInfo[];
+    blockers: string[]; tutorPay?: 'RECORDED' | 'WAITING_FOR_TUTOR' | 'WAITING_FOR_MENTOR' | 'NONE'; canVerify: boolean; mentorRemarks: string | null; exception: ExceptionInfo; followUps?: FollowUpInfo[];
     cancelled: { at: string; by: string | null; reason: string | null } | null; consumption: 'CONSUMED' | 'NOT_CONSUMED';
     minutes: { scheduled: number; reported: number | null; verified: number | null; consumed: number };
   };
@@ -161,7 +161,16 @@ export const exceptionKind = (x: Pick<ExceptionInfo, 'status'> | null | undefine
 export const COMPLETION_CHOICES: Array<[string, string]> = [['PENDING', 'Not yet done'], ['IN_PROGRESS', 'Working on it'], ['COMPLETED', 'Completed'], ['NOT_COMPLETED', 'Not completed']];
 
 /** Plain words for what stops a class being verified, counted as the API counted them. */
-export const verifyHint = (r: WorkspaceData['review']) => (r.blockers.length ? r.blockers.join(' ') : 'Everything needed to verify this class is in place.');
+/** The Mentor decides consumption, so nothing here stops verifying. The tutor's steps only decide when their pay is recorded. */
+export const verifyHint = (r: WorkspaceData['review']) => (r.blockers.length ? `The tutor is paid for this class only after these steps: ${r.blockers.join(' ')}` : 'The tutor has completed their steps for this class.');
+
+/** One line about the tutor's pay for a class, for the tutor and the Mentor. */
+export const TUTOR_PAY_TEXT: Record<'RECORDED' | 'WAITING_FOR_TUTOR' | 'WAITING_FOR_MENTOR' | 'NONE', string> = {
+  RECORDED: "The tutor's pay for this class is recorded.",
+  WAITING_FOR_TUTOR: "Verified by the Mentor. The tutor's pay is recorded once the tutor completes their steps.",
+  WAITING_FOR_MENTOR: "The tutor's pay is recorded after the Mentor verifies the class and the tutor completes their steps.",
+  NONE: 'No pay for this class.',
+};
 
 /** Copies text to the clipboard. Returns false when the browser does not allow it, so the person can select the text instead. */
 export async function copyText(text: string): Promise<boolean> {

@@ -255,6 +255,15 @@ export function verificationBlockers(f: VerifyFacts): string[] {
   return out;
 }
 
+/**
+ * What the tutor still has to do for a class before their pay for it is recorded: the update, the recording uploaded and shared in
+ * the group, and three activities created and shared, unless the Mentoring Head approved an exception (which lifts the recording and
+ * the activities, never the update). It never stops the Mentor verifying: the Mentor decides consumption, the tutor's steps decide pay.
+ */
+export function tutorStepsMissing(f: Omit<VerifyFacts, 'conducted'>): string[] {
+  return verificationBlockers({ ...f, conducted: true });
+}
+
 export interface CheckedReason { reason: string }
 export function checkReason(raw: unknown, what: string): Checked<string> {
   const v = raw && typeof raw === 'object' && !Array.isArray(raw) ? text((raw as Record<string, unknown>).reason) : typeof raw === 'string' ? raw.trim() : undefined;

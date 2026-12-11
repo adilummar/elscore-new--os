@@ -97,7 +97,7 @@ export function ClassUpdateForm({ c, draft, busy = false, error = null, onChange
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
         {problems.length > 0 && <p className="text-xs text-slate-600" data-testid="update-missing">Still needed: {problems.join(', ')}.</p>}
       </div>
-      <p className="mt-1 text-xs text-slate-600">Submitting sends the update to your Mentor. The class counts as completed only after the Mentor verifies it.</p>
+      <p className="mt-1 text-xs text-slate-600">Submitting sends the update to your Mentor. The Mentor decides whether the class counts and for how long. You are paid for it once the Mentor verifies it and you have completed your steps.</p>
       {error && <p role="alert" className="mt-2 text-xs font-medium text-red-600">{error}</p>}
     </section>
   );
@@ -107,7 +107,9 @@ const minutesBetween = (a: string, b: string) => Number(b.slice(0, 2)) * 60 + Nu
 
 // ─── One of my classes ───────────────────────────────────────────────────────────────────────────────────────────
 export function MyClassCard({ c, onUpdate, onWorkspace }: { c: ClassItem; onUpdate: () => void; onWorkspace?: () => void }) {
-  const can = ['SCHEDULED', 'RESCHEDULED', 'RETURNED_FOR_CORRECTION', 'AWAITING_MENTOR_VERIFICATION'].includes(c.status);
+  // After the Mentor verifies, the tutor can still send their first update, so their pay can be recorded.
+  const can = ['SCHEDULED', 'RESCHEDULED', 'RETURNED_FOR_CORRECTION', 'AWAITING_MENTOR_VERIFICATION'].includes(c.status) || (c.status === 'VERIFIED' && c.tutorPay === 'WAITING_FOR_TUTOR' && !c.update);
+  const missing = c.blockers ?? [];
   return (
     <article aria-label={`${c.subjectName} ${timeLabel(c)}`} className="rounded-md border border-slate-200 bg-white p-3" data-testid="my-class" data-state={c.state}>
       <div className="flex flex-wrap items-center gap-2">
@@ -117,6 +119,13 @@ export function MyClassCard({ c, onUpdate, onWorkspace }: { c: ClassItem; onUpda
       </div>
       <p className="mt-1 text-sm text-slate-700">{c.studentName}, {hoursText(c.scheduledMinutes)} scheduled{c.verified ? `, ${hoursText(c.verified.minutes)} verified` : ''}.</p>
       {c.returned && <p role="alert" className="mt-1 rounded-md bg-red-50 px-2 py-1 text-sm text-red-800">Your Mentor returned this update: {c.returned.reason}</p>}
+      {c.tutorPay === 'RECORDED' && <p className="mt-1 text-xs text-emerald-700" data-testid="tutor-pay">Your pay for this class is recorded.</p>}
+      {missing.length > 0 && (
+        <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-900" data-testid="tutor-steps">
+          <p className="font-medium">{c.status === 'VERIFIED' ? 'Your Mentor verified this class. Finish these steps to be paid for it:' : 'Finish these steps to be paid for this class:'}</p>
+          <ul className="list-disc pl-4">{missing.map((m) => <li key={m}>{m}</li>)}</ul>
+        </div>
+      )}
       {can && <div className="mt-2"><Button type="button" size="sm" variant={c.status === 'RETURNED_FOR_CORRECTION' ? 'primary' : 'outline'} onClick={onUpdate}>{c.update ? 'Correct class update' : 'Submit class update'}</Button></div>}
       {onWorkspace && c.status !== 'CANCELLED' && <div className="mt-2"><Button type="button" size="sm" variant="outline" onClick={onWorkspace}>Class workspace</Button></div>}
     </article>
@@ -213,7 +222,7 @@ export function EarningsView({ data }: { data: EarningsData }) {
         <h3 className="border-b border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900">Pending Mentor verification</h3>
         {data.pending.length === 0 ? <p className="px-3 py-3 text-sm text-slate-600">Nothing is waiting for your Mentor.</p> : (
           <ul className="divide-y divide-slate-100 text-sm">
-            {data.pending.map((p) => <li key={p.sessionId} className="px-3 py-1.5" data-testid="pending-row">{dayLabel(p.date)}, {p.subject}, {hoursText(p.pendingMinutes)}. {p.status === 'RETURNED_FOR_CORRECTION' ? 'Returned to you for correction.' : 'Waiting for the Mentor.'}</li>)}
+            {data.pending.map((p) => <li key={p.sessionId} className="px-3 py-1.5" data-testid="pending-row">{dayLabel(p.date)}, {p.subject}, {hoursText(p.pendingMinutes)}. {p.status === 'RETURNED_FOR_CORRECTION' ? 'Returned to you for correction.' : p.status === 'WAITING_FOR_TUTOR_STEPS' ? 'Verified. Finish your steps for this class to be paid.' : 'Waiting for the Mentor.'}</li>)}
           </ul>
         )}
       </section>

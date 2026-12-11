@@ -288,7 +288,7 @@ describe('the Mentor review', () => {
     const w = world();
     await w.service.sendReminder(KEY, 'mentor-1', at(MON, '12:00'));
     const id = w.session().id;
-    await expect(w.service.verify(id, {}, 'mentor-1')).rejects.toThrow('Only a submitted update can be verified.');
+    await expect(w.service.verify(id, {}, 'mentor-1')).rejects.toThrow('The tutor has not reported this class. Say whether it took place.');
     await expect(w.service.returnToTutor(id, 'x', 'CORRECTION', 'mentor-1')).rejects.toBeInstanceOf(ConflictException);
     await w.submit();
     await expect(w.service.verify(id, {}, 'mentor-2')).rejects.toBeInstanceOf(ForbiddenException);

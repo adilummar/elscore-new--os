@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/Input';
 
 import { call } from './workspace-api';
 import {
-  FOLLOW_UP_PRIORITIES, FOLLOW_UP_STATUS_LABELS, FollowUpDraft, FollowUpInfo, UPDATE_FIELD_LABELS, VersionInfo, WorkspaceData, WorkspaceRole, emptyFollowUp, followUpProblems, payloadOfFollowUp,
+  FOLLOW_UP_PRIORITIES, FOLLOW_UP_STATUS_LABELS, TUTOR_PAY_TEXT, FollowUpDraft, FollowUpInfo, UPDATE_FIELD_LABELS, VersionInfo, WorkspaceData, WorkspaceRole, emptyFollowUp, followUpProblems, payloadOfFollowUp,
 } from './workspace-view';
 
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-slate-50';
@@ -33,8 +33,9 @@ export function StatusStrip({ c }: { c: WorkspaceData['class'] }) {
     <section aria-label="Class and documentation status" className="rounded-md border border-slate-200 bg-white p-3" data-testid="status-strip">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs text-slate-600">Class</span><ToneBadge variant={CONDUCT_TONE[c.classStatus] ?? 'default'} data-testid="class-status">{c.classStatusLabel}</ToneBadge>
-        <span className="ml-3 text-xs text-slate-600">Documentation</span><ToneBadge variant={DOC_TONE[c.documentation.status] ?? 'default'} data-testid="documentation-status">{c.documentation.label}</ToneBadge>
+        <span className="ml-3 text-xs text-slate-600">Tutor's steps</span><ToneBadge variant={DOC_TONE[c.documentation.status] ?? 'default'} data-testid="documentation-status">{c.documentation.label}</ToneBadge>
       </div>
+      {c.tutorPay && c.tutorPay !== 'WAITING_FOR_MENTOR' && <p className="mt-2 text-xs text-slate-700" data-testid="strip-tutor-pay">{TUTOR_PAY_TEXT[c.tutorPay]}</p>}
       {missing.length > 0 && c.documentation.status !== 'NOT_REQUIRED' && (
         <ul className="mt-2 space-y-0.5 text-xs text-slate-700" aria-label="What is missing" data-testid="documentation-missing">{missing.map((m) => <li key={m}>{m}</li>)}</ul>
       )}

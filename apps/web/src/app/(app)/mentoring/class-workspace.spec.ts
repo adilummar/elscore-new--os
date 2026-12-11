@@ -71,10 +71,10 @@ describe('the activity form', () => {
     expect(draftOfActivity({ id: 'a', position: 1, title: 'T', type: 'QUIZ', typeLabel: 'Quiz', typeDescription: null, topic: 'X', instructions: 'Y', dueDate: null, sharedAt: null, sharedBy: null, studentResponse: null, respondedAt: null, completion: 'PENDING', completionLabel: 'Not yet done', tutorRemarks: null, mentorRemarks: null })).toMatchObject({ type: 'QUIZ', dueDate: '', typeDescription: '' });
   });
 
-  it('shows the server blockers as they are, or says everything is in place', () => {
+  it('shows what the tutor still has to do as a condition of their pay, never of verifying', () => {
     const review = (blockers: string[]) => ({ blockers } as WorkspaceData['review']);
-    expect(verifyHint(review(['The tutor voice recording has not been uploaded.', 'At least 3 post-class activities are needed. 1 created.']))).toBe('The tutor voice recording has not been uploaded. At least 3 post-class activities are needed. 1 created.');
-    expect(verifyHint(review([]))).toBe('Everything needed to verify this class is in place.');
+    expect(verifyHint(review(['The tutor voice recording has not been uploaded.', 'At least 3 post-class activities are needed. 1 created.']))).toBe('The tutor is paid for this class only after these steps: The tutor voice recording has not been uploaded. At least 3 post-class activities are needed. 1 created.');
+    expect(verifyHint(review([]))).toBe('The tutor has completed their steps for this class.');
   });
 });
 
@@ -430,11 +430,15 @@ describe('H1: the recording route passes ranges on', () => {
 });
 
 describe('legacy classes in the review screen', () => {
-  it('says why a class cannot be verified yet, points to the class workspace, and keeps Verify off until the server would accept it', () => {
+  it('lists the tutor steps still missing as a pay condition, and lets the Mentor verify anyway', () => {
     const panel = read('students/[id]/DailyClassesPanel.tsx');
-    expect(panel).toContain('Open the class workspace to add what is missing');
     expect(panel).toContain('(c.blockers ?? []).length > 0');
-    expect(panel).toContain('data-testid="verify-blockers"');
+    expect(panel).toContain('data-testid="tutor-steps-missing"');
+    expect(panel).toContain('These do not stop you verifying.');
+    expect(panel).toContain('<VerifyForm c={c}');
+    const form = read('VerifyForm.tsx');
+    expect(form).not.toContain('blockers ?? []).length > 0)}'); // the tutor's steps never disable the Verify button
+    expect(form).toContain('Did the class take place?');
   });
 });
 

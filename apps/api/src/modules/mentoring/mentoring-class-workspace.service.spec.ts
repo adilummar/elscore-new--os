@@ -125,8 +125,8 @@ describe('who can reach a class workspace', () => {
     const tutor = await w.ws.tutorWorkspace('u-meera', KEY, AFTER);
     expect(tutor.class.sla).toBeNull();
     const mentor = await w.ws.mentorWorkspace(await w.scope('mentor-1'), KEY, AFTER);
-    expect(mentor.review.blockers.length).toBe(2); // the voice and the activities
-    expect(mentor.review.canVerify).toBe(false);
+    expect(mentor.review.blockers.length).toBe(2); // the tutor's steps still missing: the voice and the activities
+    expect(mentor.review.canVerify).toBe(true); // they decide the tutor's pay, never whether the Mentor can verify
     expect(mentor.class.checklist.map((c) => c.key)).toEqual(['REMINDER', 'UPDATE', 'VOICE', 'ACTIVITIES', 'EVALUATION', 'COVERED', 'MENTOR']);
   });
 });
@@ -519,11 +519,16 @@ describe('exceptions', () => {
     await expect(w.ws.requestException('mentor-1', KEY, { reason: 'again' })).rejects.toThrow('already been requested');
   });
 
-  it('a requested exception does not lift anything until the Head decides', async () => {
+  it('a requested exception does not lift anything until the Head decides: the class is verified but the tutor pay waits', async () => {
     const w = world();
     await w.submit();
     await w.ws.requestException('mentor-1', KEY, { reason: 'No data connection' }, AFTER);
-    await expect(w.classes.verify(w.session().id, {}, 'mentor-1', at(MON, '18:00'))).rejects.toThrow('cannot be verified yet');
+    await expect(w.classes.verify(w.session().id, {}, 'mentor-1', at(MON, '18:00'))).resolves.toMatchObject({ status: 'VERIFIED', tutorPay: { recorded: false } });
+    expect(w.db.rows('tutorClassRecord')).toHaveLength(0);
+    // Approving it afterwards settles the tutor's pay.
+    await w.ws.decideException(await w.scope('head-1'), KEY, { approve: true }, at(MON, '18:10'));
+    expect(w.db.rows('tutorClassRecord')).toHaveLength(1);
+    expect(w.session().tutorClassRecordId).toBe(w.db.rows('tutorClassRecord')[0].id);
   });
 
   it('only the Mentoring Head can approve it, not a Mentor, not the tutor, and not a reader', async () => {
@@ -553,7 +558,10 @@ describe('exceptions', () => {
     const w = world();
     await w.ws.requestException('mentor-1', KEY, { reason: 'No data connection' }, AFTER);
     await asHead(w);
-    await expect(w.classes.verify(w.session().id, {}, 'mentor-1', at(MON, '18:00'))).rejects.toThrow('Only a submitted update can be verified');
+    await expect(w.classes.verify(w.session().id, {}, 'mentor-1', at(MON, '18:00'))).rejects.toThrow('Say whether it took place');
+    // The Mentor can still decide the class took place; the tutor is not paid until their update is in.
+    await expect(w.classes.verify(w.session().id, { conducted: true, verifiedMinutes: 60 }, 'mentor-1', at(MON, '18:00'))).resolves.toMatchObject({ status: 'VERIFIED', tutorPay: { recorded: false, missing: ['The tutor class update has not been submitted.'] } });
+    expect(w.db.rows('tutorClassRecord')).toHaveLength(0);
   });
 
   it('cannot be decided by the person who asked, even a Head', async () => {
@@ -571,7 +579,8 @@ describe('exceptions', () => {
     await expect(asHead(w, KEY, { approve: false })).rejects.toThrow('Say why the exception is rejected');
     await asHead(w, KEY, { approve: false, note: 'The voice can be recorded at any time' });
     expect(w.session()).toMatchObject({ exceptionStatus: 'REJECTED', exceptionDecidedByUserId: 'head-1' });
-    await expect(w.classes.verify(w.session().id, {}, 'mentor-1', at(MON, '18:00'))).rejects.toThrow('cannot be verified yet');
+    await expect(w.classes.verify(w.session().id, {}, 'mentor-1', at(MON, '18:00'))).resolves.toMatchObject({ status: 'VERIFIED', tutorPay: { recorded: false } });
+    expect(w.db.rows('tutorClassRecord')).toHaveLength(0);
     await expect(w.ws.requestException('mentor-1', KEY, { reason: 'Still no connection' }, at(MON, '18:30'))).resolves.toMatchObject({ status: 'REQUESTED' });
     await expect(w.ws.decideException(await w.scope('head-1'), KEY, { approve: 'yes' } as any)).rejects.toBeInstanceOf(BadRequestException);
   });
@@ -788,10 +797,11 @@ describe('13: an exception stops applying when the update it was decided on chan
     expect(w.db.rows('mentoringClassSessionEvent').find((e) => e.kind === 'EXCEPTION_APPROVED')).toMatchObject({ actorUserId: 'head-1' }); // the approval itself is still on record
     // Back with the tutor and resubmitted, the voice and activities are needed again until the Head decides a new request.
     await w.submit(KEY, 'u-meera');
-    await expect(w.classes.verify(w.session().id, {}, 'mentor-1', at(MON, '18:30'))).rejects.toThrow('cannot be verified yet');
+    await expect(w.classes.verify(w.session().id, {}, 'mentor-1', at(MON, '18:30'))).resolves.toMatchObject({ status: 'VERIFIED', tutorPay: { recorded: false } });
+    expect(w.db.rows('tutorClassRecord')).toHaveLength(0);
     await w.ws.requestException('mentor-1', KEY, { reason: 'Still no connection' }, at(MON, '18:35'));
     await w.ws.decideException(await w.scope('head-1'), KEY, { approve: true }, at(MON, '18:40'));
-    await expect(w.classes.verify(w.session().id, {}, 'mentor-1', at(MON, '18:45'))).resolves.toMatchObject({ status: 'VERIFIED' });
+    expect(w.db.rows('tutorClassRecord')).toHaveLength(1);
   });
 
   it('also withdraws a request that was still waiting, and does nothing when there was no exception', async () => {
@@ -1154,21 +1164,26 @@ describe('H2: the daily class list opens exactly what a card counted', () => {
 });
 
 describe('legacy classes (no voice upload, no activities) with strict verification', () => {
-  it('keeps a class that was already reported waiting, says exactly what is missing, and changes nothing by refusing', async () => {
+  it('lets the Mentor verify it, says exactly what the tutor still has to do, and records the pay only once they have', async () => {
     const w = world();
     // A class reported under the old flow: the update is in, the old voice tick is set, and nothing exists in the new tables.
     await w.submit();
     Object.assign(w.session(), { voiceSentAt: at(MON, '17:00'), voiceReceivedAt: at(MON, '17:30'), activities: ['WORKSHEET', 'QUIZ', 'READING'] });
-    const before = JSON.stringify(w.session());
-    await expect(w.classes.verify(w.session().id, {}, 'mentor-1', at(MON, '18:00'))).rejects.toThrow('The tutor voice recording has not been uploaded. At least 3 post-class activities are needed. 0 created.');
-    expect(w.session().status).toBe('AWAITING_MENTOR_VERIFICATION');
+    const missing = ['The tutor voice recording has not been uploaded.', 'At least 3 post-class activities are needed. 0 created.'];
+    expect((await w.ws.mentorWorkspace(await w.scope('mentor-1'), KEY, at(MON, '18:00'))).review).toMatchObject({ canVerify: true, blockers: missing });
+    await expect(w.classes.verify(w.session().id, {}, 'mentor-1', at(MON, '18:00'))).resolves.toMatchObject({ status: 'VERIFIED', tutorPay: { recorded: false, missing } });
+    expect(w.session()).toMatchObject({ status: 'VERIFIED', verifiedMinutes: 65 }); // consumed now, on the Mentor's word
     expect(w.db.rows('tutorClassRecord')).toHaveLength(0);
-    const review = (await w.ws.mentorWorkspace(await w.scope('mentor-1'), KEY, at(MON, '18:00'))).review;
-    expect(review).toMatchObject({ canVerify: false, blockers: ['The tutor voice recording has not been uploaded.', 'At least 3 post-class activities are needed. 0 created.'] });
-    expect(JSON.stringify(w.session())).toBe(before);
-    // The tutor adds what is missing, late, and then it can be verified.
+    expect(w.db.rows('notification').find((n) => n.type === 'MENTORING_CLASS_PAY_WAITING')).toMatchObject({ recipientUserId: 'u-meera' });
+    const review = (await w.ws.mentorWorkspace(await w.scope('mentor-1'), KEY, at(MON, '18:10'))).review;
+    expect(review).toMatchObject({ canVerify: false, tutorPay: 'WAITING_FOR_TUTOR', blockers: missing });
+    // The tutor adds what is missing, late, and the pay is recorded with the Mentor's minutes.
     await w.prepare();
-    expect((await w.ws.mentorWorkspace(await w.scope('mentor-1'), KEY, at(MON, '19:00'))).review.canVerify).toBe(true);
+    expect(w.db.rows('tutorClassRecord')).toHaveLength(1);
+    expect(w.db.rows('tutorClassRecord')[0]).toMatchObject({ workedMinutes: 65, verifiedByUserId: 'mentor-1' });
+    expect((await w.ws.mentorWorkspace(await w.scope('mentor-1'), KEY, at(MON, '19:00'))).review).toMatchObject({ tutorPay: 'RECORDED', blockers: [] });
+    // Once the pay is recorded, the tutor's steps are closed.
+    await expect(w.ws.addActivity('u-meera', KEY, activity(4), at(MON, '19:00'))).rejects.toThrow('This class is verified');
   });
 
   it('lets the Head approve an exception for a legacy class, which verifies it without the missing items and not without the tutor update', async () => {
@@ -1180,7 +1195,7 @@ describe('legacy classes (no voice upload, no activities) with strict verificati
     const unreported = world();
     await unreported.ws.requestException('mentor-1', KEY, { reason: 'Reported before the rules began' }, AFTER);
     await unreported.ws.decideException(await unreported.scope('head-1'), KEY, { approve: true }, AFTER);
-    await expect(unreported.classes.verify(unreported.session().id, {}, 'mentor-1', at(MON, '18:00'))).rejects.toThrow('Only a submitted update can be verified');
+    await expect(unreported.classes.verify(unreported.session().id, {}, 'mentor-1', at(MON, '18:00'))).rejects.toThrow('Say whether it took place');
   });
 
   it('lets the Mentor send it back to the tutor, who then supplies the voice and activities and resubmits', async () => {
@@ -2591,5 +2606,47 @@ describe('the managed activity options', () => {
     const proto = MentoringClassWorkspaceController.prototype as any;
     expect(Reflect.getMetadata(PERMISSIONS_KEY, proto.submitStage)).toEqual(['mentoring.stage.work']);
     expect(Reflect.getMetadata(PERMISSIONS_KEY, proto.actualTime)).toEqual(['mentoring.stage.work']);
+  });
+});
+
+describe('the Mentor decides consumption, the tutor steps decide pay', () => {
+  it('lets the Mentor verify a class the tutor never reported; the tutor can still report it and is paid with the Mentor minutes', async () => {
+    const w = world();
+    await w.prepare(); // the recording and three activities, shared, but no update
+    const id = w.session().id;
+    await expect(w.classes.verify(id, { conducted: true, verifiedMinutes: 50 }, 'mentor-1', at(MON, '18:00'))).resolves.toMatchObject({ status: 'VERIFIED', tutorPay: { recorded: false, missing: ['The tutor class update has not been submitted.'] } });
+    expect(w.session()).toMatchObject({ status: 'VERIFIED', verifiedMinutes: 50, tutorClassRecordId: null });
+    expect(w.db.rows('tutorClassRecord')).toHaveLength(0);
+    const earnings = await w.classes.tutorEarnings('u-meera', MON, MON, at(MON, '18:10'));
+    expect(earnings.verified).toHaveLength(0); // not earned until the tutor's steps are done
+    expect(earnings.pending).toEqual([expect.objectContaining({ status: 'WAITING_FOR_TUTOR_STEPS', pendingMinutes: 50 })]);
+    // The tutor sends the update late. The class stays verified and the Mentor's minutes stand.
+    await expect(w.classes.tutorSubmitUpdate('u-meera', KEY, good, at(MON, '18:30'))).resolves.toMatchObject({ status: 'VERIFIED', tutorPay: { recorded: true } });
+    expect(w.session()).toMatchObject({ status: 'VERIFIED', verifiedMinutes: 50 });
+    expect(w.db.rows('tutorClassRecord')).toHaveLength(1);
+    expect(w.db.rows('tutorClassRecord')[0]).toMatchObject({ workedMinutes: 50, verifiedByUserId: 'mentor-1', tutorId: 'u-meera' });
+    // Only the first update can come after verification.
+    await expect(w.classes.tutorSubmitUpdate('u-meera', KEY, good, at(MON, '18:40'))).rejects.toThrow('already been verified');
+  });
+
+  it('needs the minutes and a reason from the Mentor when the tutor did not report, and refuses a class that has not started', async () => {
+    const w = world();
+    await w.ws.uploadVoice('u-meera', KEY, audio(), AFTER);
+    const id = w.session().id;
+    await expect(w.classes.verify(id, { conducted: true }, 'mentor-1', at(MON, '18:00'))).rejects.toThrow('Enter how many minutes the class took.');
+    await expect(w.classes.verify(id, { conducted: true, verifiedMinutes: 60 }, 'mentor-1', at(MON, '10:00'))).rejects.toThrow('has not started yet');
+    await expect(w.classes.verify(id, { conducted: false }, 'mentor-1', at(MON, '18:00'))).rejects.toThrow('Say why the class did not take place.');
+    await expect(w.classes.verify(id, { conducted: 'no' }, 'mentor-1', at(MON, '18:00'))).rejects.toThrow('Say whether the class took place.');
+    await expect(w.classes.verify(id, { conducted: false, reason: 'The student was travelling' }, 'mentor-1', at(MON, '18:00'))).resolves.toMatchObject({ status: 'NOT_CONDUCTED' });
+    expect(w.session()).toMatchObject({ status: 'NOT_CONDUCTED', verifiedMinutes: 0 });
+    expect(w.db.rows('tutorClassRecord')).toHaveLength(0);
+    expect(w.db.rows('notification').filter((n) => n.type === 'MENTORING_CLASS_PAY_WAITING')).toHaveLength(0);
+  });
+
+  it('needs a reason when the Mentor overrules a tutor who reported the class as conducted', async () => {
+    const w = world();
+    await w.submit();
+    await expect(w.classes.verify(w.session().id, { conducted: false }, 'mentor-1', at(MON, '18:00'))).rejects.toThrow('Say why');
+    await expect(w.classes.verify(w.session().id, { conducted: false, reason: 'The parent says the class did not happen' }, 'mentor-1', at(MON, '18:00'))).resolves.toMatchObject({ status: 'NOT_CONDUCTED' });
   });
 });

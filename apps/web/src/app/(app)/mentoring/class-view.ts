@@ -65,7 +65,10 @@ export interface ClassItem {
   classStatusLabel?: string;
   documentation?: { status: string; label: string; missing: string[] };
   /** What still stops this class being verified, as the server counts it. */
+  /** What the tutor still has to do before their pay for this class is recorded. It never stops the Mentor verifying. */
   blockers?: string[];
+  /** The tutor's pay for this class. */
+  tutorPay?: 'RECORDED' | 'WAITING_FOR_TUTOR' | 'WAITING_FOR_MENTOR' | 'NONE';
   warnings?: string[];
   history?: Array<{ kind: string; at: string; actorUserId: string | null; reason: string | null; from: string | null; to: string | null }>;
   adjustments?: Array<{ at: string; previousMinutes: number; newMinutes: number; deltaMinutes: number; reason: string; appliedToRecord: boolean }>;

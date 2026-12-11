@@ -7,8 +7,9 @@ import { formatRange } from '../tutor/tutor-availability';
 import { isDateString } from '../tutor/tutor-calendar';
 
 import {
-  ACTIVITY_TYPE_LABELS, CLASS_CARD_KEYS, LEARNING_LEVEL_LABELS, MAX_OPTIONS_PER_GROUP, countActivities, COMPLETION_LABELS, DEFAULT_TEMPLATES, MIN_ACTIVITIES, TEMPLATE_KEYS, checkActivity, checkAudio, checkMeetLink, checkReason, checkResponse, checkFollowUp, checkFollowUpDecision, checkFollowUpProgress, checkTemplate, classCardsOf, parseRange, renderTemplate, safeFileName, verificationBlockers,
+  ACTIVITY_TYPE_LABELS, CLASS_CARD_KEYS, LEARNING_LEVEL_LABELS, MAX_OPTIONS_PER_GROUP, countActivities, COMPLETION_LABELS, DEFAULT_TEMPLATES, MIN_ACTIVITIES, TEMPLATE_KEYS, checkActivity, checkAudio, checkMeetLink, checkReason, checkResponse, checkFollowUp, checkFollowUpDecision, checkFollowUpProgress, checkTemplate, classCardsOf, parseRange, renderTemplate, safeFileName, tutorStepsMissing,
 } from './class-workspace';
+import { TUTOR_CAN_UPDATE } from './class-session';
 import { MentoringAccessService, MentoringScope } from './mentoring-access.service';
 import { ClassView, MentoringClassService, SessionRow } from './mentoring-class.service';
 import { loadLockedActivation } from './mentoring-guards';
@@ -73,9 +74,10 @@ export class MentoringClassWorkspaceService {
     return { o, session, activation };
   }
 
+  /** Open for the tutor's steps until the tutor's pay is recorded: a class the Mentor verified can still be completed by the tutor. */
   private open(session: SessionRow) {
     if (session.status === 'CANCELLED') throw new ConflictException('This class was cancelled, so it cannot be changed.');
-    if (session.status === 'VERIFIED' || session.status === 'NOT_CONDUCTED') throw new ConflictException('This class is verified, so this can no longer be changed. What the student did with an activity can still be recorded.');
+    if (session.status === 'NOT_CONDUCTED' || (session.status === 'VERIFIED' && session.tutorClassRecordId)) throw new ConflictException('This class is verified, so this can no longer be changed. What the student did with an activity can still be recorded.');
   }
 
   private async reached(tx: PrismaTxClient, session: SessionRow, now: Date) {
@@ -193,7 +195,8 @@ export class MentoringClassWorkspaceService {
     const studentGradeId = await this.studentGradeOf(db, session);
     const versions = await this.versionsOf(db, session.id, nm);
     const followUps = await this.followUpsOf(db, session, role, scope, now, nm);
-    const blockers = verificationBlockers({ conducted: session.conducted, tutorSubmitted: !!session.tutorSubmittedAt, voiceUploaded: !!current, voiceShared: !!current?.sharedAt, activitiesCreated: counted.created, activitiesShared: counted.shared, exceptionApproved: session.exceptionStatus === 'APPROVED' });
+    // What the tutor still has to do before their pay is recorded. It never stops the Mentor verifying.
+    const blockers = view.tutorPay === 'RECORDED' || view.tutorPay === 'NONE' ? [] : tutorStepsMissing({ tutorSubmitted: !!session.tutorSubmittedAt, voiceUploaded: !!current, voiceShared: !!current?.sharedAt, activitiesCreated: counted.created, activitiesShared: counted.shared, exceptionApproved: session.exceptionStatus === 'APPROVED' });
     const scopeOk = role === 'MENTOR' && !!scope;
     return {
       class: role === 'TUTOR' ? { ...view, sla: null } : view,
@@ -220,10 +223,10 @@ export class MentoringClassWorkspaceService {
         activityOptions: { grades: grades.map((g) => ({ id: g.id, name: g.name })), studentGradeId, levels: Object.entries(LEARNING_LEVEL_LABELS).map(([value, label]) => ({ value, label })), maxOptionsPerGroup: MAX_OPTIONS_PER_GROUP },
         versions,
         messages: [preview('CLASS_UPDATE'), preview('POST_CLASS_ACTIVITIES')],
-        canEdit: view.status !== 'VERIFIED' && view.status !== 'NOT_CONDUCTED' && view.status !== 'CANCELLED',
+        canEdit: view.status !== 'NOT_CONDUCTED' && view.status !== 'CANCELLED' && view.tutorPay !== 'RECORDED',
       },
       review: {
-        blockers, canVerify: scopeOk && view.status === 'AWAITING_MENTOR_VERIFICATION' && blockers.length === 0, mentorRemarks: session.mentorRemarks,
+        blockers, tutorPay: view.tutorPay, canVerify: scopeOk && TUTOR_CAN_UPDATE.includes(view.status) && now.getTime() >= start.getTime(), mentorRemarks: session.mentorRemarks,
         exception: { status: session.exceptionStatus ?? null, reason: session.exceptionReason, requestedBy: nm(session.exceptionRequestedByUserId), requestedAt: session.exceptionRequestedAt?.toISOString() ?? null, decidedBy: nm(session.exceptionDecidedByUserId), decidedAt: session.exceptionDecidedAt?.toISOString() ?? null, decisionNote: session.exceptionDecisionNote },
         cancelled: session.cancelledAt ? { at: session.cancelledAt.toISOString(), by: nm(session.cancelledByUserId), reason: session.cancelReason } : null,
         followUps,
@@ -441,6 +444,7 @@ export class MentoringClassWorkspaceService {
       if (a.sharedAt) return { activityId, sharedAt: a.sharedAt.toISOString(), already: true };
       await tx.mentoringClassActivity.update({ where: { id: activityId }, data: { sharedAt: now, sharedByUserId: userId } });
       await this.classes.logEvent(tx, session.id, 'ACTIVITY_SHARED', userId, { payload: { activityId } });
+      await this.classes.settleTutorPay(tx, session.id, userId, now);
       return { activityId, sharedAt: now.toISOString(), already: false };
     });
   }
@@ -508,6 +512,7 @@ export class MentoringClassWorkspaceService {
       if (att.sharedAt) return { attachmentId: att.id, sharedAt: att.sharedAt.toISOString(), already: true };
       await tx.mentoringClassAttachment.update({ where: { id: att.id }, data: { sharedAt: now, sharedByUserId: userId } });
       await this.classes.logEvent(tx, session.id, 'VOICE_SHARED', userId, { payload: { attachmentId: att.id } });
+      await this.classes.settleTutorPay(tx, session.id, userId, now);
       return { attachmentId: att.id, sharedAt: now.toISOString(), already: false };
     });
   }
@@ -638,6 +643,7 @@ export class MentoringClassWorkspaceService {
       await tx.mentoringClassSession.update({ where: { id: session.id }, data: { exceptionStatus: body.approve ? 'APPROVED' : 'REJECTED', exceptionDecidedAt: now, exceptionDecidedByUserId: scope.userId, exceptionDecisionNote: note || null } });
       await this.classes.logEvent(tx, session.id, body.approve ? 'EXCEPTION_APPROVED' : 'EXCEPTION_REJECTED', scope.userId, { reason: note || null, payload: { requestedBy: session.exceptionRequestedByUserId, requestReason: session.exceptionReason } });
       await this.history.record(tx, { activationId: activation.id, type: body.approve ? 'MENTORING_CLASS_EXCEPTION_APPROVED' : 'MENTORING_CLASS_EXCEPTION_REJECTED', actorUserId: scope.userId, reason: note || null, payload: { sessionId: session.id, requestedBy: session.exceptionRequestedByUserId } });
+      if (body.approve) await this.classes.settleTutorPay(tx, session.id, scope.userId, now);
       if (session.exceptionRequestedByUserId) await tx.notification.create({ data: { recipientUserId: session.exceptionRequestedByUserId, type: body.approve ? 'MENTORING_CLASS_EXCEPTION_APPROVED' : 'MENTORING_CLASS_EXCEPTION_REJECTED', entityType: ENTITY, entityId: session.id, action: `/mentoring/students/${activation.id}`, message: `Your exception request for the class on ${dayOf(session.date)} was ${body.approve ? 'approved' : 'rejected'}.${note ? ` ${note}` : ''}`, dedupeKey: `class-exception:${session.id}:${now.getTime()}` } });
       return { sessionId: session.id, status: body.approve ? ('APPROVED' as const) : ('REJECTED' as const) };
     });

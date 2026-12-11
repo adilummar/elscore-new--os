@@ -9,10 +9,11 @@ import { mentoringApi } from './mentoring-client';
 import { Banner, ListSkeleton, ToneBadge } from './mentoring-ui';
 import { longDayLabel } from './timetable-view';
 import {
-  ACTIVITY_CHOICES, ActivityDraft, ActivityInfo, ActivityOptions, AUDIO_ACCEPT, COMPLETION_CHOICES, MessagePreview, SHARE_STATE, WorkspaceData, WorkspaceRole, activityProblems, audioProblem, audioUrl, copyText, draftOfActivity, emptyActivity,
+  TUTOR_PAY_TEXT, ACTIVITY_CHOICES, ActivityDraft, ActivityInfo, ActivityOptions, AUDIO_ACCEPT, COMPLETION_CHOICES, MessagePreview, SHARE_STATE, WorkspaceData, WorkspaceRole, activityProblems, audioProblem, audioUrl, copyText, draftOfActivity, emptyActivity,
   exceptionKind, fileSizeText, payloadOfActivity, verifyHint, voiceUploadUrl, workspaceBase,
 } from './workspace-view';
 import { FollowUps, StatusStrip, VersionHistory } from './ClassWorkspaceExtras';
+import { VerifyForm, payloadOfVerify } from './VerifyForm';
 import { MeetLinkDisplay } from './ClassSections';
 import { ClassStepper } from './ClassStepper';
 import { AfterPanel, BeforePanel, RescheduleDialog, TimingPanel, VerificationPanel } from './ClassStagePanels';
@@ -197,20 +198,21 @@ export function ReviewPanel({ w, classKey, busy, run, canWork, onClosed }: { w: 
   const x = r.exception;
   const xs = exceptionKind(x);
   const sessionId = w.class.sessionId;
-  const waiting = w.class.status === 'AWAITING_MENTOR_VERIFICATION';
+  const paid = r.tutorPay === 'RECORDED';
   return (
     <div className="space-y-3" data-testid="review-panel">
       <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
         {([['Scheduled', hoursText(r.minutes.scheduled)], ['Reported by the tutor', r.minutes.reported == null ? 'Not reported' : hoursText(r.minutes.reported)], ['Verified', r.minutes.verified == null ? 'Not verified' : hoursText(r.minutes.verified)], ['Consumed', hoursText(r.minutes.consumed)]] as Array<[string, string]>).map(([k, v]) => <div key={k}><dt className="text-xs text-slate-600">{k}</dt><dd className="text-slate-900">{v}</dd></div>)}
       </dl>
-      <p className="text-sm text-slate-700" data-testid="consumption">{r.consumption === 'CONSUMED' ? 'This class is consumed.' : 'This class is not consumed. It counts only once the Mentor verifies it.'}</p>
+      <p className="text-sm text-slate-700" data-testid="consumption">{r.consumption === 'CONSUMED' ? 'This class is consumed.' : 'This class is not consumed. It counts only once the Mentor verifies it, with the Mentor\'s minutes.'}</p>
       <ul className="space-y-0.5 text-sm" aria-label="Review checklist">{w.class.checklist.map((i) => <li key={i.key} data-done={i.done}><span className="font-medium">{i.label}</span>: {i.detail}</li>)}</ul>
-      {waiting && <p className={`rounded-md px-3 py-2 text-sm ${r.blockers.length ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'}`} data-testid="verify-hint">{verifyHint(r)}</p>}
+      {!paid && r.tutorPay !== 'NONE' && <p className={`rounded-md px-3 py-2 text-sm ${r.blockers.length ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'}`} data-testid="verify-hint">{verifyHint(r)}</p>}
+      {r.tutorPay && r.tutorPay !== 'WAITING_FOR_MENTOR' && <p className="text-sm text-slate-700" data-testid="tutor-pay">{TUTOR_PAY_TEXT[r.tutorPay]}</p>}
       <FollowUps role="MENTOR" classKey={classKey} items={r.followUps ?? []} busy={busy} canWork={canWork} run={run} />
       {r.cancelled && <p className="rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-800">Cancelled by {r.cancelled.by ?? 'a user'} on {when(r.cancelled.at)}. Reason: {r.cancelled.reason}</p>}
 
-      {canWork && waiting && sessionId && (
-        <Button type="button" size="sm" disabled={busy || !r.canVerify} onClick={() => run('verify', () => mentoringApi(`/mentoring/classes/${sessionId}/verify`, 'POST', {}), 'The class is verified.')}>Verify class</Button>
+      {canWork && r.canVerify && sessionId && (
+        <VerifyForm c={{ ...w.class, blockers: r.blockers }} busy={busy} onVerify={(v) => run('verify', () => mentoringApi(`/mentoring/classes/${sessionId}/verify`, 'POST', payloadOfVerify(v)), 'The class is verified.')} />
       )}
 
       {xs !== 'NONE' && (
@@ -219,7 +221,7 @@ export function ReviewPanel({ w, classKey, busy, run, canWork, onClosed }: { w: 
           {x.decidedAt ? ` Decided by ${x.decidedBy ?? 'the Mentoring Head'} on ${when(x.decidedAt)}.` : ''}{x.decisionNote ? ` Note: ${x.decisionNote}` : ''}
         </p>
       )}
-      {canWork && waiting && !r.canVerify && (xs === 'NONE' || xs === 'REJECTED') && (
+      {canWork && !paid && r.blockers.length > 0 && (xs === 'NONE' || xs === 'REJECTED') && (
         <div className="space-y-2 rounded-md bg-slate-50 p-3">
           <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Ask the Mentoring Head for an exception <span className="text-red-600">reason required</span></span><textarea className={AREA} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
           <Button type="button" size="sm" variant="outline" disabled={busy || !reason.trim()} onClick={() => run('exception', () => call('MENTOR', `/${classKey}/exception`, 'POST', { reason }), 'The exception was sent to the Mentoring Head.')}>Request exception</Button>
