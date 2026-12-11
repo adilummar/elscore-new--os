@@ -221,7 +221,7 @@ export function ReviewPanel({ w, classKey, busy, run, canWork, onClosed }: { w: 
           {x.decidedAt ? ` Decided by ${x.decidedBy ?? 'the Mentoring Head'} on ${when(x.decidedAt)}.` : ''}{x.decisionNote ? ` Note: ${x.decisionNote}` : ''}
         </p>
       )}
-      {canWork && !paid && r.blockers.length > 0 && (xs === 'NONE' || xs === 'REJECTED') && (
+      {canWork && r.blockers.length > 0 && (w.class.status === 'VERIFIED' ? r.tutorPay === 'WAITING_FOR_TUTOR' : !['NOT_CONDUCTED', 'CANCELLED'].includes(w.class.status)) && (xs === 'NONE' || xs === 'REJECTED') && (
         <div className="space-y-2 rounded-md bg-slate-50 p-3">
           <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Ask the Mentoring Head for an exception <span className="text-red-600">reason required</span></span><textarea className={AREA} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
           <Button type="button" size="sm" variant="outline" disabled={busy || !reason.trim()} onClick={() => run('exception', () => call('MENTOR', `/${classKey}/exception`, 'POST', { reason }), 'The exception was sent to the Mentoring Head.')}>Request exception</Button>

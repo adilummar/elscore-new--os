@@ -242,11 +242,16 @@ describe('C1: the exception form and what it says, from the contract the API sen
     expect(rejected).toContain('Request exception'); // a rejected request can be asked again
   });
 
-  it('does not offer the request form to someone who cannot work on the class, or once the class is verified', () => {
+  it('does not offer the request form to someone who cannot work on the class, or once the tutor pay is settled', () => {
     expect(html(review({ status: null }, { canWork: false }))).not.toContain('Request exception');
     const verified = review({ status: null });
     (verified.class as { status: string }).status = 'VERIFIED';
     expect(html(verified)).not.toContain('Request exception');
+    verified.review.tutorPay = 'RECORDED';
+    expect(html(verified)).not.toContain('Request exception');
+    // Verified, but the tutor's pay still waits for their steps: the exception can still be asked for, so the pay can be settled.
+    verified.review.tutorPay = 'WAITING_FOR_TUTOR';
+    expect(html(verified)).toContain('Request exception');
   });
 });
 

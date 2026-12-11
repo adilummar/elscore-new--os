@@ -97,10 +97,12 @@ describe('the Mentor review of a class', () => {
     for (const a of ['Verify class', 'Return to tutor for correction', 'Mark incomplete', 'Save remarks', 'Confirm the voice update arrived', 'Verified minutes']) expect(t).toContain(a);
   });
 
-  it('says plainly when the tutor has submitted nothing, and offers no decision', () => {
+  it('says plainly when the tutor has submitted nothing, and still lets the Mentor decide', () => {
     const t = text(review(item({ sessionId: 's' })));
     expect(t).toContain('The tutor has not submitted an update for this class.');
-    expect(t).not.toContain('Verify class');
+    expect(t).toContain('The tutor has not reported this class. You can still verify it');
+    expect(t).toContain('Did the class take place?');
+    expect(t).toContain('Verify class');
   });
 
   it('a class that was not conducted is confirmed, not verified for pay', () => {
