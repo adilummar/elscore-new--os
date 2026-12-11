@@ -190,20 +190,10 @@ describeDb('Expenses (real database)', () => {
       await expect(pay(e.id, '150.00', { key })).rejects.toBeInstanceOf(ConflictException);
     });
 
-    it('holds large expenses until a manager who did not record or verify them approves', async () => {
+    it('pays a large expense as soon as it is verified: there is no extra approval step', async () => {
       const big = await verified({ amount: '15000.00' });
-      expect((await expenses.get(big.id, recorder)).requiresApproval).toBe(true);
-      await expect(pay(big.id, '100.00')).rejects.toThrow(/approval/);
-
-      await expect(expenses.approve(big.id, recorder)).rejects.toBeInstanceOf(ForbiddenException);
-      await expect(expenses.approve(big.id, verifier)).rejects.toBeInstanceOf(ForbiddenException);
-      await expenses.approve(big.id, manager);
-      await expect(expenses.approve(big.id, manager)).rejects.toBeInstanceOf(ConflictException);
       expect((await expenses.get(big.id, recorder)).requiresApproval).toBe(false);
       await expect(pay(big.id, '15000.00')).resolves.toBeDefined();
-
-      const small = await verified({ amount: '50.00' });
-      await expect(expenses.approve(small.id, manager)).rejects.toThrow(/under the approval limit/);
     });
   });
 

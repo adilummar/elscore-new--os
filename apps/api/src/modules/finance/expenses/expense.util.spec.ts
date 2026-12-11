@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 
-import { expenseApprovalLimit, expensePaymentStatus, needsApproval } from './expense.util';
+import { expensePaymentStatus, needsApproval } from './expense.util';
 
 const d = (v: string) => new Prisma.Decimal(v);
 
@@ -18,24 +18,9 @@ describe('expensePaymentStatus', () => {
   });
 });
 
-describe('approval limit', () => {
-  const OLD = { ...process.env };
-  afterEach(() => {
-    process.env = { ...OLD };
-  });
-
-  it('has a sensible default per currency and can be overridden per currency', () => {
-    expect(expenseApprovalLimit('AED').toString()).toBe('10000');
-    expect(expenseApprovalLimit('INR').toString()).toBe('200000');
-    process.env.EXPENSE_APPROVAL_LIMIT_AED = '500';
-    expect(expenseApprovalLimit('AED').toString()).toBe('500');
-    expect(expenseApprovalLimit('INR').toString()).toBe('200000');
-  });
-
-  it('asks for approval at or above the limit until someone approves', () => {
-    expect(needsApproval({ amount: d('9999.99'), currency: 'AED', approvedBy: null })).toBe(false);
-    expect(needsApproval({ amount: d('10000'), currency: 'AED', approvedBy: null })).toBe(true);
-    expect(needsApproval({ amount: d('10000'), currency: 'AED', approvedBy: 'someone' })).toBe(false);
-    expect(needsApproval({ amount: d('60000'), currency: 'INR', approvedBy: null })).toBe(false);
+describe('large expenses', () => {
+  it('never wait for an extra approval: once verified they can be paid', () => {
+    expect(needsApproval({ amount: d('10000'), currency: 'AED', approvedBy: null })).toBe(false);
+    expect(needsApproval({ amount: d('5000000'), currency: 'INR', approvedBy: null })).toBe(false);
   });
 });

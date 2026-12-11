@@ -10,17 +10,11 @@ export function expensePaymentStatus(e: { cancelledAt: Date | null; amount: Pris
 }
 
 /**
- * Expenses at or above this amount need a Finance Manager's approval before they can be paid.
- * Roughly the same real value in each currency; override with EXPENSE_APPROVAL_LIMIT_AED / _INR.
+ * There is no extra sign-off for large expenses: the owner decided (2026-12-10) that one check is
+ * enough. The Finance Manager (or CEO) verifies, then the expense can be paid. Kept as a function so
+ * every screen that asks "is this waiting for approval?" keeps one answer.
  */
-const DEFAULT_LIMITS: Record<Currency, number> = { AED: 10_000, INR: 200_000 };
-
-export function expenseApprovalLimit(currency: Currency): Prisma.Decimal {
-  const raw = process.env[`EXPENSE_APPROVAL_LIMIT_${currency}`];
-  const parsed = raw ? Number(raw) : NaN;
-  return new Prisma.Decimal(Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_LIMITS[currency]);
-}
-
-export function needsApproval(e: { amount: Prisma.Decimal; currency: Currency; approvedBy: string | null }): boolean {
-  return !e.approvedBy && e.amount.gte(expenseApprovalLimit(e.currency));
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function needsApproval(_e: { amount: Prisma.Decimal; currency: Currency; approvedBy: string | null }): boolean {
+  return false;
 }

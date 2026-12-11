@@ -2517,7 +2517,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'finance.tutor-payment.review',
     'finance.expense.create',
     'finance.expense.read',
-    'finance.expense.verify',
+    // Expenses are verified by the Finance Manager (or CEO), not the Executive (owner, 2026-12-10).
     'finance.expense.pay',
     'finance.refund.read',
     'finance.refund.request',
