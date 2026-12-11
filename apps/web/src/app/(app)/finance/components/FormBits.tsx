@@ -3,6 +3,7 @@
 import * as React from 'react';
 
 import { cn } from '@/lib/utils';
+import { businessTodayIso } from '@/lib/time';
 
 /** Small shared pieces so every finance form looks and behaves the same. */
 
@@ -61,7 +62,7 @@ export function FormError({ message }: { message: string | null }) {
   );
 }
 
-export const todayISO = () => new Date().toISOString().slice(0, 10);
+export const todayISO = () => businessTodayIso();
 
 /** "1,250.5" -> "1250.50". Returns null if the text is not a valid positive amount. */
 export function normaliseAmount(raw: string, { allowZero = false } = {}): string | null {

@@ -1,6 +1,7 @@
 import { CollectionStatus, InvoiceStatus, Prisma } from '@prisma/client';
 
 import { PrismaTxClient } from '../../../common/prisma/prisma.service';
+import { businessToday } from '../business-day';
 
 export type PaymentStatus = 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' | 'OVERDUE' | 'CANCELLED';
 
@@ -12,7 +13,7 @@ const startOfUtcDay = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUT
  */
 export function paymentStatusOf(
   bill: { status: InvoiceStatus; total: Prisma.Decimal; amountPaid: Prisma.Decimal; dueDate: Date | null },
-  today: Date = new Date(),
+  today: Date = businessToday(),
 ): PaymentStatus {
   if (bill.status === InvoiceStatus.VOIDED) return 'CANCELLED';
   const outstanding = bill.total.sub(bill.amountPaid);

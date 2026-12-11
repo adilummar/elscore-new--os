@@ -4,6 +4,7 @@ import * as React from 'react';
 import { useRouter } from 'next/navigation';
 
 import { setExchangeRateAction } from '../actions';
+import { businessTodayIso } from '@/lib/time';
 
 const field = 'h-10 rounded-md border border-slate-300 bg-surface px-3 text-sm text-slate-800 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30';
 
@@ -12,7 +13,7 @@ export function ExchangeRateForm() {
   const router = useRouter();
   const [fromCurrency, setFrom] = React.useState<'AED' | 'INR'>('AED');
   const [rate, setRate] = React.useState('');
-  const [rateDate, setDate] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [rateDate, setDate] = React.useState(() => businessTodayIso());
   const [error, setError] = React.useState<string | null>(null);
   const [saved, setSaved] = React.useState<string | null>(null);
   const [busy, startTransition] = React.useTransition();

@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { Currency, Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../../common/prisma/prisma.service';
+import { businessToday } from '../business-day';
 import { needsApproval } from '../expenses/expense.util';
 import { DirectoryService } from '../receivables/directory.service';
 
@@ -51,7 +52,7 @@ export class TransactionsService {
   ) {}
 
   async list(q: TransactionsQueryDto) {
-    const today = day(new Date().toISOString());
+    const today = businessToday();
     for (const v of [q.from, q.to]) if (v && !ISO.test(v)) throw new BadRequestException('Dates must look like 2026-11-30');
     const to = q.to ? day(q.to) : today;
     const from = q.from ? day(q.from) : new Date(Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), 1));

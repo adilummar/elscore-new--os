@@ -12,6 +12,7 @@ import { AuditService } from '../../../common/audit/audit.service';
 import { IdGeneratorService } from '../../../common/id-generator/id-generator.service';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { RbacService } from '../../../common/rbac/rbac.service';
+import { businessToday } from '../business-day';
 import { paymentStatusOf } from '../income/income.util';
 
 import { DirectoryService } from './directory.service';
@@ -115,7 +116,7 @@ export class ReceivablesService {
   }
 
   private async collect(query: ListReceivablesQueryDto, access: Access): Promise<ReceivableItem[]> {
-    const today = startOfDay(new Date());
+    const today = businessToday();
     const search = query.search?.trim();
     // Student or parent name, student number, or the bill / unbilled reference. Every word must match
     // somewhere, so a full name ("Sara Nair") finds the person even though first and last are stored apart.
@@ -309,7 +310,7 @@ export class ReceivablesService {
           currency: dto.currency,
           reason: dto.reason.trim(),
           responsibleDepartment: dto.responsibleDepartment,
-          identifiedAt: dto.identifiedAt ? new Date(dto.identifiedAt) : startOfDay(new Date()),
+          identifiedAt: dto.identifiedAt ? new Date(dto.identifiedAt) : businessToday(),
           createdBy: userId,
         },
       });

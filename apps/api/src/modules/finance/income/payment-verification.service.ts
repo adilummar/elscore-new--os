@@ -12,6 +12,7 @@ import { AuditService } from '../../../common/audit/audit.service';
 import { IdGeneratorService } from '../../../common/id-generator/id-generator.service';
 import { paginate } from '../../../common/pagination/paginate.util';
 import { PrismaService, PrismaTxClient } from '../../../common/prisma/prisma.service';
+import { businessToday } from '../business-day';
 import { LedgerService } from '../cash-bank/ledger.service';
 
 import { BillService } from './bill.service';
@@ -367,7 +368,7 @@ export class PaymentVerificationService {
     if (!dto.transactionReference?.trim() && !dto.evidenceUrl?.trim()) {
       throw new BadRequestException('Add a transaction reference or a link to the proof of payment');
     }
-    if (startOfDay(new Date(dto.paymentDate)) > startOfDay(new Date())) {
+    if (startOfDay(new Date(dto.paymentDate)) > businessToday()) {
       throw new BadRequestException('The payment date cannot be in the future');
     }
   }

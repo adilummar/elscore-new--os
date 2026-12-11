@@ -13,6 +13,7 @@ import { listRange } from '@/lib/finance/period';
 import { ListFilters } from '../components/ListFilters';
 import { MoneyInTabs } from '../components/MoneyInTabs';
 import { PaymentStatusChip } from '../components/StatusChip';
+import { businessToday } from '@/lib/time';
 
 const STATUS_FILTERS = [
   { value: 'OVERDUE', label: 'Overdue' },
@@ -39,7 +40,7 @@ interface SearchParams {
 }
 
 /** The last twelve billing months and the next two, newest first. */
-function billingMonths(now = new Date()) {
+function billingMonths(now = businessToday()) {
   return Array.from({ length: 15 }, (_, i) => {
     const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 2 - i, 1));
     const value = d.toISOString().slice(0, 7);

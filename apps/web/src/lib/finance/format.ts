@@ -1,4 +1,5 @@
 import type { Currency } from './types';
+import { BUSINESS_TIMEZONE } from '@/lib/time';
 
 /** Amounts arrive from the API as decimal strings; they are only converted for display. */
 export function formatMoney(amount: string | number, currency: Currency): string {
@@ -10,9 +11,15 @@ export function formatMoney(amount: string | number, currency: Currency): string
   }).format(Number.isFinite(value) ? value : 0);
 }
 
+/**
+ * Calendar days (due dates, payment dates: stored as UTC midnight or sent as YYYY-MM-DD) keep their day. Real moments
+ * (bill created, verified at) are shown as the day in the business timezone, so a bill made at 01:21 IST on 12 Dec
+ * no longer reads 11 Dec.
+ */
 export function formatDate(value: string | Date): string {
   const d = typeof value === 'string' ? new Date(value) : value;
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const calendarDay = (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) || d.getTime() % 86_400_000 === 0;
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: calendarDay ? 'UTC' : BUSINESS_TIMEZONE });
 }
 
 export function greeting(now = new Date()): string {

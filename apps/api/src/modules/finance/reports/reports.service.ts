@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { Currency, Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../../common/prisma/prisma.service';
+import { businessToday } from '../business-day';
 import { AccountService } from '../cash-bank/account.service';
 import { ExchangeRateService } from '../cash-bank/exchange-rate.service';
 import { needsApproval } from '../expenses/expense.util';
@@ -46,7 +47,7 @@ const minus = (a: Money, b: Money): Money => {
   return out;
 };
 
-const today = () => new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
+const today = () => businessToday();
 
 /** One row behind a figure. Exceptions may have no amount. */
 export interface ReportRow {

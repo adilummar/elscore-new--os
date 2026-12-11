@@ -1,4 +1,5 @@
-/** Date-range presets for Finance Home. Dates are calendar days (YYYY-MM-DD) in UTC, like the API. */
+import { businessToday } from '@/lib/time';
+/** Date-range presets for Finance. Dates are calendar days (YYYY-MM-DD); "today" is the business-timezone day, like the API. */
 
 export const PERIODS = [
   { value: 'today', label: 'Today' },
@@ -17,7 +18,7 @@ const utc = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d));
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The from/to dates for a preset. Unknown presets fall back to this month; custom keeps valid dates. */
-export function resolvePeriod(period: string | undefined, from?: string, to?: string, now = new Date()): { period: PeriodValue; from: string; to: string } {
+export function resolvePeriod(period: string | undefined, from?: string, to?: string, now = businessToday()): { period: PeriodValue; from: string; to: string } {
   const y = now.getUTCFullYear();
   const m = now.getUTCMonth();
   const today = utc(y, m, now.getUTCDate());
@@ -46,7 +47,7 @@ export function resolvePeriod(period: string | undefined, from?: string, to?: st
  * Date range for a list filter, where no period means "any date". A custom range without both dates
  * does not filter yet (the person is still picking).
  */
-export function listRange(period: string | undefined, from?: string, to?: string, now = new Date()): { from?: string; to?: string } {
+export function listRange(period: string | undefined, from?: string, to?: string, now = businessToday()): { from?: string; to?: string } {
   if (!period) return {};
   if (period === 'custom' && !(from && to && DAY.test(from) && DAY.test(to) && from <= to)) return {};
   const r = resolvePeriod(period, from, to, now);
@@ -57,7 +58,7 @@ export function listRange(period: string | undefined, from?: string, to?: string
  * Period choices for Reports: the usual presets, then each of the last twelve months ("m:2026-11")
  * and the last three years ("y:2025"), then a custom range. No choice means the last six months.
  */
-export function reportPeriods(now = new Date()): Array<{ value: string; label: string }> {
+export function reportPeriods(now = businessToday()): Array<{ value: string; label: string }> {
   const y = now.getUTCFullYear();
   const months = Array.from({ length: 12 }, (_, i) => {
     const d = utc(y, now.getUTCMonth() - i, 1);
@@ -68,7 +69,7 @@ export function reportPeriods(now = new Date()): Array<{ value: string; label: s
 }
 
 /** The from/to dates for a Reports period choice. Nothing chosen gives no dates, so the API uses the last six months. */
-export function reportRange(period: string | undefined, from?: string, to?: string, now = new Date()): { from?: string; to?: string } {
+export function reportRange(period: string | undefined, from?: string, to?: string, now = businessToday()): { from?: string; to?: string } {
   const month = /^m:(\d{4})-(\d{2})$/.exec(period ?? '');
   if (month) {
     const yr = Number(month[1]);
@@ -94,7 +95,7 @@ export const DUE_PERIODS = [
 ] as const;
 
 /** The due-date range for a due-date choice. Overdue means due before today; an unfinished custom range filters nothing. */
-export function dueRange(period: string | undefined, from?: string, to?: string, now = new Date()): { from?: string; to?: string } {
+export function dueRange(period: string | undefined, from?: string, to?: string, now = businessToday()): { from?: string; to?: string } {
   const today = utc(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   if (period === 'overdue') return { to: iso(utc(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - 1)) };
   if (period === 'today' || period === 'week' || period === 'custom') return listRange(period, from, to, now);
@@ -102,7 +103,7 @@ export function dueRange(period: string | undefined, from?: string, to?: string,
 }
 
 /** The last twelve billing months and the next two, newest first, as YYYY-MM. */
-export function billingMonthOptions(now = new Date()): Array<{ value: string; label: string }> {
+export function billingMonthOptions(now = businessToday()): Array<{ value: string; label: string }> {
   return Array.from({ length: 15 }, (_, i) => {
     const d = utc(now.getUTCFullYear(), now.getUTCMonth() + 2 - i, 1);
     return { value: iso(d).slice(0, 7), label: d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }) };

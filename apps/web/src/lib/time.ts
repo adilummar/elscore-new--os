@@ -53,3 +53,13 @@ export function fmtShortDate(ts: string | Date | null | undefined): string {
     month: 'short',
   });
 }
+
+/** Today's date in the business timezone, as YYYY-MM-DD (not the UTC day, which lags behind each morning). */
+export function businessTodayIso(now: Date = new Date(), timeZone: string = BUSINESS_TIMEZONE): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
+/** Today in the business timezone as a calendar-day value (UTC midnight), for code that reads UTC parts. */
+export function businessToday(now: Date = new Date(), timeZone: string = BUSINESS_TIMEZONE): Date {
+  return new Date(`${businessTodayIso(now, timeZone)}T00:00:00Z`);
+}

@@ -5,6 +5,7 @@ import type { Response } from 'express';
 import { JwtAuthGuard } from '../../../common/auth/guards/jwt-auth.guard';
 import { RbacGuard } from '../../../common/rbac/rbac.guard';
 import { RequirePermissions } from '../../../common/rbac/require-permissions.decorator';
+import { businessTodayIso } from '../business-day';
 
 import { DrilldownQueryDto, ReportQueryDto, TransactionsQueryDto } from './dto/reports.dto';
 import { ReportsService } from './reports.service';
@@ -74,7 +75,7 @@ function send(res: Response, csv: string, name: string) {
   const body = Buffer.from(`\uFEFF${csv}`, 'utf8');
   res.set({
     'Content-Type': 'text/csv; charset=utf-8',
-    'Content-Disposition': `attachment; filename="${name}-${new Date().toISOString().slice(0, 10)}.csv"`,
+    'Content-Disposition': `attachment; filename="${name}-${businessTodayIso()}.csv"`,
     'Content-Length': body.length,
   });
   res.end(body);

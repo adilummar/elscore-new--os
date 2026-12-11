@@ -11,6 +11,7 @@ import { formatDate, formatMoney, formatPeriod } from '@/lib/finance/format';
 import type { SalaryHistory } from '@/lib/finance/payroll';
 
 import { RunChip, RunPaymentChip } from '../../../../components/PayrollStatus';
+import { businessTodayIso } from '@/lib/time';
 
 const ADVANCE_LABELS: Record<SalaryHistory['advances'][number]['status'], string> = {
   REQUESTED: 'Requested',
@@ -38,7 +39,7 @@ export default async function SalaryHistoryPage({ params }: { params: { id: stri
     notFound();
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = businessTodayIso();
   const currentTerms = h.terms.find((t) => t.effectiveFrom.slice(0, 10) <= today) ?? null;
   const openAdvances = h.advances.filter((a) => Number(a.outstanding) > 0);
 

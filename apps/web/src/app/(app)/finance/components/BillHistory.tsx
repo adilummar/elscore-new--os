@@ -3,6 +3,7 @@ import * as React from 'react';
 import { formatDate, formatMoney } from '@/lib/finance/format';
 import type { BillHistoryEvent } from '@/lib/finance/money-in';
 import type { Currency } from '@/lib/finance/types';
+import { BUSINESS_TIMEZONE } from '@/lib/time';
 
 const ACTIONS: Record<string, string> = {
   BILL_CREATED: 'Bill created',
@@ -37,7 +38,7 @@ const text = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? S
 
 function when(value: string) {
   const d = new Date(value);
-  return `${formatDate(value)}, ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+  return `${formatDate(value)}, ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: BUSINESS_TIMEZONE })}`;
 }
 
 /** One changed field as "Due date: 5 Dec 2026 → 12 Dec 2026". */

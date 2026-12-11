@@ -4,6 +4,7 @@ import { BillSourceDepartment, CollectionRefundStatus, CollectionStatus, Expense
 import { AuditService } from '../../../common/audit/audit.service';
 import { IdGeneratorService } from '../../../common/id-generator/id-generator.service';
 import { PrismaService, PrismaTxClient } from '../../../common/prisma/prisma.service';
+import { businessToday } from '../business-day';
 import { ExpenseService } from '../expenses/expense.service';
 import { expensePaymentStatus } from '../expenses/expense.util';
 import { lockBill } from '../income/income.util';
@@ -171,13 +172,12 @@ export class RefundsService {
       const dept = refund.collection.invoice.sourceDepartment;
       const department = dept === BillSourceDepartment.SALES ? ExpenseDepartment.SALES : dept === BillSourceDepartment.ACADEMICS ? ExpenseDepartment.ACADEMICS : ExpenseDepartment.ADMINISTRATION;
       const studentName = [refund.collection.student.firstName, refund.collection.student.lastName].filter(Boolean).join(' ');
-      const today = new Date();
       // The request came from the requester; the approver verifies and approves, so no third person is needed.
       const expense = await this.expenses.receiveFromModule(
         {
           sourceModule: ExpenseSource.FINANCE,
           sourceReference: `REFUND-${id}`,
-          expenseDate: new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())),
+          expenseDate: businessToday(),
           department,
           category: ExpenseCategory.REFUNDS,
           description: `Refund ${refund.businessId} for ${refund.collection.invoice.businessId}: ${refund.reason}`.slice(0, 500),

@@ -14,6 +14,7 @@ import {
 import { AuditService } from '../../../common/audit/audit.service';
 import { IdGeneratorService } from '../../../common/id-generator/id-generator.service';
 import { PrismaService, PrismaTxClient } from '../../../common/prisma/prisma.service';
+import { businessToday } from '../business-day';
 import { LedgerService } from '../cash-bank/ledger.service';
 
 import { CreateBorrowingDto, ListBorrowingsQueryDto, RecordRepaymentDto, ReverseMovementDto, UpdateBorrowingDto } from './dto/borrowing.dto';
@@ -29,7 +30,6 @@ type BorrowingRow = Prisma.BorrowingGetPayload<{ include: typeof include }>;
 type Money = Record<string, string>;
 
 const day = (s: string) => new Date(`${s}T00:00:00Z`);
-const startOfDay = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 const ZERO = new Prisma.Decimal(0);
 
 /** Which way the money moves in the account, for the start and for a repayment. */
@@ -69,7 +69,7 @@ export class BorrowingService {
     private readonly ledger: LedgerService,
   ) {}
 
-  private shape(b: BorrowingRow, today = startOfDay(new Date())) {
+  private shape(b: BorrowingRow, today = businessToday()) {
     const { repaid, outstanding } = outstandingOf(b.movements);
     const overdue = b.status === BorrowingStatus.OPEN && !!b.expectedReturnDate && b.expectedReturnDate < today && outstanding.gt(0);
     return {
@@ -121,7 +121,7 @@ export class BorrowingService {
   }
 
   private notInFuture(date: Date, what: string) {
-    if (date > startOfDay(new Date())) throw new BadRequestException(`${what} cannot be in the future`);
+    if (date > businessToday()) throw new BadRequestException(`${what} cannot be in the future`);
   }
 
   async create(dto: CreateBorrowingDto, userId: string) {
@@ -391,7 +391,7 @@ export class BorrowingService {
       orderBy: [{ status: 'asc' }, { startDate: 'desc' }],
       take: 300,
     });
-    const today = startOfDay(new Date());
+    const today = businessToday();
     return rows.map((r) => this.shape(r, today));
   }
 
@@ -404,7 +404,7 @@ export class BorrowingService {
   /** What the company owes and is owed right now, per currency, with overdue amounts. */
   async summary() {
     const open = await this.prisma.borrowing.findMany({ where: { status: BorrowingStatus.OPEN }, include });
-    const today = startOfDay(new Date());
+    const today = businessToday();
     const side = () => ({ outstanding: {} as Money, overdue: {} as Money, openCount: 0, overdueCount: 0 });
     const result = { weOwe: side(), owedToUs: side() };
     const add = (m: Money, c: string, v: Prisma.Decimal) => {

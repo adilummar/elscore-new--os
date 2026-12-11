@@ -16,6 +16,7 @@ import { IdGeneratorService } from '../../../common/id-generator/id-generator.se
 import { paginate } from '../../../common/pagination/paginate.util';
 import { PrismaService, PrismaTxClient } from '../../../common/prisma/prisma.service';
 import { RbacService } from '../../../common/rbac/rbac.service';
+import { businessToday } from '../business-day';
 import { LedgerService } from '../cash-bank/ledger.service';
 
 import { CreateExpenseDto, ListExpensesQueryDto, PayExpenseDto, UpdateExpenseDto } from './dto/expenses.dto';
@@ -455,7 +456,8 @@ export class ExpenseService {
     const open = await this.prisma.expense.findMany({
       where: { cancelledAt: null, verification: { in: [VerificationStatus.PENDING_VERIFICATION, VerificationStatus.VERIFIED] } },
     });
-    const monthStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
+    const bizToday = businessToday();
+    const monthStart = new Date(Date.UTC(bizToday.getUTCFullYear(), bizToday.getUTCMonth(), 1));
     const paidThisMonth = await this.prisma.expensePayment.groupBy({
       by: ['currency'],
       where: { status: OutgoingPaymentStatus.POSTED, paidAt: { gte: monthStart } },
@@ -511,6 +513,6 @@ export class ExpenseService {
   }
 
   private assertNotFuture(date: string) {
-    if (startOfDay(new Date(date)) > startOfDay(new Date())) throw new BadRequestException('The date cannot be in the future');
+    if (startOfDay(new Date(date)) > businessToday()) throw new BadRequestException('The date cannot be in the future');
   }
 }

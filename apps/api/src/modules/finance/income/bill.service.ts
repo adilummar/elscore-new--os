@@ -6,6 +6,7 @@ import { IdGeneratorService } from '../../../common/id-generator/id-generator.se
 import { paginate } from '../../../common/pagination/paginate.util';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { RbacService } from '../../../common/rbac/rbac.service';
+import { businessToday } from '../business-day';
 
 import { BillLineItemDto, CancelBillDto, CreateBillDto, ListBillsQueryDto, UpdateBillDto } from './dto/income.dto';
 import { firstOfMonth, lockBill, paymentStatusOf, recomputeBill } from './income.util';
@@ -344,8 +345,7 @@ export class BillService {
         },
       });
     }
-    const today = new Date();
-    const todayStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+    const todayStart = businessToday();
     switch (query.paymentStatus) {
       case 'CANCELLED':
         and.push({ status: InvoiceStatus.VOIDED });

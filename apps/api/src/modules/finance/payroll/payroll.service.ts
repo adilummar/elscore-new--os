@@ -16,6 +16,7 @@ import {
 import { AuditService } from '../../../common/audit/audit.service';
 import { IdGeneratorService } from '../../../common/id-generator/id-generator.service';
 import { PrismaService, PrismaTxClient } from '../../../common/prisma/prisma.service';
+import { businessToday } from '../business-day';
 import { LedgerService } from '../cash-bank/ledger.service';
 import { ExpenseService } from '../expenses/expense.service';
 import { expensePaymentStatus, needsApproval } from '../expenses/expense.util';
@@ -105,7 +106,7 @@ export class PayrollService {
       take: 200,
       include: { salaryTerms: { orderBy: { effectiveFrom: 'desc' } }, department: { select: { name: true } } },
     });
-    const today = new Date();
+    const today = businessToday();
     return employees.map((e) => {
       const current = e.salaryTerms.find((t) => t.effectiveFrom <= today) ?? null;
       const upcoming = e.salaryTerms.filter((t) => t.effectiveFrom > today).sort((a, b) => a.effectiveFrom.getTime() - b.effectiveFrom.getTime())[0] ?? null;
@@ -159,7 +160,7 @@ export class PayrollService {
       if (account.currency !== advance.currency) throw new BadRequestException(`This advance is in ${advance.currency}; pay from a ${advance.currency} account`);
 
       const paidAt = new Date(dto.paidAt);
-      if (startOfDay(paidAt) > startOfDay(new Date())) throw new BadRequestException('The payment date cannot be in the future');
+      if (startOfDay(paidAt) > businessToday()) throw new BadRequestException('The payment date cannot be in the future');
       const entry = await this.ledger.postInTx(tx, {
         accountId: account.id,
         direction: 'MONEY_OUT',
