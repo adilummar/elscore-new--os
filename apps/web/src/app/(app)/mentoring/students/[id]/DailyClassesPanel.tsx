@@ -122,7 +122,7 @@ export function ClassReview({ c, canWork, busy = false, error = null, onClose, o
       </ul>
       {(c.blockers ?? []).length > 0 && (
         <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="tutor-steps-missing">
-          <p className="mb-0.5 font-medium">The tutor's steps still missing</p>
+          <p className="mb-0.5 font-medium">The tutor&apos;s steps still missing</p>
           <ul role="list" aria-label="What the tutor still has to do" className="space-y-0.5">{(c.blockers ?? []).map((b) => <li key={b}>{b}</li>)}</ul>
           <p className="mt-1">These do not stop you verifying. The tutor is paid for this class only after they are done, or after the Mentoring Head approves an exception.</p>
         </div>
