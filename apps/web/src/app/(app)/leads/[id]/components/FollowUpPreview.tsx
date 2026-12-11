@@ -34,7 +34,7 @@ export function FollowUpPreview({ leadId, onAction }: { leadId: string, onAction
     setLoading(true);
     try {
       const res = await getFollowUpsAction(leadId);
-      setFollowUps(Array.isArray(res) ? res : (res.data || []));
+      setFollowUps(res);
     } catch (e) {
       console.error(e);
     } finally {

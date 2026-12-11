@@ -44,7 +44,7 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
     setLoading(true);
     try {
       const res = await getFollowUpsAction(leadId);
-      setFollowUps(Array.isArray(res) ? res : (res.data || []));
+      setFollowUps(res);
     } catch (e) {
       console.error(e);
     } finally {
