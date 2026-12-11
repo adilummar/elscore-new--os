@@ -20,6 +20,7 @@ import {
   Trash2,
   AlertCircle,
 } from 'lucide-react';
+import { randomId } from '@/lib/random-id';
 
 interface SessionRow {
   subjectId: string;
@@ -472,10 +473,7 @@ export function BookDemoDialog({
       }
 
       // Generate idempotency key
-      const idempotencyKey =
-        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-          ? crypto.randomUUID()
-          : `bkg_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+      const idempotencyKey = randomId();
 
       // Map sessions to requirement IDs
       const sessions = sessionRows.map((row, idx) => {

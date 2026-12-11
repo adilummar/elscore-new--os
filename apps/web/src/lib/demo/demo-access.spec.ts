@@ -1,4 +1,4 @@
-import { canRunDemoOperations, isDemoCompanyWide, personName } from './demo-access';
+import { canRunDemoOperations, hasDemoStarted, isDemoCompanyWide, personName } from './demo-access';
 
 const perms = (...codes: string[]) => (code: string) => codes.includes(code);
 
@@ -28,5 +28,14 @@ describe('personName', () => {
     expect(personName('Student A', null)).toBe('Student A');
     expect(personName('Noor', 'Khan')).toBe('Noor Khan');
     expect(personName(' ', undefined)).toBe('Unknown Student');
+  });
+});
+
+describe('hasDemoStarted', () => {
+  const now = new Date('2026-12-12T08:00:00Z');
+  it('hides Complete and No-Show until the start time', () => {
+    expect(hasDemoStarted('2026-12-14T04:30:00Z', now)).toBe(false);
+    expect(hasDemoStarted('2026-12-12T08:00:00Z', now)).toBe(true);
+    expect(hasDemoStarted(null, now)).toBe(true);
   });
 });

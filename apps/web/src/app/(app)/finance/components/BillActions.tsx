@@ -14,6 +14,7 @@ import { cancelBillAction, resubmitPaymentAction, reverseCollectionAction, submi
 import { ProofInput } from './ProofInput';
 import { Field, FormError, fromCents, inputClass, normaliseAmount, toCents, todayISO } from './FormBits';
 import { PAYMENT_METHODS } from '@/lib/finance/payment-methods';
+import { randomId } from '@/lib/random-id';
 
 const METHODS: readonly string[] = PAYMENT_METHODS;
 
@@ -147,7 +148,7 @@ function PayDialog({ bill, submission, onClose }: { bill: BillDetail; submission
   const [error, setError] = React.useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
   // One key per opened dialog: a double click or retry can never create two submissions.
-  const key = React.useRef(crypto.randomUUID());
+  const key = React.useRef(randomId());
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

@@ -12,12 +12,13 @@ import type { Currency, FinanceAccount } from '@/lib/finance/types';
 
 import { createBorrowingAction, recordBorrowingRepaymentAction, reverseBorrowingMovementAction, updateBorrowingAction } from '../actions';
 import { Field, FormError, inputClass, normaliseAmount, Segmented, todayISO } from './FormBits';
+import { randomId } from '@/lib/random-id';
 
 /** One key per opened form: a double click or a retry after a timeout can never record twice. */
 function useFormKey(open: boolean) {
   const key = React.useRef('');
   React.useEffect(() => {
-    if (open) key.current = crypto.randomUUID();
+    if (open) key.current = randomId();
   }, [open]);
   return key;
 }

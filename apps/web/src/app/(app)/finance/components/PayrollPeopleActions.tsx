@@ -12,6 +12,7 @@ import type { FinanceAccount } from '@/lib/finance/types';
 import { decideAdvanceAction, payAdvanceAction, requestAdvanceAction, setSalaryTermsAction } from '../actions';
 import { Field, FormError, inputClass, normaliseAmount, todayISO } from './FormBits';
 import { PAYMENT_METHODS } from '@/lib/finance/payment-methods';
+import { randomId } from '@/lib/random-id';
 
 /** HR sets the terms. A new set applies from the month chosen; the old ones stay as history. */
 export function SetTermsButton({ employee }: { employee: PayrollEmployee }) {
@@ -209,7 +210,7 @@ function PayAdvanceDialog({ advance, accounts, onClose }: { advance: AdvanceRow;
   const [reference, setReference] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const key = React.useRef(crypto.randomUUID());
+  const key = React.useRef(randomId());
   return (
     <Modal isOpen onClose={onClose}>
       <form

@@ -9,6 +9,7 @@ import type { FinanceAccount } from '@/lib/finance/types';
 
 import { recordEntryAction } from '../actions';
 import { Field, FormError, inputClass, normaliseAmount, Segmented, todayISO } from './FormBits';
+import { randomId } from '@/lib/random-id';
 
 const CATEGORIES = [
   { value: 'BANK_FEE', label: 'Bank fee' },
@@ -34,7 +35,7 @@ export function RecordEntryButton({ account }: { account: FinanceAccount }) {
   // One key per opened form: a double click or a retry after a timeout can never post twice.
   const key = React.useRef<string>('');
   React.useEffect(() => {
-    if (open) key.current = crypto.randomUUID();
+    if (open) key.current = randomId();
   }, [open]);
 
   const inactive = account.status !== 'ACTIVE';

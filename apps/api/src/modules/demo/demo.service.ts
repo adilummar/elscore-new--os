@@ -49,6 +49,16 @@ const BOOKABLE_LEAD_STATUSES: LeadStatus[] = [LeadStatus.INTERESTED, LeadStatus.
 /** Later sales stages that demo activity never moves back. */
 const PROTECTED_LEAD_STATUSES: LeadStatus[] = [LeadStatus.NEGOTIATION, LeadStatus.ENROLLED, LeadStatus.PAID];
 
+/** Refuses completing or marking a no-show before the demo's start time. Unknown start times are not blocked. */
+export function assertDemoStarted(start: Date | string | null | undefined, action: string, now: Date = new Date()): void {
+  if (!start) return;
+  const at = new Date(start);
+  if (Number.isNaN(at.getTime())) return;
+  if (at.getTime() > now.getTime()) {
+    throw new BadRequestException(`This demo has not started yet, so it cannot be ${action}. It starts ${new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(at)} IST.`);
+  }
+}
+
 @Injectable()
 export class DemoService {
   private readonly logger = new Logger(DemoService.name);
@@ -1919,6 +1929,8 @@ export class DemoService {
       if (demo.tutorId !== user.id && !actor.isCompanyWide && !isAssignedCoordinator) {
         throw new ForbiddenException('Cannot complete another tutors demo');
       }
+      // A demo can only be completed once it has started (a 14 Dec demo was completed on 12 Dec in staging testing).
+      if (demo.status !== DemoStatus.COMPLETED) assertDemoStarted(demo.scheduledAt, 'completed');
 
       // 1. Record Attendances if multi-session table exists
       if (tx.demoAttendance) {
@@ -2437,6 +2449,13 @@ export class DemoService {
       if (demo.tutorId && demo.tutorId !== user.id && !actor.isCompanyWide && !isAssignedCoordinator) {
         throw new ForbiddenException('Cannot mark another tutors demo as No-Show');
       }
+      // Nobody can be a no-show before the demo starts; a single subject session is judged by its own start.
+      let noShowStart: Date | string | null = demo.scheduledAt;
+      if (dto.sessionId && tx.demoSession?.findUnique) {
+        const session = await tx.demoSession.findUnique({ where: { id: dto.sessionId }, select: { scheduledStart: true } });
+        if (session?.scheduledStart) noShowStart = session.scheduledStart;
+      }
+      assertDemoStarted(noShowStart, 'marked as a no-show');
 
       const isSessionLevel = Boolean(dto.sessionId);
       let shouldUpdateBookingToNoShow = !isSessionLevel;

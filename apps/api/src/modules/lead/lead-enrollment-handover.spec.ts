@@ -2,8 +2,9 @@ import { ConflictException } from '@nestjs/common';
 
 import { LeadService } from './lead.service';
 
-function setup(oldStatus: string) {
+function setup(oldStatus: string, completedDemos = 1) {
   const tx = {
+    demo: { count: jest.fn().mockResolvedValue(completedDemos) },
     lead: {
       findUniqueOrThrow: jest.fn().mockResolvedValue({ id: 'lead-1', status: oldStatus, assignedToUserId: 'u-1' }),
       update: jest.fn().mockImplementation(({ data }: any) => Promise.resolve({ id: 'lead-1', ...data })),
@@ -86,5 +87,30 @@ describe('LeadService.updateStatus Mentoring handover', () => {
     handover.ensureHandoverInTx.mockRejectedValue(new Error('transfer failed'));
 
     await expect(service.updateStatus('lead-1', dto('ENROLLED'), 'u-1', false)).rejects.toThrow('transfer failed');
+  });
+});
+
+describe('LeadService.updateStatus owner rules (staging walk-through 2026-12-12)', () => {
+  it('refuses Enrolled until one of the family demos is completed, and hands nothing over', async () => {
+    const { service, tx, handover } = setup('NEW', 0);
+
+    await expect(service.updateStatus('lead-1', dto('ENROLLED'), 'u-1', false)).rejects.toThrow(/at least one of its demos is completed/);
+    expect(tx.demo.count).toHaveBeenCalledWith({ where: { student: { leadId: 'lead-1' }, status: 'COMPLETED' } });
+    expect(tx.lead.update).not.toHaveBeenCalled();
+    expect(handover.ensureHandoverInTx).not.toHaveBeenCalled();
+  });
+
+  it('allows Enrolled once a demo is completed', async () => {
+    const { service, handover } = setup('DEMO_COMPLETED', 1);
+
+    await service.updateStatus('lead-1', dto('ENROLLED'), 'u-1', false);
+    expect(handover.ensureHandoverInTx).toHaveBeenCalled();
+  });
+
+  it.each(['DEMO_BOOKED', 'DEMO_COMPLETED'])('refuses %s picked by hand', async (status) => {
+    const { service, tx } = setup('NEW');
+
+    await expect(service.updateStatus('lead-1', dto(status), 'u-1', false)).rejects.toThrow(/set automatically/);
+    expect(tx.lead.update).not.toHaveBeenCalled();
   });
 });

@@ -4,7 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { getDemos, recordWhatsAppOutreach } from '../actions';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
-import { canRunDemoOperations, isDemoCompanyWide, personName } from '@/lib/demo/demo-access';
+import { canRunDemoOperations, hasDemoStarted, isDemoCompanyWide, personName } from '@/lib/demo/demo-access';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -388,7 +388,7 @@ export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
 
                       {stage === 'PARENT_CONFIRMATION' && (
                         <>
-                          {canComplete && (
+                          {canComplete && hasDemoStarted(demo.scheduledAt) && (
                             <button
                               onClick={() => { setActiveDemo(demo); setModalState('complete'); }}
                               className="px-2.5 py-1 rounded-md bg-emerald-600 text-white hover:bg-emerald-700 font-medium shadow-sm"
@@ -396,7 +396,7 @@ export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
                               Complete
                             </button>
                           )}
-                          {canMarkExceptions && (
+                          {canMarkExceptions && hasDemoStarted(demo.scheduledAt) && (
                             <button
                               onClick={() => { setActiveDemo(demo); setModalState('noshow'); }}
                               className="px-2 py-1 rounded-md bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100"

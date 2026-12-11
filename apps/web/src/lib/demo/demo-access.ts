@@ -21,3 +21,10 @@ export function personName(first: string | null | undefined, last: string | null
   const name = [first, last].map((p) => (typeof p === 'string' ? p.trim() : '')).filter(Boolean).join(' ');
   return name || fallback;
 }
+
+/** Complete and No-Show only once the demo has started (the API refuses earlier). An unknown start does not hide them. */
+export function hasDemoStarted(scheduledAt: string | Date | null | undefined, now: Date = new Date()): boolean {
+  if (!scheduledAt) return true;
+  const at = new Date(scheduledAt).getTime();
+  return Number.isNaN(at) || at <= now.getTime();
+}

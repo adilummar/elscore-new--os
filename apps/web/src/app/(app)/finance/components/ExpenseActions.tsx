@@ -20,6 +20,7 @@ import {
 import { ProofInput } from './ProofInput';
 import { Field, FormError, inputClass, normaliseAmount, todayISO } from './FormBits';
 import { PAYMENT_METHODS } from '@/lib/finance/payment-methods';
+import { randomId } from '@/lib/random-id';
 
 const METHODS: readonly string[] = PAYMENT_METHODS;
 
@@ -182,7 +183,7 @@ function PayDialog({ expense, accounts, onClose }: { expense: ExpenseDetail; acc
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
   const { busy, error, run } = useAction(onClose);
   // One key per opened dialog: a double click or a retry can never pay twice.
-  const key = React.useRef(crypto.randomUUID());
+  const key = React.useRef(randomId());
   const chosen = accounts.find((a) => a.id === accountId);
 
   return (

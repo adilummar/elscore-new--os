@@ -4,7 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { getDemoById, recordWhatsAppOutreach } from '../../actions';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
-import { canRunDemoOperations, isDemoCompanyWide } from '@/lib/demo/demo-access';
+import { canRunDemoOperations, hasDemoStarted, isDemoCompanyWide } from '@/lib/demo/demo-access';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Button } from '@/components/ui/Button';
@@ -326,7 +326,10 @@ export function DemoDetailClient({
               </>
             )}
 
-            {currentStage === 'PARENT_CONFIRMATION' && (
+            {currentStage === 'PARENT_CONFIRMATION' && !hasDemoStarted(demo.scheduledAt) && (canComplete || canMarkExceptions) && (
+              <span className="text-xs text-slate-500">Complete or No-Show opens when the demo starts.</span>
+            )}
+            {currentStage === 'PARENT_CONFIRMATION' && hasDemoStarted(demo.scheduledAt) && (
               <>
                 {canComplete && (
                   <Button onClick={() => setModalState('complete')} className="bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">

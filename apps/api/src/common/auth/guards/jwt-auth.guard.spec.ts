@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 
-import { JwtAuthGuard } from './jwt-auth.guard';
+import { JWT_AUTHENTICATED, JwtAuthGuard } from './jwt-auth.guard';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -103,5 +103,47 @@ describe('JwtAuthGuard', () => {
       .mockRejectedValue(new UnauthorizedException('Invalid token'));
 
     await expect(guard.canActivate(context)).rejects.toThrow(UnauthorizedException);
+  });
+
+  /**
+   * Test 5: God View. The global guard verifies the token, GodViewGuard swaps request.user to the target, and a
+   * controller-level @UseGuards(JwtAuthGuard) must not put the real user back (staging walk-through 2026-12-12).
+   */
+  it('does not re-authenticate a verified request, so the God View user stays in place', () => {
+    const guard = new JwtAuthGuard(makeReflector(false));
+    const request: Record<string | symbol, unknown> = { user: { id: 'sales-a' }, [JWT_AUTHENTICATED]: true };
+    const context = {
+      getHandler: jest.fn(), getClass: jest.fn(),
+      switchToHttp: () => ({ getRequest: () => request }),
+    } as unknown as ExecutionContext;
+    const superCanActivate = jest
+      .spyOn(Object.getPrototypeOf(JwtAuthGuard.prototype) as { canActivate: () => boolean }, 'canActivate')
+      .mockReturnValue(true);
+
+    expect(guard.canActivate(context)).toBe(true);
+    expect(superCanActivate).not.toHaveBeenCalled();
+    expect(request.user).toEqual({ id: 'sales-a' });
+  });
+
+  it('marks the request only when the token is valid', () => {
+    const guard = new JwtAuthGuard(makeReflector(false));
+    const request: Record<string | symbol, unknown> = {};
+    const context = { switchToHttp: () => ({ getRequest: () => request }) } as unknown as ExecutionContext;
+
+    expect(() => guard.handleRequest(null, false, undefined, context)).toThrow(UnauthorizedException);
+    expect(request[JWT_AUTHENTICATED]).toBeUndefined();
+    expect(guard.handleRequest(null, { id: 'ceo' }, undefined, context)).toEqual({ id: 'ceo' });
+    expect(request[JWT_AUTHENTICATED]).toBe(true);
+  });
+
+  it('still authenticates a request that was not verified yet', () => {
+    const guard = new JwtAuthGuard(makeReflector(false));
+    const context = makeContext();
+    const superCanActivate = jest
+      .spyOn(Object.getPrototypeOf(JwtAuthGuard.prototype) as { canActivate: () => boolean }, 'canActivate')
+      .mockReturnValue(true);
+
+    void guard.canActivate(context);
+    expect(superCanActivate).toHaveBeenCalled();
   });
 });

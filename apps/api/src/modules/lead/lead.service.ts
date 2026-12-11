@@ -1,5 +1,5 @@
-import { ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
-import { LeadStatus, Prisma } from '@prisma/client';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { DemoStatus, LeadStatus, Prisma } from '@prisma/client';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
@@ -17,6 +17,9 @@ import { ReassignLeadDto } from './dto/reassign-lead.dto';
 import { UpdateLeadStatusDto } from './dto/update-lead-status.dto';
 import { UpdateLeadDto } from './dto/update-lead.dto';
 import { UpdateSalesNoteDto } from './dto/update-sales-note.dto';
+
+/** Lead statuses only the demo workflow sets; Change Status refuses them. */
+export const SYSTEM_ONLY_LEAD_STATUSES: LeadStatus[] = [LeadStatus.DEMO_BOOKED, LeadStatus.DEMO_COMPLETED];
 
 @Injectable()
 export class LeadService {
@@ -520,6 +523,18 @@ export class LeadService {
 
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const oldLead = await tx.lead.findUniqueOrThrow({ where: { id } });
+
+      // Owner rules (2026-12-12). Demo Booked / Demo Completed follow the demos themselves, so they cannot be picked by hand.
+      if (SYSTEM_ONLY_LEAD_STATUSES.includes(dto.status) && dto.status !== oldLead.status) {
+        throw new BadRequestException('Demo Booked and Demo Completed are set automatically when a demo is booked or completed.');
+      }
+      // Enrolled hands the student to Mentoring, so it needs at least one completed demo for the family.
+      if (dto.status === LeadStatus.ENROLLED && oldLead.status !== LeadStatus.ENROLLED) {
+        const completedDemos = await tx.demo.count({ where: { student: { leadId: id }, status: DemoStatus.COMPLETED } });
+        if (completedDemos === 0) {
+          throw new BadRequestException('A lead can be enrolled only after at least one of its demos is completed.');
+        }
+      }
 
       if (OPEN_ACTIVATION_STATUSES.includes(oldLead.status)) {
         await this.mentoringHandover.assertCanLeaveEnrolled(tx, id, dto.status);
