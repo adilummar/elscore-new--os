@@ -700,6 +700,26 @@ export class DemoService {
     };
   }
 
+  /** A tutor never sees the coordinator's review of the tutor (internal; owner decision 2026-12-11). */
+  private hidesTutorReview(actor: Awaited<ReturnType<typeof this.getDemoActorContext>>): boolean {
+    return actor.isTutor && !actor.isCompanyWide && !actor.isCoordinator && !actor.isSalesHead;
+  }
+
+  private withoutTutorReview<T>(record: T): T {
+    if (!record || typeof record !== 'object') return record;
+    const { tutorWentWell: _w, tutorNeedsImprovement: _n, ...rest } = record as Record<string, unknown>;
+    return rest as T;
+  }
+
+  private stripTutorReview(demo: any): any {
+    if (!demo) return demo;
+    const out = { ...demo };
+    if (out.feedbackRecord) out.feedbackRecord = this.withoutTutorReview(out.feedbackRecord);
+    if (Array.isArray(out.feedback)) out.feedback = out.feedback.map((f: any) => this.withoutTutorReview(f));
+    if (out.booking?.feedbackRecord) out.booking = { ...out.booking, feedbackRecord: this.withoutTutorReview(out.booking.feedbackRecord) };
+    return out;
+  }
+
   async buildDemoVisibilityWhere(actor: Awaited<ReturnType<typeof this.getDemoActorContext>>, userId: string) {
     const where: any = {};
 
@@ -916,6 +936,7 @@ export class DemoService {
       );
     }
 
+    if (this.hidesTutorReview(actor)) return enrichedDemos.map((d: any) => this.stripTutorReview(d));
     return enrichedDemos;
   }
 
@@ -1423,6 +1444,7 @@ export class DemoService {
       result.student = studentWithoutLead;
     }
 
+    if (this.hidesTutorReview(actor)) return this.stripTutorReview(result);
     return result;
   }
 
@@ -1945,6 +1967,8 @@ export class DemoService {
             parentFeedback: dto.parentFeedback || null,
             parentConcerns: dto.parentConcerns || null,
             parentInterestLevel: dto.parentInterestLevel || null,
+            tutorWentWell: dto.tutorWentWell?.trim() || null,
+            tutorNeedsImprovement: dto.tutorNeedsImprovement?.trim() || null,
             submittedByUserId: user.id,
           },
           update: {
@@ -1962,6 +1986,8 @@ export class DemoService {
             parentFeedback: dto.parentFeedback !== undefined ? (dto.parentFeedback || null) : undefined,
             parentConcerns: dto.parentConcerns !== undefined ? (dto.parentConcerns || null) : undefined,
             parentInterestLevel: dto.parentInterestLevel !== undefined ? (dto.parentInterestLevel || null) : undefined,
+            tutorWentWell: dto.tutorWentWell !== undefined ? (dto.tutorWentWell.trim() || null) : undefined,
+            tutorNeedsImprovement: dto.tutorNeedsImprovement !== undefined ? (dto.tutorNeedsImprovement.trim() || null) : undefined,
           },
         });
       }
@@ -2190,7 +2216,7 @@ export class DemoService {
       const feedback = pick(booking.feedbackRecord, [
         'rating', 'comments', 'studentPerformance', 'strengths', 'weaknesses', 'tutorRecommendations', 'tutorRating',
         'academicAssessment', 'engagementLevel', 'learningBehaviour', 'coordinatorRemarks', 'parentFeedback',
-        'parentConcerns', 'parentInterestLevel',
+        'parentConcerns', 'parentInterestLevel', 'tutorWentWell', 'tutorNeedsImprovement',
       ], values);
       const roadmap = pick(booking.roadmap, [
         'recommendationPlan', 'recommendedClassCount', 'recommendedFrequency', 'preferredDurationMin', 'preferredTiming',

@@ -13,6 +13,7 @@ describe('StudentService.deleteRequirement', () => {
   let service: StudentService;
   let mockPrisma: any;
   let mockAudit: any;
+  let mockHandover: { assertStudentEditableBySales: jest.Mock };
   const requirement = { id: 'req-1', studentId: 'student-1', student: { leadId: 'lead-1' } };
 
   beforeEach(async () => {
@@ -20,16 +21,18 @@ describe('StudentService.deleteRequirement', () => {
       lead: { findUnique: jest.fn().mockResolvedValue({ assignedToUserId: 'counsellor-1' }) },
       requirement: { findUnique: jest.fn().mockResolvedValue(requirement), delete: jest.fn().mockResolvedValue({}) },
       demo: { count: jest.fn().mockResolvedValue(0) },
+      $executeRaw: jest.fn(),
       $transaction: jest.fn((cb: (tx: unknown) => unknown) => cb(mockPrisma)),
     };
     mockAudit = { recordInTx: jest.fn() };
+    mockHandover = { assertStudentEditableBySales: jest.fn() };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         StudentService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: AuditService, useValue: mockAudit },
         { provide: IdGeneratorService, useValue: {} },
-        { provide: MentoringHandoverService, useValue: {} },
+        { provide: MentoringHandoverService, useValue: mockHandover },
       ],
     }).compile();
     service = module.get(StudentService);
@@ -53,6 +56,13 @@ describe('StudentService.deleteRequirement', () => {
   it('returns not found for an unknown requirement', async () => {
     mockPrisma.requirement.findUnique.mockResolvedValue(null);
     await expect(service.deleteRequirement('nope', 'counsellor-1', false)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('refuses to remove a subject once the student is handed over to Mentoring', async () => {
+    mockHandover.assertStudentEditableBySales.mockRejectedValue(new ForbiddenException('handed over to Mentoring'));
+    await expect(service.deleteRequirement('req-1', 'counsellor-1', false)).rejects.toThrow('handed over to Mentoring');
+    expect(mockHandover.assertStudentEditableBySales).toHaveBeenCalledWith(mockPrisma, 'student-1');
+    expect(mockPrisma.requirement.delete).not.toHaveBeenCalled();
   });
 
   it('refuses a counsellor who does not own the lead', async () => {

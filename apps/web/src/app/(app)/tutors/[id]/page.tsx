@@ -2,6 +2,8 @@
 
 import * as React from 'react';
 import { useParams } from 'next/navigation';
+import { usePermissions } from '@/components/providers/AuthProvider';
+import { TutorRecord } from '@/components/tutor/TutorRecord';
 import { getTutorCalendar } from '../../mentoring/mentoring-client';
 import { TutorCalendar, TutorTimetable, addDays, mondayOf, todayIso } from './TutorTimetable';
 
@@ -12,6 +14,8 @@ import { TutorCalendar, TutorTimetable, addDays, mondayOf, todayIso } from './Tu
 export default function TutorTimetablePage() {
   const params = useParams<{ id: string }>();
   const id = params?.id ?? '';
+  const { hasPermission } = usePermissions();
+  const canReadRecord = hasPermission('tutor.record.read');
   const [selected, setSelected] = React.useState(todayIso);
   const [mode, setMode] = React.useState<'day' | 'week'>('day');
   const [calendar, setCalendar] = React.useState<TutorCalendar | null>(null);
@@ -50,6 +54,8 @@ export default function TutorTimetablePage() {
         )}
       </header>
       <TutorTimetable calendar={calendar} selected={selected} mode={mode} loading={loading} error={error} onSelect={setSelected} onMode={setMode} />
+      {/* Demo reviews, observations, Mentor feedback and complaints, for the CEO, HR and Mentors (owner decision 2026-12-11) */}
+      {id && canReadRecord && <TutorRecord tutorProfileId={id} />}
     </div>
   );
 }

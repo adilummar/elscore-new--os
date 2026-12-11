@@ -5,7 +5,8 @@ import { AuthModule } from '../../common/auth/auth.module';
 import { TutorAvailabilityService } from './tutor-availability.service';
 import { TutorCalendarService } from './tutor-calendar.service';
 import { TutorExceptionService } from './tutor-exception.service';
-import { TutorFeedbackController } from './tutor-feedback.controller';
+import { TutorFeedbackController, TutorRecordController } from './tutor-feedback.controller';
+import { TutorRecordService } from './tutor-record.service';
 import { TutorFeedbackService } from './tutor-feedback.service';
 import { TutorPortalController } from './tutor-portal.controller';
 import { TutorPortalService } from './tutor-portal.service';
@@ -20,6 +21,7 @@ import { TutorRateService } from './tutor-rate.service';
     TutorProfileController,
     TutorRateController,
     TutorFeedbackController,
+    TutorRecordController,
     TutorPortalController,
   ],
   providers: [
@@ -30,6 +32,7 @@ import { TutorRateService } from './tutor-rate.service';
     TutorPortalService,
     TutorRateService,
     TutorFeedbackService,
+    TutorRecordService,
   ],
   exports: [
     TutorProfileService,

@@ -66,6 +66,36 @@ describe('DemoService.updateReport', () => {
     expect(tx.demoFeedbackRecord.update).not.toHaveBeenCalled();
   });
 
+  it("corrects the coordinator's review of the tutor", async () => {
+    const { service, tx } = build();
+    await service.updateReport('bk-1', { tutorWentWell: 'Patient', tutorNeedsImprovement: 'Check the camera first' } as any, { id: 'coord-1' } as any);
+    expect(tx.demoFeedbackRecord.update).toHaveBeenCalledWith({
+      where: { bookingId: 'bk-1' },
+      data: { tutorWentWell: 'Patient', tutorNeedsImprovement: 'Check the camera first' },
+    });
+  });
+
+  it('never sends the review of the tutor to the tutor', () => {
+    const { service } = build();
+    const s = service as any;
+    const tutorOnly = { isTutor: true, isCompanyWide: false, isCoordinator: false, isSalesHead: false };
+    expect(s.hidesTutorReview(tutorOnly)).toBe(true);
+    expect(s.hidesTutorReview({ ...tutorOnly, isCoordinator: true })).toBe(false);
+    expect(s.hidesTutorReview({ ...tutorOnly, isTutor: false })).toBe(false);
+
+    const demo = {
+      id: 'd1',
+      feedbackRecord: { rating: 4, tutorWentWell: 'a', tutorNeedsImprovement: 'b' },
+      feedback: [{ rating: 4, tutorWentWell: 'a', tutorNeedsImprovement: 'b' }],
+      booking: { id: 'bk-1', feedbackRecord: { rating: 4, tutorWentWell: 'a', tutorNeedsImprovement: 'b' } },
+    };
+    const stripped = s.stripTutorReview(demo);
+    expect(stripped.feedbackRecord).toEqual({ rating: 4 });
+    expect(stripped.feedback).toEqual([{ rating: 4 }]);
+    expect(stripped.booking.feedbackRecord).toEqual({ rating: 4 });
+    expect(demo.feedbackRecord.tutorWentWell).toBe('a');
+  });
+
   it('only corrects completed demos, and never empties the required parts', async () => {
     await expect(build({ status: DemoBookingStatus.SCHEDULED }).service.updateReport('bk-1', { comments: 'x' } as any, { id: 'sales-1' } as any)).rejects.toBeInstanceOf(BadRequestException);
     await expect(build().service.updateReport('bk-1', { comments: '   ' } as any, { id: 'sales-1' } as any)).rejects.toThrow('The comments cannot be empty.');

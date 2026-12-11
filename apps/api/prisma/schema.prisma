@@ -2073,6 +2073,11 @@ model DemoFeedbackRecord {
   parentConcerns      String? @map("parent_concerns") @db.Text
   parentInterestLevel String? @map("parent_interest_level")
 
+  /// The coordinator's review of the tutor in this demo. Optional and internal (never shown to the tutor);
+  /// it appears on the tutor's record for the CEO, HR, the Tutor Head and Mentors (owner decision 2026-12-11).
+  tutorWentWell         String? @map("tutor_went_well") @db.Text
+  tutorNeedsImprovement String? @map("tutor_needs_improvement") @db.Text
+
   submittedByUserId String   @map("submitted_by_user_id")
   submittedAt       DateTime @default(now()) @map("submitted_at")
 

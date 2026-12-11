@@ -53,6 +53,8 @@ const RELEASE_CODES = [
 const NEW_ROLES = ['TUTOR_HEAD', 'TUTOR_COORDINATOR'];
 /** Links to release codes that were added to the seed later and reach a populated database by their own script. */
 const LATER_LINKS = new Set(['HR_MANAGER|tutor_training.schedule', 'HR_EXECUTIVE|tutor_training.schedule']);
+/** Codes from later releases that a new role received in the seed afterwards; each reaches staging by its own SQL. */
+const LATER_CODES_FOR_NEW_ROLES = new Set(['tutor.record.read']); // tutor record, 2026-12-11
 
 function section(name: string): string {
   const start = sql.indexOf(`INSERT INTO ${name} VALUES`);
@@ -100,7 +102,8 @@ describe('tutor_hr_permission_grant.sql', () => {
   it('gives TUTOR_HEAD and TUTOR_COORDINATOR their complete seed mapping and nothing else new', () => {
     for (const role of NEW_ROLES) {
       const fromSql = links.filter((l) => l.startsWith(`${role}|`)).map((l) => l.split('|')[1]);
-      expect([...fromSql].sort()).toEqual([...ROLE_PERMISSIONS[role]].sort());
+      const fromSeed = ROLE_PERMISSIONS[role].filter((c) => !LATER_CODES_FOR_NEW_ROLES.has(c));
+      expect([...fromSql].sort()).toEqual([...fromSeed].sort());
     }
     for (const l of links) {
       const [role, code] = l.split('|');

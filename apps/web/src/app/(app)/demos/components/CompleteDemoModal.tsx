@@ -37,6 +37,10 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
   const [weaknesses, setWeaknesses] = React.useState('');
   const [tutorRecommendations, setTutorRecommendations] = React.useState('');
 
+  // The coordinator's review of the tutor: optional, internal, shown on the tutor's record (owner decision 2026-12-11)
+  const [tutorWentWell, setTutorWentWell] = React.useState('');
+  const [tutorNeedsImprovement, setTutorNeedsImprovement] = React.useState('');
+
   // Coordinator & Parent Evaluation (clean defaults: empty string, unselected dropdowns)
   const [academicAssessment, setAcademicAssessment] = React.useState('');
   const [engagementLevel, setEngagementLevel] = React.useState('');
@@ -96,6 +100,8 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
       setStrengths('');
       setWeaknesses('');
       setTutorRecommendations('');
+      setTutorWentWell('');
+      setTutorNeedsImprovement('');
       setAcademicAssessment('');
       setEngagementLevel('');
       setParentFeedback('');
@@ -154,6 +160,12 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
       }
       if (!userEditedFieldsRef.current.has('tutorRecommendations')) {
         setTutorRecommendations(fb?.tutorRecommendations || '');
+      }
+      if (!userEditedFieldsRef.current.has('tutorWentWell')) {
+        setTutorWentWell(fb?.tutorWentWell || '');
+      }
+      if (!userEditedFieldsRef.current.has('tutorNeedsImprovement')) {
+        setTutorNeedsImprovement(fb?.tutorNeedsImprovement || '');
       }
 
       // Coordinator & Parent Evaluation (preserves distinct persisted fields)
@@ -256,6 +268,8 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
         weaknesses: weaknesses.trim() || undefined,
         tutorRecommendations: tutorRecommendations.trim() || undefined,
         tutorRating: parseInt(rating, 10),
+        tutorWentWell: tutorWentWell.trim() || undefined,
+        tutorNeedsImprovement: tutorNeedsImprovement.trim() || undefined,
         academicAssessment: academicAssessment.trim() || undefined,
         engagementLevel: engagementLevel || undefined,
         coordinatorRemarks: academicAssessment.trim() || undefined,
@@ -539,6 +553,53 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
                       }}
                       placeholder="e.g. Needs 2 classes/week focusing on practice exercises and periodic revision"
                       className="h-10 text-sm bg-white"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* The coordinator's review of the tutor (optional, internal) */}
+              <div className="p-5 sm:p-6 bg-white border border-slate-200 rounded-xl space-y-4 shadow-sm">
+                <div className="flex flex-col gap-1 pb-3 border-b border-slate-100 sm:flex-row sm:items-center sm:justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
+                    <UserCheck className="w-4 h-4 text-brand-600" />
+                    About the tutor
+                  </span>
+                  <span className="text-xs text-slate-500">Optional. Goes on the tutor&apos;s record; the tutor does not see it.</span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  <div>
+                    <label htmlFor="tutor-went-well" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      What went well
+                    </label>
+                    <textarea
+                      id="tutor-went-well"
+                      value={tutorWentWell}
+                      onChange={(e) => {
+                        markFieldEdited('tutorWentWell');
+                        setTutorWentWell(e.target.value);
+                      }}
+                      maxLength={4000}
+                      rows={3}
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-colors"
+                      placeholder="e.g. Explained clearly, kept the student engaged, on time"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="tutor-needs-improvement" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      What needs improvement
+                    </label>
+                    <textarea
+                      id="tutor-needs-improvement"
+                      value={tutorNeedsImprovement}
+                      onChange={(e) => {
+                        markFieldEdited('tutorNeedsImprovement');
+                        setTutorNeedsImprovement(e.target.value);
+                      }}
+                      maxLength={4000}
+                      rows={3}
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-colors"
+                      placeholder="e.g. Joined late, camera issues, spoke too fast"
                     />
                   </div>
                 </div>

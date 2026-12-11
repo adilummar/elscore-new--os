@@ -183,6 +183,8 @@ export class StudentService {
     await this.checkLeadOwnership(req.student.leadId, userId, hasReadAll);
 
     await this.prisma.$transaction(async (tx: PrismaTxClient) => {
+      // A handed-over student's subjects are Mentoring's now, as for every other edit here.
+      await this.lockLeadAndAssertEditable(tx, req.student.leadId, req.studentId);
       const demoCount = await tx.demo.count({ where: { requirementId: id } });
       if (demoCount > 0) {
         throw new ConflictException(

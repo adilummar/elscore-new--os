@@ -69,6 +69,7 @@ export const SEQUENCE_DEFINITIONS: readonly SequenceDefinition[] = [
   { entityType: 'PRN', prefix: 'PRN', padding: 4 }, // Finance payroll run
   { entityType: 'ADV', prefix: 'ADV', padding: 4 }, // Salary advance
   { entityType: 'RFD', prefix: 'RFD', padding: 4 }, // Collection refund
+  { entityType: 'BRW', prefix: 'BRW', padding: 4 }, // Borrowing / lending (also created by its migration)
 ];
 
 export interface SequenceUpsertArgs {

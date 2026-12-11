@@ -474,6 +474,17 @@ export class LeadService {
     const oldLead = await this.prisma.lead.findUnique({ where: { id } });
 
     const newLead = await this.prisma.$transaction(async (tx: PrismaTxClient) => {
+      // The family's details lock once every child is handed over to Mentoring; while a sibling is still with Sales or
+      // in demos they stay editable (owner decision 2026-12-11).
+      await tx.$executeRaw`SELECT 1 FROM leads WHERE id = ${id} FOR UPDATE`;
+      const [students, handedOver] = await Promise.all([
+        tx.student.count({ where: { leadId: id } }),
+        tx.enrollmentHandover.count({ where: { student: { leadId: id } } }),
+      ]);
+      if (students > 0 && handedOver >= students) {
+        throw new ForbiddenException('Every child of this family has been handed over to Mentoring. The family details are now updated in Mentoring.');
+      }
+
       const updated = await tx.lead.update({
         where: { id },
         data: dto,

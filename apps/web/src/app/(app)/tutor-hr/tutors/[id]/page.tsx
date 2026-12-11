@@ -18,6 +18,7 @@ import { EditProfileDialog, NoteDialog, QualificationDialog, StatusDialog } from
 import { cn } from '@/lib/utils';
 import { slabAccess } from '../../pay-slabs/constants';
 import { SalaryTab } from '../_components/SalaryTab';
+import { TutorRecord } from '@/components/tutor/TutorRecord';
 
 const labelOf = (list: readonly { value: string; label: string }[], v?: string | null) => list.find((x) => x.value === v)?.label ?? '';
 
@@ -234,6 +235,8 @@ export default function TutorProfilePage() {
 
       {tab === 'Feedback & Observations' && (
         <div className="space-y-6">
+          {/* Demo reviews, Mentor feedback, review notes and complaints; observations stay in their own card below */}
+          {hasPermission('tutor.record.read') && <TutorRecord tutorProfileId={id} hideObservations />}
           {coord === null ? <Card><SkeletonRows rows={3} /></Card> : (
             <>
               <Card>

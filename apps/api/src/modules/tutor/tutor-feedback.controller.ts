@@ -7,6 +7,23 @@ import { RequirePermissions } from '../../common/rbac/require-permissions.decora
 
 import { CreateTutorFeedbackDto } from './dto/tutor-feedback.dto';
 import { TutorFeedbackService } from './tutor-feedback.service';
+import { TutorRecordService } from './tutor-record.service';
+
+/** Everything recorded about a tutor in one place. Internal: tutors never hold tutor.record.read. */
+@ApiTags('Tutor Record')
+@ApiBearerAuth()
+@UseGuards(RbacGuard)
+@Controller('tutors/profile/:profileId/record')
+export class TutorRecordController {
+  constructor(private readonly tutorRecord: TutorRecordService) {}
+
+  @Get()
+  @RequirePermissions('tutor.record.read')
+  @ApiOperation({ summary: 'Demo reviews, observations, Mentor feedback, review notes and complaints for one tutor' })
+  async getRecord(@Param('profileId') profileId: string) {
+    return this.tutorRecord.getRecord(profileId);
+  }
+}
 
 @ApiTags('Tutor Feedback')
 @ApiBearerAuth()

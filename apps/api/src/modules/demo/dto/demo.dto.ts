@@ -195,6 +195,17 @@ export class CompleteDemoDto {
   @IsOptional()
   tutorRecommendations?: string;
 
+  /** The coordinator's review of the tutor in this demo (optional, internal; owner decision 2026-12-11). */
+  @IsString()
+  @IsOptional()
+  @MaxLength(4000)
+  tutorWentWell?: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(4000)
+  tutorNeedsImprovement?: string;
+
   @IsNumber()
   @IsOptional()
   tutorRating?: number;

@@ -1316,6 +1316,15 @@ const PERMISSIONS: Array<{
     isDelegatable: false,
   },
   {
+    // Owner decision 2026-12-11: everything about a tutor in one place for the CEO, HR, the Tutor Head and all Mentors.
+    // Internal: never granted to tutors.
+    code: 'tutor.record.read',
+    resource: 'tutor.record',
+    action: 'read',
+    description: "Read a tutor's full record: demo reviews, observations, Mentor feedback, review notes and complaints",
+    isDelegatable: false,
+  },
+  {
     code: 'tutor.feedback.create',
     resource: 'tutor.feedback',
     action: 'create',
@@ -1906,6 +1915,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'tutor.rate.read',
     'tutor.rate.manage',
     'tutor.feedback.read',
+    'tutor.record.read', // the full tutor record (owner decision 2026-12-11)
     'compensation.read',
     'compensation.manage',
     'payroll.run.read',
@@ -2007,6 +2017,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'tutor.profile.manage',
     // tutor.rate.read: NOT granted to HR Executive per Revision 3.1
     'tutor.feedback.read',
+    'tutor.record.read', // the full tutor record (owner decision 2026-12-11)
   ],
 
   // HR_ASSISTANT: intentionally empty — duties delegated at runtime via UserPermission
@@ -2031,6 +2042,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'mentoring.activation.cancel',
     'mentoring.complaint.handle',
     'mentoring.audit.read',
+    'tutor.record.read', // the full tutor record (owner decision 2026-12-11)
   ],
 
   DEMO_COUNSELOR: [
@@ -2066,6 +2078,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'tutor_hr.ready_for_assignment',
     'tutor_hr.tutors.read',
     'tutor_hr.profile.read', // view only: no HR Internal Notes, no History & Status
+    'tutor.record.read', // the full tutor record (owner decision 2026-12-11)
     'tutor_coordination.read',
     'tutor_coordination.observe',
     'tutor_coordination.manage',
@@ -2100,6 +2113,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'tutor.profile.read', // scoped: no rate, no recruitment details
     'tutor.feedback.read',
     'tutor.feedback.create',
+    'tutor.record.read', // every tutor's full record (owner decision 2026-12-11)
     'attendance.student.read',
     'attendance.tutor.read',
     'attendance.tutor.verify',

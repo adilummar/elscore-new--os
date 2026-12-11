@@ -4,9 +4,12 @@ import { LeadService } from './lead.service';
 
 /** Sales and the Demo team both keep a family's details up to date until handover (owner decision 2026-12-10). */
 describe('LeadService: Demo team access to the families it works on', () => {
-  const build = (permissions: string[], worksOnLead: boolean) => {
+  const build = (permissions: string[], worksOnLead: boolean, family = { students: 2, handedOver: 0 }) => {
     const prisma: any = {
       $transaction: jest.fn((cb: (tx: any) => unknown) => cb(prisma)),
+      $executeRaw: jest.fn(),
+      student: { count: jest.fn().mockResolvedValue(family.students) },
+      enrollmentHandover: { count: jest.fn().mockResolvedValue(family.handedOver) },
       lead: {
         findUnique: jest.fn().mockResolvedValue({ id: 'lead-1', assignedToUserId: 'sales-1', firstName: 'Old' }),
         count: jest.fn().mockResolvedValue(worksOnLead ? 1 : 0),
@@ -47,6 +50,20 @@ describe('LeadService: Demo team access to the families it works on', () => {
 
     await service.update('lead-1', { source: 'GOOGLE' as any }, 'sales-1', false);
     expect(prisma.lead.update).toHaveBeenCalled();
+  });
+
+  it('keeps the family details editable while a sibling is not yet handed over', async () => {
+    const { service, prisma } = build(['lead.update'], false, { students: 2, handedOver: 1 });
+
+    await service.update('lead-1', { primaryPhone: '+971500000001' }, 'sales-1', false);
+    expect(prisma.lead.update).toHaveBeenCalled();
+  });
+
+  it('locks the family details once every child is handed over to Mentoring', async () => {
+    const { service, prisma } = build(['lead.update'], false, { students: 2, handedOver: 2 });
+
+    await expect(service.update('lead-1', { primaryPhone: '+971500000001' }, 'sales-1', false)).rejects.toThrow(/handed over to Mentoring/);
+    expect(prisma.lead.update).not.toHaveBeenCalled();
   });
 
   it('shows the Demo team the family and its demos, without invoices, sales notes, follow-ups or marketing', async () => {

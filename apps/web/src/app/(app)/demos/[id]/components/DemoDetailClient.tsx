@@ -869,6 +869,27 @@ export function DemoDetailClient({
                   )}
                 </div>
 
+                {/* The coordinator's review of the tutor; the API never sends it to the tutor */}
+                {(fb?.tutorWentWell || fb?.tutorNeedsImprovement) && (
+                  <div className="pt-3 border-t border-emerald-200/60">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-700 mb-3">About the tutor (internal)</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      {fb?.tutorWentWell && (
+                        <div className="bg-white p-3.5 rounded-lg border border-emerald-100 text-xs shadow-2xs">
+                          <span className="font-bold text-emerald-900 block mb-1">What went well</span>
+                          <p className="text-slate-800 leading-relaxed whitespace-pre-line">{fb.tutorWentWell}</p>
+                        </div>
+                      )}
+                      {fb?.tutorNeedsImprovement && (
+                        <div className="bg-white p-3.5 rounded-lg border border-amber-100 text-xs shadow-2xs">
+                          <span className="font-bold text-amber-900 block mb-1">What needs improvement</span>
+                          <p className="text-slate-800 leading-relaxed whitespace-pre-line">{fb.tutorNeedsImprovement}</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {/* Coordinator & Parent Evaluation */}
                 {(fb?.academicAssessment || fb?.engagementLevel || fb?.parentFeedback || fb?.parentInterestLevel) && (
                   <div className="pt-3 border-t border-emerald-200/60">

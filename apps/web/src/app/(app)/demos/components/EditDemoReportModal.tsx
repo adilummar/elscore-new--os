@@ -22,6 +22,13 @@ const SECTIONS: { title: string; fields: Field[] }[] = [
     ],
   },
   {
+    title: "About the tutor (internal, the tutor does not see it)",
+    fields: [
+      { key: 'tutorWentWell', label: 'What went well', kind: 'long', from: 'fb' },
+      { key: 'tutorNeedsImprovement', label: 'What needs improvement', kind: 'long', from: 'fb' },
+    ],
+  },
+  {
     title: 'Coordinator assessment',
     fields: [
       { key: 'academicAssessment', label: 'Academic assessment', kind: 'long', from: 'fb' },
