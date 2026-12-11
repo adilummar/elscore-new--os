@@ -72,8 +72,17 @@ export async function reopenLeadAction(id: string) {
 }
 
 // Follow-ups
+/**
+ * The lead's open follow-ups: scheduled and overdue. A follow-up past its time is moved to OVERDUE by a background job; asking only
+ * for SCHEDULED hid it, so the tab said "No active follow-ups" while the server refused a new one until the overdue one was handled.
+ */
 export async function getFollowUpsAction(leadId: string) {
-  return fetchApi<any>(`/leads/${leadId}/follow-ups?status=SCHEDULED`);
+  const rows = (res: any): any[] => (Array.isArray(res) ? res : res?.data ?? []);
+  const [overdue, scheduled] = await Promise.all([
+    fetchApi<any>(`/leads/${leadId}/follow-ups?status=OVERDUE`),
+    fetchApi<any>(`/leads/${leadId}/follow-ups?status=SCHEDULED`),
+  ]);
+  return [...rows(overdue), ...rows(scheduled)].sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
 }
 
 export async function createFollowUpAction(leadId: string, scheduledAt: string, remarks: string) {

@@ -201,7 +201,7 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
               );
             })()}
             <span className="flex items-center gap-1"><User className="w-4 h-4" /> Source: {lead.source}</span>
-            <span className="flex items-center gap-1"><Clock className="w-4 h-4" /> Created: {new Date(lead.createdAt).toLocaleDateString()}</span>
+            <span className="flex items-center gap-1"><Clock className="w-4 h-4" /> Created: {new Date(lead.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}</span>
             <span className="flex items-center gap-1"><User className="w-4 h-4" /> Owner: {lead.assignedToUser?.employee?.firstName ? `${lead.assignedToUser.employee.firstName} ${lead.assignedToUser.employee.lastName}` : lead.assignedToUser?.email || lead.assignedToUserId || 'Unassigned'}</span>
           </div>
         </div>
