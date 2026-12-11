@@ -27,7 +27,8 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
   // Attendance
   const [parentStatus, setParentStatus] = React.useState<'PRESENT' | 'ABSENT' | 'LATE'>('PRESENT');
   const [coordStatus, setCoordStatus] = React.useState<'PRESENT' | 'ABSENT' | 'LATE'>('PRESENT');
-  const [tutorStatus, setTutorStatus] = React.useState<'PRESENT' | 'ABSENT' | 'LATE'>('PRESENT');
+  // No tutor attendance question: a demo only happens with its tutor, so completing it records the tutor
+  // as present (owner decision 2026-12-11).
 
   // Tutor feedback
   const [rating, setRating] = React.useState('');
@@ -90,7 +91,6 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
       // Clean unpopulated state
       setParentStatus('PRESENT');
       setCoordStatus('PRESENT');
-      setTutorStatus('PRESENT');
       setRating('');
       setComments('');
       setStrengths('');
@@ -136,10 +136,6 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
       if (!userEditedFieldsRef.current.has('coordStatus')) {
         const coordAtt = atts.find((a: any) => a.participantType === 'COORDINATOR');
         if (coordAtt?.status) setCoordStatus(coordAtt.status);
-      }
-      if (!userEditedFieldsRef.current.has('tutorStatus')) {
-        const tutorAtt = atts.find((a: any) => a.participantType === 'TUTOR');
-        if (tutorAtt?.status) setTutorStatus(tutorAtt.status);
       }
 
       // Tutor Feedback
@@ -277,7 +273,7 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
         attendances: {
           parentStatus,
           coordinatorStatus: coordStatus,
-          tutorStatus,
+          tutorStatus: 'PRESENT',
         },
       });
       onSuccess();
@@ -410,7 +406,7 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
                   </span>
                   <span className="text-xs text-slate-500">Prerequisite for demo completion</span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                       Parent Attendance <span className="text-red-500">*</span>
@@ -437,23 +433,6 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
                       onChange={(e) => {
                         markFieldEdited('coordStatus');
                         setCoordStatus(e.target.value as any);
-                      }}
-                      className="w-full h-10 bg-white border border-slate-300 rounded-md px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-colors"
-                    >
-                      <option value="PRESENT">Present</option>
-                      <option value="LATE">Late</option>
-                      <option value="ABSENT">Absent</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Tutor Attendance <span className="text-red-500">*</span>
-                    </label>
-                    <select
-                      value={tutorStatus}
-                      onChange={(e) => {
-                        markFieldEdited('tutorStatus');
-                        setTutorStatus(e.target.value as any);
                       }}
                       className="w-full h-10 bg-white border border-slate-300 rounded-md px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-colors"
                     >
