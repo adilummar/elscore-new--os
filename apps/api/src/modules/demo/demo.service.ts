@@ -1500,13 +1500,26 @@ export class DemoService {
       }
 
       const effectiveBookingId = booking?.id || demo.id;
-      await this.checkOverlap(tx, demo.studentId, demo.tutorId, start, end, demo.id, effectiveBookingId);
+
+      // An older booking can hold several subjects, one session each, back to back. Moving it moves every subject by the same
+      // amount, keeping each one's order and length; setting them all to the one new start put both subjects on top of each other.
+      // Bookings made since 2026-12-10 have one subject each, so moving one never touches another.
+      const bookingSessions: Array<{ id: string; scheduledStart: Date; scheduledEnd: Date; durationMinutes: number }> =
+        tx.demoSession?.findMany ? await tx.demoSession.findMany({ where: { bookingId: effectiveBookingId }, orderBy: { sessionOrder: 'asc' } }) : [];
+      const combined = !dto.sessionId && bookingSessions.length > 1;
+      const firstStart = combined ? new Date(Math.min(...bookingSessions.map((x) => new Date(x.scheduledStart).getTime()))) : null;
+      const shiftMs = firstStart ? start.getTime() - firstStart.getTime() : 0;
+      const lastEnd = combined ? Math.max(...bookingSessions.map((x) => new Date(x.scheduledEnd).getTime())) : 0;
+      const spanEnd = combined ? new Date(lastEnd + shiftMs) : end;
+      const spanMinutes = combined ? Math.round((spanEnd.getTime() - start.getTime()) / 60000) : dto.durationMinutes;
+
+      await this.checkOverlap(tx, demo.studentId, demo.tutorId, start, spanEnd, demo.id, effectiveBookingId);
 
       const updated = await tx.demo.update({
         where: { id },
         data: {
           scheduledAt: start,
-          durationMinutes: dto.durationMinutes,
+          durationMinutes: spanMinutes,
           status: demo.status === DemoStatus.NO_SHOW ? (demo.tutorId ? DemoStatus.ASSIGNED : DemoStatus.SCHEDULED) : undefined,
         }
       });
@@ -1517,7 +1530,7 @@ export class DemoService {
           where: { id: effectiveBookingId },
           data: {
             scheduledDate: start,
-            totalDurationMin: dto.durationMinutes,
+            totalDurationMin: spanMinutes,
             isRescheduled: true,
             operationalStage: DemoOperationalStage.RESCHEDULED,
             parentConfirmedAt: null,
@@ -1571,12 +1584,15 @@ export class DemoService {
         });
         for (const session of sessions) {
           const hasActiveTutor = session.tutorAssignments && session.tutorAssignments.length > 0;
+          // Combined booking: each subject keeps its own length and place, shifted together.
+          const newStart = combined ? new Date(new Date(session.scheduledStart).getTime() + shiftMs) : start;
+          const newEnd = combined ? new Date(new Date(session.scheduledEnd).getTime() + shiftMs) : end;
           await tx.demoSession.update({
             where: { id: session.id },
             data: {
-              scheduledStart: start,
-              scheduledEnd: end,
-              durationMinutes: dto.durationMinutes,
+              scheduledStart: newStart,
+              scheduledEnd: newEnd,
+              durationMinutes: combined ? session.durationMinutes : dto.durationMinutes,
               isRescheduled: true,
               status: hasActiveTutor ? DemoSessionStatus.ASSIGNED : DemoSessionStatus.SCHEDULED,
             },

@@ -104,6 +104,12 @@ export function RescheduleDemoModal({ isOpen, onClose, demo, onSuccess }: Resche
             Current: {demo?.scheduledAt ? new Intl.DateTimeFormat('en-IN', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(demo.scheduledAt)) : ''}
           </p>
         </div>
+        {(demo?.booking?.sessions?.length ?? 0) > 1 && (
+          <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" data-testid="combined-booking-note">
+            This older demo covers {demo.booking.sessions.length} subjects ({demo.booking.sessions.map((x: any) => x.subject?.name).filter(Boolean).join(', ')}).
+            They move together: the new time is when the first subject starts, and each subject keeps its own length and order.
+          </p>
+        )}
 
         <div className="space-y-4 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
           <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-2 mb-2">
