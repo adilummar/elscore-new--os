@@ -101,7 +101,11 @@ export function AddEditStudentDialog({
         leadId
       };
 
-      await saveStudentBundleAction({ ...payload, studentId: student?.id });
+      const saved = await saveStudentBundleAction({ ...payload, studentId: student?.id });
+      if (!saved.ok) {
+        setError(saved.message);
+        return;
+      }
       onSuccess();
       onClose();
     } catch (err: any) {

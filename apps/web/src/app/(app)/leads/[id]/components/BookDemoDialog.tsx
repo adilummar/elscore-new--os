@@ -8,7 +8,8 @@ import { Button } from '@/components/ui/Button';
 import { bookDemoAction, saveStudentBundleAction } from '../../actions';
 import { getSubjectsAction, getGradesAction, getCurriculaAction } from '@/app/(app)/settings/actions';
 import { AddEditRequirementDialog } from './AddEditRequirementDialog';
-import { canBookDemoForLead, DEMO_BOOKABLE_LEAD_STATUS_TEXT } from '@/lib/demo/booking-rules';
+import { canBookDemoForLead, DEMO_BOOKABLE_LEAD_STATUS_TEXT, firstPastStart } from '@/lib/demo/booking-rules';
+import { usePermissions } from '@/components/providers/AuthProvider';
 import {
   Calendar,
   Clock,
@@ -137,6 +138,8 @@ export function BookDemoDialog({
   });
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const { hasPermission } = usePermissions();
+  const mayBookPast = hasPermission('demo.manage_team');
   const [isAddSubjectOpen, setIsAddSubjectOpen] = React.useState(false);
 
   const lastPopulatedStudentIdRef = React.useRef<string | null>(
@@ -402,6 +405,14 @@ export function BookDemoDialog({
       return;
     }
 
+    if (!mayBookPast) {
+      const past = firstPastStart(sessionRows.map((r) => (rowDate(r) && r.startTime ? new Date(`${rowDate(r)}T${r.startTime}`) : null)));
+      if (past >= 0) {
+        setError(`Session ${past + 1} starts at ${sessionRows[past].startTime} on ${rowDate(sessionRows[past])}, which has already passed. Choose a later time.`);
+        return;
+      }
+    }
+
     setLoading(true);
     try {
       let targetStudentId = studentId;
@@ -421,8 +432,12 @@ export function BookDemoDialog({
           gradeId: newGradeId,
           subjectIds: chosenSubjectIds,
         });
+        if (!bundleRes.ok) {
+          setError(bundleRes.message);
+          return;
+        }
 
-        const createdStudent = bundleRes?.data || bundleRes;
+        const createdStudent = bundleRes.data?.data || bundleRes.data;
         if (!createdStudent?.id) {
           throw new Error('Failed to auto-provision student profile for demo');
         }
@@ -444,8 +459,12 @@ export function BookDemoDialog({
             gradeId: effectiveGradeId,
             subjectIds: allSubjectIds,
           });
+          if (!bundleRes.ok) {
+            setError(bundleRes.message);
+            return;
+          }
 
-          const updatedStudent = bundleRes?.data || bundleRes;
+          const updatedStudent = bundleRes.data?.data || bundleRes.data;
           if (updatedStudent?.requirements) {
             targetRequirements = updatedStudent.requirements;
           }
@@ -494,7 +513,11 @@ export function BookDemoDialog({
         teachingLanguage: teachingLanguage.trim(),
       };
 
-      await bookDemoAction(payload);
+      const booked = await bookDemoAction(payload);
+      if (!booked.ok) {
+        setError(booked.message);
+        return;
+      }
       onSuccess();
       onClose();
     } catch (err: any) {

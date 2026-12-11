@@ -10,3 +10,12 @@ export function canBookDemoForLead(status: string | null | undefined): boolean {
 }
 
 export const DEMO_BOOKABLE_LEAD_STATUS_TEXT = 'Interested, Demo booked or Demo completed';
+
+/**
+ * The first demo whose start has already passed, as a 0-based index, or -1. The API refuses a past start for anyone without
+ * demo.manage_team (a Demo Head may record a demo after the fact), so the dialog says so before sending. A demo booked for
+ * today with the default 10:00 start, opened in the afternoon, is the usual case.
+ */
+export function firstPastStart(starts: Array<Date | null>, now: Date = new Date()): number {
+  return starts.findIndex((s) => s !== null && !Number.isNaN(s.getTime()) && s.getTime() < now.getTime());
+}

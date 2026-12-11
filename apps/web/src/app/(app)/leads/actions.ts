@@ -2,6 +2,7 @@
 
 import { fetchApi } from '@/lib/api/client';
 import { revalidatePath } from 'next/cache';
+import { toActionResult } from '@/lib/api/action-result';
 
 export async function getLeadsAction(query: string) {
   return fetchApi<any>(`/leads?${query}`);
@@ -154,10 +155,13 @@ export async function bookDemoAction(
     };
   }
 
-  const res = await fetchApi<any>(`/demos`, {
+  // A refusal is returned, not thrown: thrown out of a Server Action, its message is replaced in production
+  // by a generic "Server Components render" text, so "Cannot book demo session in the past" never reached the user.
+  const res = await toActionResult(() => fetchApi<any>(`/demos`, {
     method: 'POST',
     body: JSON.stringify(body),
-  });
+  }));
+  if (!res.ok) return res;
 
   revalidatePath('/leads');
   if (leadId) {
@@ -228,12 +232,13 @@ export async function deleteStudentAction(id: string, reason: string, leadId: st
   }
 }
 
+/** Returns a refusal instead of throwing, so its message reaches the user in production (see toActionResult). */
 export async function saveStudentBundleAction(data: any) {
-  const res = await fetchApi<any>('/students/bundle', {
+  const res = await toActionResult(() => fetchApi<any>('/students/bundle', {
     method: 'POST',
     body: JSON.stringify(data),
-  });
-  if (data.leadId) revalidatePath(`/leads/${data.leadId}`);
+  }));
+  if (res.ok && data.leadId) revalidatePath(`/leads/${data.leadId}`);
   return res;
 }
 
