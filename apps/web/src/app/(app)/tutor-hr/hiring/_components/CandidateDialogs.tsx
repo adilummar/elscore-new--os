@@ -18,6 +18,8 @@ import { SlabRates, slabLabel } from './slab-display';
 import { MAX_EXPERIENCE_MONTHS } from '../../_components/experience';
 import { WeeklyHoursPicker } from '@/components/availability/WeeklyHoursPicker';
 import type { DayNumber } from '../../../mentoring/tutor-availability';
+import { SubjectGradePicker } from '../../_components/SubjectGradePicker';
+import { initialSubjectGrades } from '../../_components/grade-ladder';
 
 type Common = { isOpen: boolean; onClose: () => void; onDone: (msg?: string) => void };
 
@@ -233,8 +235,7 @@ export function DetailsDialog({ lead, ...c }: Common & { lead: any }) {
     setF({
       name: lead.name ?? '',
       motherTongueId: lead.motherTongueId ?? '',
-      subjectIds: lead.subjects?.map((x: any) => x.subjectId) ?? [],
-      gradeIds: lead.grades?.map((x: any) => x.gradeId) ?? [],
+      subjectGrades: initialSubjectGrades(lead),
       languageIds: lead.languages?.map((x: any) => x.languageId) ?? [],
       curriculumIds: lead.curricula?.map((x: any) => x.curriculumId) ?? [],
       online: lead.onlineTeachingExperience ?? '',
@@ -253,7 +254,8 @@ export function DetailsDialog({ lead, ...c }: Common & { lead: any }) {
 
   const submit = () => {
     const body: any = {
-      subjectIds: f.subjectIds, gradeIds: f.gradeIds, languageIds: f.languageIds, curriculumIds: f.curriculumIds,
+      // Grades per subject; the API sets the subject and grade lists from it.
+      subjectGrades: f.subjectGrades, languageIds: f.languageIds, curriculumIds: f.curriculumIds,
     };
     if (f.name?.trim()) body.name = f.name.trim();
     if (f.motherTongueId) body.motherTongueId = f.motherTongueId;
@@ -294,8 +296,7 @@ export function DetailsDialog({ lead, ...c }: Common & { lead: any }) {
           </Field>
           <Field label="Additional phone" htmlFor="d-ph"><Input id="d-ph" maxLength={30} value={f.additionalPhone ?? ''} onChange={(e) => set('additionalPhone', e.target.value)} /></Field>
         </div>
-        <MultiPick label="Subjects" items={refs.subjects} value={f.subjectIds ?? []} onChange={(v) => set('subjectIds', v)} empty="No subjects available." />
-        <MultiPick label="Grades" items={refs.grades} value={f.gradeIds ?? []} onChange={(v) => set('gradeIds', v)} empty="No grades available." />
+        <SubjectGradePicker subjects={refs.subjects} grades={refs.grades} value={f.subjectGrades ?? []} onChange={(v) => set('subjectGrades', v)} />
         <MultiPick label="Curricula" items={refs.curricula} value={f.curriculumIds ?? []} onChange={(v) => set('curriculumIds', v)} empty="No curricula available." />
         <MultiPick label="Communication languages" items={refs.languages} value={f.languageIds ?? []} onChange={(v) => set('languageIds', v)} empty="Languages are not available to your role." />
         <fieldset>

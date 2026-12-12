@@ -872,6 +872,7 @@ model Subject {
   demoSessions           DemoSession[]
   TutorSalarySlabSubject TutorSalarySlabSubject[]
   TutorLeadSubject       TutorLeadSubject[]
+  TutorLeadSubjectGrade  TutorLeadSubjectGrade[]
   ExceptionalSubjectRate ExceptionalSubjectRate[]
   QuotationLineItem      QuotationLineItem[]
 
@@ -897,6 +898,7 @@ model Grade {
   TutorSalarySlabGrade TutorSalarySlabGrade[]
   TutorSalarySlabRate  TutorSalarySlabRate[]
   TutorLeadGrade       TutorLeadGrade[]
+  TutorLeadSubjectGrade TutorLeadSubjectGrade[]
   exceptionalRates     ExceptionalSubjectRate[]
 
   @@map("grades")
@@ -2857,6 +2859,8 @@ model TutorLead {
 
   subjects         TutorLeadSubject[]
   grades           TutorLeadGrade[]
+  /// Grades per subject, as picked in Hiring. `subjects` and `grades` are kept as their union.
+  subjectGrades    TutorLeadSubjectGrade[]
   languages        TutorLeadLanguage[]
   availability     TutorLeadAvailability[]
   stageHistory     TutorLeadStageHistory[]
@@ -2895,6 +2899,21 @@ model TutorLeadGrade {
   @@id([tutorLeadId, gradeId])
   @@map("tutor_lead_grades")
 }
+/// The grades a tutor candidate teaches for one subject (e.g. Mathematics: KG to Grade 8).
+model TutorLeadSubjectGrade {
+  tutorLeadId String @map("tutor_lead_id")
+  subjectId   String @map("subject_id")
+  gradeId     String @map("grade_id")
+
+  tutorLead TutorLead @relation(fields: [tutorLeadId], references: [id], onDelete: Cascade)
+  subject   Subject   @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  grade     Grade     @relation(fields: [gradeId], references: [id], onDelete: Restrict)
+
+  @@id([tutorLeadId, subjectId, gradeId])
+  @@index([subjectId, gradeId])
+  @@map("tutor_lead_subject_grades")
+}
+
 
 model TutorLeadLanguage {
   tutorLeadId String @map("tutor_lead_id")

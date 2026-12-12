@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 
-import { HiringCandidateService } from './hiring-candidate.service';
+import { HiringCandidateService, subjectGradePairs } from './hiring-candidate.service';
 
 const baseLead = {
   id: 'lead-1', businessId: 'TL-0001', firstName: 'A', lastName: 'B', createdByUserId: 'owner', assignedToUserId: 'owner',
@@ -27,6 +27,13 @@ function build(opts: {
     tutorLeadStatusHistory: { create: jest.fn() },
     tutorTrainingEnrolment: { upsert: jest.fn() },
     tutorLeadCall: { create: jest.fn().mockResolvedValue({ id: 'call-1' }) },
+    tutorLeadSubject: { deleteMany: jest.fn(), createMany: jest.fn() },
+    tutorLeadGrade: { deleteMany: jest.fn(), createMany: jest.fn() },
+    tutorLeadSubjectGrade: {
+      findMany: jest.fn().mockResolvedValue([{ subjectId: 'math', gradeId: 'g1' }]),
+      deleteMany: jest.fn(),
+      createMany: jest.fn(),
+    },
     tutorLeadAvailability: {
       findMany: jest.fn().mockResolvedValue([]),
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
@@ -261,6 +268,28 @@ describe('HiringCandidateService', () => {
       const { svc } = build({ participant: 1 });
       await expect(svc.updateDetails('lead-1', { remarks: 'x' }, 'assigned')).resolves.toBeDefined();
     });
+    it('saves grades per subject and keeps the subject and grade lists as their union', async () => {
+      const { svc, tx } = build();
+      await svc.updateDetails('lead-1', {
+        subjectIds: ['ignored'], gradeIds: ['ignored'],
+        subjectGrades: [{ subjectId: 'math', gradeIds: ['kg', 'g1', 'g2'] }, { subjectId: 'eng', gradeIds: ['g1', 'g5'] }],
+      }, 'owner');
+      expect(tx.tutorLeadSubject.createMany.mock.calls[0][0].data.map((r: any) => r.subjectId)).toEqual(['math', 'eng']);
+      expect(tx.tutorLeadGrade.createMany.mock.calls[0][0].data.map((r: any) => r.gradeId)).toEqual(['kg', 'g1', 'g2', 'g5']);
+      expect(tx.tutorLeadSubjectGrade.deleteMany).toHaveBeenCalledWith({ where: { tutorLeadId: 'lead-1' } });
+      expect(tx.tutorLeadSubjectGrade.createMany.mock.calls[0][0].data).toEqual([
+        { tutorLeadId: 'lead-1', subjectId: 'math', gradeId: 'kg' },
+        { tutorLeadId: 'lead-1', subjectId: 'math', gradeId: 'g1' },
+        { tutorLeadId: 'lead-1', subjectId: 'math', gradeId: 'g2' },
+        { tutorLeadId: 'lead-1', subjectId: 'eng', gradeId: 'g1' },
+        { tutorLeadId: 'lead-1', subjectId: 'eng', gradeId: 'g5' },
+      ]);
+    });
+    it('leaves grades per subject alone when the save does not send them', async () => {
+      const { svc, tx } = build();
+      await svc.updateDetails('lead-1', { remarks: 'x' }, 'owner');
+      expect(tx.tutorLeadSubjectGrade.deleteMany).not.toHaveBeenCalled();
+    });
     it('updating details never changes the stage', async () => {
       const { svc, tx } = build();
       await svc.updateDetails('lead-1', { remarks: 'x', onlineTeachingExperience: 2 }, 'owner');
@@ -282,6 +311,14 @@ describe('HiringCandidateService', () => {
       await expect(
         svc.logCall('lead-1', { status: 'ATTENDED', calledAt: '2026-11-16T10:00:00Z', followUpAt: '2026-11-16T09:00:00Z' }, 'u'),
       ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+});
+
+describe('subjectGradePairs', () => {
+  it('drops repeats and allows a subject with no grades yet', () => {
+    expect(subjectGradePairs([{ subjectId: 'a', gradeIds: ['1', '1'] }, { subjectId: 'b', gradeIds: [] }, { subjectId: 'a', gradeIds: ['2'] }])).toEqual({
+      subjectIds: ['a', 'b'], gradeIds: ['1', '2'], rows: [{ subjectId: 'a', gradeId: '1' }, { subjectId: 'a', gradeId: '2' }],
     });
   });
 });

@@ -21,6 +21,17 @@ import {
 import { DecisionBadge, Empty, ErrorNote, LeadStatusBadge, SkeletonRows, SlaBadge, StageBadge } from '../../_components/kit';
 import { cn } from '@/lib/utils';
 import { formatExperienceMonths } from '../../../_components/experience';
+import { describeGrades } from '../../../_components/grade-ladder';
+
+/** One line per subject with its grades, from the saved grades per subject (empty for older records without them). */
+function subjectGradeLines(lead: any): { subject: string; grades: string }[] {
+  const pairs: any[] = lead.subjectGrades ?? [];
+  if (!pairs.length) return [];
+  const subjects = new Map<string, string>();
+  for (const s of lead.subjects ?? []) subjects.set(s.subjectId, s.subject?.name ?? 'Subject');
+  for (const p of pairs) if (!subjects.has(p.subjectId)) subjects.set(p.subjectId, p.subject?.name ?? 'Subject');
+  return [...subjects].map(([id, subject]) => ({ subject, grades: describeGrades(pairs.filter((p) => p.subjectId === id).map((p) => p.grade).filter(Boolean)) }));
+}
 
 type Dlg = null | { kind: string; booking?: any };
 const TABS = ['Overview', 'Demos', 'Calls', 'Training', 'History'] as const;
@@ -147,8 +158,14 @@ export default function CandidateProfilePage() {
             <CardContent>
               <dl className="divide-y divide-slate-100">
                 <Row k="Mother tongue" v={lead.motherTongue?.name} />
-                <Row k="Subjects" v={lead.subjects.map((x: any) => x.subject?.name).join(', ')} />
-                <Row k="Grades" v={lead.grades.map((x: any) => x.grade?.name).join(', ')} />
+                {subjectGradeLines(lead).length > 0 ? (
+                  subjectGradeLines(lead).map((l) => <Row key={l.subject} k={l.subject} v={l.grades || 'No grades picked yet'} />)
+                ) : (
+                  <>
+                    <Row k="Subjects" v={lead.subjects.map((x: any) => x.subject?.name).join(', ')} />
+                    <Row k="Grades" v={lead.grades.map((x: any) => x.grade?.name).join(', ')} />
+                  </>
+                )}
                 <Row k="Curricula" v={lead.curricula.map((x: any) => x.curriculum?.name).join(', ')} />
                 <Row k="Languages" v={lead.languages.map((x: any) => x.language?.name).join(', ')} />
                 <Row k="Online experience" v={formatExperienceMonths(lead.onlineTeachingExperience)} />

@@ -51,6 +51,12 @@ export class AvailabilitySlotDto {
   @ApiProperty({ example: '20:00' }) @IsString() @Matches(HM) endTime!: string;
 }
 
+/** The grades a candidate teaches for one subject. An empty list is allowed (subject known, grades not yet). */
+export class SubjectGradesDto {
+  @ApiProperty() @IsUUID() subjectId!: string;
+  @ApiProperty({ type: [String] }) @IsArray() @IsUUID('all', { each: true }) gradeIds!: string[];
+}
+
 export class UpdateCandidateDetailsDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) name?: string;
   @ApiPropertyOptional() @IsOptional() @IsUUID() motherTongueId?: string;
@@ -71,6 +77,12 @@ export class UpdateCandidateDetailsDto {
   /** Available teaching time. Replaces the current slots; earlier slots are deactivated, not deleted. */
   @ApiPropertyOptional({ type: [AvailabilitySlotDto] })
   @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => AvailabilitySlotDto) availability?: AvailabilitySlotDto[];
+  /**
+   * Grades per subject. Replaces the candidate's subjects and grades: subjectIds and gradeIds are then set to these
+   * subjects and the union of their grades, and any subjectIds/gradeIds sent with it are ignored.
+   */
+  @ApiPropertyOptional({ type: [SubjectGradesDto] })
+  @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => SubjectGradesDto) subjectGrades?: SubjectGradesDto[];
 }
 
 export class SetCvReceivedDto {

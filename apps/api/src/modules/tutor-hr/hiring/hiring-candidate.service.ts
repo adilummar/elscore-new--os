@@ -59,6 +59,18 @@ const DETAIL_SCALARS = [
 
 export const DUPLICATE_CANDIDATE = 'DUPLICATE_CANDIDATE';
 
+/** Rows for tutor_lead_subject_grades, and the subject and grade lists kept as their union, in the order given. */
+export function subjectGradePairs(list: { subjectId: string; gradeIds: string[] }[]) {
+  const subjectIds = [...new Set(list.map((s) => s.subjectId))];
+  const rows: { subjectId: string; gradeId: string }[] = [];
+  const seen = new Set<string>();
+  for (const s of list) for (const gradeId of s.gradeIds) {
+    const key = `${s.subjectId}:${gradeId}`;
+    if (!seen.has(key)) (seen.add(key), rows.push({ subjectId: s.subjectId, gradeId }));
+  }
+  return { subjectIds, gradeIds: [...new Set(rows.map((r) => r.gradeId))], rows };
+}
+
 @Injectable()
 export class HiringCandidateService {
   constructor(
@@ -324,6 +336,7 @@ export class HiringCandidateService {
         motherTongue: true,
         subjects: { include: { subject: true } },
         grades: { include: { grade: true } },
+        subjectGrades: { include: { subject: true, grade: true } },
         languages: { include: { language: true } },
         curricula: { include: { curriculum: true } },
         availability: { where: { isActive: true }, orderBy: [{ dayOfWeek: 'asc' }, { startTime: 'asc' }] },
@@ -383,6 +396,11 @@ export class HiringCandidateService {
       data.detailsRespondedAt = respondedAt;
     }
     if (dto.availability) this.assertValidAvailability(dto.availability);
+    const pairs = dto.subjectGrades ? subjectGradePairs(dto.subjectGrades) : null;
+    if (pairs) {
+      dto.subjectIds = pairs.subjectIds;
+      dto.gradeIds = pairs.gradeIds;
+    }
 
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const updated = await tx.tutorLead.update({ where: { id }, data });
@@ -413,6 +431,13 @@ export class HiringCandidateService {
         after[key] = unique;
       };
       for (const k of ['subjectIds', 'gradeIds', 'languageIds', 'curriculumIds'] as const) await replace(k);
+      if (pairs) {
+        const previous = await tx.tutorLeadSubjectGrade.findMany({ where: { tutorLeadId: id } });
+        await tx.tutorLeadSubjectGrade.deleteMany({ where: { tutorLeadId: id } });
+        if (pairs.rows.length) await tx.tutorLeadSubjectGrade.createMany({ data: pairs.rows.map((r) => ({ tutorLeadId: id, ...r })) });
+        before.subjectGrades = previous.map((r: { subjectId: string; gradeId: string }) => `${r.subjectId}:${r.gradeId}`);
+        after.subjectGrades = pairs.rows.map((r) => `${r.subjectId}:${r.gradeId}`);
+      }
 
       if (dto.availability) {
         // History is kept: earlier slots are deactivated, never deleted. The audit row holds old/new.
