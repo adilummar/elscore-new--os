@@ -93,7 +93,7 @@ describe('Before Class', () => {
     const saved = { stage: 'BEFORE', version: 1, submittedAt: '2026-11-09T08:30:00Z', submittedBy: 'Mira Staff', checklist: { items: { reminderSent: true } } };
     const out = html(React.createElement(BeforePanel, { ...props(w({ top: { workflow: flow([step('BEFORE', 'COMPLETE'), step('AFTER', 'CURRENT'), step('TIMING', 'PENDING', false), step('VERIFICATION', 'PENDING', false)], [saved]) } })), evidence: null, onReschedule: noop }));
     expect(out).toMatch(/<input[^>]*checked=""/);
-    expect(out).toContain('Submitted by Mira Staff on 2026-11-09 08:30 UTC');
+    expect(out).toContain('Submitted by Mira Staff on 09/11/2026, 12:30 PM UAE (2:00 PM IST)');
     expect(out).toContain('>Continue</button>');
     expect(submissionNote({ ...saved, version: 3 })).toContain('corrected 2 times');
   });
@@ -209,7 +209,7 @@ describe('Actual Time', () => {
   it('shows the time inputs, reason, and explicit confirmation checkbox when actual time differed', () => {
     const ww = w({ class: { update }, top: { workflow: flow([], [], { mentorActual: { startMinute: 935, endMinute: 995, minutes: 60, reason: 'Checked the recording', by: 'Mira Staff', at: '2026-11-09T12:00:00Z' } }) } });
     const out = html(React.createElement(TimingPanel, props(ww)));
-    expect(out).toContain('type="time"');
+    expect(out).toContain('data-time12');
     expect(out).toContain('Reason for the difference');
     expect(out).toContain('I confirm that the actual class time differed');
     expect(out).toContain('Save correction &amp; Continue to Verification');

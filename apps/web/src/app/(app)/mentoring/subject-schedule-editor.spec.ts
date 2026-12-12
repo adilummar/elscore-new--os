@@ -129,7 +129,7 @@ describe('the subject schedule editor', () => {
     const b = { ...maths(), sessions: [day('Monday', 90, { start: '16:30', end: '18:00' }), day('Wednesday', 90)] };
     const t = text(render(handover(plan(a, b))));
     expect(t).toContain('Overlapping times');
-    expect(t).toContain('English (Monday, 16:00 to 17:00) overlaps Mathematics (Monday, 16:30 to 18:00)');
+    expect(t).toContain('English (Monday, 4:00 PM to 5:00 PM) overlaps Mathematics (Monday, 4:30 PM to 6:00 PM)');
     expect(t).toContain('You can still save.');
     expect(text(render(handover(plan(english(), maths()))))).not.toContain('Overlapping times');
   });

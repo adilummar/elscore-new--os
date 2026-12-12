@@ -27,11 +27,13 @@ import { ListSkeleton, Overlay, StatusChip, chipTone } from '../mentoring-ui';
 import { ComplaintDetailView, ComplaintForm, Call } from '../students/[id]/ComplaintsPanel';
 import { dayLabel } from '../timetable-view';
 import { pretty } from '../labels';
+import { fmtDateTime } from '@/lib/time';
 
 /** A category the list has no name for arrives as a code such as TUTOR_PUNCTUALITY; show it as words. */
 const categoryText = (label: string) => (/^[A-Z0-9_]+$/.test(label) && label.includes('_') ? pretty(label) : label);
 
-const when = (iso: string) => `${dayLabel(iso.slice(0, 10))}, ${iso.slice(11, 16)} UTC`;
+/** A moment in business time, 12-hour, with India time beside it. */
+const when = (iso: string | null | undefined) => (iso ? fmtDateTime(iso) : '');
 
 interface StudentOption {
   activationId: string;

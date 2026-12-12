@@ -16,6 +16,7 @@ import { hoursText, timeLabel } from './class-view';
 import { FOCUS, PANEL, StatusChip } from './mentoring-ui';
 import { mentoringApi } from './mentoring-client';
 import type { WorkspaceData } from './workspace-view';
+import { TimeInput12 } from '@/components/ui/TimeInput12';
 
 export type Run = (label: string, fn: () => Promise<unknown>, done: string, then?: () => void) => void;
 interface PanelProps { w: WorkspaceData; classKey: string; busy: boolean; canWork: boolean; run: Run; go: (id: StepId) => void }
@@ -345,11 +346,11 @@ export function TimingPanel({ w, classKey, busy, canWork, run, go }: PanelProps)
               <div className="grid gap-3 sm:grid-cols-3">
                 <label className="block text-sm">
                   <span className="mb-1 block font-medium text-slate-800">Actual start</span>
-                  <input type="time" className={FIELD} value={d.start} onChange={(e) => setD({ ...d, start: e.target.value })} />
+                  <TimeInput12 aria-label="Actual start" value={d.start} onChange={(e) => setD({ ...d, start: e.target.value })} />
                 </label>
                 <label className="block text-sm">
                   <span className="mb-1 block font-medium text-slate-800">Actual end</span>
-                  <input type="time" className={FIELD} value={d.end} onChange={(e) => setD({ ...d, end: e.target.value })} />
+                  <TimeInput12 aria-label="Actual end" value={d.end} onChange={(e) => setD({ ...d, end: e.target.value })} />
                 </label>
                 <div className="block text-sm">
                   <span className="mb-1 block font-medium text-slate-800">Scheduled reference</span>
@@ -478,8 +479,8 @@ export function RescheduleDialog({ w, classKey, open, onClose, onDone }: { w: Wo
         <p className="text-sm text-slate-700">Current time: {longDayLabel(w.class.date)}, {timeLabel(w.class)}. The original time stays on record. The tutor&apos;s availability and the student&apos;s other classes are checked, and the tutor is told.</p>
         <label className="block text-sm"><span className="mb-1 block font-medium text-slate-800">New date</span><input type="date" min={today} className={FIELD} value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} /></label>
         <div className="grid grid-cols-2 gap-3">
-          <label className="block text-sm"><span className="mb-1 block font-medium text-slate-800">New start</span><input type="time" className={FIELD} value={d.start} onChange={(e) => setD({ ...d, start: e.target.value })} /></label>
-          <label className="block text-sm"><span className="mb-1 block font-medium text-slate-800">New end</span><input type="time" className={FIELD} value={d.end} onChange={(e) => setD({ ...d, end: e.target.value })} /></label>
+          <label className="block text-sm"><span className="mb-1 block font-medium text-slate-800">New start</span><TimeInput12 aria-label="New start" value={d.start} onChange={(e) => setD({ ...d, start: e.target.value })} /></label>
+          <label className="block text-sm"><span className="mb-1 block font-medium text-slate-800">New end</span><TimeInput12 aria-label="New end" value={d.end} onChange={(e) => setD({ ...d, end: e.target.value })} /></label>
         </div>
         <label className="block text-sm"><span className="mb-1 block font-medium text-slate-800">Reason</span><textarea className={FIELD} rows={2} maxLength={1000} value={d.reason} onChange={(e) => setD({ ...d, reason: e.target.value })} /></label>
         <label className="flex items-start gap-2 text-sm text-slate-800"><input type="checkbox" className={BOX} checked={d.confirmed} onChange={(e) => setD({ ...d, confirmed: e.target.checked })} />I confirm this class should move to the new time.</label>

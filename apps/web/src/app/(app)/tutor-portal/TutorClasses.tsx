@@ -11,9 +11,11 @@ import { dayLabel, longDayLabel } from '../mentoring/timetable-view';
 
 import { ClassWorkspaceDrawer } from '../mentoring/ClassWorkspaceDrawer';
 import { tutorPortalApi } from './client';
+import { fmtDateTime } from '@/lib/time';
 
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500';
-const when = (iso: string) => `${dayLabel(iso.slice(0, 10))}, ${iso.slice(11, 16)} UTC`;
+/** A moment in business time, 12-hour, with India time beside it. */
+const when = (iso: string | null | undefined) => (iso ? fmtDateTime(iso) : '');
 const money = (n: number | null, currency: string | null) => (n === null ? 'No rate set' : `${currency ?? 'AED'} ${n.toFixed(2)}`);
 
 // ─── The update form ─────────────────────────────────────────────────────────────────────────────────────────────

@@ -25,6 +25,7 @@ import { ExamsPanel } from './ExamsPanel';
 import { LearningPlanPanel } from './LearningPlanPanel';
 import { MonthlyReviewPanel } from './MonthlyReviewPanel';
 import { TimetablePanel } from './TimetablePanel';
+import { DateTimeInput12 } from '@/components/ui/TimeInput12';
 
 type Panel = WorkspacePanel;
 
@@ -422,7 +423,7 @@ function HoldForm({ kind, counselors, mentorId, meId, onSubmit, onCancel }: any)
       <Input placeholder="Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
       <Input placeholder={kind === 'pause' ? 'Pending action' : 'Missing dependency'} value={detail} onChange={(e) => setDetail(e.target.value)} />
       <Select value={responsible} onChange={(e) => setResponsible(e.target.value)}>{people.map((p: any) => <option key={p.userId} value={p.userId}>{p.name}</option>)}</Select>
-      <input type="datetime-local" className="h-10 rounded-md border border-slate-300 px-3 text-sm" value={followUp} onChange={(e) => setFollowUp(e.target.value)} />
+      <DateTimeInput12 aria-label="Follow-up" value={followUp} onChange={(e) => setFollowUp(e.target.value)} />
       <div className="flex gap-2">
         <Button size="sm" disabled={!valid} onClick={() => onSubmit({ reason, [kind === 'pause' ? 'pendingAction' : 'dependency']: detail, responsibleUserId: responsible, followUpAt: new Date(followUp).toISOString() })}>
           {kind === 'pause' ? 'Pause workflow' : 'Mark blocked'}
@@ -465,7 +466,7 @@ function TaskPanel({ ws, stage, counselors, busy, run, showForm, setShowForm }: 
               <Input placeholder="Task title" value={title} onChange={(e) => setTitle(e.target.value)} />
               <Select value={assignee} onChange={(e) => setAssignee(e.target.value)}><option value="">Select counselor</option>{counselors.map((c: any) => <option key={c.userId} value={c.userId}>{c.name}</option>)}</Select>
               <Select value={priority} onChange={(e) => setPriority(e.target.value)}>{['LOW', 'MEDIUM', 'HIGH', 'URGENT'].map((p) => <option key={p} value={p}>{PRIORITY_LABELS[p]}</option>)}</Select>
-              <input type="datetime-local" className="h-10 rounded-md border border-slate-300 px-3 text-sm" value={due} onChange={(e) => setDue(e.target.value)} />
+              <DateTimeInput12 aria-label="Due" value={due} onChange={(e) => setDue(e.target.value)} />
               <Button size="sm" disabled={!title.trim() || !assignee} isLoading={busy}
                 onClick={() => run(async () => {
                   await mentoringApi('/mentoring/tasks', 'POST', { activationId: ws.activation.id, stageNumber: stage.number, title, assigneeUserId: assignee, priority, ...(due ? { dueAt: new Date(due).toISOString() } : {}) });

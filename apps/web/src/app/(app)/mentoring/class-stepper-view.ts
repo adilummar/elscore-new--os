@@ -6,6 +6,7 @@
 import { hoursText, timeLabel } from './class-view';
 import { tutorUpdateRows as tutorUpdateRowsOf } from './class-sections-view';
 import type { ActivityChoice, StageKey, StageStep, StageSubmission, WorkspaceData } from './workspace-view';
+import { fmtDateTime } from '@/lib/time';
 
 /** The step keys as they appear in the address (?tab=). */
 export type StepId = 'before' | 'after' | 'timing' | 'verification';
@@ -64,7 +65,7 @@ export const beforePayload = (ticked: boolean) => ({ items: { reminderSent: tick
 /** The submission says who recorded it and when. It is a statement, not proof the student received or read the reminder. */
 export function submissionNote(s: Pick<StageSubmission, 'submittedAt' | 'submittedBy' | 'version'> | null): string | null {
   if (!s) return null;
-  const at = `${s.submittedAt.slice(0, 10)} ${s.submittedAt.slice(11, 16)} UTC`;
+  const at = fmtDateTime(s.submittedAt);
   return `Submitted by ${s.submittedBy ?? 'a user'} on ${at}${s.version > 1 ? `, corrected ${s.version - 1} time${s.version > 2 ? 's' : ''}` : ''}.`;
 }
 
@@ -126,9 +127,9 @@ export function timeLines(w: Pick<WorkspaceData, 'class' | 'review' | 'workflow'
       label: 'Actual start and end, recorded by the Mentor',
       value: mentor ? (range(mentor.startMinute, mentor.endMinute) as string) : confirmed ? `${timeLabel(c)} (Followed schedule)` : 'Not recorded',
       note: mentor
-        ? `${mentor.by ?? 'The Mentor'}${mentor.at ? ` on ${mentor.at.slice(0, 16).replace('T', ' ')} UTC` : ''}. Reason: ${mentor.reason ?? 'not given'}`
+        ? `${mentor.by ?? 'The Mentor'}${mentor.at ? ` on ${fmtDateTime(mentor.at)}` : ''}. Reason: ${mentor.reason ?? 'not given'}`
         : confirmed
-        ? `Confirmed by ${confirmed.by ?? 'the Mentor'}${confirmed.at ? ` on ${confirmed.at.slice(0, 16).replace('T', ' ')} UTC` : ''}`
+        ? `Confirmed by ${confirmed.by ?? 'the Mentor'}${confirmed.at ? ` on ${fmtDateTime(confirmed.at)}` : ''}`
         : undefined,
       differs: !!mentor && shifted(mentor.startMinute, mentor.endMinute),
     },

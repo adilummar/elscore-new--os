@@ -104,7 +104,7 @@ describe('a message block', () => {
   it('records who confirmed sharing and says it is a record of what was said, not proof of reading', () => {
     const out = html(preview({ share: { id: 's1', text: 'x', preparedBy: 'Meera Thomas', preparedAt: '2026-11-09T09:00:00Z', copiedAt: '2026-11-09T09:01:00Z', confirmedAt: '2026-11-09T09:05:00Z', confirmedBy: 'Meera Thomas' } }));
     expect(out).toContain('Shared, confirmed');
-    expect(out).toContain('Recorded as shared by Meera Thomas on 2026-11-09 09:05 UTC');
+    expect(out).toContain('Recorded as shared by Meera Thomas on 09/11/2026, 1:05 PM UAE (2:35 PM IST)');
     expect(out).toContain('not proof that anyone read it');
     expect(out).not.toMatch(/\bdelivered\b/i);
   });

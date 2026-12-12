@@ -306,8 +306,15 @@ export function findConflicts(subjects: readonly SubjectSchedule[]): ScheduleCon
   return out;
 }
 
+/** "4:30 PM" for "16:30": times are shown on the 12-hour clock. */
+export function clock12(value: string): string {
+  const m = timeToMinutes(value);
+  const h = Math.floor(m / 60) % 24;
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m % 60).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
+}
+
 export function conflictMessage(c: ScheduleConflict): string {
-  return `${c.first.subjectName} (${c.first.label}, ${c.first.start} to ${c.first.end}) overlaps ${c.second.subjectName} (${c.second.label}, ${c.second.start} to ${c.second.end})`;
+  return `${c.first.subjectName} (${c.first.label}, ${clock12(c.first.start)} to ${clock12(c.first.end)}) overlaps ${c.second.subjectName} (${c.second.label}, ${clock12(c.second.start)} to ${clock12(c.second.end)})`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

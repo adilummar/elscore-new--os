@@ -13,13 +13,15 @@ import { mentoringApi } from '../../mentoring-client';
 import { VERIFIABLE, VerifyForm, VerifyInput, payloadOfVerify } from '../../VerifyForm';
 import { TUTOR_PAY_TEXT } from '../../workspace-view';
 import { addDays, dayLabel, longDayLabel } from '../../timetable-view';
+import { fmtDateTime } from '@/lib/time';
 
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-slate-50';
 const todayIso = () => {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 };
-const when = (iso: string) => `${dayLabel(iso.slice(0, 10))}, ${iso.slice(11, 16)} UTC`;
+/** A moment in business time, 12-hour, with India time beside it. */
+const when = (iso: string | null | undefined) => (iso ? fmtDateTime(iso) : '');
 
 // ─── One class ───────────────────────────────────────────────────────────────────────────────────────────────────
 interface CardProps {

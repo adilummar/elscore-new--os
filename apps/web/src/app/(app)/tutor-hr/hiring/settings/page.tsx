@@ -10,6 +10,7 @@ import { usePermissions } from '@/components/providers/AuthProvider';
 import { addAdSpend, createSource, getAllSources, getSchedule, setSchedule } from '../actions';
 import { fmtDateTime, todayLocal } from '../constants';
 import { ErrorNote, Field, NoAccess, PageHeader, textareaClass } from '../_components/kit';
+import { fmtClock } from '@/lib/time';
 
 const DAYS = [
   { v: 1, l: 'Mon' }, { v: 2, l: 'Tue' }, { v: 3, l: 'Wed' }, { v: 4, l: 'Thu' }, { v: 5, l: 'Fri' }, { v: 6, l: 'Sat' }, { v: 0, l: 'Sun' },
@@ -65,7 +66,7 @@ function SettingsInner() {
           </p>
           {sched?.current ? (
             <p className="text-sm text-slate-800">
-              Current: <Badge variant="success">{sched.current.startTime}–{sched.current.endTime}</Badge>{' '}
+              Current: <Badge variant="success">{fmtClock(sched.current.startTime)} to {fmtClock(sched.current.endTime)}</Badge>{' '}
               {sched.current.workingDays.map((d: number) => DAYS.find((x) => x.v === d)?.l).join(', ')} · {sched.current.timezone}
             </p>
           ) : <Badge variant="warning">Not configured</Badge>}

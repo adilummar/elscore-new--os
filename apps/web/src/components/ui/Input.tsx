@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
+import { DateTimeInput12, TimeInput12 } from './TimeInput12';
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   error?: string;
@@ -7,6 +8,9 @@ export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> 
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
   ({ className, error, ...props }, ref) => {
+    // Times are always entered on the 12-hour clock, whatever the computer's language settings.
+    if (props.type === 'time') return <TimeInput12 ref={ref} className={className} error={error} {...(props as any)} />;
+    if (props.type === 'datetime-local') return <DateTimeInput12 ref={ref} className={className} error={error} {...(props as any)} />;
     return (
       <div className="w-full">
         <input

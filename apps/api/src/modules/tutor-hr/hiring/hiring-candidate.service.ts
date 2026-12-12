@@ -36,6 +36,7 @@ import {
   UpdateCandidateDetailsDto,
 } from './hiring.dto';
 import { InvalidPhoneError, normalizePhone } from './phone.util';
+import { clock12 } from '../../mentoring/subject-schedule';
 
 /** Legacy `currentStage` values kept in sync so existing HR Tutor screens stay coherent. */
 const LEGACY_STAGE: Record<HiringStage, TutorLeadStageCode> = {
@@ -470,7 +471,7 @@ export class HiringCandidateService {
   private assertValidAvailability(slots: AvailabilitySlotDto[]) {
     const byDay = new Map<number, Array<[string, string]>>();
     for (const s of slots) {
-      if (s.endTime <= s.startTime) throw new BadRequestException(`Availability ${s.startTime}-${s.endTime} must end after it starts`);
+      if (s.endTime <= s.startTime) throw new BadRequestException(`Availability ${clock12(s.startTime)} to ${clock12(s.endTime)} must end after it starts`);
       byDay.set(s.dayOfWeek, [...(byDay.get(s.dayOfWeek) ?? []), [s.startTime, s.endTime]]);
     }
     for (const windows of byDay.values()) {

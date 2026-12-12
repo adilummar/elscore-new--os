@@ -20,7 +20,7 @@ describe('Class page: before-class reminder checkbox', () => {
   it('is ticked only when the share was confirmed, with who and when, and then cannot be ticked again', () => {
     const sent = reminderCheck(before(share({ copiedAt: 'x', confirmedAt: '2026-11-04T09:40:00Z', confirmedBy: 'Mira Mentor' })), true);
     expect(sent).toMatchObject({ status: 'SENT', label: 'Sent', done: true, canTick: false });
-    expect(sent.detail).toBe('Recorded as shared by Mira Mentor on 2026-11-04 09:40 UTC');
+    expect(sent.detail).toBe('Recorded as shared by Mira Mentor on 04/11/2026, 1:40 PM UAE (3:10 PM IST)');
   });
   it('stays unticked and not tickable for someone who may not act, whatever the state', () => {
     expect(reminderCheck(before(share()), false).canTick).toBe(false);

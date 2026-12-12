@@ -150,3 +150,11 @@ export function toBusinessLocalInput(ts: TimeInput): string {
   if (!d) return '';
   return d.toLocaleString('sv-SE', { timeZone: BUSINESS_TIMEZONE }).slice(0, 16).replace(' ', 'T');
 }
+
+/** A wall-clock time such as "17:00" or "17:00:00" on the 12-hour clock: "5:00 PM". Empty input gives "". */
+export function fmtClock(hhmm: string | null | undefined): string {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(hhmm ?? ''));
+  if (!m) return '';
+  const h = Number(m[1]) % 24;
+  return `${h % 12 === 0 ? 12 : h % 12}:${m[2]} ${h >= 12 ? 'PM' : 'AM'}`;
+}

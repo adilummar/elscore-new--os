@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
 import { Select } from "@/components/ui/Select";
 import { formatExperienceMonths } from '../../_components/experience';
+import { TimeInput12 } from '@/components/ui/TimeInput12';
 
 const STAGES = [
   { value: "LEAD", label: "Lead" },
@@ -494,11 +495,11 @@ export default function TutorLeadDetailPage() {
                       </div>
                       <div>
                         <label className="text-xs font-medium text-slate-600 mb-1 block">Start Time</label>
-                        <input type="time" className="w-full border border-slate-200 rounded px-2 py-1.5 text-sm" value={demoForm.startTime} onChange={e => setDemoForm(f => ({ ...f, startTime: e.target.value }))} />
+                        <TimeInput12 aria-label="Start time" value={demoForm.startTime} onChange={e => setDemoForm(f => ({ ...f, startTime: e.target.value }))} />
                       </div>
                       <div>
                         <label className="text-xs font-medium text-slate-600 mb-1 block">End Time</label>
-                        <input type="time" className="w-full border border-slate-200 rounded px-2 py-1.5 text-sm" value={demoForm.endTime} onChange={e => setDemoForm(f => ({ ...f, endTime: e.target.value }))} />
+                        <TimeInput12 aria-label="End time" value={demoForm.endTime} onChange={e => setDemoForm(f => ({ ...f, endTime: e.target.value }))} />
                       </div>
                     </div>
                   )}

@@ -19,9 +19,11 @@ import { ClassStepper } from './ClassStepper';
 import { AfterPanel, BeforePanel, RescheduleDialog, TimingPanel, VerificationPanel } from './ClassStagePanels';
 import { STEP_LABELS, StepId, openingStep, stepViews } from './class-stepper-view';
 import { call } from './workspace-api';
+import { fmtDateTime } from '@/lib/time';
 
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-slate-50';
-const when = (iso: string | null) => (iso ? `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC` : '');
+/** A moment in business time, 12-hour, with India time beside it. */
+const when = (iso: string | null | undefined) => (iso ? fmtDateTime(iso) : '');
 type Tab = 'before' | 'after' | 'timing' | 'review';
 /** The Mentor class page has four tabs. The address calls the verification tab "verification"; inside it is "review". */
 const tabOf = (v: string | undefined): Tab => (v === 'after' || v === 'timing' ? v : v === 'verification' || v === 'review' ? 'review' : 'before');

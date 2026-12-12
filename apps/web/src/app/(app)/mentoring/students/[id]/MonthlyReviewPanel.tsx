@@ -12,9 +12,11 @@ import {
   actualProblems, dayAfter, draftOfActual, draftOfGoal, draftOfNextPlan, emptyGoalDraft, goalProblems, nextPlanProblems, payloadOfActual, payloadOfGoal, percentLabel, resultLabel, tallyText, timeLabel,
 } from '../../review-view';
 import { dayLabel, longDayLabel } from '../../timetable-view';
+import { fmtDateTime } from '@/lib/time';
 
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-slate-50';
-const when = (iso: string) => `${dayLabel(iso.slice(0, 10))}, ${iso.slice(11, 16)} UTC`;
+/** A moment in business time, 12-hour, with India time beside it. */
+const when = (iso: string | null | undefined) => (iso ? fmtDateTime(iso) : '');
 const Section = ({ title, children, hint }: { title: string; children: React.ReactNode; hint?: string }) => (
   <section aria-label={title} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm" data-testid="review-section">
     <h3 className="text-base font-semibold text-slate-900">{title}</h3>

@@ -22,6 +22,7 @@ import { DecisionBadge, Empty, ErrorNote, LeadStatusBadge, SkeletonRows, SlaBadg
 import { cn } from '@/lib/utils';
 import { formatExperienceMonths } from '../../../_components/experience';
 import { describeGrades } from '../../../_components/grade-ladder';
+import { fmtClock } from '@/lib/time';
 
 /** One line per subject with its grades, from the saved grades per subject (empty for older records without them). */
 function subjectGradeLines(lead: any): { subject: string; grades: string }[] {
@@ -86,7 +87,7 @@ export default function CandidateProfilePage() {
   const uid = effectiveUser?.id;
   const canOverride = hasPermission('tutor_hiring.override');
   const canDecide = canStage && processing && lead.hiringStage === 'LIVE_DEMO_INTERVIEW' && lead.decision !== 'HIRED';
-  const hhmm = (t: string) => String(t).slice(11, 16);
+  const hhmm = (t: string) => fmtClock(String(t).slice(11, 16));
 
   return (
     <div className="space-y-5">
@@ -171,7 +172,7 @@ export default function CandidateProfilePage() {
                 <Row k="Online experience" v={formatExperienceMonths(lead.onlineTeachingExperience)} />
                 <Row k="Offline experience" v={formatExperienceMonths(lead.offlineTeachingExperience)} />
                 <Row k="Expected hourly rate" v={lead.expectedHourlyRate ?? ''} />
-                <Row k="Available teaching time" v={(lead.availability ?? []).map((a: any) => `${WEEKDAYS[a.dayOfWeek]} ${hhmm(a.startTime)}-${hhmm(a.endTime)}`).join(', ')} />
+                <Row k="Available teaching time" v={(lead.availability ?? []).map((a: any) => `${WEEKDAYS[a.dayOfWeek]} ${hhmm(a.startTime)} to ${hhmm(a.endTime)}`).join(', ')} />
                 <Row k="Email" v={lead.email} />
                 <Row k="Additional phone" v={lead.additionalPhone} />
                 <Row k="Response received" v={lead.detailsRespondedAt ? fmtDateTime(lead.detailsRespondedAt) : ''} />

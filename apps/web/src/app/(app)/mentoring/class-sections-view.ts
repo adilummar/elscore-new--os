@@ -4,6 +4,7 @@
  */
 import { activityLabel, hoursText, timeLabel } from './class-view';
 import { SHARE_STATE, WorkspaceData } from './workspace-view';
+import { fmtDateTime } from '@/lib/time';
 
 export interface CheckRow { key: string; label: string; done: boolean; detail: string }
 
@@ -19,7 +20,7 @@ export interface ReminderCheck { status: ReminderStatus; label: string; detail: 
 export function reminderCheck(w: Pick<WorkspaceData, 'class' | 'before'>, canAct: boolean): ReminderCheck {
   const share = w.before.message.share;
   if (w.class.status === 'CANCELLED') return { status: 'NOT_NEEDED', label: 'Not needed', detail: 'The class was cancelled', done: false, canTick: false, shareId: null };
-  if (share?.confirmedAt) return { status: 'SENT', label: 'Sent', detail: `Recorded as shared by ${share.confirmedBy ?? 'a user'} on ${share.confirmedAt.slice(0, 10)} ${share.confirmedAt.slice(11, 16)} UTC`, done: true, canTick: false, shareId: share.id };
+  if (share?.confirmedAt) return { status: 'SENT', label: 'Sent', detail: `Recorded as shared by ${share.confirmedBy ?? 'a user'} on ${fmtDateTime(share.confirmedAt)}`, done: true, canTick: false, shareId: share.id };
   if (share) return { status: 'PREPARED', label: 'Prepared, not sent', detail: share.copiedAt ? 'Copied, not yet recorded as shared' : 'Prepared, not copied', done: false, canTick: canAct, shareId: share.id };
   return { status: 'PENDING', label: 'Pending', detail: 'No reminder message has been prepared yet. Copy the message below first.', done: false, canTick: false, shareId: null };
 }
