@@ -13,7 +13,8 @@ interface Props {
 
 /**
  * Subjects, then the grades for each subject. Tap a grade to select every grade up to it; tap a selected grade to
- * remove it and the grades below it; tap the highest to remove just that one.
+ * remove it and the grades below it; tap the highest to remove just that one. Only school grades (KG to Grade 12) are
+ * offered; other levels from the grade list (O Level, A Level, IB) are not.
  */
 export function SubjectGradePicker({ subjects, grades, value, onChange }: Props) {
   const { ladder, other } = React.useMemo(() => splitGrades(grades), [grades]);
@@ -127,26 +128,24 @@ export function SubjectGradePicker({ subjects, grades, value, onChange }: Props)
                 </div>
               )}
 
-              {other.length > 0 && (
-                <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label={`${subject} other levels`}>
-                  <span className="mr-1 text-xs text-slate-500">Other levels:</span>
-                  {other.map((g) => {
-                    const on = gradeIds.includes(g.id);
-                    return (
-                      <button
-                        type="button"
-                        key={g.id}
-                        aria-pressed={on}
-                        aria-label={`${subject}: ${g.name}`}
-                        onClick={() => setGrades(subjectId, on ? gradesOf(subjectId).filter((x) => x !== g.id) : [...gradesOf(subjectId), g.id])}
-                        className={`h-8 rounded-full border px-3 text-xs font-medium ${on ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}
-                      >
+              {(() => {
+                // Only KG to Grade 12 are offered. Levels saved before (O Level, A Level, IB) are kept and can be removed.
+                const earlier = other.filter((g) => gradeIds.includes(g.id));
+                if (!earlier.length) return null;
+                return (
+                  <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-500">
+                    <span className="mr-1">Saved earlier:</span>
+                    {earlier.map((g) => (
+                      <span key={g.id} className="inline-flex items-center gap-1 rounded-full bg-slate-100 py-0.5 pl-2 pr-1 text-slate-700">
                         {g.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+                        <button type="button" aria-label={`Remove ${g.name} from ${subject}`} className="rounded-full p-0.5 hover:bg-slate-200" onClick={() => setGrades(subjectId, gradesOf(subjectId).filter((x) => x !== g.id))}>
+                          <X aria-hidden className="h-3 w-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                );
+              })()}
             </li>
           );
         })}

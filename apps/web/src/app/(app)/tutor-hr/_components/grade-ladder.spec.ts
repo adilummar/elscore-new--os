@@ -62,6 +62,16 @@ describe('grade ladder', () => {
 });
 
 describe('the subject and grade picker', () => {
+  it('offers only KG to Grade 12, and keeps a level saved earlier as a removable note', () => {
+    const m = renderToStaticMarkup(React.createElement(SubjectGradePicker, {
+      subjects: [{ id: 'm', name: 'Mathematics' }], grades, value: [{ subjectId: 'm', gradeIds: ['g5', 'g14'] }], onChange: () => undefined,
+    }));
+    expect(m).not.toContain('aria-label="Mathematics: O Level"');
+    expect(m).not.toContain('aria-label="Mathematics: A Level"');
+    expect(m).toContain('Saved earlier:');
+    expect(m).toContain('aria-label="Remove A Level from Mathematics"');
+  });
+
   it('shows each picked subject with its own grade row and summary', () => {
     const m = renderToStaticMarkup(React.createElement(SubjectGradePicker, {
       subjects: [{ id: 'm', name: 'Mathematics' }, { id: 'e', name: 'English' }, { id: 'p', name: 'Physics' }],
@@ -73,7 +83,8 @@ describe('the subject and grade picker', () => {
     expect(t).toContain('Kindergarten to Grade 8');
     expect(t).toContain('No grades picked yet');
     expect(t).toContain('All grades');
-    expect(t).toContain('Other levels:');
+    expect(t).not.toContain('O Level');
+    expect(t).not.toContain('IB MYP');
     expect(m).toContain('aria-label="Mathematics: Grade 8"');
     expect(m).toContain('aria-label="English grades"');
     expect(m).not.toContain('aria-label="Physics grades"');
