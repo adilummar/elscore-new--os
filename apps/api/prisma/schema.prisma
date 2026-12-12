@@ -382,6 +382,10 @@ model User {
   tutorLeadsAssigned     TutorLead[]                @relation("TutorLeadAssignee")
   tutorLeadStagesChanged TutorLeadStageHistory[]    @relation("StageChangedBy")
   tutorLeadCalls         TutorLeadCall[]            @relation("TutorLeadCalledBy")
+  tutorFollowUpsAssigned  TutorLeadFollowUp[]        @relation("TutorFollowUpAssignee")
+  tutorFollowUpsCreated   TutorLeadFollowUp[]        @relation("TutorFollowUpCreator")
+  tutorFollowUpsCompleted TutorLeadFollowUp[]        @relation("TutorFollowUpCompleter")
+  tutorFollowUpChanges    TutorLeadFollowUpHistory[] @relation("TutorFollowUpChangedBy")
   tutorLeadDemos         TutorLeadDemo[]            @relation("TutorLeadDemoRecordedBy")
   tutorTrainingsCreated  TutorLeadTrainingSession[] @relation("TutorTrainingCreatedBy")
   tutorTrainingsUpdated  TutorLeadTrainingSession[] @relation("TutorTrainingUpdatedBy")
@@ -2865,6 +2869,7 @@ model TutorLead {
   availability     TutorLeadAvailability[]
   stageHistory     TutorLeadStageHistory[]
   calls            TutorLeadCall[]
+  followUps        TutorLeadFollowUp[]
   demos            TutorLeadDemo[]
   trainingSessions TutorLeadTrainingSession[]
 
@@ -3041,6 +3046,61 @@ enum TutorHiringDecision {
   REJECTED
   NOT_INTERESTED
   NO_RESPONSE
+}
+
+enum TutorFollowUpStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+/// A planned contact with a tutor candidate (Hiring), like Sales follow-ups.
+/// Overdue is derived: SCHEDULED with scheduledAt in the past.
+model TutorLeadFollowUp {
+  id                String              @id @default(uuid())
+  tutorLeadId       String              @map("tutor_lead_id")
+  assignedToUserId  String              @map("assigned_to_user_id")
+  createdByUserId   String              @map("created_by_user_id")
+  scheduledAt       DateTime            @map("scheduled_at")
+  /// What the follow-up is for, written when it is planned.
+  purpose           String?
+  status            TutorFollowUpStatus @default(SCHEDULED)
+  /// What happened, written when it is completed (or why it was cancelled).
+  outcome           String?
+  completedAt       DateTime?           @map("completed_at")
+  completedByUserId String?             @map("completed_by_user_id")
+  /// Set when the due reminder notification is written; cleared on reschedule.
+  reminderSentAt    DateTime?           @map("reminder_sent_at")
+  createdAt         DateTime            @default(now()) @map("created_at")
+  updatedAt         DateTime            @updatedAt @map("updated_at")
+
+  tutorLead   TutorLead                  @relation(fields: [tutorLeadId], references: [id], onDelete: Cascade)
+  assignedTo  User                       @relation("TutorFollowUpAssignee", fields: [assignedToUserId], references: [id], onDelete: Restrict)
+  createdBy   User                       @relation("TutorFollowUpCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  completedBy User?                      @relation("TutorFollowUpCompleter", fields: [completedByUserId], references: [id], onDelete: Restrict)
+  history     TutorLeadFollowUpHistory[]
+
+  @@index([tutorLeadId, status])
+  @@index([status, scheduledAt])
+  @@index([assignedToUserId, status, scheduledAt])
+  @@map("tutor_lead_follow_ups")
+}
+
+/// Reschedule trail of a TutorLeadFollowUp.
+model TutorLeadFollowUpHistory {
+  id                  String   @id @default(uuid())
+  followUpId          String   @map("follow_up_id")
+  previousScheduledAt DateTime @map("previous_scheduled_at")
+  newScheduledAt      DateTime @map("new_scheduled_at")
+  reason              String
+  changedByUserId     String   @map("changed_by_user_id")
+  changedAt           DateTime @default(now()) @map("changed_at")
+
+  followUp  TutorLeadFollowUp @relation(fields: [followUpId], references: [id], onDelete: Cascade)
+  changedBy User              @relation("TutorFollowUpChangedBy", fields: [changedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([followUpId])
+  @@map("tutor_lead_follow_up_history")
 }
 
 enum TutorCallStatus {

@@ -12,6 +12,7 @@ import {
 import {
   CALL_STATUSES, DECISIONS, DECISIONS_WITH_REMARKS, DEFAULT_MOTHER_TONGUE, LEAD_STATUSES, MANUAL_STAGES, STAGES,
   fromLocalInput, labelOf, remarksRequired, toLocalInput, todayLocal,
+  fmtDateTime,
 } from '../constants';
 import { ActionDialog, ErrorNote, Field, runAction, textareaClass } from './kit';
 import { SlabRates, slabLabel } from './slab-display';
@@ -52,7 +53,7 @@ export function CallDialog({ id, ...c }: Common & { id: string }) {
       onSubmit={() => exec(logCall(id, {
         status, calledAt: fromLocalInput(calledAt), remarks: remarks.trim() || undefined,
         followUpAt: followUp ? fromLocalInput(followUp) : undefined,
-      }), 'Call logged')}>
+      }), (r: any) => (r?.followUp ? `Call logged. Follow-up added for ${fmtDateTime(r.followUp.scheduledAt)}` : 'Call logged'))}>
       <Field label="Outcome" required>
         <Select value={status} onChange={(e) => setStatus(e.target.value)}>
           {CALL_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
@@ -60,7 +61,7 @@ export function CallDialog({ id, ...c }: Common & { id: string }) {
       </Field>
       <Field label="Called at" required><Input type="datetime-local" required max={toLocalInput()} value={calledAt} onChange={(e) => setCalledAt(e.target.value)} /></Field>
       <Field label="Remarks"><textarea rows={3} maxLength={2000} className={textareaClass} value={remarks} onChange={(e) => setRemarks(e.target.value)} /></Field>
-      <Field label="Follow-up" hint="Optional reminder date and time."><Input type="datetime-local" value={followUp} onChange={(e) => setFollowUp(e.target.value)} /></Field>
+      <Field label="Follow-up" hint="Optional. Adds a follow-up for you, with a reminder when it is due."><Input type="datetime-local" value={followUp} onChange={(e) => setFollowUp(e.target.value)} /></Field>
     </ActionDialog>
   );
 }

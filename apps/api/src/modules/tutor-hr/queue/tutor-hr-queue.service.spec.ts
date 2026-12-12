@@ -117,6 +117,16 @@ describe('TutorHrQueueService', () => {
     expect(runScan).toHaveBeenCalledTimes(1);
   });
 
+  it('sends due follow-up reminders in the same scan', async () => {
+    const fake = fakeBullMq();
+    const notifyDue = jest.fn().mockResolvedValue({ reminded: 3 });
+    const svc = new TutorHrQueueService(configFrom({ APP_ENV: 'staging' }), escalation, fake.classes, { notifyDue } as never);
+    await svc.onApplicationBootstrap();
+    runScan.mockResolvedValue({ scanned: 1 });
+    await expect(fake.workers[0].processor({ id: '1', name: JOBS.TUTOR_EVALUATION_OVERDUE_SCAN, attemptsMade: 0 })).resolves.toEqual({ scanned: 1, followUpReminders: 3 });
+    expect(notifyDue).toHaveBeenCalledTimes(1);
+  });
+
   it('does not throw from bootstrap when Redis is unavailable', async () => {
     const fake = fakeBullMq();
     const Base = fake.classes.Queue as any;

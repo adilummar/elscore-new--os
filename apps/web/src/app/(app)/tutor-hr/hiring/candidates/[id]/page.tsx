@@ -8,7 +8,9 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { useAuth, usePermissions } from '@/components/providers/AuthProvider';
-import { getCandidate, getCandidateDemos } from '../../actions';
+import { getCandidate, getCandidateDemos, getCandidateFollowUps } from '../../actions';
+import { FollowUpAction, FollowUpActionDialogs, FollowUpItem, ScheduleFollowUpDialog } from '../../_components/FollowUps';
+import { followUpDue } from '../../follow-up-view';
 import { getTrainee } from '../../../training/actions';
 import { ATTENDANCE, ATTENDANCE_VARIANT, TRAINEE_STAGE } from '../../../training/constants';
 import {
@@ -35,7 +37,7 @@ function subjectGradeLines(lead: any): { subject: string; grades: string }[] {
 }
 
 type Dlg = null | { kind: string; booking?: any };
-const TABS = ['Overview', 'Demos', 'Calls', 'Training', 'History'] as const;
+const TABS = ['Overview', 'Follow-ups', 'Demos', 'Calls', 'Training', 'History'] as const;
 const actionLabel = (a: string) => a.replace(/^TUTOR_/, '').replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 
 function Row({ k, v }: { k: string; v: React.ReactNode }) {
@@ -58,9 +60,12 @@ export default function CandidateProfilePage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [tab, setTab] = useState<(typeof TABS)[number]>('Overview');
   const [dlg, setDlg] = useState<Dlg>(null);
+  const [followUps, setFollowUps] = useState<any[]>([]);
+  const [fuAction, setFuAction] = useState<{ kind: FollowUpAction; f: any } | null>(null);
 
   const load = useCallback(async () => {
-    const [a, b, t] = await Promise.all([getCandidate(id), getCandidateDemos(id), getTrainee(id)]);
+    const [a, b, t, f] = await Promise.all([getCandidate(id), getCandidateDemos(id), getTrainee(id), getCandidateFollowUps(id)]);
+    if (f.ok) setFollowUps(f.data);
     // Training is optional context: staff without tutor_training.read simply see no Training data.
     setTraining(t.ok ? t.data : null);
     if (a.ok) { setLead(a.data); setError(null); } else setError(a.message);
@@ -88,6 +93,10 @@ export default function CandidateProfilePage() {
   const canOverride = hasPermission('tutor_hiring.override');
   const canDecide = canStage && processing && lead.hiringStage === 'LIVE_DEMO_INTERVIEW' && lead.decision !== 'HIRED';
   const hhmm = (t: string) => fmtClock(String(t).slice(11, 16));
+  const named = followUps.map((f) => ({ ...f, candidateName: lead.name ?? lead.businessId }));
+  const openFollowUps = named.filter((f) => f.status === 'SCHEDULED').sort((x, y) => +new Date(x.scheduledAt) - +new Date(y.scheduledAt));
+  const nextFollowUp = openFollowUps[0];
+  const nextDue = nextFollowUp ? followUpDue(nextFollowUp) : null;
 
   return (
     <div className="space-y-5">
@@ -118,6 +127,7 @@ export default function CandidateProfilePage() {
 
       <div className="flex flex-wrap gap-2">
         {canUpdate && <Button variant="outline" onClick={() => setDlg({ kind: 'call' })}>Log call</Button>}
+        {canUpdate && <Button variant="outline" onClick={() => setDlg({ kind: 'followUp' })}>Add follow-up</Button>}
         {hasPermission('tutor_lead.create') && <Button variant="outline" onClick={() => setDlg({ kind: 'enquiry' })}>Add enquiry</Button>}
         {canUpdate && <Button variant="outline" onClick={() => setDlg({ kind: 'details' })}>Edit details</Button>}
         {canUpdate && stageIdx >= 2 && <Button variant="outline" onClick={() => setDlg({ kind: 'cv' })}>{lead.cvReceivedAt ? 'Edit CV received time' : 'Record CV received'}</Button>}
@@ -140,6 +150,22 @@ export default function CandidateProfilePage() {
         </div>
       )}
 
+      {nextFollowUp && (
+        <div role="status" className={cn('flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm',
+          nextDue === 'OVERDUE' ? 'border-red-200 bg-red-50 text-red-800' : nextDue === 'TODAY' ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-slate-200 bg-white text-slate-700')}>
+          <span>
+            {nextDue === 'OVERDUE' ? 'Follow-up overdue since ' : 'Next follow-up: '}<span className="font-medium">{fmtDateTime(nextFollowUp.scheduledAt)}</span>
+            {nextFollowUp.purpose ? ` · ${nextFollowUp.purpose}` : ''}
+            {openFollowUps.length > 1 ? ` · ${openFollowUps.length - 1} more open` : ''}
+          </span>
+          {canUpdate && (
+            <span className="flex gap-2">
+              <Button size="sm" onClick={() => setFuAction({ kind: 'complete', f: nextFollowUp })}>Complete</Button>
+              <Button size="sm" variant="outline" onClick={() => setFuAction({ kind: 'reschedule', f: nextFollowUp })}>Reschedule</Button>
+            </span>
+          )}
+        </div>
+      )}
       {notice && <div role="status" className="rounded-md border border-brand-200 bg-brand-50 px-3 py-2 text-sm text-brand-800">{notice}</div>}
       <ErrorNote message={error} />
 
@@ -147,7 +173,7 @@ export default function CandidateProfilePage() {
         {TABS.map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
             className={cn('px-4 h-10 text-sm font-medium border-b-2 -mb-px whitespace-nowrap', tab === t ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-600 hover:text-slate-900')}>
-            {t}{t === 'Calls' ? ` (${lead.calls.length})` : t === 'Demos' ? ` (${demos.length})` : ''}
+            {t}{t === 'Calls' ? ` (${lead.calls.length})` : t === 'Demos' ? ` (${demos.length})` : t === 'Follow-ups' && openFollowUps.length ? ` (${openFollowUps.length} open)` : ''}
           </button>
         ))}
       </div>
@@ -321,6 +347,21 @@ export default function CandidateProfilePage() {
         </Card>
       )}
 
+      {tab === 'Follow-ups' && (
+        <Card>
+          {named.length === 0 ? (
+            <Empty title="No follow-ups yet" hint="Add one to get a reminder when it is time to contact this candidate."
+              action={canUpdate && <Button size="sm" onClick={() => setDlg({ kind: 'followUp' })}>Add follow-up</Button>} />
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {[...openFollowUps, ...named.filter((f) => f.status !== 'SCHEDULED')].map((f) => (
+                <FollowUpItem key={f.id} f={f} canAct={canUpdate} onAction={(kind, x) => setFuAction({ kind, f: x })} />
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
+
       {tab === 'Calls' && (
         <Card>
           {lead.calls.length === 0 ? <Empty title="No calls logged" /> : (
@@ -397,6 +438,8 @@ export default function CandidateProfilePage() {
 
       <LeadStatusDialog id={id} current={lead.leadStatus ?? 'PROCESSING'} isOpen={dlg?.kind === 'leadStatus'} {...dialog} />
       <CallDialog id={id} isOpen={dlg?.kind === 'call'} {...dialog} />
+      <ScheduleFollowUpDialog leadId={id} candidate={lead.name ?? lead.businessId} currentUserId={uid} isOpen={dlg?.kind === 'followUp'} {...dialog} />
+      <FollowUpActionDialogs active={fuAction} currentUserId={uid} onClose={() => setFuAction(null)} onDone={done} />
       <EnquiryDialog id={id} isOpen={dlg?.kind === 'enquiry'} {...dialog} />
       <DetailsDialog lead={lead} isOpen={dlg?.kind === 'details'} {...dialog} />
       <CvDialog id={id} current={lead.cvReceivedAt} isOpen={dlg?.kind === 'cv'} {...dialog} />

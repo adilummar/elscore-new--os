@@ -94,3 +94,16 @@ export const submitEvaluation = (id: string, data: any) =>
 export const setSchedule = (data: any) => run(() => fetchApi<any>(`${H}/schedule`, post(data)));
 export const createSource = (name: string) => run(() => fetchApi<any>(`${H}/sources`, post({ name })));
 export const addAdSpend = (data: any) => run(() => fetchApi<any>(`${H}/reports/ad-spend`, post(data)));
+
+// ── Follow-ups ──
+export const listFollowUps = (qs: string) => run(() => fetchApi<any>(`${H}/follow-ups?${qs}`));
+export const getFollowUpSummary = (qs = '') => run(() => fetchApi<any>(`${H}/follow-ups/summary?${qs}`));
+export const getCandidateFollowUps = (id: string) => run(() => fetchApi<any[]>(`${H}/candidates/${id}/follow-ups`));
+export const scheduleFollowUp = (id: string, data: { scheduledAt: string; purpose?: string; assignedToUserId?: string }) =>
+  run(() => fetchApi<any>(`${H}/candidates/${id}/follow-ups`, post(data)));
+export const completeFollowUp = (id: string, data: { outcome: string; nextFollowUpAt?: string; nextPurpose?: string }) =>
+  run(() => fetchApi<any>(`${H}/follow-ups/${id}/complete`, post(data)));
+export const rescheduleFollowUp = (id: string, data: { scheduledAt: string; reason: string; assignedToUserId?: string }) =>
+  run(() => fetchApi<any>(`${H}/follow-ups/${id}/reschedule`, post(data)));
+export const cancelFollowUp = (id: string, reason: string) =>
+  run(() => fetchApi<any>(`${H}/follow-ups/${id}/cancel`, post({ reason })));

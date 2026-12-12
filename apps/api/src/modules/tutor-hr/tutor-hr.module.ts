@@ -8,6 +8,8 @@ import { HiringDemoController } from './hiring/hiring-demo.controller';
 import { HiringCandidateService } from './hiring/hiring-candidate.service';
 import { HiringDemoService } from './hiring/hiring-demo.service';
 import { HiringEscalationService } from './hiring/hiring-escalation.service';
+import { HiringFollowUpController } from './hiring/hiring-follow-up.controller';
+import { HiringFollowUpService } from './hiring/hiring-follow-up.service';
 import { HiringEvaluationService } from './hiring/hiring-evaluation.service';
 import { HiringReportService } from './hiring/hiring-report.service';
 import { HiringScheduleService } from './hiring/hiring-schedule.service';
@@ -37,6 +39,7 @@ import { TUTOR_HR_BULLMQ, TutorHrQueueService } from './queue/tutor-hr-queue.ser
   controllers: [
     HiringCandidateController,
     HiringDemoController,
+    HiringFollowUpController,
     TrainingController,
     CoordinationController,
     TutorsController,
@@ -52,6 +55,7 @@ import { TUTOR_HR_BULLMQ, TutorHrQueueService } from './queue/tutor-hr-queue.ser
     HiringDemoService,
     HiringEvaluationService,
     HiringEscalationService,
+    HiringFollowUpService,
     HiringReportService,
     HiringScheduleService,
     TrainingService,

@@ -1,9 +1,10 @@
-import { Inject, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, Optional, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Job, Queue, Worker } from 'bullmq';
 
 import { JOBS, QUEUES } from '../../../common/queue/queue.constants';
 import { HiringEscalationService } from '../hiring/hiring-escalation.service';
+import { HiringFollowUpService } from '../hiring/hiring-follow-up.service';
 
 /** Injection token for the BullMQ classes, so tests can replace them without Redis. */
 export const TUTOR_HR_BULLMQ = Symbol('TUTOR_HR_BULLMQ');
@@ -61,6 +62,7 @@ export class TutorHrQueueService implements OnApplicationBootstrap, OnModuleDest
     private readonly config: ConfigService,
     private readonly escalation: HiringEscalationService,
     @Inject(TUTOR_HR_BULLMQ) private readonly bullmq: BullMqClasses,
+    @Optional() private readonly followUps?: HiringFollowUpService,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -107,6 +109,12 @@ export class TutorHrQueueService implements OnApplicationBootstrap, OnModuleDest
     this.logger.log(`Processing job ${job.id} [${job.name}] attempt ${job.attemptsMade + 1}`);
     const result = await this.escalation.runScan();
     this.logger.log(`Tutor evaluation scan: ${JSON.stringify(result)}`);
+    // The same five-minute scan sends due follow-up reminders.
+    if (this.followUps) {
+      const reminders = await this.followUps.notifyDue();
+      if (reminders.reminded) this.logger.log(`Tutor follow-up reminders: ${reminders.reminded}`);
+      return { ...(result as object), followUpReminders: reminders.reminded };
+    }
     return result;
   }
 

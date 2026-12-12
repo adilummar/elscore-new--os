@@ -59,7 +59,8 @@ function build(opts: {
     hasPermissions: jest.fn().mockImplementation((_u: string, perms: string[]) =>
       Promise.resolve(perms.includes('tutor_hiring.override') ? !!opts.override : !!opts.readAll)),
   };
-  return { svc: new HiringCandidateService(prisma, audit, ids, rbac), prisma, tx, audit };
+  const followUps: any = { createInTx: jest.fn().mockResolvedValue({ id: 'fu-1' }) };
+  return { svc: new HiringCandidateService(prisma, audit, ids, rbac, followUps), prisma, tx, audit, followUps };
 }
 
 describe('HiringCandidateService', () => {
@@ -305,6 +306,17 @@ describe('HiringCandidateService', () => {
       await svc.logCall('lead-1', { status: 'BUSY_CALL_LATER' }, 'u-a');
       await svc.logCall('lead-1', { status: 'ATTENDED', remarks: 'ok' }, 'u-b');
       expect(tx.tutorLeadCall.create.mock.calls.map((c: any) => c[0].data.callerUserId)).toEqual(['u-a', 'u-b']);
+    });
+    it('turns a follow-up time on a call into a follow-up for the caller', async () => {
+      const { svc, tx, followUps } = build();
+      tx.tutorLeadCall.create.mockResolvedValueOnce({ id: 'call-1', followUpAt: new Date('2026-11-17T10:00:00Z') });
+      const r: any = await svc.logCall('lead-1', { status: 'BUSY_CALL_LATER', calledAt: '2026-11-16T10:00:00Z', followUpAt: '2026-11-17T10:00:00Z', remarks: 'Call after 5' }, 'u-a');
+      expect(followUps.createInTx).toHaveBeenCalledWith(tx, {
+        tutorLeadId: 'lead-1', assignedToUserId: 'u-a', scheduledAt: new Date('2026-11-17T10:00:00Z'), purpose: 'After call: Call after 5',
+      }, 'u-a', 'CALL');
+      expect(r.followUp).toEqual({ id: 'fu-1' });
+      await svc.logCall('lead-1', { status: 'ATTENDED' }, 'u-a');
+      expect(followUps.createInTx).toHaveBeenCalledTimes(1);
     });
     it('rejects follow-up before the call', async () => {
       const { svc } = build();

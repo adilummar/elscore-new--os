@@ -11,6 +11,7 @@ export function HiringSubNav() {
   const items = [
     { name: 'Dashboard', href: '/tutor-hr/hiring', exact: true },
     { name: 'Candidates', href: '/tutor-hr/hiring/candidates' },
+    { name: 'Follow-ups', href: '/tutor-hr/hiring/follow-ups' },
     { name: 'Demos', href: '/tutor-hr/hiring/demos' },
     ...(hasPermission('tutor_hiring.report') ? [{ name: 'Reports', href: '/tutor-hr/hiring/reports' }] : []),
     ...(hasPermission('tutor_hiring.settings') ? [{ name: 'Settings', href: '/tutor-hr/hiring/settings' }] : []),

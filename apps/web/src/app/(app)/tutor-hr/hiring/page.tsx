@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { CalendarClock, ClipboardCheck, Plus, Users } from 'lucide-react';
+import { BellRing, CalendarClock, ClipboardCheck, Plus, Users } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { usePermissions } from '@/components/providers/AuthProvider';
-import { getDashboard } from './actions';
+import { getDashboard, getFollowUpSummary } from './actions';
 import { DECISIONS, STAGES, fmtDateTime } from './constants';
 import { Empty, ErrorNote, PageHeader, SkeletonRows, SlaBadge, StatCard } from './_components/kit';
 
@@ -18,9 +18,11 @@ export default function HiringDashboardPage() {
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [followUps, setFollowUps] = useState<any>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
+    getFollowUpSummary().then((f) => f.ok && setFollowUps(f.data));
     const r = await getDashboard();
     if (r.ok) { setData(r.data); setError(null); } else setError(r.message);
     setLoading(false);
@@ -42,6 +44,7 @@ export default function HiringDashboardPage() {
               <Link href="/tutor-hr/hiring/candidates/new"><Button><Plus className="w-4 h-4 mr-1.5" />Register lead</Button></Link>
             )}
             <Link href="/tutor-hr/hiring/candidates"><Button variant="outline"><Users className="w-4 h-4 mr-1.5" />Candidates</Button></Link>
+            <Link href="/tutor-hr/hiring/follow-ups"><Button variant="outline"><BellRing className="w-4 h-4 mr-1.5" />Follow-ups</Button></Link>
             <Link href="/tutor-hr/hiring/demos"><Button variant="outline"><CalendarClock className="w-4 h-4 mr-1.5" />Demo calendar</Button></Link>
           </>
         }
@@ -57,6 +60,14 @@ export default function HiringDashboardPage() {
               <StatCard key={s.value} label={s.label} value={count(data.pipeline, 'stage', s.value)} />
             ))}
           </section>
+
+          {followUps && (
+            <section aria-label="Your follow-ups" className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <Link href="/tutor-hr/hiring/follow-ups" className="block"><StatCard label="Your follow-ups overdue" value={followUps.overdue} tone={followUps.overdue ? 'danger' : 'default'} hint="Open Follow-ups to complete or reschedule" /></Link>
+              <Link href="/tutor-hr/hiring/follow-ups" className="block"><StatCard label="Your follow-ups due today" value={followUps.today} tone={followUps.today ? 'warning' : 'default'} /></Link>
+              <Link href="/tutor-hr/hiring/follow-ups" className="block"><StatCard label="Upcoming follow-ups" value={followUps.upcoming} /></Link>
+            </section>
+          )}
 
           <section aria-label="Evaluation SLA" className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <StatCard label="Evaluations pending" value={data.pendingEvaluations.length} tone={data.pendingEvaluations.length ? 'warning' : 'default'} hint="Within the two-working-hour window" />

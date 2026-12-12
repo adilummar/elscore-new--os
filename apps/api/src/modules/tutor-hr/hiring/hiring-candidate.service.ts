@@ -35,6 +35,7 @@ import {
   SetLeadStatusDto,
   UpdateCandidateDetailsDto,
 } from './hiring.dto';
+import { HiringFollowUpService } from './hiring-follow-up.service';
 import { InvalidPhoneError, normalizePhone } from './phone.util';
 import { clock12 } from '../../mentoring/subject-schedule';
 
@@ -79,6 +80,7 @@ export class HiringCandidateService {
     private readonly audit: AuditService,
     private readonly idGenerator: IdGeneratorService,
     private readonly rbac: RbacService,
+    private readonly followUps: HiringFollowUpService,
   ) {}
 
   // ── Helpers ───────────────────────────────────────────────────────────────
@@ -692,7 +694,14 @@ export class HiringCandidateService {
         entityType: 'TutorLead', entityId: lead.id, action: 'TUTOR_CANDIDATE_CALL_LOGGED', actorUserId,
         metadata: { callId: call.id, status: dto.status },
       });
-      return call;
+      // A follow-up time on a call becomes a follow-up for the caller, with reminders.
+      const followUp = call.followUpAt
+        ? await this.followUps.createInTx(tx, {
+          tutorLeadId: lead.id, assignedToUserId: actorUserId, scheduledAt: call.followUpAt,
+          purpose: dto.remarks?.trim() ? `After call: ${dto.remarks.trim()}`.slice(0, 1000) : 'Call back',
+        }, actorUserId, 'CALL')
+        : null;
+      return { ...call, followUp };
     });
   }
 
