@@ -21,6 +21,7 @@ function build(o: {
     tutorTrainingSessionHistory: { create: jest.fn() },
     tutorTrainingAttempt: {
       create: jest.fn(),
+      deleteMany: jest.fn().mockResolvedValue({ count: o.cas ?? 1 }),
       updateMany: jest.fn().mockResolvedValue({ count: o.cas ?? 1 }),
       findFirst: jest.fn().mockResolvedValue(o.firstPass === undefined ? { recordedAt: past } : o.firstPass),
     },
@@ -98,6 +99,26 @@ describe('TrainingService', () => {
       await expect(build({ enrolments: [failed] }).svc.addParticipants('s1', { tutorLeadIds: ['lead-1'] }, 'hr')).resolves.toBeDefined();
       const pending = enrol({ attempts: [{ sessionId: 'old', sessionNumber: 1, attendance: null }] });
       await expect(build({ enrolments: [pending] }).svc.addParticipants('s1', { tutorLeadIds: ['lead-1'] }, 'hr')).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
+  describe('removing a participant', () => {
+    it('takes a trainee out of a session before attendance is recorded, with the reason audited', async () => {
+      const { svc, tx, audit } = build();
+      await expect(svc.removeParticipant('a1', { reason: ' Joined by mistake ' }, 'hr')).resolves.toEqual({ id: 'a1', sessionId: 's1', removed: true });
+      expect(tx.tutorTrainingAttempt.deleteMany).toHaveBeenCalledWith({ where: { id: 'a1', attendance: null } });
+      expect(audit.recordInTx).toHaveBeenCalledWith(tx, expect.objectContaining({
+        action: 'TUTOR_TRAINING_PARTICIPANT_REMOVED', entityId: 'lead-1', reason: 'Joined by mistake', metadata: { sessionId: 's1', sessionNumber: 1 },
+      }));
+    });
+    it('refuses once attendance is recorded', async () => {
+      const { svc, tx } = build({ attempt: attempt({ attendance: 'ATTENDED', taskCompleted: true }) });
+      await expect(svc.removeParticipant('a1', { reason: 'Mistake' }, 'hr')).rejects.toThrow(BadRequestException);
+      expect(tx.tutorTrainingAttempt.deleteMany).not.toHaveBeenCalled();
+    });
+    it('needs a reason and reports a concurrent recording as 409', async () => {
+      await expect(build().svc.removeParticipant('a1', { reason: '  ' }, 'hr')).rejects.toThrow(BadRequestException);
+      await expect(build({ cas: 0 }).svc.removeParticipant('a1', { reason: 'Mistake' }, 'hr')).rejects.toThrow(ConflictException);
     });
   });
 

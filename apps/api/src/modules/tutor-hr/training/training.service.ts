@@ -13,6 +13,7 @@ import {
   ListSessionsQueryDto,
   ListTraineesQueryDto,
   RecordAttemptDto,
+  RemoveParticipantDto,
   RescheduleTrainingSessionDto,
 } from './training.dto';
 import {
@@ -222,6 +223,30 @@ export class TrainingService {
       }
       throw e;
     }
+  }
+
+  /**
+   * Takes a trainee out of a session. Only while attendance is not recorded: a recorded
+   * attempt is part of the training history and is corrected by the Head instead.
+   * The trainee can then be added to another session of the same number.
+   */
+  async removeParticipant(attemptId: string, dto: RemoveParticipantDto, actorUserId: string) {
+    const a = await this.loadAttempt(attemptId);
+    if (a.attendance !== null) {
+      throw new BadRequestException('Attendance is already recorded for this trainee, so they cannot be removed. The Head of Tutor Management can correct the record instead.');
+    }
+    const reason = dto.reason.trim();
+    if (reason.length < 3) throw new BadRequestException('Give a reason for removing this trainee');
+    return this.prisma.$transaction(async (tx: PrismaTxClient) => {
+      const res = await tx.tutorTrainingAttempt.deleteMany({ where: { id: attemptId, attendance: null } });
+      if (res.count !== 1) throw new ConflictException('Attendance was recorded at the same time; reload');
+      await this.audit.recordInTx(tx, {
+        entityType: 'TutorLead', entityId: a.enrolment.tutorLeadId, action: 'TUTOR_TRAINING_PARTICIPANT_REMOVED', actorUserId, reason,
+        oldValue: { attemptId, addedByUserId: a.addedByUserId, addedAt: a.addedAt?.toISOString?.() ?? null },
+        metadata: { sessionId: a.sessionId, sessionNumber: a.sessionNumber },
+      });
+      return { id: attemptId, sessionId: a.sessionId, removed: true };
+    });
   }
 
   // ── Attendance (conductor; Head may override or correct) ──────────────────

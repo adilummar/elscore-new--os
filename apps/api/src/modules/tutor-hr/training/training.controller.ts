@@ -13,6 +13,7 @@ import {
   ListSessionsQueryDto,
   ListTraineesQueryDto,
   RecordAttemptDto,
+  RemoveParticipantDto,
   RescheduleTrainingSessionDto,
 } from './training.dto';
 import { TRAINING_OVERRIDE_PERMISSION, TrainingService } from './training.service';
@@ -62,6 +63,13 @@ export class TrainingController {
   @ApiOperation({ summary: 'Add Hired trainees to a session (HR Staff)' })
   addParticipants(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AddParticipantsDto, @CurrentUser() user: RequestUser) {
     return this.service.addParticipants(id, dto, user.id);
+  }
+
+  @Post('attempts/:id/remove')
+  @RequirePermissions('tutor_training.participants')
+  @ApiOperation({ summary: 'Take a trainee out of a session before attendance is recorded (HR Staff); the reason is audited' })
+  removeParticipant(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RemoveParticipantDto, @CurrentUser() user: RequestUser) {
+    return this.service.removeParticipant(id, dto, user.id);
   }
 
   @Post('attempts/:id/attendance')

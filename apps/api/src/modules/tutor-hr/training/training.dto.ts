@@ -35,6 +35,11 @@ export class AddParticipantsDto {
   @ApiProperty({ type: [String] }) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @IsUUID('all', { each: true }) tutorLeadIds!: string[];
 }
 
+export class RemoveParticipantDto {
+  /** Why the trainee is taken out of this session. Kept in the audit history. */
+  @ApiProperty() @IsString() @MinLength(3) @MaxLength(1000) reason!: string;
+}
+
 export class RecordAttemptDto {
   @ApiProperty({ enum: TRAINING_ATTENDANCE }) @IsIn([...TRAINING_ATTENDANCE]) attendance!: (typeof TRAINING_ATTENDANCE)[number];
   @ApiProperty() @IsBoolean() taskCompleted!: boolean;

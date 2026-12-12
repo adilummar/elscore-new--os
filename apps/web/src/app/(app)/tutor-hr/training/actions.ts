@@ -29,6 +29,9 @@ export const rescheduleSession = (id: string, data: { scheduledAt: string; condu
   run(() => fetchApi<any>(`${T}/sessions/${id}`, patch(data)));
 export const addParticipants = (id: string, tutorLeadIds: string[]) =>
   run(() => fetchApi<any>(`${T}/sessions/${id}/participants`, post({ tutorLeadIds })));
+/** Takes a trainee out of a session before attendance is recorded. */
+export const removeParticipant = (attemptId: string, reason: string) =>
+  run(() => fetchApi<any>(`${T}/attempts/${attemptId}/remove`, post({ reason })));
 export const recordAttempt = (id: string, data: { attendance: string; taskCompleted: boolean; remarks?: string }) =>
   run(() => fetchApi<any>(`${T}/attempts/${id}/attendance`, post(data)));
 /** Final verification. The response carries the one-time temporary password; never cache or store it. */

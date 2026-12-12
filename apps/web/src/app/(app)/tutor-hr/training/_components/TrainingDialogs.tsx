@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { ErrorNote } from '../../hiring/_components/kit';
 import {
-  addParticipants, correctAttempt, createSession, listConductors, listTrainees, markReadyForAssignment, recordAttempt, rescheduleSession,
+  addParticipants, correctAttempt, createSession, listConductors, listTrainees, markReadyForAssignment, recordAttempt, removeParticipant, rescheduleSession,
 } from '../actions';
 import { ATTENDANCE, isPass, remarksRequired } from '../constants';
 
@@ -151,6 +151,22 @@ export function AddParticipantsDialog({ session, ...c }: Common & { session: any
           ))}
         </fieldset>
       )}
+    </ActionDialog>
+  );
+}
+
+export function RemoveParticipantDialog({ attempt, trainee, session, ...c }: Common & { attempt: any; trainee: string; session: any }) {
+  const [reason, setReason] = useState('');
+  useEffect(() => { if (c.isOpen) setReason(''); }, [c.isOpen]);
+  const { busy, error, exec } = useAction(c.onDone, c.onClose);
+  return (
+    <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title={`Remove ${trainee} from Session ${session.sessionNumber}`}
+      description={`${trainee} will be taken out of this session and can be added to another Session ${session.sessionNumber}. The reason is kept in the history.`}
+      submitLabel="Remove trainee" busy={busy} error={error} disabled={reason.trim().length < 3}
+      onSubmit={() => exec(removeParticipant(attempt.id, reason.trim()), `${trainee} removed from the session`)}>
+      <Field label="Reason for removing" required hint="For example: added by mistake, or moved to a later session.">
+        <textarea rows={2} maxLength={1000} className={textareaClass} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </Field>
     </ActionDialog>
   );
 }

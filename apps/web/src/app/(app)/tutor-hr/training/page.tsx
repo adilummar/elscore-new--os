@@ -14,7 +14,7 @@ import { Empty, ErrorNote, NoAccess, PageHeader, SkeletonRows } from '../hiring/
 import { listSessions, listTrainees } from './actions';
 import { ATTENDANCE, ATTENDANCE_VARIANT, TRAINEE_STAGE, candidateName } from './constants';
 import {
-  AddParticipantsDialog, CorrectAttemptDialog, ReadyForAssignmentDialog, RecordAttemptDialog, RescheduleSessionDialog, ScheduleSessionDialog,
+  AddParticipantsDialog, CorrectAttemptDialog, ReadyForAssignmentDialog, RecordAttemptDialog, RemoveParticipantDialog, RescheduleSessionDialog, ScheduleSessionDialog,
 } from './_components/TrainingDialogs';
 import { cn } from '@/lib/utils';
 
@@ -139,6 +139,10 @@ export default function TrainingPage() {
                               ) : canRecord && (conducts || canOverride) && started ? (
                                 <Button size="sm" onClick={() => setDlg({ kind: 'record', attempt: a, trainee: who, session: s })}>Record attendance</Button>
                               ) : <span className="text-xs text-slate-500">Not recorded</span>}
+                              {!a.attendance && canAdd && (
+                                <Button size="sm" variant="outline" className="text-red-700 hover:bg-red-50" aria-label={`Remove ${who} from this session`}
+                                  onClick={() => setDlg({ kind: 'remove', attempt: a, trainee: who, session: s })}>Remove</Button>
+                              )}
                             </div>
                           </li>
                         );
@@ -228,6 +232,9 @@ export default function TrainingPage() {
       {dlg?.session && dlg.kind === 'add' && <AddParticipantsDialog session={dlg.session} isOpen {...dialog} />}
       {dlg?.attempt && dlg.kind === 'record' && (
         <RecordAttemptDialog attempt={dlg.attempt} trainee={dlg.trainee ?? ''} onBehalf={dlg.session?.conductorUserId !== uid} isOpen {...dialog} />
+      )}
+      {dlg?.attempt && dlg.session && dlg.kind === 'remove' && (
+        <RemoveParticipantDialog attempt={dlg.attempt} trainee={dlg.trainee ?? ''} session={dlg.session} isOpen {...dialog} />
       )}
       {dlg?.row && dlg.kind === 'ready' && <ReadyForAssignmentDialog trainee={dlg.row} isOpen {...dialog} />}
       {dlg?.attempt && dlg.kind === 'correct' && <CorrectAttemptDialog attempt={dlg.attempt} trainee={dlg.trainee ?? ''} isOpen {...dialog} />}
