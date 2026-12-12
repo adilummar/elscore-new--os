@@ -2,14 +2,14 @@
 
 import React, { useState, useEffect } from "react";
 import { getTeamAttendanceAction, correctAttendanceEventAction } from "../actions";
-import { fmtTime, fmtDateTime, BUSINESS_TIMEZONE } from "@/lib/time";
+import { fmtTime, fmtDateTime, BUSINESS_TIMEZONE, businessLocalInputToIso } from "@/lib/time";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table";
 import { Input } from "@/components/ui/Input";
 
 export default function AttendanceManagementPage() {
-  const [date, setDate] = useState<string>(new Date().toLocaleDateString('en-CA', { timeZone: BUSINESS_TIMEZONE })); // IST today
+  const [date, setDate] = useState<string>(new Date().toLocaleDateString('en-CA', { timeZone: BUSINESS_TIMEZONE })); // UAE (business) today
   const [teamData, setTeamData] = useState<any[]>([]);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
@@ -33,10 +33,10 @@ export default function AttendanceManagementPage() {
   const handleCorrectTimestamp = async () => {
     if (!selectedEventId || !selectedSessionId || !newTimestamp) return;
     try {
-      // newTimestamp from datetime-local input is "YYYY-MM-DDTHH:mm" — treated as IST.
-      // We append the IST offset so the server stores the correct UTC value.
-      const istIsoString = `${newTimestamp}:00+05:30`;
-      await correctAttendanceEventAction(selectedEventId, selectedSessionId, istIsoString, reason);
+      // newTimestamp from datetime-local input is "YYYY-MM-DDTHH:mm" — treated as UAE (business) time.
+      // We append the UAE offset so the server stores the correct UTC value.
+      const uaeIsoString = businessLocalInputToIso(newTimestamp);
+      await correctAttendanceEventAction(selectedEventId, selectedSessionId, uaeIsoString, reason);
       setSelectedEventId(null);
       setSelectedSessionId(null);
       setReason("");
@@ -67,8 +67,8 @@ export default function AttendanceManagementPage() {
               <TableRow>
                 <TableHead>Employee</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead>Check In (IST)</TableHead>
-                <TableHead>Check Out (IST)</TableHead>
+                <TableHead>Check In (UAE / IST)</TableHead>
+                <TableHead>Check Out (UAE / IST)</TableHead>
                 <TableHead>Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -108,9 +108,9 @@ export default function AttendanceManagementPage() {
               <CardTitle>Correct Timestamp</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <p className="text-sm text-slate-500">Enter the correct time in <strong>IST (India Standard Time)</strong>. The system will save it correctly regardless of your device timezone.</p>
+              <p className="text-sm text-slate-500">Enter the correct time in <strong>UAE time</strong> (India is 1h30 ahead). The system will save it correctly regardless of your device timezone.</p>
               <div>
-                <label className="block mb-1 text-sm font-medium">New Time (IST):</label>
+                <label className="block mb-1 text-sm font-medium">New Time (UAE):</label>
                 <input 
                   type="datetime-local" 
                   value={newTimestamp}

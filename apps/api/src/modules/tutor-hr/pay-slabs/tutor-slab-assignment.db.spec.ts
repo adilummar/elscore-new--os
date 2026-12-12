@@ -90,9 +90,9 @@ maybe('Tutor slab assignments against a real database', () => {
   });
   afterAll(() => prisma.$disconnect());
 
-  it('uses the Asia/Kolkata month from the database clock', async () => {
+  it('uses the UAE (Asia/Dubai) month from the database clock', async () => {
     const [{ m }] = await prisma.$queryRaw<Array<{ m: Date }>>`
-      SELECT date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata')::date AS m`;
+      SELECT date_trunc('month', now() AT TIME ZONE 'Asia/Dubai')::date AS m`;
     expect(monthText(month)).toBe(monthText(m));
   });
 

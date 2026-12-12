@@ -58,7 +58,7 @@ export class TutorProfileService {
   }
 
   private tz() {
-    return this.config.get<string>('crm.businessTimezone') ?? 'Asia/Kolkata';
+    return this.config.get<string>('crm.businessTimezone') ?? 'Asia/Dubai';
   }
 
   private async load(id: string) {

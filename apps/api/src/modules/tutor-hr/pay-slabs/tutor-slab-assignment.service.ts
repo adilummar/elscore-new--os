@@ -13,7 +13,7 @@ import { SLAB_SOURCE } from './pay-slab.constants';
 import { SLAB_WITH_RATES, toPaySlabView } from './pay-slab.mapper';
 import { AssignTutorSlabDto, CancelSlabChangeDto } from './tutor-slab.dto';
 
-/** First day of a month as 'YYYY-MM-DD'. Months are DATE columns holding the 1st, read in Asia/Kolkata. */
+/** First day of a month as 'YYYY-MM-DD'. Months are DATE columns holding the 1st, read in the business timezone (UAE). */
 export const monthText = (d: Date) => d.toISOString().slice(0, 10);
 export const addMonths = (d: Date, n: number) =>
   new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1));
@@ -56,7 +56,7 @@ const CONFLICT_TEXT =
  * (migration 20261124110000_tutor_slab_assignments); this service gives the friendly message first and
  * translates the database refusal if two people race.
  *
- *  - first slab:  starts in the current month (Asia/Kolkata), from the demo evaluation or from HR;
+ *  - first slab:  starts in the current month (UAE), from the demo evaluation or from HR;
  *  - later slab:  HR Head / HR Staff, reason required, takes effect from NEXT month only;
  *  - a waiting change can be cancelled until its month starts; history is kept (cancelled rows stay).
  */

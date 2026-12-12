@@ -1,3 +1,4 @@
+import { fmtDateTimeMedium } from '@/lib/time';
 /**
  * What the Stage 5 learning plan page shows and how a draft is turned into a request. The API decides every status, date
  * and rule; this file only arranges what it sent. Dates stay plain YYYY-MM-DD text so no time zone can move one.
@@ -70,7 +71,8 @@ export const HISTORY_LABELS: Record<string, string> = {
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** "10 Nov 2026" for 2026-11-10. */
 export const formatDate = (d: string | null | undefined): string => (d ? `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}` : '');
-export const formatDateTime = (iso: string) => `${formatDate(iso.slice(0, 10))}, ${iso.slice(11, 16)} UTC`;
+/** "10 Nov 2026, 10:30 AM UAE (12:00 PM IST)". */
+export const formatDateTime = (iso: string) => fmtDateTimeMedium(iso);
 
 /** What the Mentor is editing for one subject. Empty strings stand for "not chosen". */
 export interface Draft {

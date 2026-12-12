@@ -146,7 +146,7 @@ export class HiringReportService {
   /** Landing-page data. Department-wide figures only for tutor_hiring.read-all holders. */
   async dashboard(userId: string) {
     const all = await this.rbac.hasPermissions(userId, ['tutor_hiring.read-all']);
-    const tz = (await this.schedules.getEffective())?.timezone ?? this.config.get<string>('crm.businessTimezone') ?? 'Asia/Kolkata';
+    const tz = (await this.schedules.getEffective())?.timezone ?? this.config.get<string>('crm.businessTimezone') ?? 'Asia/Dubai';
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date()); // YYYY-MM-DD local
     const today = await this.demos.workload({ from: day, to: day }, userId);
     const pending = await this.demos.pendingEvaluations(userId);

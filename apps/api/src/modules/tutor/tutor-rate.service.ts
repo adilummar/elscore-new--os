@@ -26,7 +26,7 @@ export class TutorRateService {
     private readonly audit: AuditService,
     private readonly configService: ConfigService,
   ) {
-    this.timezone = this.configService.get<string>('crm.businessTimezone') || 'Asia/Kolkata';
+    this.timezone = this.configService.get<string>('crm.businessTimezone') || 'Asia/Dubai';
   }
 
   getTodayCalendarDate(): string {

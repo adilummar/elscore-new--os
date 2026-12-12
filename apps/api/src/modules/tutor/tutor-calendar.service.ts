@@ -73,7 +73,7 @@ export class TutorCalendarService {
       from,
       to,
       withStudentNames: canSeeStudents,
-      timeZone: process.env.SYSTEM_TIMEZONE ?? 'Asia/Kolkata',
+      timeZone: process.env.SYSTEM_TIMEZONE ?? 'Asia/Dubai',
     });
     const input = calendars.get(tutorProfileId);
     if (!input) throw new NotFoundException('Tutor profile not found');

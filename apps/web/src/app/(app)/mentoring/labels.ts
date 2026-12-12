@@ -1,3 +1,4 @@
+import { fmtDateTimeMedium } from '@/lib/time';
 export type BadgeVariant = 'default' | 'success' | 'warning' | 'danger' | 'info';
 
 export const ACTIVATION_LABELS: Record<string, string> = {
@@ -147,7 +148,7 @@ export function pretty(value: string | null | undefined): string {
 export function fmt(value: string | Date | null | undefined): string {
   if (!value) return '—';
   const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString();
+  return Number.isNaN(d.getTime()) ? '—' : fmtDateTimeMedium(d);
 }
 
 /** A calendar date without the time, for lines such as "Verified by Mina Mentor, 7 Nov 2026". */

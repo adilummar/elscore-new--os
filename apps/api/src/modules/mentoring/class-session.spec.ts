@@ -4,7 +4,8 @@ import {
 import { DEFAULT_WORKING } from './mentoring-sla';
 
 const m = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
-const at = (date: string, time: string) => new Date(`${date}T${time}:00+05:30`);
+// Clock times are UAE local time (the business timezone, UTC+4).
+const at = (date: string, time: string) => new Date(`${date}T${time}:00+04:00`);
 const MON = 1, WED = 3, SAT = 6;
 
 const assignment = (over: Partial<AssignmentRow> = {}): AssignmentRow => ({ id: 'as-12345678', activationId: 'act-1', subjectId: 'sub-en', tutorProfileId: 'tp-1', startDate: '2026-11-09', endDate: null, ...over });

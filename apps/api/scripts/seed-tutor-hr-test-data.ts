@@ -248,8 +248,8 @@ async function main() {
       created.push(`Pay slab "${SLAB_NAME}" (40 AED/h)`);
     }
     if (!(await schedules.getEffective())) {
-      await schedules.set({ startTime: '09:00', endTime: '18:00', workingDays: [1, 2, 3, 4, 5, 6], timezone: 'Asia/Kolkata', effectiveFrom: minutesAgo(24 * 60) } as never, head);
-      created.push('Hiring working schedule (Mon–Sat 09:00–18:00 IST) for the evaluation SLA');
+      await schedules.set({ startTime: '09:00', endTime: '18:00', workingDays: [1, 2, 3, 4, 5, 6], timezone: 'Asia/Dubai', effectiveFrom: minutesAgo(24 * 60) } as never, head);
+      created.push('Hiring working schedule (Mon–Sat 09:00–18:00 UAE) for the evaluation SLA');
     }
     const [subject] = await prisma.subject.findMany({ orderBy: { name: 'asc' }, take: 1 });
     const [grade] = await prisma.grade.findMany({ orderBy: { sortOrder: 'asc' }, skip: 9, take: 1 });

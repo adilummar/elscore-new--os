@@ -1,5 +1,6 @@
 'use client';
 
+import { fmtTime } from '@/lib/time';
 import { Calendar, Filter, Users, ExternalLink, Clock, Zap, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { useState, useEffect } from 'react';
@@ -49,7 +50,7 @@ export default function RoundRobinHistoryPage() {
         {/* Date */}
         <div className="flex-1 space-y-1">
           <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            <Calendar className="w-3.5 h-3.5" /> Date (Asia/Kolkata)
+            <Calendar className="w-3.5 h-3.5" /> Date (UAE)
           </label>
           <input
             type="date"
@@ -203,7 +204,7 @@ export default function RoundRobinHistoryPage() {
                   {/* Time + latency */}
                   <div className="flex items-center gap-1.5 text-xs text-slate-400">
                     <Clock className="w-3 h-3" />
-                    <span>{new Date(event.assignedAt).toLocaleTimeString()}</span>
+                    <span>{fmtTime(event.assignedAt)}</span>
                     {event.assignmentLatencyMs !== null && (
                       <>
                         <span className="opacity-30">·</span>

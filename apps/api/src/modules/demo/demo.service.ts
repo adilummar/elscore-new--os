@@ -1,4 +1,5 @@
 import { InjectQueue } from '@nestjs/bullmq';
+import { BUSINESS_TIMEZONE, formatDualDateTime, formatDualTime } from '../../common/time/business-time';
 import { Injectable, ForbiddenException, BadRequestException, ConflictException, NotFoundException, Logger } from '@nestjs/common';
 import {
   DemoStatus,
@@ -55,7 +56,7 @@ export function assertDemoStarted(start: Date | string | null | undefined, actio
   const at = new Date(start);
   if (Number.isNaN(at.getTime())) return;
   if (at.getTime() > now.getTime()) {
-    throw new BadRequestException(`This demo has not started yet, so it cannot be ${action}. It starts ${new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(at)} IST.`);
+    throw new BadRequestException(`This demo has not started yet, so it cannot be ${action}. It starts ${formatDualDateTime(at)}.`);
   }
 }
 
@@ -2806,8 +2807,9 @@ export class DemoService {
     }
 
     const dateObj = new Date(payload.scheduledDate);
+    // UAE is the business day; India time is given beside it for families and tutors in India.
     const rawDateText = new Intl.DateTimeFormat('en-IN', {
-      timeZone: 'Asia/Kolkata',
+      timeZone: BUSINESS_TIMEZONE,
       weekday: 'short',
       day: 'numeric',
       month: 'short',
@@ -2815,13 +2817,7 @@ export class DemoService {
     }).format(dateObj);
     const dateText = rawDateText.replace(/,\s*(\d{4})/, ' $1');
 
-    const rawTimeText = new Intl.DateTimeFormat('en-IN', {
-      timeZone: 'Asia/Kolkata',
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true,
-    }).format(dateObj);
-    const timeText = rawTimeText.toUpperCase() + ' IST';
+    const timeText = formatDualTime(dateObj);
 
     const linkText = (payload.meetingLink || '').trim();
     const coordinatorName = (payload.coordinatorName || '').trim() || 'Academic Operations';

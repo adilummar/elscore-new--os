@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDateTimeMedium } from '@/lib/time';
 import * as React from 'react';
 import { getLeadAction, archiveLeadAction, reopenLeadAction } from '../../actions';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
@@ -194,7 +195,7 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
                 >
                   <Clock className="w-4 h-4" />
                   <span className="font-medium">
-                    {next ? `${overdue ? 'Overdue' : 'Next follow-up'}: ${new Date(next.scheduledAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : 'No follow-up scheduled'}
+                    {next ? `${overdue ? 'Overdue' : 'Next follow-up'}: ${fmtDateTimeMedium(next.scheduledAt)}` : 'No follow-up scheduled'}
                   </span>
                   <span className="text-xs text-slate-500">· {fups.length} total, {fups.length - open.length} done</span>
                 </button>

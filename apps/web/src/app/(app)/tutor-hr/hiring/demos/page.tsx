@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtTime } from '@/lib/time';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -129,7 +130,7 @@ export default function DemoCalendarPage() {
                 {items.map((d) => (
                   <li key={d.id} className="px-4 py-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-4 min-w-0">
-                      <span className="w-16 text-sm font-semibold tabular-nums text-slate-900">{new Date(d.scheduledAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span>
+                      <span className="text-sm font-semibold tabular-nums text-slate-900">{fmtTime(d.scheduledAt)}</span>
                       <div className="min-w-0">
                         <Link className="font-medium text-slate-900 hover:text-brand-700" href={`/tutor-hr/hiring/candidates/${d.tutorLead.id}`}>
                           {`${d.tutorLead.firstName} ${d.tutorLead.lastName}`.trim() || d.tutorLead.businessId}

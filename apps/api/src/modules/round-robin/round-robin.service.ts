@@ -2,6 +2,7 @@ import { Injectable, Logger, ConflictException } from '@nestjs/common';
 import { RoundRobinDailyState, Prisma } from '@prisma/client';
 
 import { AuditService } from '../../common/audit/audit.service';
+import { BUSINESS_TIMEZONE } from '../../common/time/business-time';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 
 export interface RoundRobinAssignmentResult {
@@ -43,7 +44,7 @@ export class RoundRobinService {
   async performHistoryCleanup() {
     const { subMonths } = require('date-fns');
     const { toZonedTime, fromZonedTime } = require('date-fns-tz');
-    const tz = 'Asia/Kolkata';
+    const tz = BUSINESS_TIMEZONE;
 
     const now = new Date();
     const tzNow = toZonedTime(now, tz);
@@ -104,7 +105,7 @@ export class RoundRobinService {
       if (data.dailyState === RoundRobinDailyState.INACTIVE_FULL_DAY) {
         const { startOfDay } = require('date-fns');
         const { toZonedTime, fromZonedTime } = require('date-fns-tz');
-        const tz = 'Asia/Kolkata';
+        const tz = BUSINESS_TIMEZONE;
         const nowInTz = toZonedTime(new Date(), tz);
         const startOfToday = fromZonedTime(startOfDay(nowInTz), tz);
         
@@ -189,7 +190,7 @@ export class RoundRobinService {
     if (query.date || query.from || query.to) {
       const { startOfDay, endOfDay } = require('date-fns');
       const { toZonedTime, fromZonedTime } = require('date-fns-tz');
-      const tz = 'Asia/Kolkata';
+      const tz = BUSINESS_TIMEZONE;
       
       let start: Date | undefined;
       let end: Date | undefined;

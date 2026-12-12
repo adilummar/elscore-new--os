@@ -8,7 +8,8 @@ import { MentoringOperationsController } from './mentoring-operations.controller
 import { MentoringSlaService } from './mentoring-sla.service';
 import { FakeDb } from './testing/mentoring-fake-db';
 
-const at = (date: string, time: string) => new Date(`${date}T${time}:00+05:30`);
+// Clock times are UAE local time (the business timezone, UTC+4).
+const at = (date: string, time: string) => new Date(`${date}T${time}:00+04:00`);
 const MON = '2026-11-09';
 const TUE = '2026-11-10';
 
@@ -52,9 +53,9 @@ describe('starting a response clock', () => {
 
   it('follows the saved working schedule when there is one', async () => {
     const w = world();
-    w.db.seed('globalWorkingSchedule', { startTime: '10:00', endTime: '14:00', timezone: 'Asia/Kolkata', effectiveFrom: new Date('2026-01-01T00:00:00Z') });
+    w.db.seed('globalWorkingSchedule', { startTime: '10:00', endTime: '14:00', timezone: 'Asia/Dubai', effectiveFrom: new Date('2026-01-01T00:00:00Z') });
     expect((await w.start({ startedAt: at(MON, '13:00') })).dueAt.toISOString()).toBe(at(TUE, '11:00').toISOString());
-    w.db.seed('globalWorkingSchedule', { startTime: '09:00', endTime: '18:00', timezone: 'Asia/Kolkata', effectiveFrom: new Date('2026-06-01T00:00:00Z') });
+    w.db.seed('globalWorkingSchedule', { startTime: '09:00', endTime: '18:00', timezone: 'Asia/Dubai', effectiveFrom: new Date('2026-06-01T00:00:00Z') });
     expect((await w.start({ entityId: 'cs-2', startedAt: at(MON, '13:00') })).dueAt.toISOString()).toBe(at(MON, '15:00').toISOString()); // the later schedule wins
   });
 
@@ -113,7 +114,7 @@ describe('listing response clocks', () => {
     expect(by('c')).toMatchObject({ state: 'WITHIN_SLA', remainingMinutes: 60 });
     expect(list.counts).toEqual({ WITHIN_SLA: 1, APPROACHING: 1, BREACHED: 3, RESOLVED: 0 });
     expect(list.rows.map((r) => r.entityId)).toEqual(['a', 'd', 'e', 'b', 'c']); // soonest due first
-    expect(list.workingHours).toEqual({ start: '09:00', end: '18:00', timeZone: 'Asia/Kolkata', offDays: [0] });
+    expect(list.workingHours).toEqual({ start: '09:00', end: '18:00', timeZone: 'Asia/Dubai', offDays: [0] });
   });
 
   it('filters on the server by state, kind, person and dates', async () => {

@@ -47,7 +47,7 @@ export class CoordinationService {
 
   /** Current month in the business timezone, as UTC instants [start, end). */
   monthRange(now = new Date()) {
-    const tz = this.config.get<string>('crm.businessTimezone') ?? 'Asia/Kolkata';
+    const tz = this.config.get<string>('crm.businessTimezone') ?? 'Asia/Dubai';
     const z = toZonedTime(now, tz);
     const first = `${z.getFullYear()}-${String(z.getMonth() + 1).padStart(2, '0')}-01`;
     const next = new Date(Date.UTC(z.getFullYear(), z.getMonth() + 1, 1)).toISOString().slice(0, 10);

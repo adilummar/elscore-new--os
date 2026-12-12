@@ -43,9 +43,9 @@ export default () => ({
     /**
      * The authoritative business timezone for EL SCORE OS.
      * All date-boundary logic (Today, Upcoming, Overdue, reminders, check-out)
-     * must use this timezone. Never use server-local time or hard-code 'Asia/Kolkata'.
+     * must use this timezone. Never use server-local time or hard-code a timezone.
      */
-    businessTimezone: process.env.SYSTEM_TIMEZONE ?? 'Asia/Kolkata',
+    businessTimezone: process.env.SYSTEM_TIMEZONE ?? 'Asia/Dubai', // UAE; India time is shown beside it
   },
 
   /**

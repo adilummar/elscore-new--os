@@ -1,5 +1,6 @@
 'use client';
 
+import { fmtTime as fmtBusinessTime } from '@/lib/time';
 import React, { useEffect, useRef, useState } from 'react';
 import { X, Clock, Coffee, CheckCircle, AlertCircle, Calendar, Briefcase, Unlock } from 'lucide-react';
 import type { StaffDetail } from '@/app/(app)/staffs/actions';
@@ -16,9 +17,8 @@ function fmt(mins: number) {
   return `${Math.floor(mins / 60)}h ${mins % 60}m`;
 }
 
-function fmtTime(ts: string | null) {
-  if (!ts) return '-';
-  return new Date(ts).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+function fmtTime(ts: string | null | undefined) {
+  return fmtBusinessTime(ts);
 }
 
 function fmtDate(dateStr: string) {
@@ -220,7 +220,7 @@ export function StaffDetailPanel({ staff, onClose, onRefresh }: Props) {
                     <div className="space-y-1.5">
                       {todaySession.events.map((ev: any, i: number) => (
                         <div key={i} className="flex items-center gap-3 text-xs">
-                          <span className="text-text-muted w-14 shrink-0">{fmtTime(ev.timestamp)}</span>
+                          <span className="text-text-muted shrink-0">{fmtTime(ev.timestamp)}</span>
                           <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${
                             ev.eventType === 'CHECK_IN' ? 'bg-emerald-100 text-emerald-700' :
                             ev.eventType.includes('BREAK_START') ? 'bg-amber-100 text-amber-700' :

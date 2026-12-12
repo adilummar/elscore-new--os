@@ -3,8 +3,9 @@ import {
 } from './mentoring-sla';
 
 /** A moment on the office clock (India, UTC+5:30, no daylight saving). */
-const at = (date: string, time: string) => new Date(`${date}T${time}:00+05:30`);
-const shown = (d: Date) => d.toLocaleString('sv-SE', { timeZone: 'Asia/Kolkata' }).slice(0, 16);
+// Clock times are UAE local time (the business timezone, UTC+4).
+const at = (date: string, time: string) => new Date(`${date}T${time}:00+04:00`);
+const shown = (d: Date) => d.toLocaleString('sv-SE', { timeZone: 'Asia/Dubai' }).slice(0, 16);
 const W = DEFAULT_WORKING; // 09:00 to 18:00, Sunday off
 // 2026-11-09 is a Monday.
 const MON = '2026-11-09', TUE = '2026-11-10', SAT = '2026-11-14', SUN = '2026-11-15', NEXT_MON = '2026-11-16';
@@ -46,10 +47,10 @@ describe('adding working time', () => {
   });
 
   it('follows the saved schedule, not a fixed one, and its time zone', () => {
-    const short: WorkingPolicy = { start: 10 * 60, end: 16 * 60, timeZone: 'Asia/Kolkata', offDays: [0, 6] };
+    const short: WorkingPolicy = { start: 10 * 60, end: 16 * 60, timeZone: 'Asia/Dubai', offDays: [0, 6] };
     expect(shown(addWorkingMinutes(at(SAT, '11:00'), 60, short))).toBe('2026-11-16 11:00'); // Saturday and Sunday are both off here
-    const dubai: WorkingPolicy = { start: 9 * 60, end: 18 * 60, timeZone: 'Asia/Dubai', offDays: [0] };
-    expect(addWorkingMinutes(new Date('2026-11-09T06:00:00Z'), 120, dubai).toISOString()).toBe('2026-11-09T08:00:00.000Z'); // 10:00 in Dubai to 12:00
+    const india: WorkingPolicy = { start: 9 * 60, end: 18 * 60, timeZone: 'Asia/Kolkata', offDays: [0] };
+    expect(addWorkingMinutes(new Date('2026-11-09T04:30:00Z'), 120, india).toISOString()).toBe('2026-11-09T06:30:00.000Z'); // 10:00 in India to 12:00
   });
 
   it('calendar mode counts every minute, through the night', () => {

@@ -18,7 +18,7 @@ export class CreateCompensationRequestDto {
   @IsPositive()
   requestedBaseSalary!: number;
 
-  @ApiProperty({ description: 'Effective date in YYYY-MM-DD format (Asia/Kolkata)', example: '2026-11-01' })
+  @ApiProperty({ description: 'Effective date in YYYY-MM-DD format (UAE business day)', example: '2026-11-01' })
   @IsString()
   @IsNotEmpty()
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'effectiveDate must match YYYY-MM-DD format' })

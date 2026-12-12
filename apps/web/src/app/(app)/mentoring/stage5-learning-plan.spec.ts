@@ -101,7 +101,7 @@ describe('a subject learning plan card', () => {
     expect(text(card(saved()))).toContain('Complete');
     expect(text(card(subject()))).toContain('Not started');
     expect(text(card(saved({ status: 'PENDING_END_DATE' })))).toContain('Incomplete, end date pending');
-    expect(text(card(saved()))).toContain('Created by Mira Mentor, last updated by Mira Mentor on 11 Nov 2026, 10:30 UTC');
+    expect(text(card(saved()))).toContain('Created by Mira Mentor, last updated by Mira Mentor on 11 Nov 2026, 2:30 PM UAE (4:00 PM IST)');
   });
 
   it('cannot be saved without a description and a start date, and says what is missing', () => {
@@ -168,10 +168,10 @@ describe('the history and the words', () => {
       approval: { by: 'Mira Mentor', at: '2026-11-18T08:00:00.000Z' },
     }) }));
     const t = text(markup);
-    expect(t).toContain('Review meeting date applied version 3, Mira Mentor, 20 Nov 2026, 08:00 UTC');
+    expect(t).toContain('Review meeting date applied version 3, Mira Mentor, 20 Nov 2026, 12:00 PM UAE (1:30 PM IST)');
     expect(t).toContain('The monthly review meeting moved from 2026-12-10 to 2026-12-17.');
     expect(t).toContain('Plan approved version 2');
-    expect(t).toContain('Approved by Mira Mentor on 18 Nov 2026, 08:00 UTC.');
+    expect(t).toContain('Approved by Mira Mentor on 18 Nov 2026, 12:00 PM UAE (1:30 PM IST).');
   });
 
   it('says so when nothing is saved yet', () => {

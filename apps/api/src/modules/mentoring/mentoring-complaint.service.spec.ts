@@ -13,7 +13,8 @@ import { MentoringHistoryService } from './mentoring-history.service';
 import { MentoringSlaService } from './mentoring-sla.service';
 import { FakeDb } from './testing/mentoring-fake-db';
 
-const at = (date: string, time: string) => new Date(`${date}T${time}:00+05:30`);
+// Clock times are UAE local time (the business timezone, UTC+4).
+const at = (date: string, time: string) => new Date(`${date}T${time}:00+04:00`);
 const DAY0 = '2026-11-10'; // a Tuesday
 const NOW = at(DAY0, '10:00');
 

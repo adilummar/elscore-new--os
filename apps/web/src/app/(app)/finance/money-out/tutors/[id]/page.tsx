@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 
 import { TutorStatementActions } from '../../../components/TutorStatementActions';
 import { TutorStatusChip } from '../../../components/TutorBits';
-import { BUSINESS_TIMEZONE } from '@/lib/time';
+import { fmtShortDateTime } from '@/lib/time';
 
 export default async function TutorStatementPage({ params }: { params: { id: string } }) {
   const user = await getSession();
@@ -83,8 +83,7 @@ export default async function TutorStatementPage({ params }: { params: { id: str
   );
 }
 
-const timeFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: BUSINESS_TIMEZONE });
-const when = (value: string | null) => (value ? timeFormat.format(new Date(value)) : null);
+const when = (value: string | null) => (value ? fmtShortDateTime(value) : null);
 
 function LinesTable({ lines, currency }: { lines: StatementLine[]; currency: 'AED' | 'INR' }) {
   return (

@@ -1,27 +1,84 @@
 /**
  * Centralized timezone utility for EL SCORE OS.
- * All business times are displayed in IST (Asia/Kolkata, UTC+5:30).
+ *
+ * The business timezone is the UAE (Asia/Dubai, UTC+4): "today", reports, overdue and form defaults follow the UAE day.
+ * Every time shown also gives the matching India time beside it: "10:30 AM UAE (12:00 PM IST)".
  * The server stores UTC in the DB — this utility converts for display only.
+ * Keep BUSINESS_TIMEZONE in step with SYSTEM_TIMEZONE on the API.
  */
 
-export const BUSINESS_TIMEZONE = 'Asia/Kolkata';
+export const BUSINESS_TIMEZONE = 'Asia/Dubai';
+export const BUSINESS_TIMEZONE_LABEL = 'UAE';
 export const BUSINESS_LOCALE   = 'en-IN';
 
-/** "2:04 PM" */
-export function fmtTime(ts: string | Date | null | undefined): string {
-  if (!ts) return '-';
-  return new Date(ts).toLocaleTimeString(BUSINESS_LOCALE, {
-    timeZone: BUSINESS_TIMEZONE,
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  });
+/** The second timezone shown beside every time. */
+export const INDIA_TIMEZONE = 'Asia/Kolkata';
+export const INDIA_TIMEZONE_LABEL = 'IST';
+
+type TimeInput = string | number | Date | null | undefined;
+
+function toDate(ts: TimeInput): Date | null {
+  if (ts === null || ts === undefined || ts === '') return null;
+  const d = new Date(ts);
+  return Number.isNaN(d.getTime()) ? null : d;
 }
 
-/** "29/09/2026" */
-export function fmtDate(ts: string | Date | null | undefined): string {
-  if (!ts) return '-';
-  return new Date(ts).toLocaleDateString(BUSINESS_LOCALE, {
+function dayKey(d: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+}
+
+/** "10:30 AM" in one timezone, no label. */
+function clock(d: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', minute: '2-digit', hour12: true }).format(d);
+}
+
+function shortDay(d: Date, timeZone: string): string {
+  // Built from parts: ICU versions disagree on the comma in "Mon, 14 Dec".
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'short', day: 'numeric', month: 'short' }).formatToParts(d);
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${part('weekday')}, ${part('day')} ${part('month')}`;
+}
+
+/** ", Sun, 13 Dec" when India is already on another calendar day than the UAE, else "". */
+function indiaDaySuffix(d: Date): string {
+  return dayKey(d, INDIA_TIMEZONE) !== dayKey(d, BUSINESS_TIMEZONE) ? `, ${shortDay(d, INDIA_TIMEZONE)}` : '';
+}
+
+/** "12:00 PM IST" — the India time on its own, for a second line under a UAE time. */
+export function fmtIndiaTime(ts: TimeInput): string {
+  const d = toDate(ts);
+  if (!d) return '-';
+  return `${clock(d, INDIA_TIMEZONE)} ${INDIA_TIMEZONE_LABEL}${indiaDaySuffix(d)}`;
+}
+
+/** "10:30 AM UAE" — the business time on its own. */
+export function fmtUaeTime(ts: TimeInput): string {
+  const d = toDate(ts);
+  if (!d) return '-';
+  return `${clock(d, BUSINESS_TIMEZONE)} ${BUSINESS_TIMEZONE_LABEL}`;
+}
+
+/** "10:30 AM UAE (12:00 PM IST)". Late in the UAE evening: "11:00 PM UAE (12:30 AM IST, Sun, 13 Dec)". */
+export function fmtTime(ts: TimeInput): string {
+  const d = toDate(ts);
+  if (!d) return '-';
+  return `${fmtUaeTime(d)} (${fmtIndiaTime(d)})`;
+}
+
+/** "10:30 AM – 11:30 AM UAE (12:00 PM – 1:00 PM IST)". */
+export function fmtTimeRange(start: TimeInput, end: TimeInput): string {
+  const s = toDate(start);
+  const e = toDate(end);
+  if (!s) return '-';
+  if (!e) return fmtTime(s);
+  return `${clock(s, BUSINESS_TIMEZONE)} – ${clock(e, BUSINESS_TIMEZONE)} ${BUSINESS_TIMEZONE_LABEL} (${clock(s, INDIA_TIMEZONE)} – ${clock(e, INDIA_TIMEZONE)} ${INDIA_TIMEZONE_LABEL}${indiaDaySuffix(s)})`;
+}
+
+/** "29/09/2026" (UAE day) */
+export function fmtDate(ts: TimeInput): string {
+  const d = toDate(ts);
+  if (!d) return '-';
+  return d.toLocaleDateString(BUSINESS_LOCALE, {
     timeZone: BUSINESS_TIMEZONE,
     day: '2-digit',
     month: '2-digit',
@@ -29,24 +86,33 @@ export function fmtDate(ts: string | Date | null | undefined): string {
   });
 }
 
-/** "29/09/2026, 2:04 PM" */
-export function fmtDateTime(ts: string | Date | null | undefined): string {
-  if (!ts) return '-';
-  return new Date(ts).toLocaleString(BUSINESS_LOCALE, {
-    timeZone: BUSINESS_TIMEZONE,
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  });
+/** "29/09/2026, 2:04 PM UAE (3:34 PM IST)" */
+export function fmtDateTime(ts: TimeInput): string {
+  const d = toDate(ts);
+  if (!d) return '-';
+  return `${fmtDate(d)}, ${fmtTime(d)}`;
+}
+
+/** "29 Sep 2026, 2:04 PM UAE (3:34 PM IST)" */
+export function fmtDateTimeMedium(ts: TimeInput): string {
+  const d = toDate(ts);
+  if (!d) return '-';
+  const day = d.toLocaleDateString('en-GB', { timeZone: BUSINESS_TIMEZONE, day: 'numeric', month: 'short', year: 'numeric' });
+  return `${day}, ${fmtTime(d)}`;
+}
+
+/** "Mon, 29 Sep, 2:04 PM UAE (3:34 PM IST)" */
+export function fmtShortDateTime(ts: TimeInput): string {
+  const d = toDate(ts);
+  if (!d) return '-';
+  return `${shortDay(d, BUSINESS_TIMEZONE)}, ${fmtTime(d)}`;
 }
 
 /** "Mon, 29 Sep" */
-export function fmtShortDate(ts: string | Date | null | undefined): string {
-  if (!ts) return '-';
-  return new Date(ts).toLocaleDateString(BUSINESS_LOCALE, {
+export function fmtShortDate(ts: TimeInput): string {
+  const d = toDate(ts);
+  if (!d) return '-';
+  return d.toLocaleDateString(BUSINESS_LOCALE, {
     timeZone: BUSINESS_TIMEZONE,
     weekday: 'short',
     day: 'numeric',
@@ -62,4 +128,25 @@ export function businessTodayIso(now: Date = new Date(), timeZone: string = BUSI
 /** Today in the business timezone as a calendar-day value (UTC midnight), for code that reads UTC parts. */
 export function businessToday(now: Date = new Date(), timeZone: string = BUSINESS_TIMEZONE): Date {
   return new Date(`${businessTodayIso(now, timeZone)}T00:00:00Z`);
+}
+
+/** The business timezone's UTC offset at an instant, as "+04:00". */
+export function businessOffset(at: Date = new Date(), timeZone: string = BUSINESS_TIMEZONE): string {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' }).formatToParts(at);
+  const name = parts.find((p) => p.type === 'timeZoneName')?.value ?? 'GMT';
+  const m = /GMT([+-]\d{2}):?(\d{2})?/.exec(name);
+  return m ? `${m[1]}:${m[2] ?? '00'}` : '+00:00';
+}
+
+/** A datetime-local value ("YYYY-MM-DDTHH:mm") read as business time, as an ISO string with that offset. */
+export function businessLocalInputToIso(local: string): string {
+  const offset = businessOffset(new Date(`${local}:00Z`));
+  return `${local}:00${offset}`;
+}
+
+/** An instant as a datetime-local value ("YYYY-MM-DDTHH:mm") in business time, for prefilling inputs. */
+export function toBusinessLocalInput(ts: TimeInput): string {
+  const d = toDate(ts);
+  if (!d) return '';
+  return d.toLocaleString('sv-SE', { timeZone: BUSINESS_TIMEZONE }).slice(0, 16).replace(' ', 'T');
 }

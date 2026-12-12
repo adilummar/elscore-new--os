@@ -235,7 +235,7 @@ export class MentoringTutorService {
     const profileOf = new Map([...tutors.values()].map((t) => [t.userId, t.tutorProfileId]));
     const now = new Date();
     const horizon = new Date(now.getTime() + DATED_BOOKING_HORIZON_DAYS * 86_400_000);
-    const zone = process.env.SYSTEM_TIMEZONE ?? 'Asia/Kolkata';
+    const zone = process.env.SYSTEM_TIMEZONE ?? 'Asia/Dubai';
     if (userIds.length > 0) {
       const [demos, classes] = await Promise.all([
         db.demoSessionTutorAssignment.findMany({ where: { tutorId: { in: userIds }, status: 'ACTIVE' }, include: { session: true } }),
@@ -278,7 +278,7 @@ export class MentoringTutorService {
         from: subject.startDate,
         to: addDays(subject.startDate, HORIZON_WEEKS * 7 - 1),
         withStudentNames: false,
-        timeZone: process.env.SYSTEM_TIMEZONE ?? 'Asia/Kolkata',
+        timeZone: process.env.SYSTEM_TIMEZONE ?? 'Asia/Dubai',
         forSubject: { activationId: ctx.activationId, subjectId: subject.subjectId, ignoreAssignmentId: ctx.ignoreAssignmentId },
       });
       for (const t of tutors.values()) {

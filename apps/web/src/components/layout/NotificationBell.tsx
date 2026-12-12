@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtShortDateTime } from '@/lib/time';
 import * as React from 'react';
 import Link from 'next/link';
 import { AlertTriangle, Bell, CheckCheck } from 'lucide-react';
@@ -12,8 +13,7 @@ import { cn } from '@/lib/utils';
 const POLL_MS = 60_000;
 const EVAL_TYPE = 'TUTOR_EVALUATION_OVERDUE';
 
-const dt = (v?: string | null) =>
-  v ? new Date(v).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+const dt = (v?: string | null) => (v ? fmtShortDateTime(v) : '—');
 
 function duration(mins: number): string {
   if (mins < 1) return 'less than a minute';

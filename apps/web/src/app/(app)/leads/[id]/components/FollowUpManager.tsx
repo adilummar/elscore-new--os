@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDateTimeMedium } from '@/lib/time';
 import * as React from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -177,7 +178,7 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
                       {isOverdue ? 'Overdue Follow-up' : 'Scheduled Follow-up'}
                     </h3>
                     <p className={`text-sm font-medium ${isOverdue ? 'text-rose-700' : 'text-amber-700'} mt-1`}>
-                      Due: {new Date(activeFup.scheduledAt).toLocaleString()}
+                      Due: {fmtDateTimeMedium(activeFup.scheduledAt)}
                     </p>
                   </div>
                 </div>

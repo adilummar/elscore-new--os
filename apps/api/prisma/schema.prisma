@@ -2557,7 +2557,7 @@ model GlobalWorkingSchedule {
   id            String   @id @default(uuid())
   startTime     String // e.g., "09:00"
   endTime       String // e.g., "18:00"
-  timezone      String   @default("Asia/Kolkata")
+  timezone      String   @default("Asia/Dubai")
   effectiveFrom DateTime @default(now()) @map("effective_from")
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
@@ -2577,7 +2577,7 @@ enum AttendanceSessionStatus {
 model EmployeeAttendanceSession {
   id               String                  @id @default(uuid())
   employeeId       String                  @map("employee_id")
-  calendarDate     String                  @map("calendar_date") // "YYYY-MM-DD" in Asia/Kolkata
+  calendarDate     String                  @map("calendar_date") // "YYYY-MM-DD" in the business timezone (SYSTEM_TIMEZONE, UAE)
   scheduleSnapshot Json                    @map("schedule_snapshot") // { startTime, endTime, timezone, scheduleId }
   status           AttendanceSessionStatus
   isLate           Boolean                 @default(false) @map("is_late")
@@ -2735,7 +2735,7 @@ model TutorSalarySlabRate {
 
 /// Which slab a tutor is on, per month range (migration 20261124110000_tutor_slab_assignments). History: rows are
 /// never deleted and never edited except to close, cancel or re-open (triggers). fromMonth/toMonth are first-of-month
-/// dates in Asia/Kolkata; toMonth NULL = Present.
+/// dates in the business timezone (Asia/Dubai since 20261212100000); toMonth NULL = Present.
 /// NOT visible to Prisma, so `prisma migrate diff` reports them as drift (known, expected): the partial unique index
 /// "tutor_slab_assignments_one_open_per_tutor", the exclusion constraint "tutor_slab_assignments_no_overlap", and the
 /// triggers/constraint triggers on this table (insert check, update check, no delete/truncate, continuity check).
@@ -3531,8 +3531,8 @@ model EmployeeLeaveRequest {
   id               String             @id @default(uuid())
   employeeId       String             @map("employee_id")
   leaveType        LeaveType          @map("leave_type")
-  startDate        String             @map("start_date") // YYYY-MM-DD in Asia/Kolkata
-  endDate          String             @map("end_date") // YYYY-MM-DD in Asia/Kolkata
+  startDate        String             @map("start_date") // YYYY-MM-DD in the business timezone (UAE)
+  endDate          String             @map("end_date") // YYYY-MM-DD in the business timezone (UAE)
   reason           String
   status           LeaveRequestStatus @default(PENDING)
   reviewedByUserId String?            @map("reviewed_by_user_id")
@@ -3554,7 +3554,7 @@ model EmployeeAttendanceLeaveUnlock {
   id               String   @id @default(uuid())
   employeeId       String   @map("employee_id")
   leaveRequestId   String   @map("leave_request_id")
-  calendarDate     String   @map("calendar_date") // YYYY-MM-DD in Asia/Kolkata
+  calendarDate     String   @map("calendar_date") // YYYY-MM-DD in the business timezone (UAE)
   unlockedByUserId String   @map("unlocked_by_user_id")
   reason           String
   createdAt        DateTime @default(now()) @map("created_at")

@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/Input";
 export default function AttendanceSettingsPage() {
   const [startTime, setStartTime] = useState("09:00");
   const [endTime, setEndTime] = useState("17:00");
-  const [timezone, setTimezone] = useState("Asia/Kolkata");
+  const [timezone, setTimezone] = useState("Asia/Dubai");
   const [effectiveDate, setEffectiveDate] = useState("");
 
   useEffect(() => {
@@ -20,7 +20,7 @@ export default function AttendanceSettingsPage() {
           const current = data[0];
           setStartTime(current.startTime || "09:00");
           setEndTime(current.endTime || "17:00");
-          setTimezone(current.timezone || "Asia/Kolkata");
+          setTimezone(current.timezone || "Asia/Dubai");
         }
       } catch (e) {
         console.error(e);
@@ -78,7 +78,8 @@ export default function AttendanceSettingsPage() {
                 className="w-full border rounded p-2"
                 required
               >
-                <option value="Asia/Kolkata">Asia/Kolkata</option>
+                <option value="Asia/Dubai">Asia/Dubai (UAE)</option>
+                <option value="Asia/Kolkata">Asia/Kolkata (India)</option>
                 <option value="America/New_York">America/New_York</option>
                 <option value="UTC">UTC</option>
               </select>

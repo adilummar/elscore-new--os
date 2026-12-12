@@ -1,3 +1,4 @@
+import { fmtTime } from '@/lib/time';
 /** The Demos queues a home tile can open; they match the tabs of the Demos page. */
 export const DEMO_VIEWS = ['all', 'ready_for_sales', 'my_queue', 'unassigned', 'overdue', 'today', 'upcoming', 'completed', 'pending'] as const;
 export type DemoView = (typeof DEMO_VIEWS)[number];
@@ -28,7 +29,7 @@ export function toTodayDemo(d: any): TodayDemo {
   const at = new Date(d.scheduledAt);
   return {
     id: d.id,
-    time: Number.isNaN(at.getTime()) ? '' : at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    time: Number.isNaN(at.getTime()) ? '' : fmtTime(at),
     student: d.student ? `${d.student.firstName ?? ''} ${d.student.lastName ?? ''}`.trim() || 'Unknown student' : 'Unknown student',
     subject: [d.subject?.name ?? session?.subject?.name, d.grade?.name ?? session?.grade?.name].filter(Boolean).join(', ') || 'Subject',
     tutor: nameOf(d.tutor ?? session?.tutorAssignments?.[0]?.tutor),

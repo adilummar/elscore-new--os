@@ -19,7 +19,7 @@ export interface WorkingPolicy {
 }
 
 /** Used only when no working schedule is saved. The values are the organisation's current schedule. */
-export const DEFAULT_WORKING: WorkingPolicy = { start: 9 * 60, end: 18 * 60, timeZone: 'Asia/Kolkata', offDays: [0] };
+export const DEFAULT_WORKING: WorkingPolicy = { start: 9 * 60, end: 18 * 60, timeZone: 'Asia/Dubai', offDays: [0] };
 export const DEFAULT_TARGET_MINUTES = 120;
 export const DEFAULT_APPROACHING_PERCENT = 75;
 

@@ -94,7 +94,7 @@ export class MentoringTimetableService {
     }));
 
     // Each tutor's calendar for the period, with this subject's own booking left out so a class never clashes with itself.
-    const timeZone = process.env.SYSTEM_TIMEZONE ?? 'Asia/Kolkata';
+    const timeZone = process.env.SYSTEM_TIMEZONE ?? 'Asia/Dubai';
     const calendars = new Map<string, TutorCalendarInput>();
     for (const a of assignments) {
       const ref = refs.find((t) => t.tutorProfileId === a.tutorProfileId);

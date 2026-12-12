@@ -30,7 +30,7 @@ function SettingsInner() {
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [days, setDays] = useState<number[]>([]);
-  const [tz, setTz] = useState('Asia/Kolkata');
+  const [tz, setTz] = useState('Asia/Dubai');
   // source form
   const [srcName, setSrcName] = useState('');
   // ad spend form

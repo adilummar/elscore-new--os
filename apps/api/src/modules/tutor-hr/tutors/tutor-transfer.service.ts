@@ -91,7 +91,7 @@ export class TutorTransferService {
           },
         });
         this.assertReady(fresh);
-        // The database clock, so verifiedAt and the first slab's month always agree (Asia/Kolkata month).
+        // The database clock, so verifiedAt and the first slab's month always agree (UAE month).
         const [{ now }] = await tx.$queryRaw<Array<{ now: Date }>>`SELECT now() AS now`;
 
         const employeeBusinessId = await this.idGenerator.nextIdInTx(tx, 'EMP');

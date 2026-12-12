@@ -1,5 +1,6 @@
 'use client';
 
+import { fmtTime, BUSINESS_TIMEZONE, fmtDateTimeMedium } from '@/lib/time';
 import * as React from 'react';
 import Link from 'next/link';
 import { getDemoById, recordWhatsAppOutreach } from '../../actions';
@@ -50,15 +51,13 @@ import {
 function formatDate(dateStr: string) {
   if (!dateStr) return 'Pending';
   return new Intl.DateTimeFormat('en-IN', { 
-    month: 'long', day: 'numeric', year: 'numeric' 
+    month: 'long', day: 'numeric', year: 'numeric', timeZone: BUSINESS_TIMEZONE
   }).format(new Date(dateStr));
 }
 
 function formatTime(dateStr: string) {
   if (!dateStr) return '';
-  return new Intl.DateTimeFormat('en-IN', { 
-    hour: 'numeric', minute: '2-digit', hour12: true 
-  }).format(new Date(dateStr));
+  return fmtTime(dateStr);
 }
 
 const PIPELINE_STAGES = [
@@ -987,13 +986,7 @@ export function DemoDetailClient({
                     <span className="absolute flex items-center justify-center w-3 h-3 bg-blue-500 rounded-full -left-1.5 ring-4 ring-white" />
                     <h4 className="font-medium text-slate-900 text-sm">{item.title}</h4>
                     <time className="block mb-1 text-xs font-normal leading-none text-slate-400">
-                      {new Intl.DateTimeFormat('en-IN', { 
-                        month: 'short', 
-                        day: 'numeric', 
-                        year: 'numeric', 
-                        hour: 'numeric', 
-                        minute: '2-digit' 
-                      }).format(new Date(item.date))}
+                      {fmtDateTimeMedium(item.date)}
                     </time>
                     <p className="text-xs font-normal text-slate-500 mt-1">{item.description}</p>
                   </div>

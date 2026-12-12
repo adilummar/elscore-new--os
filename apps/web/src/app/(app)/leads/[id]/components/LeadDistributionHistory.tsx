@@ -1,4 +1,5 @@
 'use client';
+import { fmtTime } from '@/lib/time';
 import { useState, useEffect } from 'react';
 import { getLeadAssignmentHistoryAction } from '../../actions';
 
@@ -60,7 +61,7 @@ export function LeadDistributionHistory({ leadId }: { leadId: string }) {
                   </div>
                   <div className="flex flex-col items-end">
                     <div className="text-sm text-gray-500">
-                      {new Date(event.assignedAt).toLocaleTimeString()}
+                      {fmtTime(event.assignedAt)}
                     </div>
                     {event.assignmentLatencyMs !== null && (
                       <div className="mt-1 flex items-center text-sm text-gray-500">

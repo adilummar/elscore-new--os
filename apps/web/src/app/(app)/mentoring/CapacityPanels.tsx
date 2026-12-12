@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDateTimeMedium } from '@/lib/time';
 import * as React from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
@@ -152,7 +153,7 @@ function HistoryPanel({ mentor }: { mentor: TeamMentor }) {
   }, [mentor.mentorUserId, mentor.limitHours]);
   if (error) return <p role="alert" className="text-xs text-red-700">{error}</p>;
   if (!h) return <p className={`text-xs ${MUTED}`}>Loading the history...</p>;
-  const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const when = (iso: string) => fmtDateTimeMedium(iso);
   return (
     <div className="space-y-3 text-xs" data-testid="capacity-history">
       <div>

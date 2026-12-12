@@ -594,8 +594,8 @@ describe('Demo Operations Workflow Specification & Stage Lifecycle Tests', () =>
         expect(msg).toContain('👩‍🏫 Tutor: Priya Sharma');
       });
 
-      it('formats scheduled date and time in IST (Asia/Kolkata) with "IST" suffix', () => {
-        // 2026-10-21T11:00:00.000Z is 4:30 PM IST (+5:30) on Wed, 21 Oct 2026
+      it('formats the date and time in UAE time with the India time beside it', () => {
+        // 2026-10-21T11:00:00.000Z is 3:00 PM UAE (+4:00) and 4:30 PM IST (+5:30) on Wed, 21 Oct 2026
         const msg = demoService.buildWhatsAppMessage({
           studentName: 'Aarav',
           sessions: [{ subjectName: 'Mathematics', tutorName: 'Priya Sharma' }],
@@ -603,7 +603,19 @@ describe('Demo Operations Workflow Specification & Stage Lifecycle Tests', () =>
           meetingLink: 'https://meet.google.com/abc-xyz',
         });
         expect(msg).toContain('📅 Date: Wed, 21 Oct 2026');
-        expect(msg).toContain('⏰ Time: 4:30 PM IST');
+        expect(msg).toContain('⏰ Time: 3:00 PM UAE (4:30 PM IST)');
+      });
+
+      it('names the India day when India is already past midnight', () => {
+        // 2026-10-21T19:00:00.000Z is 11:00 PM UAE on Wed 21 Oct and 12:30 AM IST on Thu 22 Oct
+        const msg = demoService.buildWhatsAppMessage({
+          studentName: 'Aarav',
+          sessions: [{ subjectName: 'Mathematics', tutorName: 'Priya Sharma' }],
+          scheduledDate: '2026-10-21T19:00:00.000Z',
+          meetingLink: 'https://meet.google.com/abc-xyz',
+        });
+        expect(msg).toContain('📅 Date: Wed, 21 Oct 2026');
+        expect(msg).toContain('⏰ Time: 11:00 PM UAE (12:30 AM IST, Thu, 22 Oct)');
       });
 
       it('accurately includes meeting link and coordinator sign-off', () => {

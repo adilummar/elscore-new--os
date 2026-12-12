@@ -28,7 +28,8 @@ import { MentoringTimetableService } from './mentoring-timetable.service';
 import { MentoringTutorService } from './mentoring-tutor.service';
 import { FakeDb } from './testing/mentoring-fake-db';
 
-const at = (date: string, time: string) => new Date(`${date}T${time}:00+05:30`);
+// Clock times are UAE local time (the business timezone, UTC+4).
+const at = (date: string, time: string) => new Date(`${date}T${time}:00+04:00`);
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
 const m = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 const slot = (hhmm: string) => new Date(`1970-01-01T${hhmm}:00Z`);
@@ -2186,12 +2187,12 @@ describe('classes are operational only after activation and outside every pause'
   });
 
   it('uses the exact moment of activation: a class that started before it is excluded, one that starts after it is included', async () => {
-    const early = setup('2026-11-09T09:00:00Z'); // 14:30 in India, before the 15:00 class
+    const early = setup('2026-11-09T10:30:00Z'); // 14:30 in the UAE, before the 15:00 class
     expect(await shown(early, '2026-11-09')).toEqual([keyOf('2026-11-09')]);
-    const late = setup('2026-11-09T10:00:00Z'); // 15:30, after the class started
+    const late = setup('2026-11-09T11:30:00Z'); // 15:30, after the class started
     expect(await shown(late, '2026-11-09')).toEqual([]);
     expect(await shown(late, '2026-11-16')).toEqual([keyOf('2026-11-16')]);
-    const exact = setup('2026-11-09T09:30:00Z'); // the class starts at the very moment of activation
+    const exact = setup('2026-11-09T11:00:00Z'); // the class starts at the very moment of activation
     expect(await shown(exact, '2026-11-09')).toEqual([keyOf('2026-11-09')]);
   });
 
@@ -2291,7 +2292,7 @@ describe('classes are operational only after activation and outside every pause'
   });
 
   it('refuses to move a class to a time inside a pause or before activation, and allows a time after the pause', async () => {
-    const w = setup('2026-11-01T00:00:00Z', [['2026-11-12T00:00:00Z', '2026-11-13T12:00:00Z']]);
+    const w = setup('2026-11-01T00:00:00Z', [['2026-11-12T00:00:00Z', '2026-11-13T13:30:00Z']]); // pause ends 17:30 UAE
     const move = (date: string, start: string, end: string) => w.classes.reschedule(keyOf('2026-11-09'), { newDate: date, newStart: start, newEnd: end, reason: 'Make-up' }, 'mentor-1', at('2026-11-09', '09:00'));
     await expect(move('2026-11-12', '18:00', '19:00')).rejects.toThrow('before the student was activated or during a pause');
     await expect(move('2026-11-13', '16:00', '17:00')).rejects.toThrow('before the student was activated or during a pause');

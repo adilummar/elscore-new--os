@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDateTimeMedium } from '@/lib/time';
 import * as React from 'react';
 import {
   Briefcase,
@@ -888,7 +889,7 @@ export default function VacanciesPage() {
                       : selectedVacancy.reviewedBy?.email}
                   </div>
                   {selectedVacancy.reviewedAt && (
-                    <div>Reviewed At: {new Date(selectedVacancy.reviewedAt).toLocaleString()}</div>
+                    <div>Reviewed At: {fmtDateTimeMedium(selectedVacancy.reviewedAt)}</div>
                   )}
                   {selectedVacancy.reviewNote && (
                     <div className="italic text-slate-700">Note: &quot;{selectedVacancy.reviewNote}&quot;</div>

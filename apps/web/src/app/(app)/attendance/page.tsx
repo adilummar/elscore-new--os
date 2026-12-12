@@ -213,7 +213,7 @@ export default function AttendancePage() {
   }, [canViewTeam, activeTab]);
 
   const getTodayIstString = () =>
-    new Date().toLocaleDateString('en-CA', { timeZone: BUSINESS_TIMEZONE || 'Asia/Kolkata' });
+    new Date().toLocaleDateString('en-CA', { timeZone: BUSINESS_TIMEZONE });
 
   const getCurrentMonthString = () => {
     const today = getTodayIstString();
@@ -928,8 +928,8 @@ export default function AttendancePage() {
                       <TableHead className="text-xs font-semibold text-slate-700">Staff Member</TableHead>
                       <TableHead className="text-xs font-semibold text-slate-700">Department</TableHead>
                       <TableHead className="text-xs font-semibold text-slate-700">Attendance Status</TableHead>
-                      <TableHead className="text-xs font-semibold text-slate-700">Check In (IST)</TableHead>
-                      <TableHead className="text-xs font-semibold text-slate-700">Check Out (IST)</TableHead>
+                      <TableHead className="text-xs font-semibold text-slate-700">Check In (UAE / IST)</TableHead>
+                      <TableHead className="text-xs font-semibold text-slate-700">Check Out (UAE / IST)</TableHead>
                       <TableHead className="text-xs font-semibold text-slate-700">Worked Duration</TableHead>
                       <TableHead className="text-xs font-semibold text-slate-700">Notes / Details</TableHead>
                     </TableRow>

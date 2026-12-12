@@ -38,7 +38,7 @@ export class FollowUpService {
   ) {}
 
   private getTimezone(): string {
-    return this.config.get<string>('crm.businessTimezone') ?? 'Asia/Kolkata';
+    return this.config.get<string>('crm.businessTimezone') ?? 'Asia/Dubai';
   }
 
   private getTodayBounds(): { start: Date; end: Date } {

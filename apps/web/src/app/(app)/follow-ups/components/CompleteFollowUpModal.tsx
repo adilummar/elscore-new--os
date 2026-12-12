@@ -1,5 +1,6 @@
 'use client';
 
+import { fmtDateTimeMedium } from '@/lib/time';
 import * as React from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -11,7 +12,7 @@ import { isNextFollowUpRequired } from '../follow-up-rules';
 
 function formatDate(dateStr: string) {
   const d = new Date(dateStr);
-  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d);
+  return fmtDateTimeMedium(d);
 }
 
 interface CompleteFollowUpModalProps {

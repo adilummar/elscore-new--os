@@ -1,3 +1,4 @@
+import { fmtDateTimeMedium } from '@/lib/time';
 import * as React from 'react';
 import { fetchApi } from '@/lib/api/client';
 import { resolvePeriodToQueryString } from './utils';
@@ -81,7 +82,7 @@ export async function CeoFollowupsView({ searchParams }: { searchParams: { from?
                           <span className="font-medium text-slate-700">{assigneeName}</span>
                         </div>
                         <span className="opacity-50">•</span>
-                        <span>{new Date(fu.scheduledAt).toLocaleString()}</span>
+                        <span>{fmtDateTimeMedium(fu.scheduledAt)}</span>
                       </div>
                       {fu.remarks && <p className="text-xs text-slate-500 mt-2 line-clamp-1 italic">&quot;{fu.remarks}&quot;</p>}
                     </div>

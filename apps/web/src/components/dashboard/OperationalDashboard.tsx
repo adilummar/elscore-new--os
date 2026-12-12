@@ -1,3 +1,4 @@
+import { fmtTime } from '@/lib/time';
 import * as React from 'react';
 import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
@@ -260,7 +261,7 @@ export default async function OperationalDashboard() {
                         </div>
                         <div className="text-right">
                           <p className="text-xs font-bold text-amber-600">{new Date(fup.scheduledAt).toLocaleDateString()}</p>
-                          <p className="text-[10px] font-medium text-slate-500">{new Date(fup.scheduledAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</p>
+                          <p className="text-[10px] font-medium text-slate-500">{fmtTime(fup.scheduledAt)}</p>
                         </div>
                       </div>
                       <p className="text-xs text-slate-600 mt-1.5 italic truncate bg-slate-50 p-1.5 rounded">{fup.remarks || 'No remarks provided'}</p>

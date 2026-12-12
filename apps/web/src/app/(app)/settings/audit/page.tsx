@@ -1,4 +1,5 @@
 "use client";
+import { fmtDateTimeMedium } from '@/lib/time';
 import * as React from 'react';
 import { getAuditAction } from '../actions';
 import { Card } from '@/components/ui/Card';
@@ -118,7 +119,7 @@ export default function AuditPage() {
             <TableBody>
               {logs.map(log => (
                 <TableRow key={log.id}>
-                  <TableCell className="whitespace-nowrap">{new Date(log.timestamp).toLocaleString()}</TableCell>
+                  <TableCell className="whitespace-nowrap">{fmtDateTimeMedium(log.timestamp)}</TableCell>
                   <TableCell>{log.actor?.email || log.actorUserId || 'System'}</TableCell>
                   <TableCell><Badge variant="info">{log.action}</Badge></TableCell>
                   <TableCell>

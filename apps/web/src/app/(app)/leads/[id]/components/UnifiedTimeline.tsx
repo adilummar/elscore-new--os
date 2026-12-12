@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDateTimeMedium } from '@/lib/time';
 import * as React from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Timeline } from '@/components/ui/Timeline';
@@ -79,7 +80,7 @@ export function UnifiedTimeline({ leadId }: { leadId: string }) {
                   {ev.title}
                 </h3>
                 <time className="block mb-2 text-sm font-normal leading-none text-gray-400">
-                  {ev.date.toLocaleString()}
+                  {fmtDateTimeMedium(ev.date)}
                 </time>
                 <p className="mb-4 text-base font-normal text-gray-500">
                   {ev.description}

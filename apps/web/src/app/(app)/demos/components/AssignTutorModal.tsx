@@ -1,5 +1,6 @@
 'use client';
 
+import { fmtDateTimeMedium } from '@/lib/time';
 import * as React from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -148,7 +149,7 @@ export function AssignTutorModal({ isOpen, onClose, demo, onSuccess }: AssignTut
         </div>
         <p className="text-slate-500 text-xs mt-1 flex items-center gap-1">
           <Clock className="w-3.5 h-3.5" />
-          {demo?.scheduledAt ? new Intl.DateTimeFormat('en-IN', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(demo.scheduledAt)) : ''}
+          {demo?.scheduledAt ? fmtDateTimeMedium(new Date(demo.scheduledAt)) : ''}
         </p>
       </div>
 

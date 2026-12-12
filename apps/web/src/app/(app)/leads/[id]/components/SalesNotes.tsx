@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDateTimeMedium } from '@/lib/time';
 import * as React from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -54,7 +55,7 @@ export function SalesNotes({ leadId, initialNotes }: { leadId: string, initialNo
             <div key={note.id} className="p-3 bg-slate-50 rounded-md border border-slate-100">
               <p className="text-sm text-slate-700 whitespace-pre-wrap">{note.content}</p>
               <div className="flex items-center justify-between mt-2 text-xs text-slate-400">
-                <span>{new Date(note.createdAt).toLocaleString()}</span>
+                <span>{fmtDateTimeMedium(note.createdAt)}</span>
                 {hasPermission('salesnote.delete') && <button onClick={() => handleDelete(note.id)} className="text-red-400 hover:text-red-600">Delete</button>}
               </div>
             </div>

@@ -35,7 +35,7 @@ export class FinanceHoursAlertScheduler implements OnApplicationBootstrap {
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
-    const tz = this.config.get<string>('crm.businessTimezone') ?? 'Asia/Kolkata';
+    const tz = this.config.get<string>('crm.businessTimezone') ?? 'Asia/Dubai';
     try {
       await this.queue.upsertJobScheduler(
         'finance-hours-alerts',

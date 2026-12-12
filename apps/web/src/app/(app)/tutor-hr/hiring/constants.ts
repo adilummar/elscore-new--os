@@ -1,3 +1,4 @@
+import { fmtDateTimeMedium } from '@/lib/time';
 // Shared (client + server safe) constants and formatters for Tutor Hiring.
 
 export const STAGES = [
@@ -81,7 +82,7 @@ export function fmtDateTime(v?: string | Date | null): string {
   if (!v) return '—';
   const d = new Date(v);
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return fmtDateTimeMedium(d);
 }
 
 export function fmtDate(v?: string | Date | null): string {

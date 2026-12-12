@@ -1,3 +1,4 @@
+import { fmtDateTimeMedium } from '@/lib/time';
 import * as React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { fetchApi } from '@/lib/api/client';
@@ -180,7 +181,7 @@ export async function SalesHeadReportsView({ searchParams }: { searchParams: { f
                     <tr key={fup.id}>
                       <td className="px-6 py-3 font-medium">{fup.lead.firstName} {fup.lead.lastName}</td>
                       <td className="px-6 py-3">{fup.lead.assignedToUser?.employee?.firstName || fup.lead.assignedToUser?.email || 'Unassigned'}</td>
-                      <td className="px-6 py-3 text-rose-600 font-medium">{new Date(fup.scheduledAt).toLocaleString()}</td>
+                      <td className="px-6 py-3 text-rose-600 font-medium">{fmtDateTimeMedium(fup.scheduledAt)}</td>
                     </tr>
                   ))}
                 </tbody>

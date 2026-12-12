@@ -32,7 +32,7 @@ export class TutorPayableService {
     private readonly idGenerator: IdGeneratorService,
     private readonly configService: ConfigService,
   ) {
-    this.timezone = this.configService.get<string>('crm.businessTimezone') || 'Asia/Kolkata';
+    this.timezone = this.configService.get<string>('crm.businessTimezone') || 'Asia/Dubai';
   }
 
   /**

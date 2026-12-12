@@ -276,7 +276,7 @@ export class HiringDemoService {
 
     // Calendar days are interpreted in the hiring schedule timezone, else the business timezone.
     const sch = await this.schedules.getEffective();
-    const tz = sch?.timezone ?? this.config.get<string>('crm.businessTimezone') ?? 'Asia/Kolkata';
+    const tz = sch?.timezone ?? this.config.get<string>('crm.businessTimezone') ?? 'Asia/Dubai';
     const nextDay = new Date(Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), to.getUTCDate() + 1)).toISOString().slice(0, 10);
     const start = fromZonedTime(`${q.from.slice(0, 10)}T00:00:00`, tz);
     const end = fromZonedTime(`${nextDay}T00:00:00`, tz);

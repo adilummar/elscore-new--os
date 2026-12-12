@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDateTimeMedium, fmtTime, fmtTimeRange } from '@/lib/time';
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
@@ -292,7 +293,7 @@ export default function TutorLeadDetailPage() {
       {lead.currentStage === "TRAINING" && lead.trainingStartedAt && (
         <div className="bg-orange-50 border border-orange-200 rounded-lg px-4 py-2 text-sm text-orange-800 flex items-center gap-2">
           <Dumbbell className="w-4 h-4 shrink-0" />
-          Training started: <strong>{new Date(lead.trainingStartedAt).toLocaleString()}</strong>
+          Training started: <strong>{fmtDateTimeMedium(lead.trainingStartedAt)}</strong>
         </div>
       )}
 
@@ -443,7 +444,7 @@ export default function TutorLeadDetailPage() {
                     <div className="w-5 h-5 rounded-full bg-brand-100 flex items-center justify-center text-[10px] font-bold text-brand-700">
                       {(c.caller?.email ?? "?")[0].toUpperCase()}
                     </div>
-                    <p className="text-xs text-slate-500">{c.caller?.email} • {new Date(c.calledAt).toLocaleString()}</p>
+                    <p className="text-xs text-slate-500">{c.caller?.email} • {fmtDateTimeMedium(c.calledAt)}</p>
                   </div>
                 </div>
               ))}
@@ -533,8 +534,7 @@ export default function TutorLeadDetailPage() {
                   {d.isLiveDemo && d.demoDate && (
                     <p className="text-xs text-slate-500 mt-2">
                       📅 {new Date(d.demoDate).toLocaleDateString()}
-                      {d.startTime && ` • ${new Date(d.startTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}
-                      {d.endTime && ` – ${new Date(d.endTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}
+                      {d.startTime && ` • ${fmtTimeRange(d.startTime, d.endTime)}`}
                     </p>
                   )}
                   <p className="text-sm text-slate-700 mt-2">{d.remarks}</p>
@@ -568,7 +568,7 @@ export default function TutorLeadDetailPage() {
 
           {lead.trainingStartedAt && (
             <div className="bg-orange-50 border border-orange-200 rounded-lg px-4 py-2.5 text-sm text-orange-800">
-              <span className="font-semibold">Training started:</span> {new Date(lead.trainingStartedAt).toLocaleString()}
+              <span className="font-semibold">Training started:</span> {fmtDateTimeMedium(lead.trainingStartedAt)}
             </div>
           )}
 
@@ -675,7 +675,7 @@ export default function TutorLeadDetailPage() {
                     </div>
                     {h.remarks && <p className="text-sm text-slate-600 mt-2 italic">&ldquo;{h.remarks}&rdquo;</p>}
                     <p className="text-xs text-slate-400 mt-2">
-                      By {h.changedBy?.email ?? "system"} • {new Date(h.changedAt).toLocaleString()}
+                      By {h.changedBy?.email ?? "system"} • {fmtDateTimeMedium(h.changedAt)}
                     </p>
                   </div>
                 </div>

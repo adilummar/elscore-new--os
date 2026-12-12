@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDateTimeMedium } from '@/lib/time';
 import * as React from 'react';
 import {
   AlertCircle,
@@ -1424,7 +1425,7 @@ export default function CandidatesPage() {
                         <StatusBadge status={int.status} />
                       </div>
                       <div className="text-slate-500">
-                        {new Date(int.scheduledAt).toLocaleString()} | Interviewer: {int.interviewerName || int.interviewer?.employee?.firstName || 'Assigned'}
+                        {fmtDateTimeMedium(int.scheduledAt)} | Interviewer: {int.interviewerName || int.interviewer?.employee?.firstName || 'Assigned'}
                       </div>
                       {int.feedback ? (
                         <div className="mt-1 p-2 bg-slate-100 rounded text-slate-800">
@@ -1464,7 +1465,7 @@ export default function CandidatesPage() {
                     </div>
                     <div className="text-slate-500">{hist.notes || 'Stage updated'}</div>
                     <div className="text-[10px] text-slate-400 mt-0.5">
-                      {new Date(hist.createdAt).toLocaleString()}
+                      {fmtDateTimeMedium(hist.createdAt)}
                     </div>
                   </div>
                 ))}
@@ -2145,7 +2146,7 @@ export default function CandidatesPage() {
                 </span>
                 {detailedOffer?.approvedAt && (
                   <span className="text-slate-400 block text-[10px]">
-                    {new Date(detailedOffer.approvedAt).toLocaleString()}
+                    {fmtDateTimeMedium(detailedOffer.approvedAt)}
                   </span>
                 )}
               </div>
@@ -2189,7 +2190,7 @@ export default function CandidatesPage() {
                     </div>
                     {v.notes && <p className="text-slate-600 italic mt-0.5">{v.notes}</p>}
                     <span className="text-[10px] text-slate-400 block">
-                      {new Date(v.createdAt).toLocaleString()}
+                      {fmtDateTimeMedium(v.createdAt)}
                     </span>
                   </div>
                 ))}

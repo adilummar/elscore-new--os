@@ -13,7 +13,7 @@ export function formatMoney(amount: string | number, currency: Currency): string
 
 /**
  * Calendar days (due dates, payment dates: stored as UTC midnight or sent as YYYY-MM-DD) keep their day. Real moments
- * (bill created, verified at) are shown as the day in the business timezone, so a bill made at 01:21 IST on 12 Dec
+ * (bill created, verified at) are shown as the day in the business timezone, so a bill made at 00:30 UAE on 12 Dec
  * no longer reads 11 Dec.
  */
 export function formatDate(value: string | Date): string {

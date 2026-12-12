@@ -1,5 +1,6 @@
 'use client';
 
+import { fmtDateTimeMedium } from '@/lib/time';
 import Link from 'next/link';
 
 import { Card } from '../../../../components/ui/Card';
@@ -41,7 +42,7 @@ export function MarketingActivityList({ initialData }: MarketingActivityListProp
           <TableBody>
             {items.map((log: any, idx: number) => (
               <TableRow key={log.id || idx}>
-                <TableCell>{new Date(log.receivedAt).toLocaleString()}</TableCell>
+                <TableCell>{fmtDateTimeMedium(log.receivedAt)}</TableCell>
                 <TableCell>{log.provider}</TableCell>
                 <TableCell>
                   {log.isOriginal ? (

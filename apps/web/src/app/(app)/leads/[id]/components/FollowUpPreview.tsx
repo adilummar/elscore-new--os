@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDateTimeMedium } from '@/lib/time';
 import * as React from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -107,7 +108,7 @@ export function FollowUpPreview({ leadId, onAction }: { leadId: string, onAction
           <div className="p-4 bg-amber-50 rounded-md border border-amber-100 flex items-start gap-3">
             <Calendar className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
             <div>
-              <p className="text-sm font-medium text-amber-900">Scheduled for {new Date(activeFup.scheduledAt).toLocaleString()}</p>
+              <p className="text-sm font-medium text-amber-900">Scheduled for {fmtDateTimeMedium(activeFup.scheduledAt)}</p>
               <p className="text-xs text-amber-700 mt-1">{activeFup.remarks || 'No remarks provided.'}</p>
               <div className="mt-3 flex gap-2">
                 {hasPermission('followup.complete') && <Button size="sm" onClick={() => setIsCompleteOpen(true)}>Complete</Button>}

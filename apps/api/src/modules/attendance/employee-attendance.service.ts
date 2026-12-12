@@ -7,7 +7,9 @@ import { formatInTimeZone, toZonedTime, getTimezoneOffset } from 'date-fns-tz';
 import { isValidCalendarDate } from '../../common/utils/calendar-date.util';
 import { isEligibleForWork } from '../../common/utils/employment-status.util';
 
-const TIMEZONE = 'Asia/Kolkata';
+import { BUSINESS_TIMEZONE } from '../../common/time/business-time';
+
+const TIMEZONE = BUSINESS_TIMEZONE;
 
 @Injectable()
 export class EmployeeAttendanceService {
@@ -129,7 +131,7 @@ export class EmployeeAttendanceService {
       let lateMinutes = 0;
 
       if (schedule && schedule.startTime) {
-        // Build the scheduled start time as IST using date-fns-tz — no hardcoded offset strings
+        // Build the scheduled start time in the business timezone (UAE) using date-fns-tz — no hardcoded offset strings
         const { fromZonedTime } = await import('date-fns-tz');
         const scheduleTime = fromZonedTime(`${today}T${schedule.startTime}:00`, TIMEZONE);
         if (checkInTime > scheduleTime) {

@@ -1,5 +1,6 @@
 'use client';
 
+import { fmtShortDateTime } from '@/lib/time';
 import * as React from 'react';
 import { getFollowUps, deleteFollowUp } from '../actions';
 import { Button } from '@/components/ui/Button';
@@ -20,7 +21,7 @@ interface FollowUpListProps {
 
 function formatDate(dateStr: string) {
   const d = new Date(dateStr);
-  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d);
+  return fmtShortDateTime(d);
 }
 
 export function FollowUpList({ view, ownerUserId, onChange }: FollowUpListProps) {

@@ -31,7 +31,7 @@ export class EmployeeCheckoutListener {
   async handleEmployeeCheckedOut(payload: EmployeeCheckedOutPayload): Promise<void> {
     this.logger.log('Employee checked-out event for userId ' + payload.userId);
 
-    const tz = this.config.get<string>('crm.businessTimezone') ?? 'Asia/Kolkata';
+    const tz = this.config.get<string>('crm.businessTimezone') ?? 'Asia/Dubai';
     const nowInTz = toZonedTime(new Date(), tz);
     const todayStart = fromZonedTime(startOfDay(nowInTz), tz);
     const todayEnd = fromZonedTime(endOfDay(nowInTz), tz);

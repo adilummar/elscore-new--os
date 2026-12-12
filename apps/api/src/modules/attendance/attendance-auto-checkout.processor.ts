@@ -6,7 +6,9 @@ import { JOBS, QUEUES } from '../../common/queue/queue.constants';
 import { format, subDays } from 'date-fns';
 import { toZonedTime, fromZonedTime } from 'date-fns-tz';
 
-const TIMEZONE = 'Asia/Kolkata';
+import { BUSINESS_TIMEZONE } from '../../common/time/business-time';
+
+const TIMEZONE = BUSINESS_TIMEZONE;
 
 @Processor(QUEUES.HOUSEKEEPING)
 @Injectable()
@@ -28,7 +30,7 @@ export class AttendanceAutoCheckoutProcessor extends WorkerHost {
     const targetDate = subDays(zonedNow, 1);
     const targetDateStr = format(targetDate, 'yyyy-MM-dd');
 
-    // Build end-of-day timestamp in IST using fromZonedTime — no hardcoded offsets
+    // Build end-of-day timestamp in the business timezone (UAE) using fromZonedTime — no hardcoded offsets
     const closureTimestamp     = fromZonedTime(`${targetDateStr}T23:59:59.999`, TIMEZONE);
     const breakClosureTimestamp = fromZonedTime(`${targetDateStr}T23:59:59.999`, TIMEZONE);
 

@@ -1,10 +1,12 @@
+import { BUSINESS_TIMEZONE } from '../../common/time/business-time';
+
 /**
  * The business calendar day. Finance stores dates as calendar days (UTC midnight of YYYY-MM-DD), but "today" must be
- * the day in the business timezone, not the UTC day: for the first hours of each India/UAE morning the UTC day is still
+ * the day in the business timezone, not the UTC day: for the first hours of each UAE morning the UTC day is still
  * yesterday, so new payments defaulted to yesterday and same-day dates were refused as "in the future".
- * Same setting as crm.businessTimezone (SYSTEM_TIMEZONE, default Asia/Kolkata).
+ * Same setting as crm.businessTimezone (SYSTEM_TIMEZONE, default Asia/Dubai).
  */
-export const BUSINESS_TIMEZONE = process.env.SYSTEM_TIMEZONE ?? 'Asia/Kolkata';
+export { BUSINESS_TIMEZONE };
 
 /** Today's date in the business timezone, as YYYY-MM-DD. */
 export function businessTodayIso(now: Date = new Date(), timeZone: string = BUSINESS_TIMEZONE): string {

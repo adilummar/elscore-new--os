@@ -1,5 +1,6 @@
 'use client';
 
+import { fmtTime, BUSINESS_TIMEZONE } from '@/lib/time';
 import * as React from 'react';
 import Link from 'next/link';
 import { getDemos, recordWhatsAppOutreach } from '../actions';
@@ -37,15 +38,13 @@ import {
 function formatDate(dateStr: string) {
   if (!dateStr) return 'Pending';
   return new Intl.DateTimeFormat('en-IN', { 
-    month: 'short', day: 'numeric', year: 'numeric' 
+    month: 'short', day: 'numeric', year: 'numeric', timeZone: BUSINESS_TIMEZONE
   }).format(new Date(dateStr));
 }
 
 function formatTime(dateStr: string) {
   if (!dateStr) return '';
-  return new Intl.DateTimeFormat('en-IN', { 
-    hour: 'numeric', minute: '2-digit', hour12: true 
-  }).format(new Date(dateStr));
+  return fmtTime(dateStr);
 }
 
 export function OperationalStageBadge({ stage, isRescheduled }: { stage?: string; isRescheduled?: boolean }) {

@@ -1,5 +1,6 @@
 'use client';
 
+import { fmtShortDateTime } from '@/lib/time';
 import * as React from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -93,16 +94,7 @@ export function ParentConfirmationModal({ isOpen, onClose, demo, onSuccess }: Pa
             <div className="flex items-center gap-1.5 text-slate-600">
               <Calendar className="w-3.5 h-3.5 text-slate-400" />
               <span>
-                {new Intl.DateTimeFormat('en-IN', {
-                  timeZone: 'Asia/Kolkata',
-                  weekday: 'short',
-                  day: 'numeric',
-                  month: 'short',
-                  year: 'numeric',
-                  hour: 'numeric',
-                  minute: '2-digit',
-                  hour12: true,
-                }).format(new Date(scheduledTime))} IST
+                {fmtShortDateTime(scheduledTime)}
               </span>
             </div>
           )}

@@ -3,6 +3,7 @@ import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Queue } from 'bullmq';
 
 import { JOBS, QUEUES } from './queue.constants';
+import { BUSINESS_TIMEZONE } from '../time/business-time';
 
 /**
  * HousekeepingScheduler — registers recurring maintenance jobs at startup.
@@ -58,10 +59,10 @@ export class HousekeepingScheduler implements OnApplicationBootstrap {
         },
       );
 
-      // Round robin reset at 18:30 UTC (00:00 IST)
+      // Round robin reset at midnight in the business timezone (00:00 UAE = 01:30 IST)
       await this.housekeepingQueue.upsertJobScheduler(
         'round-robin-daily-reset',
-        { pattern: '30 18 * * *' },
+        { pattern: '0 0 * * *', tz: BUSINESS_TIMEZONE },
         {
           name: JOBS.ROUND_ROBIN_DAILY_RESET,
           data: {
@@ -74,10 +75,10 @@ export class HousekeepingScheduler implements OnApplicationBootstrap {
         },
       );
 
-      // Attendance auto-checkout at 18:35 UTC (00:05 IST)
+      // Attendance auto-checkout at 00:05 in the business timezone (00:05 UAE = 01:35 IST)
       await this.housekeepingQueue.upsertJobScheduler(
         'attendance-auto-checkout',
-        { pattern: '35 18 * * *' },
+        { pattern: '5 0 * * *', tz: BUSINESS_TIMEZONE },
         {
           name: JOBS.ATTENDANCE_AUTO_CHECKOUT,
           data: {

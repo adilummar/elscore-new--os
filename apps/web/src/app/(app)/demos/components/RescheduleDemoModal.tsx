@@ -1,5 +1,6 @@
 'use client';
 
+import { fmtDateTimeMedium } from '@/lib/time';
 import * as React from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -101,7 +102,7 @@ export function RescheduleDemoModal({ isOpen, onClose, demo, onSuccess }: Resche
             {demo?.student?.firstName} {demo?.student?.lastName}
           </p>
           <p className="text-slate-500 line-through mt-2 pl-6">
-            Current: {demo?.scheduledAt ? new Intl.DateTimeFormat('en-IN', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(demo.scheduledAt)) : ''}
+            Current: {demo?.scheduledAt ? fmtDateTimeMedium(new Date(demo.scheduledAt)) : ''}
           </p>
         </div>
         {(demo?.booking?.sessions?.length ?? 0) > 1 && (

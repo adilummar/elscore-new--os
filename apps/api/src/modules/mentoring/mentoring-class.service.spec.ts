@@ -17,7 +17,8 @@ import { makeVerifyLenient } from './testing/class-workspace-fixture';
 import { FakeDb } from './testing/mentoring-fake-db';
 import { TutorClassesController } from './tutor-classes.controller';
 
-const at = (date: string, time: string) => new Date(`${date}T${time}:00+05:30`);
+// Clock times are UAE local time (the business timezone, UTC+4).
+const at = (date: string, time: string) => new Date(`${date}T${time}:00+04:00`);
 const slot = (hhmm: string) => new Date(`1970-01-01T${hhmm}:00Z`);
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
 const m = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));

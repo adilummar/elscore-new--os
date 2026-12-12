@@ -12,7 +12,7 @@ describe('a demo cannot be completed or marked a no-show before it starts', () =
 
   it('assertDemoStarted refuses a future start and allows a past or unknown one', () => {
     expect(() => assertDemoStarted('2026-12-14T04:30:00Z', 'completed', now)).toThrow(BadRequestException);
-    expect(() => assertDemoStarted('2026-12-14T04:30:00Z', 'completed', now)).toThrow(/has not started yet.*14 Dec, 10:00 IST/);
+    expect(() => assertDemoStarted('2026-12-14T04:30:00Z', 'completed', now)).toThrow(/has not started yet.*Mon, 14 Dec, 8:30 AM UAE \(10:00 AM IST\)/);
     expect(() => assertDemoStarted('2026-12-12T07:59:00Z', 'completed', now)).not.toThrow();
     expect(() => assertDemoStarted(null, 'completed', now)).not.toThrow();
   });
