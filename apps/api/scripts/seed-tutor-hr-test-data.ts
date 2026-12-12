@@ -278,7 +278,7 @@ async function main() {
       // Details first, so later stages and Ready for Assignment have what they need.
       if (stageIdx(lead.hiringStage) < 1 && needsStage(c.target) !== 'LEAD') {
         await candidates.updateDetails(id, {
-          email, onlineTeachingExperience: 2, offlineTeachingExperience: 1, expectedHourlyRate: 35,
+          email, onlineTeachingExperience: 2, offlineTeachingExperience: 1, expectedHourlyRate: '35 per hour',
           subjectIds: [subject.id], gradeIds: [grade.id], curriculumIds: [curriculum.id],
           availability: [{ dayOfWeek: 1, startTime: '17:00', endTime: '20:00' }, { dayOfWeek: 3, startTime: '17:00', endTime: '20:00' }],
           remarks: 'Fictional candidate for testing',

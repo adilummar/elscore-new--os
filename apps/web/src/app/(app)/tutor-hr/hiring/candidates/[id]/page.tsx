@@ -153,7 +153,7 @@ export default function CandidateProfilePage() {
                 <Row k="Languages" v={lead.languages.map((x: any) => x.language?.name).join(', ')} />
                 <Row k="Online experience" v={formatExperienceMonths(lead.onlineTeachingExperience)} />
                 <Row k="Offline experience" v={formatExperienceMonths(lead.offlineTeachingExperience)} />
-                <Row k="Expected hourly rate" v={lead.expectedHourlyRate != null ? String(lead.expectedHourlyRate) : ''} />
+                <Row k="Expected hourly rate" v={lead.expectedHourlyRate ?? ''} />
                 <Row k="Available teaching time" v={(lead.availability ?? []).map((a: any) => `${WEEKDAYS[a.dayOfWeek]} ${hhmm(a.startTime)}-${hhmm(a.endTime)}`).join(', ')} />
                 <Row k="Email" v={lead.email} />
                 <Row k="Additional phone" v={lead.additionalPhone} />

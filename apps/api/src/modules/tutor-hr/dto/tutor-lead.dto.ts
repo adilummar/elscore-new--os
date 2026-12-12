@@ -9,10 +9,11 @@ import {
   IsOptional,
   IsString,
   Max,
+  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
-import { MAX_EXPERIENCE_MONTHS } from '../experience';
+import { EXPECTED_RATE_MAX, MAX_EXPERIENCE_MONTHS } from '../experience';
 
 export class CreateTutorLeadDto {
   @ApiProperty()
@@ -51,11 +52,11 @@ export class CreateTutorLeadDto {
   @Max(MAX_EXPERIENCE_MONTHS)
   offlineTeachingExperience?: number;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Free text, e.g. "40 AED/hr, negotiable"' })
   @IsOptional()
-  @IsNumber()
-  @Min(0)
-  expectedHourlyRate?: number;
+  @IsString()
+  @MaxLength(EXPECTED_RATE_MAX)
+  expectedHourlyRate?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

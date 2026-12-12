@@ -328,7 +328,7 @@ export default function TutorLeadDetailPage() {
                 { label: "Total Teaching Experience", value: formatExperienceMonths(lead.totalTeachingExperience ?? 0) },
                 { label: "Offline Experience", value: formatExperienceMonths(lead.offlineTeachingExperience ?? 0) },
                 { label: "Online Experience (derived)", value: formatExperienceMonths(lead.onlineTeachingExperience ?? 0) },
-                { label: "Expected Hourly Rate", value: lead.expectedHourlyRate ? `${lead.expectedHourlyRate}` : "Not specified" },
+                { label: "Expected Hourly Rate", value: lead.expectedHourlyRate || "Not specified" },
                 { label: "Mother Tongue", value: lead.motherTongue?.name ?? "Not specified" },
               ].map(row => (
                 <div key={row.label} className="flex justify-between items-center py-2 border-b border-slate-50 last:border-0">

@@ -369,7 +369,7 @@ export class HiringCandidateService {
       const off = dto.offlineTeachingExperience ?? lead.offlineTeachingExperience ?? 0;
       data.totalTeachingExperience = on + off; // keeps the legacy total consistent
     }
-    if (dto.expectedHourlyRate !== undefined) data.expectedHourlyRate = dto.expectedHourlyRate;
+    if (dto.expectedHourlyRate !== undefined) data.expectedHourlyRate = dto.expectedHourlyRate?.trim() || null;
     if (dto.additionalPhone !== undefined) data.additionalPhone = dto.additionalPhone;
     if (dto.email !== undefined) {
       if (lead.convertedTutorProfileId) throw new BadRequestException('The email is the tutor login ID now; change it from the tutor account instead');

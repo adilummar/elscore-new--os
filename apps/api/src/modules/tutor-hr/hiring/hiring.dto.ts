@@ -19,7 +19,7 @@ import {
 } from 'class-validator';
 
 import { HIRING_DECISIONS, HIRING_STAGES, LEAD_STATUSES } from './hiring-rules';
-import { MAX_EXPERIENCE_MONTHS } from '../experience';
+import { EXPECTED_RATE_MAX, MAX_EXPERIENCE_MONTHS } from '../experience';
 
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -60,7 +60,7 @@ export class UpdateCandidateDetailsDto {
   @ApiPropertyOptional() @IsOptional() @IsArray() @IsUUID('all', { each: true }) curriculumIds?: string[];
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(MAX_EXPERIENCE_MONTHS) onlineTeachingExperience?: number; // months
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(MAX_EXPERIENCE_MONTHS) offlineTeachingExperience?: number; // months
-  @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) expectedHourlyRate?: number;
+  @ApiPropertyOptional({ description: 'Free text, e.g. "40 AED/hr, negotiable"' }) @IsOptional() @IsString() @MaxLength(EXPECTED_RATE_MAX) expectedHourlyRate?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(30) additionalPhone?: string;
   /** Becomes the tutor's login ID at Ready for Assignment. */
   @ApiPropertyOptional() @IsOptional() @IsEmail() @MaxLength(254) email?: string;

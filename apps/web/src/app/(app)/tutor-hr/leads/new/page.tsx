@@ -19,7 +19,7 @@ export default function NewLeadPage() {
     phone: "",
     totalTeachingExperience: 0,
     offlineTeachingExperience: 0,
-    expectedHourlyRate: 0,
+    expectedHourlyRate: '',
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -121,11 +121,10 @@ export default function NewLeadPage() {
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-700">Expected Rate (/hr)</label>
                   <Input 
-                    type="number" 
-                    min="0"
-                    placeholder="$0.00"
-                    value={formData.expectedHourlyRate || ''}
-                    onChange={e => setFormData({...formData, expectedHourlyRate: parseInt(e.target.value) || 0})}
+                    maxLength={200}
+                    placeholder="e.g. 40 AED per hour, negotiable"
+                    value={formData.expectedHourlyRate}
+                    onChange={e => setFormData({...formData, expectedHourlyRate: e.target.value})}
                   />
                 </div>
               </div>

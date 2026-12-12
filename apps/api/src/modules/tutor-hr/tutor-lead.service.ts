@@ -99,7 +99,7 @@ export class TutorLeadService {
           motherTongueId: dto.motherTongueId,
           totalTeachingExperience: dto.totalTeachingExperience,
           offlineTeachingExperience: dto.offlineTeachingExperience,
-          expectedHourlyRate: dto.expectedHourlyRate,
+          expectedHourlyRate: dto.expectedHourlyRate === undefined ? undefined : dto.expectedHourlyRate.trim() || null,
           remarks: dto.remarks,
           currentStage: TutorLeadStageCode.LEAD,
           createdByUserId: actorUserId,
@@ -167,7 +167,7 @@ export class TutorLeadService {
           motherTongueId: dto.motherTongueId,
           totalTeachingExperience: dto.totalTeachingExperience,
           offlineTeachingExperience: dto.offlineTeachingExperience,
-          expectedHourlyRate: dto.expectedHourlyRate,
+          expectedHourlyRate: dto.expectedHourlyRate === undefined ? undefined : dto.expectedHourlyRate.trim() || null,
           remarks: dto.remarks,
         },
       });

@@ -2800,7 +2800,7 @@ model TutorLead {
   motherTongueId            String?  @map("mother_tongue_id")
   totalTeachingExperience   Int?     @map("total_teaching_experience") // months
   offlineTeachingExperience Int?     @map("offline_teaching_experience") // months
-  expectedHourlyRate        Decimal? @map("expected_hourly_rate") @db.Decimal(10, 2)
+  expectedHourlyRate        String?  @map("expected_hourly_rate") // free text, e.g. "40 AED/hr, negotiable"
   remarks                   String?
 
   currentStage      TutorLeadStageCode @default(LEAD) @map("current_stage")
