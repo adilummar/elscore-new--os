@@ -1,15 +1,12 @@
 "use client";
 
 import * as React from 'react';
-import { Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
+import { WeeklyHoursPicker } from '@/components/availability/WeeklyHoursPicker';
 import {
   AvailabilityWindow,
   DAY_NAMES,
-  DAY_ORDER,
   DayNumber,
-  MAX_WINDOWS_PER_DAY,
   clockToMinutes,
   formatRange,
   minutesToClock,
@@ -64,9 +61,6 @@ export function TutorAvailabilityEditor({ name, initial, onSave, onCancel, neede
   const start = validateAvailability(initial);
   const dirty = !same(start.ok ? start.value : initial, checked.ok ? checked.value : windows);
 
-  const indexed = windows.map((w, index) => ({ ...w, index }));
-  // Every change builds on the latest hours, so two quick changes never overwrite each other.
-  const edit = (index: number, patch: Partial<AvailabilityWindow>) => setWindows((current) => current.map((w, i) => (i === index ? { ...w, ...patch } : w)));
 
   const save = async () => {
     if (!checked.ok) return;
@@ -83,8 +77,8 @@ export function TutorAvailabilityEditor({ name, initial, onSave, onCancel, neede
   return (
     <div className="space-y-3" data-testid="tutor-availability-editor">
       <p className="text-sm text-slate-600">
-        Working hours for <span className="font-medium text-slate-900">{name}</span>. A day with no time range is a day off. Add two ranges on one day to leave a break.
-        Changing the hours never changes a class that is already booked.
+        Working hours for <span className="font-medium text-slate-900">{name}</span>. Pick the usual hours, apply them to the days, then tap a day to change only that day.
+        A day with no hours is a day off; two blocks on one day leave a break. Changing the hours never changes a class that is already booked.
       </p>
 
       {needed.length > 0 && (
@@ -105,38 +99,7 @@ export function TutorAvailabilityEditor({ name, initial, onSave, onCancel, neede
         </div>
       )}
 
-      <ul role="list" className="divide-y divide-slate-200 rounded-md border border-slate-200 bg-white">
-        {DAY_ORDER.map((day) => {
-          const ranges = indexed.filter((w) => w.day === day);
-          return (
-            <li key={day} className="flex flex-wrap items-start gap-x-3 gap-y-2 px-3 py-2" data-day={day}>
-              <span className="w-24 pt-2 text-sm font-medium text-slate-800">{DAY_NAMES[day]}</span>
-              <div className="min-w-0 flex-1 space-y-2">
-                {ranges.length === 0 && <p className="pt-2 text-sm text-slate-500">Not working</p>}
-                {ranges.map((r) => (
-                  <div key={r.index} className="flex flex-wrap items-center gap-2">
-                    <span className="inline-block w-32"><Input aria-label={`${DAY_NAMES[day]} range ${ranges.indexOf(r) + 1} start`} type="time" className="h-9" value={r.start} onChange={(e) => edit(r.index, { start: e.target.value })} /></span>
-                    <span className="text-xs text-slate-500">to</span>
-                    <span className="inline-block w-32"><Input aria-label={`${DAY_NAMES[day]} range ${ranges.indexOf(r) + 1} end`} type="time" className="h-9" value={r.end} onChange={(e) => edit(r.index, { end: e.target.value })} /></span>
-                    <Button type="button" size="sm" variant="ghost" aria-label={`Remove ${DAY_NAMES[day]} range ${ranges.indexOf(r) + 1}`} onClick={() => setWindows((current) => current.filter((_, i) => i !== r.index))}>
-                      <X aria-hidden className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                ))}
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={ranges.length >= MAX_WINDOWS_PER_DAY}
-                onClick={() => setWindows((current) => [...current, { day, start: ranges.some((x) => x.day === day) ? '16:00' : '14:00', end: '18:00' }])}
-              >
-                <Plus aria-hidden className="mr-1 h-3.5 w-3.5" />Add time range
-              </Button>
-            </li>
-          );
-        })}
-      </ul>
+      <WeeklyHoursPicker value={windows} onChange={setWindows} />
 
       {!checked.ok && <p role="alert" className="text-xs font-medium text-red-600">{checked.message}</p>}
       {error && <p role="alert" className="text-xs font-medium text-red-600">{error}</p>}

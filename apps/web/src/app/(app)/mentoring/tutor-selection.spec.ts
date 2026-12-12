@@ -267,22 +267,20 @@ describe('the tutor availability editor', () => {
   const render = (props: Partial<React.ComponentProps<typeof TutorAvailabilityEditor>> = {}) =>
     renderToStaticMarkup(React.createElement(TutorAvailabilityEditor, { name: 'Rahul Menon', initial: [w(1, '14:00', '18:00'), w(2, '15:00', '19:00'), w(6, '09:00', '13:00')], onSave: async () => undefined, ...props }));
 
-  it('shows every day, the saved ranges, and Not working for a day with none', () => {
+  it('shows every day, the saved hours, and Not working for a day with none', () => {
     const markup = render();
     const t = text(markup);
     for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']) expect(t).toContain(day);
-    expect(markup).toContain('aria-label="Monday range 1 start"');
-    expect(markup).toContain('value="14:00"');
-    expect(markup).toContain('value="18:00"');
-    expect(t).toContain('Not working');
+    expect(t).toContain('2 PM to 6 PM');
+    expect(t).toContain('3 PM to 7 PM');
+    expect(t).toContain('9 AM to 1 PM');
     expect(markup.match(/Not working/g)).toHaveLength(4); // Wednesday, Thursday, Friday, Sunday
   });
 
-  it('lets a day hold several ranges, so a break is possible', () => {
-    const markup = render({ initial: [w(1, '09:00', '12:00'), w(1, '14:00', '18:00')] });
-    expect(markup).toContain('aria-label="Monday range 1 start"');
-    expect(markup).toContain('aria-label="Monday range 2 start"');
-    expect(text(markup)).toContain('Add two ranges on one day to leave a break.');
+  it('lets a day hold several blocks, so a break is possible', () => {
+    const t = text(render({ initial: [w(1, '09:00', '12:00'), w(1, '14:00', '18:00')] }));
+    expect(t).toContain('9 AM to 12 PM, 2 PM to 6 PM');
+    expect(t).toContain('two blocks on one day leave a break.');
   });
 
   it('says changing hours never changes a booked class, and offers no save until something changes', () => {
@@ -366,7 +364,7 @@ describe('the tutor screens follow the Unslop rules', () => {
 
   it('uses plain words in sentence case', () => {
     expect(all).not.toMatch(/\b(additionally|crucial|delve|enhance|fostering|intricate|pivotal|showcase|tapestry|testament|vibrant|leverage|utilize|facilitate)\b/i);
-    for (const label of ['Select tutor', 'Update tutor availability', 'Other tutors', 'Not working', 'Add time range', 'Save availability']) expect(all).toContain(label);
+    for (const label of ['Select tutor', 'Update tutor availability', 'Other tutors', 'Not working', 'Pick the usual hours', 'Save availability']) expect(all).toContain(label);
     expect(all).not.toMatch(/Select Tutor|Update Tutor Availability|Not Working|Fully Available|Availability Not Configured/);
   });
 });

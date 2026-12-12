@@ -10,12 +10,14 @@ import {
   logCall, reassignDemo, recordAttendance, rescheduleDemo, setCvReceived, setLeadStatus, submitEvaluation, updateDetails,
 } from '../actions';
 import {
-  CALL_STATUSES, DECISIONS, DECISIONS_WITH_REMARKS, DEFAULT_MOTHER_TONGUE, LEAD_STATUSES, MANUAL_STAGES, STAGES, WEEKDAYS,
+  CALL_STATUSES, DECISIONS, DECISIONS_WITH_REMARKS, DEFAULT_MOTHER_TONGUE, LEAD_STATUSES, MANUAL_STAGES, STAGES,
   fromLocalInput, labelOf, remarksRequired, toLocalInput, todayLocal,
 } from '../constants';
 import { ActionDialog, ErrorNote, Field, runAction, textareaClass } from './kit';
 import { SlabRates, slabLabel } from './slab-display';
 import { MAX_EXPERIENCE_MONTHS } from '../../_components/experience';
+import { WeeklyHoursPicker } from '@/components/availability/WeeklyHoursPicker';
+import type { DayNumber } from '../../../mentoring/tutor-availability';
 
 type Common = { isOpen: boolean; onClose: () => void; onDone: (msg?: string) => void };
 
@@ -204,6 +206,8 @@ function MultiPick({ label, items, value, onChange, empty }: { label: string; it
 }
 
 type Slot = { dayOfWeek: number; startTime: string; endTime: string };
+/** Order-free comparison, so reordering alone is not saved as a change. */
+const slotKey = (slots: Slot[]) => slots.map((x) => `${x.dayOfWeek}-${x.startTime}-${x.endTime}`).sort().join('|');
 /** Active availability as HH:mm windows (the API stores time-of-day as 1970-01-01T..Z). */
 const savedSlots = (lead: any): Slot[] =>
   (lead.availability ?? []).map((a: any) => ({
@@ -246,7 +250,6 @@ export function DetailsDialog({ lead, ...c }: Common & { lead: any }) {
   }, [c.isOpen, lead]);
   const set = (k: string, v: any) => setF((p: any) => ({ ...p, [k]: v }));
   const slots: Slot[] = f.availability ?? [];
-  const setSlot = (i: number, patch: Partial<Slot>) => set('availability', slots.map((s, j) => (j === i ? { ...s, ...patch } : s)));
 
   const submit = () => {
     const body: any = {
@@ -263,7 +266,7 @@ export function DetailsDialog({ lead, ...c }: Common & { lead: any }) {
     if (f.remarks?.trim()) body.remarks = f.remarks.trim();
     if (f.respondedAt) body.detailsRespondedAt = fromLocalInput(f.respondedAt);
     // Only send availability when it changed, so unchanged saves do not add history entries.
-    if (JSON.stringify(slots) !== JSON.stringify(savedSlots(lead))) body.availability = slots;
+    if (slotKey(slots) !== slotKey(savedSlots(lead))) body.availability = slots;
     return exec(updateDetails(lead.id, body), 'Details saved');
   };
 
@@ -296,22 +299,10 @@ export function DetailsDialog({ lead, ...c }: Common & { lead: any }) {
         <MultiPick label="Communication languages" items={refs.languages} value={f.languageIds ?? []} onChange={(v) => set('languageIds', v)} empty="Languages are not available to your role." />
         <fieldset>
           <legend className="text-sm font-medium text-slate-700 mb-1.5">Available teaching time</legend>
-          {slots.length === 0 && <p className="text-xs text-slate-500 mb-2">No availability recorded.</p>}
-          <ul className="space-y-2">
-            {slots.map((s, i) => (
-              <li key={i} className="flex flex-wrap items-center gap-2">
-                <Select aria-label="Day" value={String(s.dayOfWeek)} onChange={(e) => setSlot(i, { dayOfWeek: Number(e.target.value) })} className="w-28">
-                  {WEEKDAYS.map((d, n) => <option key={d} value={n}>{d}</option>)}
-                </Select>
-                <Input aria-label="From" type="time" value={s.startTime} onChange={(e) => setSlot(i, { startTime: e.target.value })} className="w-32" />
-                <span className="text-slate-500 text-sm">to</span>
-                <Input aria-label="To" type="time" value={s.endTime} onChange={(e) => setSlot(i, { endTime: e.target.value })} className="w-32" />
-                <Button type="button" size="sm" variant="outline" onClick={() => set('availability', slots.filter((_, j) => j !== i))}>Remove</Button>
-              </li>
-            ))}
-          </ul>
-          <Button type="button" size="sm" variant="outline" className="mt-2"
-            onClick={() => set('availability', [...slots, { dayOfWeek: 1, startTime: '17:00', endTime: '20:00' }])}>Add time slot</Button>
+          <WeeklyHoursPicker
+            value={slots.map((x) => ({ day: x.dayOfWeek as DayNumber, start: x.startTime, end: x.endTime }))}
+            onChange={(w) => set('availability', w.map((x) => ({ dayOfWeek: x.day, startTime: x.start, endTime: x.end })))}
+          />
         </fieldset>
         <Field label="Candidate response received on" required hint="Entered manually from the candidate's reply. Needed to complete Details Shared.">
           <Input type="datetime-local" max={toLocalInput()} value={f.respondedAt ?? ''} onChange={(e) => set('respondedAt', e.target.value)} />
