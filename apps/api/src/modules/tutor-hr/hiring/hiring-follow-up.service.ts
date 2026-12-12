@@ -6,7 +6,7 @@ import { AuditService } from '../../../common/audit/audit.service';
 import { PrismaService, PrismaTxClient } from '../../../common/prisma/prisma.service';
 import { RbacService } from '../../../common/rbac/rbac.service';
 
-import { ASSIGNABLE_ROLE_CODES } from './hiring-demo.service';
+import { ASSIGNABLE_ROLE_CODES } from './hiring-roles';
 import {
   CancelTutorFollowUpDto,
   CompleteTutorFollowUpDto,

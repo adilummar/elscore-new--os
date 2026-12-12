@@ -8,6 +8,7 @@ import { PrismaService, PrismaTxClient } from '../../../common/prisma/prisma.ser
 import { RbacService } from '../../../common/rbac/rbac.service';
 
 import { HiringCandidateService } from './hiring-candidate.service';
+import { ASSIGNABLE_ROLE_CODES } from './hiring-roles';
 import {
   BookDemoDto,
   DemoAttendanceDto,
@@ -23,8 +24,7 @@ import { addWorkingMinutes, evaluationSla, HiringSchedule, SlaState } from './wo
 export const DEMO_CONFLICT_WINDOW_MINUTES = 30;
 export const MAX_WORKLOAD_RANGE_DAYS = 62;
 const SLA_ALLOWED_WORKING_MINUTES = 120;
-/** Hiring staff roles: may be assigned demos and, until a Tutor Coordinator role exists, conduct training. */
-export const ASSIGNABLE_ROLE_CODES = ['TUTOR_HEAD', 'HR_MANAGER', 'HR_EXECUTIVE'];
+export { ASSIGNABLE_ROLE_CODES };
 
 export type EvaluationState = SlaState | 'NOT_APPLICABLE' | 'SLA_NOT_CONFIGURED';
 
