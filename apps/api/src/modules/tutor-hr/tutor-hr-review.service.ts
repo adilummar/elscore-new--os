@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { TutorLeadStageCode } from '@prisma/client';
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
+import { experienceMonthsToYears } from './experience';
 
 export class ApproveTutorLeadDto {
   /**
@@ -75,14 +76,14 @@ export class TutorHrReviewService {
       if (existingEmpProfile) {
         profile = await tx.tutorProfile.update({
           where: { employeeId: dto.existingEmployeeId },
-          data: { sourceTutorLeadId: lead.id, teachingExperience: lead.totalTeachingExperience },
+          data: { sourceTutorLeadId: lead.id, teachingExperience: experienceMonthsToYears(lead.totalTeachingExperience) },
         });
       } else {
         profile = await tx.tutorProfile.create({
           data: {
             employeeId: dto.existingEmployeeId,
             sourceTutorLeadId: lead.id,
-            teachingExperience: lead.totalTeachingExperience,
+            teachingExperience: experienceMonthsToYears(lead.totalTeachingExperience),
           },
         });
       }

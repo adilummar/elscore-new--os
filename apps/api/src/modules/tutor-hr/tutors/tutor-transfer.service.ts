@@ -9,6 +9,7 @@ import { RbacService } from '../../../common/rbac/rbac.service';
 import { TutorSlabAssignmentService } from '../pay-slabs/tutor-slab-assignment.service';
 
 import { generateTemporaryPassword } from './temp-password.util';
+import { experienceMonthsToYears } from '../experience';
 
 /** Same Argon2id parameters as UserService, so tutor logins verify like every other account. */
 const ARGON2_OPTIONS: argon2.Options = { type: argon2.argon2id, memoryCost: 65536, timeCost: 3, parallelism: 4 };
@@ -112,7 +113,7 @@ export class TutorTransferService {
         const profile = await tx.tutorProfile.create({
           data: {
             employeeId: employee.id, sourceTutorLeadId: fresh.id, tutorCode: tutorId,
-            teachingExperience: fresh.totalTeachingExperience, verifiedAt: now, verifiedByUserId: actorUserId,
+            teachingExperience: experienceMonthsToYears(fresh.totalTeachingExperience), verifiedAt: now, verifiedByUserId: actorUserId,
           },
         });
 

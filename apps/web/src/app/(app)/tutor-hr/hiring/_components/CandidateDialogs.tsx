@@ -15,6 +15,7 @@ import {
 } from '../constants';
 import { ActionDialog, ErrorNote, Field, runAction, textareaClass } from './kit';
 import { SlabRates, slabLabel } from './slab-display';
+import { MAX_EXPERIENCE_MONTHS } from '../../_components/experience';
 
 type Common = { isOpen: boolean; onClose: () => void; onDone: (msg?: string) => void };
 
@@ -281,8 +282,8 @@ export function DetailsDialog({ lead, ...c }: Common & { lead: any }) {
               {refs.motherTongues.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </Select>
           </Field>
-          <Field label="Online teaching experience (years)" htmlFor="d-on"><Input id="d-on" type="number" min={0} max={80} value={f.online ?? ''} onChange={(e) => set('online', e.target.value)} /></Field>
-          <Field label="Offline teaching experience (years)" htmlFor="d-off"><Input id="d-off" type="number" min={0} max={80} value={f.offline ?? ''} onChange={(e) => set('offline', e.target.value)} /></Field>
+          <Field label="Online teaching experience (months)" htmlFor="d-on"><Input id="d-on" type="number" min={0} max={MAX_EXPERIENCE_MONTHS} step={1} value={f.online ?? ''} onChange={(e) => set('online', e.target.value)} /></Field>
+          <Field label="Offline teaching experience (months)" htmlFor="d-off"><Input id="d-off" type="number" min={0} max={MAX_EXPERIENCE_MONTHS} step={1} value={f.offline ?? ''} onChange={(e) => set('offline', e.target.value)} /></Field>
           <Field label="Expected hourly rate" htmlFor="d-rate"><Input id="d-rate" type="number" min={0} step="0.01" value={f.rate ?? ''} onChange={(e) => set('rate', e.target.value)} /></Field>
           <Field label="Email" htmlFor="d-em" hint={lead.convertedTutorProfileId ? 'This is now the tutor login ID.' : 'Required before Ready for Assignment; it becomes the login ID.'}>
             <Input id="d-em" type="email" maxLength={254} disabled={!!lead.convertedTutorProfileId} value={f.email ?? ''} onChange={(e) => set('email', e.target.value)} />

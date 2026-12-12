@@ -10,7 +10,7 @@ const passed = new Date('2026-11-20T10:00:00Z');
 const dbNow = new Date('2026-11-24T14:11:13.000Z');
 const readyLead = (o: any = {}) => ({
   id: 'lead-1', firstName: 'Asha', lastName: 'Rao', phone: '+919876543210', email: ' Asha.Rao@Example.com ',
-  deletedAt: null, decision: 'HIRED', convertedTutorProfileId: null, currentStage: 'TRAINING', totalTeachingExperience: 3,
+  deletedAt: null, decision: 'HIRED', convertedTutorProfileId: null, currentStage: 'TRAINING', totalTeachingExperience: 42,
   trainingEnrolment: { session2PassedAt: passed },
   subjects: [{ subjectId: 'sub-1' }], grades: [{ gradeId: 'g-1' }], curricula: [{ curriculumId: 'c-1' }],
   availability: [{ dayOfWeek: 1, startTime: new Date('1970-01-01T17:00:00Z'), endTime: new Date('1970-01-01T20:00:00Z') }],

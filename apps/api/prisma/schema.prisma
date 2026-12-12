@@ -2798,8 +2798,8 @@ model TutorLead {
   email     String?
 
   motherTongueId            String?  @map("mother_tongue_id")
-  totalTeachingExperience   Int?     @map("total_teaching_experience")
-  offlineTeachingExperience Int?     @map("offline_teaching_experience")
+  totalTeachingExperience   Int?     @map("total_teaching_experience") // months
+  offlineTeachingExperience Int?     @map("offline_teaching_experience") // months
   expectedHourlyRate        Decimal? @map("expected_hourly_rate") @db.Decimal(10, 2)
   remarks                   String?
 
@@ -2836,7 +2836,7 @@ model TutorLead {
   /// after the backfill dry run proves there are no conflicts.
   phoneNormalized          String?              @map("phone_normalized")
   additionalPhone          String?              @map("additional_phone")
-  onlineTeachingExperience Int?                 @map("online_teaching_experience")
+  onlineTeachingExperience Int?                 @map("online_teaching_experience") // months
   detailsDescription       String?              @map("details_description")
   /// Manually entered by staff (candidate response date/time); OS entry time is createdAt.
   detailsRespondedAt       DateTime?            @map("details_responded_at")

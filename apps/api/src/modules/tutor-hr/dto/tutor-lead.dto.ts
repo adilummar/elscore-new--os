@@ -8,9 +8,11 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Max,
   Min,
   ValidateNested,
 } from 'class-validator';
+import { MAX_EXPERIENCE_MONTHS } from '../experience';
 
 export class CreateTutorLeadDto {
   @ApiProperty()
@@ -35,16 +37,18 @@ export class CreateTutorLeadDto {
   @IsString()
   motherTongueId?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Months' })
   @IsOptional()
   @IsInt()
   @Min(0)
+  @Max(MAX_EXPERIENCE_MONTHS)
   totalTeachingExperience?: number;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Months' })
   @IsOptional()
   @IsInt()
   @Min(0)
+  @Max(MAX_EXPERIENCE_MONTHS)
   offlineTeachingExperience?: number;
 
   @ApiPropertyOptional()

@@ -20,6 +20,7 @@ import {
 } from '../../_components/CandidateDialogs';
 import { DecisionBadge, Empty, ErrorNote, LeadStatusBadge, SkeletonRows, SlaBadge, StageBadge } from '../../_components/kit';
 import { cn } from '@/lib/utils';
+import { formatExperienceMonths } from '../../../_components/experience';
 
 type Dlg = null | { kind: string; booking?: any };
 const TABS = ['Overview', 'Demos', 'Calls', 'Training', 'History'] as const;
@@ -150,8 +151,8 @@ export default function CandidateProfilePage() {
                 <Row k="Grades" v={lead.grades.map((x: any) => x.grade?.name).join(', ')} />
                 <Row k="Curricula" v={lead.curricula.map((x: any) => x.curriculum?.name).join(', ')} />
                 <Row k="Languages" v={lead.languages.map((x: any) => x.language?.name).join(', ')} />
-                <Row k="Online experience" v={lead.onlineTeachingExperience != null ? `${lead.onlineTeachingExperience} yrs` : ''} />
-                <Row k="Offline experience" v={lead.offlineTeachingExperience != null ? `${lead.offlineTeachingExperience} yrs` : ''} />
+                <Row k="Online experience" v={formatExperienceMonths(lead.onlineTeachingExperience)} />
+                <Row k="Offline experience" v={formatExperienceMonths(lead.offlineTeachingExperience)} />
                 <Row k="Expected hourly rate" v={lead.expectedHourlyRate != null ? String(lead.expectedHourlyRate) : ''} />
                 <Row k="Available teaching time" v={(lead.availability ?? []).map((a: any) => `${WEEKDAYS[a.dayOfWeek]} ${hhmm(a.startTime)}-${hhmm(a.endTime)}`).join(', ')} />
                 <Row k="Email" v={lead.email} />

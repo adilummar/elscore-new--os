@@ -19,6 +19,7 @@ import {
 } from 'class-validator';
 
 import { HIRING_DECISIONS, HIRING_STAGES, LEAD_STATUSES } from './hiring-rules';
+import { MAX_EXPERIENCE_MONTHS } from '../experience';
 
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -57,8 +58,8 @@ export class UpdateCandidateDetailsDto {
   @ApiPropertyOptional() @IsOptional() @IsArray() @IsUUID('all', { each: true }) gradeIds?: string[];
   @ApiPropertyOptional() @IsOptional() @IsArray() @IsUUID('all', { each: true }) languageIds?: string[];
   @ApiPropertyOptional() @IsOptional() @IsArray() @IsUUID('all', { each: true }) curriculumIds?: string[];
-  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(80) onlineTeachingExperience?: number;
-  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(80) offlineTeachingExperience?: number;
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(MAX_EXPERIENCE_MONTHS) onlineTeachingExperience?: number; // months
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(MAX_EXPERIENCE_MONTHS) offlineTeachingExperience?: number; // months
   @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) expectedHourlyRate?: number;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(30) additionalPhone?: string;
   /** Becomes the tutor's login ID at Ready for Assignment. */

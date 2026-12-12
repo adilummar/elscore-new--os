@@ -101,7 +101,7 @@ export default function NewLeadPage() {
               <h3 className="font-semibold text-slate-900 mb-4">Professional Details</h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <div className="space-y-2">
-                  <label className="text-sm font-medium text-slate-700">Total Experience (Yrs)</label>
+                  <label className="text-sm font-medium text-slate-700">Total Experience (Months)</label>
                   <Input 
                     type="number" 
                     min="0"
@@ -110,7 +110,7 @@ export default function NewLeadPage() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-sm font-medium text-slate-700">Offline Exp (Yrs)</label>
+                  <label className="text-sm font-medium text-slate-700">Offline Exp (Months)</label>
                   <Input 
                     type="number" 
                     min="0"

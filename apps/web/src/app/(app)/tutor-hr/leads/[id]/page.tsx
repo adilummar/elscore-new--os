@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
 import { Select } from "@/components/ui/Select";
+import { formatExperienceMonths } from '../../_components/experience';
 
 const STAGES = [
   { value: "LEAD", label: "Lead" },
@@ -324,9 +325,9 @@ export default function TutorLeadDetailPage() {
             <CardHeader><CardTitle>Professional Experience</CardTitle></CardHeader>
             <CardContent className="space-y-3">
               {[
-                { label: "Total Teaching Experience", value: `${lead.totalTeachingExperience ?? 0} months` },
-                { label: "Offline Experience", value: `${lead.offlineTeachingExperience ?? 0} months` },
-                { label: "Online Experience (derived)", value: `${lead.onlineTeachingExperience ?? 0} months` },
+                { label: "Total Teaching Experience", value: formatExperienceMonths(lead.totalTeachingExperience ?? 0) },
+                { label: "Offline Experience", value: formatExperienceMonths(lead.offlineTeachingExperience ?? 0) },
+                { label: "Online Experience (derived)", value: formatExperienceMonths(lead.onlineTeachingExperience ?? 0) },
                 { label: "Expected Hourly Rate", value: lead.expectedHourlyRate ? `${lead.expectedHourlyRate}` : "Not specified" },
                 { label: "Mother Tongue", value: lead.motherTongue?.name ?? "Not specified" },
               ].map(row => (
