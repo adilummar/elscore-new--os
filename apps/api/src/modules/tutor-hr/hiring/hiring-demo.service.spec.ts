@@ -18,6 +18,7 @@ function build(o: { lead?: any; booking?: any; schedule?: any; readAll?: boolean
       findFirst: jest.fn().mockResolvedValue(o.active ?? null),
       create: jest.fn().mockResolvedValue({ id: 'new-b' }),
       updateMany: jest.fn().mockResolvedValue({ count: o.cas ?? 1 }),
+      findUniqueOrThrow: jest.fn().mockResolvedValue({ id: 'b1' }),
     },
     tutorDemoAssignmentHistory: { create: jest.fn() },
   };
@@ -82,6 +83,27 @@ describe('HiringDemoService', () => {
     it('cannot reschedule a finished booking', async () => {
       const { svc } = build({ booking: { ...booked, status: 'ATTENDED' } });
       await expect(svc.reschedule('b1', { scheduledAt: future(), reason: 'whatever' }, 'u1')).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
+  describe('edit time', () => {
+    const upcoming = { ...booked, scheduledAt: new Date(Date.now() + 3_600_000) };
+    it('moves a demo that has not started, in place and audited, with no new booking', async () => {
+      const { svc, tx, audit } = build({ booking: upcoming });
+      const when = future();
+      await svc.editTime('b1', { scheduledAt: when }, 'u1');
+      expect(tx.tutorDemoBooking.updateMany.mock.calls[0][0]).toEqual({ where: { id: 'b1', status: 'BOOKED', scheduledAt: upcoming.scheduledAt }, data: { scheduledAt: new Date(when) } });
+      expect(tx.tutorDemoBooking.create).not.toHaveBeenCalled();
+      expect(audit.recordInTx.mock.calls[0][1]).toMatchObject({ action: 'TUTOR_DEMO_TIME_EDITED', actorUserId: 'u1' });
+    });
+    it('refuses once the demo time has passed: reschedule it instead', async () => {
+      const { svc } = build(); // booked an hour ago
+      await expect(svc.editTime('b1', { scheduledAt: future() }, 'u1')).rejects.toThrow(/Reschedule it instead/);
+    });
+    it('refuses a new time in the past, a finished booking, and a booking changed meanwhile', async () => {
+      await expect(build({ booking: upcoming }).svc.editTime('b1', { scheduledAt: new Date(Date.now() - 3_600_000).toISOString() }, 'u1')).rejects.toBeInstanceOf(BadRequestException);
+      await expect(build({ booking: { ...upcoming, status: 'ATTENDED' } }).svc.editTime('b1', { scheduledAt: future() }, 'u1')).rejects.toBeInstanceOf(BadRequestException);
+      await expect(build({ booking: upcoming, cas: 0 }).svc.editTime('b1', { scheduledAt: future() }, 'u1')).rejects.toBeInstanceOf(ConflictException);
     });
   });
 

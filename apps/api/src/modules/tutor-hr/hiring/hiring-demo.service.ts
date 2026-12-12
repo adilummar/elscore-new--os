@@ -11,6 +11,7 @@ import { HiringCandidateService } from './hiring-candidate.service';
 import {
   BookDemoDto,
   DemoAttendanceDto,
+  EditDemoTimeDto,
   ReassignDemoDto,
   RescheduleDemoDto,
   WorkloadQueryDto,
@@ -170,6 +171,36 @@ export class HiringDemoService {
         newValue: { bookingId: nb.id, scheduledAt: scheduledAt.toISOString() },
       });
       return nb;
+    });
+    return { booking, conflicts };
+  }
+
+  /**
+   * Corrects the time of a booked demo that has not started, in place: no new booking and no reason, but audited.
+   * Once the booked time has passed, the demo must be rescheduled, which keeps the old booking in history.
+   */
+  async editTime(id: string, dto: EditDemoTimeDto, actorUserId: string) {
+    const b = await this.prisma.tutorDemoBooking.findUnique({ where: { id }, include: { tutorLead: true } });
+    if (!b) throw new NotFoundException('Booking not found');
+    await this.candidates.assertCanModifyLead(b.tutorLead, actorUserId);
+    if (b.status !== 'BOOKED') throw new BadRequestException('Only an active booking can be edited');
+    if (b.scheduledAt.getTime() <= Date.now()) {
+      throw new BadRequestException('This demo time has already passed. Reschedule it instead, with a reason.');
+    }
+    const scheduledAt = new Date(dto.scheduledAt);
+    if (scheduledAt.getTime() < Date.now() - 5 * 60_000) throw new BadRequestException('Demo time cannot be in the past');
+    if (scheduledAt.getTime() === b.scheduledAt.getTime()) return { booking: b, conflicts: [] };
+    const conflicts = await this.findNearby(b.assignedToUserId, scheduledAt, b.id);
+    const booking = await this.prisma.$transaction(async (tx: PrismaTxClient) => {
+      // Only if nothing changed since it was read: still booked, same time.
+      const res = await tx.tutorDemoBooking.updateMany({ where: { id, status: 'BOOKED', scheduledAt: b.scheduledAt }, data: { scheduledAt } });
+      if (res.count !== 1) throw new ConflictException('Booking changed; reload and retry');
+      await this.audit.recordInTx(tx, {
+        entityType: 'TutorLead', entityId: b.tutorLeadId, action: 'TUTOR_DEMO_TIME_EDITED', actorUserId,
+        oldValue: { bookingId: b.id, scheduledAt: b.scheduledAt.toISOString() },
+        newValue: { bookingId: b.id, scheduledAt: scheduledAt.toISOString() },
+      });
+      return tx.tutorDemoBooking.findUniqueOrThrow({ where: { id } });
     });
     return { booking, conflicts };
   }

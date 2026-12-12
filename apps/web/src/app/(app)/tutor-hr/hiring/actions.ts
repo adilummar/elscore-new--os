@@ -79,6 +79,8 @@ export const logCall = (id: string, data: any) =>
 // ── Demos & evaluation ──
 export const bookDemo = (id: string, data: { scheduledAt: string; assignedToUserId: string }) =>
   run(() => fetchApi<any>(`${H}/candidates/${id}/demos`, post(data)));
+export const editDemoTime = (id: string, scheduledAt: string) =>
+  run(() => fetchApi<any>(`${H}/demos/${id}/time`, patch({ scheduledAt })));
 export const rescheduleDemo = (id: string, data: { scheduledAt: string; reason: string }) =>
   run(() => fetchApi<any>(`${H}/demos/${id}/reschedule`, post(data)));
 export const reassignDemo = (id: string, data: { toUserId: string; reason: string }) =>

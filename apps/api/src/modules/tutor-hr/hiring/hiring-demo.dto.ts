@@ -30,6 +30,11 @@ export class RescheduleDemoDto {
   @ApiProperty() @IsString() @MinLength(3) @MaxLength(1000) reason!: string;
 }
 
+/** Corrects the time of a booked demo that has not started yet. No reason needed; the change is audited. */
+export class EditDemoTimeDto {
+  @ApiProperty() @IsDateString() scheduledAt!: string;
+}
+
 export class ReassignDemoDto {
   @ApiProperty() @IsUUID() toUserId!: string;
   @ApiProperty() @IsString() @MinLength(3) @MaxLength(1000) reason!: string;

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { CurrentUser, RequestUser } from '../../../common/auth/decorators/current-user.decorator';
@@ -13,6 +13,7 @@ import {
   ReassignDemoDto,
   ReportQueryDto,
   RescheduleDemoDto,
+  EditDemoTimeDto,
   SetScheduleDto,
   SubmitEvaluationDto,
   WorkloadQueryDto,
@@ -84,6 +85,13 @@ export class HiringDemoController {
   @RequirePermissions('tutor_lead.update')
   reschedule(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RescheduleDemoDto, @CurrentUser() user: RequestUser) {
     return this.demos.reschedule(id, dto, user.id);
+  }
+
+  @Patch('demos/:id/time')
+  @RequirePermissions('tutor_lead.update')
+  @ApiOperation({ summary: 'Correct the time of a booked demo before it starts. Once its time has passed, reschedule it instead.' })
+  editTime(@Param('id', ParseUUIDPipe) id: string, @Body() dto: EditDemoTimeDto, @CurrentUser() user: RequestUser) {
+    return this.demos.editTime(id, dto, user.id);
   }
 
   @Post('demos/:id/reassign')

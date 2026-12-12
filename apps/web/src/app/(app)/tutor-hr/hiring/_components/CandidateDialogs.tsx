@@ -7,7 +7,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import {
   addEnquiry, advanceStage, bookDemo, changeDecision, getReferenceLists, getSlabs, getSources, getStaff,
-  logCall, reassignDemo, recordAttendance, rescheduleDemo, setCvReceived, setLeadStatus, submitEvaluation, updateDetails,
+  editDemoTime, logCall, reassignDemo, recordAttendance, rescheduleDemo, setCvReceived, setLeadStatus, submitEvaluation, updateDetails,
 } from '../actions';
 import {
   CALL_STATUSES, DECISIONS, DECISIONS_WITH_REMARKS, DEFAULT_MOTHER_TONGUE, LEAD_STATUSES, MANUAL_STAGES, STAGES,
@@ -356,6 +356,20 @@ export function RescheduleDialog({ booking, ...c }: Common & { booking: any }) {
       onSubmit={() => exec(rescheduleDemo(booking.id, { scheduledAt: fromLocalInput(when), reason: reason.trim() }), (r) => 'Demo rescheduled.' + conflictNote(r))}>
       <Field label="New date and time" required><Input type="datetime-local" required min={toLocalInput()} value={when} onChange={(e) => setWhen(e.target.value)} /></Field>
       <Field label="Reason" required><textarea rows={2} maxLength={1000} className={textareaClass} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+    </ActionDialog>
+  );
+}
+
+/** Corrects the time of a demo that has not started. No reason and no new booking; it is audited. */
+export function EditDemoTimeDialog({ booking, ...c }: Common & { booking: any }) {
+  const [when, setWhen] = useState('');
+  useEffect(() => { if (c.isOpen && booking) setWhen(toLocalInput(booking.scheduledAt)); }, [c.isOpen, booking]);
+  const { busy, error, exec } = useAction(c.onDone, c.onClose);
+  const unchanged = !!booking && when === toLocalInput(booking.scheduledAt);
+  return (
+    <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title="Edit demo time" description="Use this to correct the time before the demo starts. To move a demo for another reason, or once its time has passed, reschedule it." submitLabel="Save time" busy={busy} error={error} disabled={!when || unchanged}
+      onSubmit={() => exec(editDemoTime(booking.id, fromLocalInput(when)), (r) => 'Demo time updated.' + conflictNote(r))}>
+      <Field label="Date and time" required><Input type="datetime-local" required min={toLocalInput()} value={when} onChange={(e) => setWhen(e.target.value)} /></Field>
     </ActionDialog>
   );
 }

@@ -16,7 +16,7 @@ import {
 } from '../../constants';
 import {
   AttendanceDialog, BookDemoDialog, CallDialog, CvDialog, DecisionDialog, DetailsDialog,
-  EnquiryDialog, EvaluationDialog, LeadStatusDialog, ReassignDialog, RescheduleDialog, StageDialog,
+  EditDemoTimeDialog, EnquiryDialog, EvaluationDialog, LeadStatusDialog, ReassignDialog, RescheduleDialog, StageDialog,
 } from '../../_components/CandidateDialogs';
 import { DecisionBadge, Empty, ErrorNote, LeadStatusBadge, SkeletonRows, SlaBadge, StageBadge } from '../../_components/kit';
 import { cn } from '@/lib/utils';
@@ -225,6 +225,11 @@ export default function CandidateProfilePage() {
                     </div>
                   </div>
                   {d.rescheduleReason && <p className="text-sm text-slate-600">Reschedule reason: {d.rescheduleReason}</p>}
+                  {d.status === 'BOOKED' && new Date(d.scheduledAt).getTime() <= Date.now() && (
+                    <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                      The demo time has passed and no outcome is recorded yet. Record the outcome, or reschedule it with a reason.
+                    </p>
+                  )}
                   {d.status === 'ATTENDED' && (
                     <p className="text-sm text-slate-600">Conducted by {d.assignedTo.email} · completed {fmtDateTime(d.completedAt)}{d.evaluationSla?.dueAt && !d.evaluation ? ` · evaluation due ${fmtDateTime(d.evaluationSla.dueAt)}` : ''}</p>
                   )}
@@ -250,6 +255,9 @@ export default function CandidateProfilePage() {
                     {d.status === 'BOOKED' && canUpdate && (
                       <>
                         {mayAct && <Button size="sm" onClick={() => setDlg({ kind: 'attendance', booking: d })}>Record outcome</Button>}
+                        {new Date(d.scheduledAt).getTime() > Date.now() && (
+                          <Button size="sm" variant="outline" onClick={() => setDlg({ kind: 'editTime', booking: d })}>Edit time</Button>
+                        )}
                         <Button size="sm" variant="outline" onClick={() => setDlg({ kind: 'reschedule', booking: d })}>Reschedule</Button>
                       </>
                     )}
@@ -397,6 +405,7 @@ export default function CandidateProfilePage() {
       {dlg?.booking && (
         <>
           <RescheduleDialog booking={dlg.booking} isOpen={dlg.kind === 'reschedule'} {...dialog} />
+          <EditDemoTimeDialog booking={dlg.booking} isOpen={dlg.kind === 'editTime'} {...dialog} />
           <ReassignDialog booking={dlg.booking} isOpen={dlg.kind === 'reassign'} {...dialog} />
           <AttendanceDialog booking={dlg.booking} currentUserId={uid} isOpen={dlg.kind === 'attendance'} {...dialog} />
           <EvaluationDialog booking={dlg.booking} isOpen={dlg.kind === 'evaluate'} {...dialog} />
