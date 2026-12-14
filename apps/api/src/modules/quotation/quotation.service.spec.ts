@@ -138,14 +138,65 @@ describe('QuotationService', () => {
     await expect(service.generateQuotation({ studentId: 's1' }, testUser('u1'))).rejects.toThrow(BadRequestException);
   });
 
-  it('TEST 6: should reject when Lead.status = NEGOTIATION', async () => {
+  it('TEST 6: should generate quotation when Lead.status = NEGOTIATION', async () => {
     setupMockStudent('NEGOTIATION');
-    await expect(service.generateQuotation({ studentId: 's1' }, testUser('u1'))).rejects.toThrow(BadRequestException);
+    const result: any = await service.generateQuotation({ studentId: 's1' }, testUser('u1'));
+    expect(result.quotationNumber).toBe('QUO-0001');
   });
 
-  it('TEST 7: should reject when Lead.status = ENROLLED', async () => {
+  it('TEST 7: should generate quotation when Lead.status = ENROLLED', async () => {
     setupMockStudent('ENROLLED');
-    await expect(service.generateQuotation({ studentId: 's1' }, testUser('u1'))).rejects.toThrow(BadRequestException);
+    const result: any = await service.generateQuotation({ studentId: 's1' }, testUser('u1'));
+    expect(result.quotationNumber).toBe('QUO-0001');
+  });
+
+  it('TEST 7b: should reject when Lead.status = DEMO_BOOKED, PAID or NOT_INTERESTED', async () => {
+    for (const status of ['DEMO_BOOKED', 'PAID', 'NOT_INTERESTED']) {
+      setupMockStudent(status);
+      await expect(service.generateQuotation({ studentId: 's1' }, testUser('u1'))).rejects.toThrow(BadRequestException);
+    }
+  });
+
+  describe('per-subject offers', () => {
+    it('applies an offer to the chosen subject only', async () => {
+      setupMockStudent('NEGOTIATION', { requirements: [
+        { subjectId: 'subj1', curriculumId: 'c1', gradeId: 'grade1', monthlyHours: 10, subject: { name: 'Math' }, curriculum: { name: 'CBSE' }, grade: { name: 'Grade 5', sortOrder: 6 } },
+        { subjectId: 'subj2', curriculumId: 'c1', gradeId: 'grade1', monthlyHours: 5, subject: { name: 'Science' }, curriculum: { name: 'CBSE' }, grade: { name: 'Grade 5', sortOrder: 6 } },
+      ] });
+      const result: any = await service.generateQuotation(
+        { studentId: 's1', subjectHours: [{ subjectId: 'subj1', monthlyHours: 10, offerHourlyRate: 40 }, { subjectId: 'subj2', monthlyHours: 5 }] },
+        testUser('u1'),
+      );
+      // Normal: 10*50 + 5*50 = 750. Offer: 10*40 + 5*50 = 650.
+      expect(Number(result.normalMonthlyTotal)).toBe(750);
+      expect(Number(result.offerMonthlyTotal)).toBe(650);
+      expect(Number(result.savingAmount)).toBe(100);
+      expect(result.offerHourlyRate ?? null).toBeNull();
+      const math = result.lineItems.find((l: any) => l.subjectId === 'subj1');
+      const science = result.lineItems.find((l: any) => l.subjectId === 'subj2');
+      expect(Number(math.appliedOfferHourlyRate)).toBe(40);
+      expect(science.appliedOfferHourlyRate).toBeNull();
+    });
+
+    it('refuses a subject offer above the subject normal rate', async () => {
+      setupMockStudent('NEGOTIATION');
+      await expect(
+        service.generateQuotation({ studentId: 's1', subjectHours: [{ subjectId: 'subj1', monthlyHours: 10, offerHourlyRate: 55 }] }, testUser('u1')),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('lets an all-subjects offer win over subject offers', async () => {
+      setupMockStudent('NEGOTIATION', { requirements: [
+        { subjectId: 'subj1', curriculumId: 'c1', gradeId: 'grade1', monthlyHours: 10, subject: { name: 'Math' }, curriculum: { name: 'CBSE' }, grade: { name: 'Grade 5', sortOrder: 6 } },
+        { subjectId: 'subj2', curriculumId: 'c1', gradeId: 'grade1', monthlyHours: 5, subject: { name: 'Science' }, curriculum: { name: 'CBSE' }, grade: { name: 'Grade 5', sortOrder: 6 } },
+      ] });
+      const result: any = await service.generateQuotation(
+        { studentId: 's1', offerHourlyRate: 45, subjectHours: [{ subjectId: 'subj1', monthlyHours: 10, offerHourlyRate: 40 }, { subjectId: 'subj2', monthlyHours: 5 }] },
+        testUser('u1'),
+      );
+      expect(Number(result.offerMonthlyTotal)).toBe(15 * 45);
+      expect(result.lineItems.every((l: any) => Number(l.appliedOfferHourlyRate) === 45)).toBe(true);
+    });
   });
 
   it('TEST 9: should reject when user does not own Lead and has no bypass', async () => {

@@ -45,7 +45,8 @@ export class PdfService {
 
       const contentWidth = PAGE.width - PAGE.margin * 2;
       const money = (value: unknown) => `${currency} ${this.formatNumber(value)}`;
-      const hasOffer = quotation.offerHourlyRate !== null && quotation.offerHourlyRate !== undefined;
+      // An offer is either one rate for all subjects (offerHourlyRate) or per-subject rates on the lines.
+      const hasOffer = quotation.offerMonthlyTotal !== null && quotation.offerMonthlyTotal !== undefined;
       const lineItems = Array.isArray(quotation.lineItems) ? quotation.lineItems : [];
       const subjectNames = lineItems.map((item: any) => item.subjectName).filter(Boolean).join(', ') || 'Unavailable';
 
@@ -213,7 +214,9 @@ export class PdfService {
       false,
     );
 
+    const perSubjectOffer = hasOffer && (quotation.offerHourlyRate === null || quotation.offerHourlyRate === undefined);
     if (hasOffer) {
+      const offered = lineItems.filter((item: any) => item.appliedOfferHourlyRate !== null && item.appliedOfferHourlyRate !== undefined);
       this.drawOptionCard(
         doc,
         x + (cardWidth + gap) * 2,
@@ -221,15 +224,15 @@ export class PdfService {
         cardWidth,
         cardHeight,
         'SPECIAL OFFER',
-        'Limited time offer',
-        `${money(quotation.offerHourlyRate)} / Hour`,
+        perSubjectOffer ? `Special rate on ${offered.map((item: any) => item.subjectName).join(', ')}` : 'Limited time offer',
+        perSubjectOffer ? `${money(quotation.offerMonthlyTotal)} / Month` : `${money(quotation.offerHourlyRate)} / Hour`,
         true,
-        `${money(quotation.offerMonthlyTotal)} / Month`,
+        perSubjectOffer ? undefined : `${money(quotation.offerMonthlyTotal)} / Month`,
       );
     }
     doc.y = y + cardHeight + 10;
 
-    if (originalRates.length > 1) {
+    if (originalRates.length > 1 || perSubjectOffer) {
       this.drawSubjectRateRows(doc, lineItems, money, quotation);
     }
   }
@@ -298,7 +301,14 @@ export class PdfService {
       doc
         .fillColor(COLORS.ink)
         .font('Helvetica-Bold')
-        .text(`${money(item.originalHourlyRate)} / Hour`, x + width * 0.69, y, { width: width * 0.31, align: 'right' });
+        .text(
+          item.appliedOfferHourlyRate !== null && item.appliedOfferHourlyRate !== undefined && Number(item.appliedOfferHourlyRate) !== Number(item.originalHourlyRate)
+            ? `${money(item.appliedOfferHourlyRate)} / Hour (was ${money(item.originalHourlyRate)})`
+            : `${money(item.originalHourlyRate)} / Hour`,
+          x + width * 0.69,
+          y,
+          { width: width * 0.31, align: 'right' },
+        );
       y += 14;
     }
     doc.y = y + 2;
