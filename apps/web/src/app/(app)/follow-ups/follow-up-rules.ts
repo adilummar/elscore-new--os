@@ -1,13 +1,18 @@
-/** Lead statuses that end the sales process, so no further follow-up is needed. */
-const CLOSED_LEAD_STATUSES = ['LOST', 'NOT_INTERESTED', 'PAID', 'ENROLLED', 'JUNK'];
+/**
+ * Lead statuses where a next follow-up is optional (owner decision 2026-12-14):
+ * Not Interested and everything after it in the status list, plus Paid.
+ * New through Enrolled (Demo Booked, Demo Completed, Negotiation, Nurture
+ * included) always need a next follow-up.
+ */
+const NEXT_FOLLOW_UP_OPTIONAL_STATUSES = ['NOT_INTERESTED', 'NO_RESPONSE', 'LOST', 'JUNK', 'PAID'];
 
 /**
  * A completed follow-up must be followed by a next one unless the outcome is
- * Junk or the lead is already Lost, Not Interested, Enrolled/Paid or Junk.
+ * Junk or the lead is Not Interested, No Response, Lost, Junk or Paid.
  */
 export function isNextFollowUpRequired(classification: string | undefined, leadStatus: string | undefined): boolean {
   if (classification === 'JUNK') return false;
-  if (leadStatus && CLOSED_LEAD_STATUSES.includes(leadStatus)) return false;
+  if (leadStatus && NEXT_FOLLOW_UP_OPTIONAL_STATUSES.includes(leadStatus)) return false;
   return true;
 }
 

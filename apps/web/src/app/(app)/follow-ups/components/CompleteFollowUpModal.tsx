@@ -34,7 +34,7 @@ export function CompleteFollowUpModal({ isOpen, onClose, followUp, onSuccess }: 
   const [nextRemarks, setNextRemarks] = React.useState('');
 
   // Same rule as the lead page: a next follow-up is mandatory until the lead is
-  // closed (Lost, Not Interested, Enrolled) or the outcome is Junk.
+  // Not Interested, No Response, Lost, Junk or Paid, or the outcome is Junk.
   const nextRequired = isNextFollowUpRequired(classification, followUp.lead?.status);
 
   React.useEffect(() => {

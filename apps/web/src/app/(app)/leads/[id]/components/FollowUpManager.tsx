@@ -1,6 +1,6 @@
 "use client";
 
-import { fmtDateTimeMedium } from '@/lib/time';
+import { fmtDateTimeMedium, businessLocalInputToIso, businessTodayIso } from '@/lib/time';
 import * as React from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -36,7 +36,8 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
 
   // Next follow up states
   const [scheduleNext, setScheduleNext] = React.useState(false);
-  const [nextScheduledAt, setNextScheduledAt] = React.useState('');
+  const [nextDate, setNextDate] = React.useState('');
+  const [nextTime, setNextTime] = React.useState('');
   const [nextRemarks, setNextRemarks] = React.useState('');
 
   const leadId = lead?.id;
@@ -62,6 +63,12 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
   const isOverdue = activeFup?.status === 'OVERDUE' || (activeFup && new Date(activeFup.scheduledAt) < new Date());
 
   const isFollowUpRequired = () => isNextFollowUpRequired(classification, lead.status);
+  const nextRequired = isFollowUpRequired();
+
+  // A required next follow-up is ticked and locked on; an optional one starts off.
+  React.useEffect(() => {
+    if (isCompleteOpen) setScheduleNext(nextRequired);
+  }, [isCompleteOpen, nextRequired]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,7 +103,7 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
     }
 
     if (scheduleNext) {
-      if (!nextScheduledAt) {
+      if (!nextDate || !nextTime) {
         setError("Next scheduled date & time is required.");
         return;
       }
@@ -109,14 +116,16 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
     setActionLoading(true);
     try {
       await completeFollowUpAction(leadId, activeFup.id, classification, remarks);
-      if (scheduleNext && nextScheduledAt) {
-        await createFollowUpAction(leadId, new Date(nextScheduledAt).toISOString(), nextRemarks);
+      if (scheduleNext && nextDate && nextTime) {
+        // Entered in business time (UAE), whatever the computer's own timezone.
+        await createFollowUpAction(leadId, new Date(businessLocalInputToIso(`${nextDate}T${nextTime}`)).toISOString(), nextRemarks);
       }
       setIsCompleteOpen(false);
       
       // Reset forms
       setScheduleNext(false);
-      setNextScheduledAt('');
+      setNextDate('');
+      setNextTime('');
       setNextRemarks('');
       setRemarks('');
       setClassification('QUALIFIED');
@@ -286,13 +295,17 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
                 type="checkbox" 
                 checked={scheduleNext} 
                 onChange={(e) => setScheduleNext(e.target.checked)} 
-                disabled={!isFollowUpRequired()}
+                disabled={nextRequired}
                 className="mt-1 w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
               />
               <div>
-                <span className="text-sm font-medium text-slate-900 block">Schedule Next Follow-up</span>
+                <span className="text-sm font-medium text-slate-900 block">Schedule Next Follow-up{nextRequired ? ' *' : ''}</span>
                 <span className="text-xs text-slate-500">
-                  {classification === 'JUNK' ? 'Not required for Junk classification' : isFollowUpRequired() ? 'Required for active sales process' : 'Optional'}
+                  {classification === 'JUNK'
+                    ? 'Optional: the outcome is Junk.'
+                    : nextRequired
+                      ? 'Required while the lead is active (New to Enrolled).'
+                      : 'Optional: the lead is Not Interested, No Response, Lost, Junk or Paid.'}
                 </span>
               </div>
             </label>
@@ -300,12 +313,18 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
 
           {scheduleNext && (
             <div className="space-y-4 bg-brand-50/50 p-4 rounded-md border border-brand-100 ml-7">
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Next Date & Time *</label>
-                <Input type="datetime-local" required={scheduleNext} value={nextScheduledAt} onChange={e => setNextScheduledAt(e.target.value)} />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Next Date *</label>
+                  <Input type="date" required={scheduleNext} min={businessTodayIso()} value={nextDate} onChange={e => setNextDate(e.target.value)} />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Next Time (UAE) *</label>
+                  <Input type="time" required={scheduleNext} value={nextTime} onChange={e => setNextTime(e.target.value)} />
+                </div>
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium">Next Remarks</label>
+                <label className="text-sm font-medium">Next Action Notes *</label>
                 <Input value={nextRemarks} onChange={e => setNextRemarks(e.target.value)} placeholder="What's the plan for next time?" />
               </div>
             </div>
