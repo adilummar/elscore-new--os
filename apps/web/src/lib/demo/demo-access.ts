@@ -16,6 +16,21 @@ export function canRunDemoOperations(companyWide: boolean, coordinatorId: string
   return companyWide || Boolean(userId && coordinatorId && coordinatorId === userId);
 }
 
+/**
+ * A Sales person who only follows the demo (owner decision 2026-12-14): sees the stage and each
+ * subject's status, read-only, without the operations boxes or history. Company-wide demo staff
+ * (which includes Sales Head through demo.manage_team) and the demo's coordinator keep the full page.
+ */
+export function isSalesOnlyDemoViewer(
+  hasPermission: (code: string) => boolean,
+  roles: readonly string[] | null | undefined,
+  coordinatorId: string | null | undefined,
+  userId: string | null | undefined,
+): boolean {
+  const isSales = (roles ?? []).some((r) => r.startsWith('SALES_'));
+  return isSales && !canRunDemoOperations(isDemoCompanyWide(hasPermission, roles), coordinatorId, userId);
+}
+
 /** A person's name without "null" or "undefined" when a part is missing. */
 export function personName(first: string | null | undefined, last: string | null | undefined, fallback = 'Unknown Student'): string {
   const name = [first, last].map((p) => (typeof p === 'string' ? p.trim() : '')).filter(Boolean).join(' ');
