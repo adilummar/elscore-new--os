@@ -2432,7 +2432,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'payroll.payment.manage',
     'tutor.payable.read',
     'tutor.payable.manage',
-    'tutor.payable.finalize',
+    // tutor.payable.finalize is HR Manager only (owner decision 2026-12-14).
     'performance.read.own',
     'performance.read.team',
     'performance.review.acknowledge',
@@ -2483,7 +2483,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'payroll.payment.manage',
     'tutor.payable.read',
     'tutor.payable.manage',
-    'tutor.payable.finalize',
+    // tutor.payable.finalize is HR Manager only (owner decision 2026-12-14).
     'performance.read.own',
     'performance.read.team',
     'performance.review.acknowledge',

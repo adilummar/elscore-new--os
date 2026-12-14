@@ -345,7 +345,6 @@ export const STAGING_ROLE_PERMISSIONS: Record<string, string[]> = {
     'performance.read.own',
     'performance.read.team',
     'performance.review.acknowledge',
-    'tutor.payable.finalize',
     'tutor.payable.manage',
     'tutor.payable.read',
   ],
