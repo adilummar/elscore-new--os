@@ -115,7 +115,7 @@ export function getHrSubItems(
   // 7. Tutor HR (Recruitment Pipeline)
   if (
     isCeo ||
-    ['tutor_lead.read', 'tutor_lead.manage', 'tutor_training.read', 'tutor_hr.tutors.read', 'tutor_coordination.read'].some(hasPermission)
+    ['tutor_lead.read', 'tutor_lead.manage', 'tutor_training.read', 'tutor_hr.tutors.read', 'tutor_coordination.read', 'tutor.payable.read'].some(hasPermission)
   ) {
     items.push({
       name: 'Tutor HR',
