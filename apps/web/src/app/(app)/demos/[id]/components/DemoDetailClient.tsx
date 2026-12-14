@@ -1,6 +1,6 @@
 'use client';
 
-import { fmtTime, BUSINESS_TIMEZONE, fmtDateTimeMedium } from '@/lib/time';
+import { fmtTime, BUSINESS_TIMEZONE, fmtDateTimeMedium, fmtClock } from '@/lib/time';
 import * as React from 'react';
 import Link from 'next/link';
 import { getDemoById, recordWhatsAppOutreach } from '../../actions';
@@ -50,7 +50,6 @@ import {
   CalendarClock,
   Circle,
 } from 'lucide-react';
-import { formatTime12h } from '@/components/ui/TimeSelect';
 
 function formatDate(dateStr: string) {
   if (!dateStr) return 'Pending';
@@ -332,7 +331,7 @@ export function DemoDetailClient({
 
           {/* Action Buttons (none for a Sales person, who only follows the demo) */}
           {salesView ? (
-            <span className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-full px-3 py-1">
+            <span className="self-start lg:self-auto text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-full px-3 py-1">
               View only
             </span>
           ) : (
@@ -901,7 +900,7 @@ export function DemoDetailClient({
             <StudentNotesView notes={demo.student?.notes} emptyText="Sales has not recorded any notes for this student." />
             {(demo.student?.classStartTime || demo.student?.teachingLanguage) && (
               <p className="mt-4 text-sm text-slate-600">
-                {demo.student.classStartTime && demo.student.classEndTime && <span>Class time: {formatTime12h(demo.student.classStartTime)} – {formatTime12h(demo.student.classEndTime)}</span>}
+                {demo.student.classStartTime && demo.student.classEndTime && <span>Class time: {fmtClock(demo.student.classStartTime)} – {fmtClock(demo.student.classEndTime)}</span>}
                 {demo.student.classDays?.length > 0 && <span> | {demo.student.classDays.join(', ')}</span>}
                 {demo.student.teachingLanguage && <span> | Language: {demo.student.teachingLanguage}</span>}
               </p>

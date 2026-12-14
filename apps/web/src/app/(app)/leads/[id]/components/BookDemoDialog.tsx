@@ -5,7 +5,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
-import { TimeSelect, formatTime12h } from '@/components/ui/TimeSelect';
+import { businessLocalInputToIso, fmtClock } from '@/lib/time';
 import { bookDemoAction, saveStudentBundleAction } from '../../actions';
 import { getSubjectsAction, getGradesAction, getCurriculaAction } from '@/app/(app)/settings/actions';
 import { AddEditRequirementDialog } from './AddEditRequirementDialog';
@@ -449,7 +449,7 @@ export function BookDemoDialog({
     }
 
     if (!mayBookPast) {
-      const past = firstPastStart(sessionRows.map((r) => (rowDate(r) && r.startTime ? new Date(`${rowDate(r)}T${r.startTime}`) : null)));
+      const past = firstPastStart(sessionRows.map((r) => (rowDate(r) && r.startTime ? new Date(businessLocalInputToIso(`${rowDate(r)}T${r.startTime}`)) : null)));
       if (past >= 0) {
         setError(`Session ${past + 1} starts at ${sessionRows[past].startTime} on ${rowDate(sessionRows[past])}, which has already passed. Choose a later time.`);
         return;
@@ -524,8 +524,9 @@ export function BookDemoDialog({
           req = targetRequirements[0];
         }
 
-        const startIso = new Date(`${rowDate(row)}T${row.startTime}`).toISOString();
-        const endIso = new Date(`${rowDate(row)}T${row.endTime}`).toISOString();
+        // Times are entered in business time (UAE), whatever the computer's own timezone.
+        const startIso = new Date(businessLocalInputToIso(`${rowDate(row)}T${row.startTime}`)).toISOString();
+        const endIso = new Date(businessLocalInputToIso(`${rowDate(row)}T${row.endTime}`)).toISOString();
 
         return {
           sessionOrder: idx + 1,
@@ -578,9 +579,9 @@ export function BookDemoDialog({
           <p className="text-sm text-slate-500">
             {lead.firstName} {lead.lastName || ''}
             {lead.businessId ? <span className="text-slate-400"> · {lead.businessId}</span> : null}
-            {lead.phone ? (
+            {(lead.phone || lead.primaryPhone) ? (
               <span className="text-slate-400">
-                {' · '}{lead.countryCode ? `+${lead.countryCode.replace(/^\+/, '')} ` : ''}{lead.phone}
+                {' · '}{lead.phone && lead.countryCode ? `+${lead.countryCode.replace(/^\+/, '')} ` : ''}{lead.phone || lead.primaryPhone}
               </span>
             ) : null}
           </p>
@@ -878,21 +879,23 @@ export function BookDemoDialog({
 
                     <div>
                       <label htmlFor={`demo-row-start-${index}`} className="text-xs font-medium text-slate-600 mb-1 block">Start Time *</label>
-                      <TimeSelect
+                      <Input
                         id={`demo-row-start-${index}`}
+                        type="time"
                         required
                         value={row.startTime}
-                        onChange={v => handleSessionChange(index, 'startTime', v)}
+                        onChange={e => handleSessionChange(index, 'startTime', e.target.value)}
                       />
                     </div>
 
                     <div>
                       <label htmlFor={`demo-row-end-${index}`} className="text-xs font-medium text-slate-600 mb-1 block">End Time *</label>
-                      <TimeSelect
+                      <Input
                         id={`demo-row-end-${index}`}
+                        type="time"
                         required
                         value={row.endTime}
-                        onChange={v => handleSessionChange(index, 'endTime', v)}
+                        onChange={e => handleSessionChange(index, 'endTime', e.target.value)}
                       />
                     </div>
                   </div>
@@ -957,7 +960,7 @@ export function BookDemoDialog({
           </div>
           {!showScheduleForm ? (
             <p className="text-sm text-slate-700">
-              {formatTime12h(classStartTime)} – {formatTime12h(classEndTime)}
+              {fmtClock(classStartTime)} – {fmtClock(classEndTime)}
               {classDays.length > 0 && (
                 <span className="text-slate-500">
                   {' · '}
@@ -974,11 +977,11 @@ export function BookDemoDialog({
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label htmlFor="demo-class-from" className="text-sm font-medium text-slate-700 mb-1.5 block">Class From *</label>
-              <TimeSelect id="demo-class-from" required value={classStartTime} onChange={setClassStartTime} />
+              <Input id="demo-class-from" type="time" required value={classStartTime} onChange={e => setClassStartTime(e.target.value)} />
             </div>
             <div>
               <label htmlFor="demo-class-to" className="text-sm font-medium text-slate-700 mb-1.5 block">Class To *</label>
-              <TimeSelect id="demo-class-to" required value={classEndTime} onChange={setClassEndTime} />
+              <Input id="demo-class-to" type="time" required value={classEndTime} onChange={e => setClassEndTime(e.target.value)} />
             </div>
           </div>
           {classTimeInvalid && (

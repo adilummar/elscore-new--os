@@ -1,6 +1,6 @@
 'use client';
 
-import { fmtDateTimeMedium } from '@/lib/time';
+import { fmtDateTimeMedium, businessLocalInputToIso, toBusinessLocalInput } from '@/lib/time';
 import * as React from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -24,15 +24,14 @@ export function RescheduleDemoModal({ isOpen, onClose, demo, onSuccess }: Resche
 
   React.useEffect(() => {
     if (demo && isOpen) {
-      const d = new Date(demo.scheduledAt);
-      setDate(d.toISOString().split('T')[0]);
-      
-      const st = d.toTimeString().substring(0,5);
-      setStartTime(st);
-      
+      // Prefill in business time (UAE), whatever the computer's own timezone.
+      const start = toBusinessLocalInput(demo.scheduledAt);
+      setDate(start.slice(0, 10));
+      setStartTime(start.slice(11, 16));
+
       const durationMin = demo.durationMinutes || 60;
-      const endD = new Date(d.getTime() + durationMin * 60000);
-      setEndTime(endD.toTimeString().substring(0,5));
+      const end = toBusinessLocalInput(new Date(new Date(demo.scheduledAt).getTime() + durationMin * 60000));
+      setEndTime(end.slice(11, 16));
       
       setReason('');
     }
@@ -40,8 +39,8 @@ export function RescheduleDemoModal({ isOpen, onClose, demo, onSuccess }: Resche
 
   let duration = 0;
   if (date && startTime && endTime) {
-    const start = new Date(`${date}T${startTime}`);
-    const end = new Date(`${date}T${endTime}`);
+    const start = new Date(businessLocalInputToIso(`${date}T${startTime}`));
+    const end = new Date(businessLocalInputToIso(`${date}T${endTime}`));
     duration = (end.getTime() - start.getTime()) / 60000;
   }
 
@@ -65,7 +64,7 @@ export function RescheduleDemoModal({ isOpen, onClose, demo, onSuccess }: Resche
 
     setIsLoading(true);
     try {
-      const dateObj = new Date(`${date}T${startTime}`);
+      const dateObj = new Date(businessLocalInputToIso(`${date}T${startTime}`));
       const res = await rescheduleDemo(demo.id, {
         scheduledAt: dateObj.toISOString(),
         durationMinutes: duration,
@@ -138,9 +137,8 @@ export function RescheduleDemoModal({ isOpen, onClose, demo, onSuccess }: Resche
                   value={startTime}
                   onChange={handleStartTimeChange}
                   required
-                  className="w-full pl-9"
+                  className="w-full"
                 />
-                <Clock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
             </div>
             <div>
@@ -151,9 +149,8 @@ export function RescheduleDemoModal({ isOpen, onClose, demo, onSuccess }: Resche
                   value={endTime}
                   onChange={(e) => setEndTime(e.target.value)}
                   required
-                  className="w-full pl-9"
+                  className="w-full"
                 />
-                <Clock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
             </div>
           </div>
