@@ -9,7 +9,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { CalendarClock, Check, MessageSquareText, Phone, Trash2, UserRound } from 'lucide-react';
+import { ArrowUpRight, CalendarClock, Check, MessageSquareText, Phone, Trash2, UserRound } from 'lucide-react';
 import { canDeleteFollowUp } from '../follow-up-rules';
 import { CompleteFollowUpModal } from './CompleteFollowUpModal';
 import { RescheduleModal } from './RescheduleModal';
@@ -35,6 +35,24 @@ const EMPTY_TEXT: Record<FollowUpListProps['view'], string> = {
   overdue: 'No overdue follow-ups.',
   all: 'No follow-ups yet.',
 };
+
+/** "3 h", "2 days": how long a follow-up has been waiting. */
+function overdueFor(dateStr: string, now: number = Date.now()): string {
+  const minutes = Math.max(0, Math.floor((now - new Date(dateStr).getTime()) / 60000));
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h`;
+  const days = Math.floor(hours / 24);
+  return `${days} ${days === 1 ? 'day' : 'days'}`;
+}
+
+/** Initials for the lead avatar, or "" when the lead has no name. */
+function initials(lead: any): string {
+  return [lead?.firstName, lead?.lastName]
+    .map((p: string | undefined) => (p || '').trim().charAt(0))
+    .join('')
+    .toUpperCase();
+}
 
 function formatDate(dateStr: string) {
   const d = new Date(dateStr);
@@ -121,6 +139,9 @@ export function FollowUpList({ view, ownerUserId, onChange }: FollowUpListProps)
             ? `${assignee.employee.firstName} ${assignee.employee.lastName || ''}`.trim()
             : assignee?.email;
           const phone = fup.lead?.primaryPhone;
+          const name = [fup.lead?.firstName, fup.lead?.lastName].filter(Boolean).join(' ').trim();
+          const leadHref = `/leads/${fup.leadId}`;
+          const avatar = initials(fup.lead);
           const accent = isCompleted ? 'border-l-emerald-400' : isOverdue ? 'border-l-rose-500' : 'border-l-transparent';
 
           return (
@@ -129,18 +150,43 @@ export function FollowUpList({ view, ownerUserId, onChange }: FollowUpListProps)
               className={`border-l-4 ${accent} p-4 sm:p-5 transition-colors flex flex-col lg:flex-row lg:items-center gap-4 ${isOverdue && !isCompleted ? 'bg-rose-50/40 hover:bg-rose-50' : 'hover:bg-slate-50'}`}
             >
               <div className="flex-1 min-w-0 space-y-2">
-                {/* Lead and status chips */}
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Link href={`/leads/${fup.leadId}`} className="text-base font-semibold text-brand-700 hover:underline truncate">
-                    {leadLabel(fup.lead)}
+                {/* Lead: avatar, name (or "No name" plus its ID), status chips. The whole block opens the lead. */}
+                <div className="flex items-start gap-3">
+                  <Link
+                    href={leadHref}
+                    className={`shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${isOverdue && !isCompleted ? 'bg-rose-100 text-rose-700' : 'bg-brand-50 text-brand-700'}`}
+                    aria-hidden="true"
+                    tabIndex={-1}
+                  >
+                    {avatar || <UserRound className="w-5 h-5" />}
                   </Link>
-                  {isOverdue && !isCompleted && <Badge variant="danger" className="text-[11px] px-2 py-0">Overdue</Badge>}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Link
+                        href={leadHref}
+                        className="text-base font-semibold text-slate-900 hover:text-brand-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded truncate"
+                        title="Open lead"
+                      >
+                        {name || <span className="italic text-slate-500 font-medium">No name</span>}
+                      </Link>
+                      {fup.lead?.businessId && (
+                        <span className="font-mono text-[11px] text-slate-500 bg-slate-100 border border-slate-200 rounded px-1.5 py-0.5">
+                          {fup.lead.businessId}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 flex-wrap mt-1">
+                  {isOverdue && !isCompleted && (
+                    <Badge variant="danger" className="text-[11px] px-2 py-0">Overdue {overdueFor(fup.scheduledAt)}</Badge>
+                  )}
                   {isCompleted && <Badge variant="success" className="text-[11px] px-2 py-0">Completed</Badge>}
                   {fup.lead?.status && (
                     <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
                       {humanize(fup.lead.status)}
                     </span>
                   )}
+                    </div>
+                  </div>
                 </div>
 
                 {/* When, phone, assignee */}
@@ -182,8 +228,17 @@ export function FollowUpList({ view, ownerUserId, onChange }: FollowUpListProps)
                 )}
               </div>
 
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                <Link
+                  href={leadHref}
+                  className="inline-flex items-center gap-1.5 h-10 px-3 rounded-lg text-sm font-medium text-brand-700 hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                  aria-label={`Open lead ${leadLabel(fup.lead)}`}
+                >
+                  Open lead
+                  <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+                </Link>
               {!isCompleted && (
-                <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                <>
                   {hasPermission('followup.complete') && (
                     <Button onClick={() => setCompleteFup(fup)} className="gap-1.5">
                       <Check className="w-4 h-4" aria-hidden="true" />
@@ -207,8 +262,9 @@ export function FollowUpList({ view, ownerUserId, onChange }: FollowUpListProps)
                       <Trash2 className="w-4 h-4" aria-hidden="true" />
                     </Button>
                   )}
-                </div>
+                </>
               )}
+              </div>
             </li>
           );
         })}
