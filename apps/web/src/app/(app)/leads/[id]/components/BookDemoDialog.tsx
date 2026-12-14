@@ -5,6 +5,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
+import { TimeSelect, formatTime12h } from '@/components/ui/TimeSelect';
 import { bookDemoAction, saveStudentBundleAction } from '../../actions';
 import { getSubjectsAction, getGradesAction, getCurriculaAction } from '@/app/(app)/settings/actions';
 import { AddEditRequirementDialog } from './AddEditRequirementDialog';
@@ -695,7 +696,7 @@ export function BookDemoDialog({
                       value={s.id}
                       checked={selected}
                       onChange={() => handleStudentPick(s.id)}
-                      className="sr-only"
+                      className="sr-only left-0 top-0"
                     />
                     <span
                       aria-hidden="true"
@@ -832,7 +833,7 @@ export function BookDemoDialog({
                     )}
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="text-xs font-medium text-slate-600 mb-1 block">Subject *</label>
                       <Select
@@ -876,31 +877,23 @@ export function BookDemoDialog({
                     </div>
 
                     <div>
-                      <label className="text-xs font-medium text-slate-600 mb-1 block">Start Time *</label>
-                      <div className="relative">
-                        <Input
-                          type="time"
-                          required
-                          value={row.startTime}
-                          onChange={e => handleSessionChange(index, 'startTime', e.target.value)}
-                          className="w-full pl-8"
-                        />
-                        <Clock className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      </div>
+                      <label htmlFor={`demo-row-start-${index}`} className="text-xs font-medium text-slate-600 mb-1 block">Start Time *</label>
+                      <TimeSelect
+                        id={`demo-row-start-${index}`}
+                        required
+                        value={row.startTime}
+                        onChange={v => handleSessionChange(index, 'startTime', v)}
+                      />
                     </div>
 
                     <div>
-                      <label className="text-xs font-medium text-slate-600 mb-1 block">End Time *</label>
-                      <div className="relative">
-                        <Input
-                          type="time"
-                          required
-                          value={row.endTime}
-                          onChange={e => handleSessionChange(index, 'endTime', e.target.value)}
-                          className="w-full pl-8"
-                        />
-                        <Clock className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      </div>
+                      <label htmlFor={`demo-row-end-${index}`} className="text-xs font-medium text-slate-600 mb-1 block">End Time *</label>
+                      <TimeSelect
+                        id={`demo-row-end-${index}`}
+                        required
+                        value={row.endTime}
+                        onChange={v => handleSessionChange(index, 'endTime', v)}
+                      />
                     </div>
                   </div>
 
@@ -964,7 +957,7 @@ export function BookDemoDialog({
           </div>
           {!showScheduleForm ? (
             <p className="text-sm text-slate-700">
-              {classStartTime}–{classEndTime}
+              {formatTime12h(classStartTime)} – {formatTime12h(classEndTime)}
               {classDays.length > 0 && (
                 <span className="text-slate-500">
                   {' · '}
@@ -980,12 +973,12 @@ export function BookDemoDialog({
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="text-sm font-medium text-slate-700 mb-1.5 block">Class From *</label>
-              <Input type="time" required value={classStartTime} onChange={e => setClassStartTime(e.target.value)} className="w-full" />
+              <label htmlFor="demo-class-from" className="text-sm font-medium text-slate-700 mb-1.5 block">Class From *</label>
+              <TimeSelect id="demo-class-from" required value={classStartTime} onChange={setClassStartTime} />
             </div>
             <div>
-              <label className="text-sm font-medium text-slate-700 mb-1.5 block">Class To *</label>
-              <Input type="time" required value={classEndTime} onChange={e => setClassEndTime(e.target.value)} className="w-full" />
+              <label htmlFor="demo-class-to" className="text-sm font-medium text-slate-700 mb-1.5 block">Class To *</label>
+              <TimeSelect id="demo-class-to" required value={classEndTime} onChange={setClassEndTime} />
             </div>
           </div>
           {classTimeInvalid && (
