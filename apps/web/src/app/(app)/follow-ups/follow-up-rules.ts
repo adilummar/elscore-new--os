@@ -10,3 +10,20 @@ export function isNextFollowUpRequired(classification: string | undefined, leadS
   if (leadStatus && CLOSED_LEAD_STATUSES.includes(leadStatus)) return false;
   return true;
 }
+
+/** Roles that keep follow-up delete even when they also hold Sales Counsellor. */
+const FOLLOW_UP_DELETE_ROLES = ['CEO', 'SALES_HEAD'];
+
+/**
+ * Delete a follow-up (owner decision 2026-12-14): never for a Sales Counsellor.
+ * Sales Head and the CEO keep it; anyone else needs followup.delete.
+ */
+export function canDeleteFollowUp(
+  hasPermission: (code: string) => boolean,
+  roles: readonly string[] | null | undefined,
+): boolean {
+  const list = roles ?? [];
+  if (list.some((r) => FOLLOW_UP_DELETE_ROLES.includes(r))) return hasPermission('followup.delete');
+  if (list.includes('SALES_COUNSELLOR')) return false;
+  return hasPermission('followup.delete');
+}

@@ -1,6 +1,6 @@
 'use client';
 
-import { fmtDateTimeMedium } from '@/lib/time';
+import { fmtDateTimeMedium, businessLocalInputToIso, businessTodayIso } from '@/lib/time';
 import * as React from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -32,10 +32,10 @@ export function RescheduleModal({ isOpen, onClose, followUp, onSuccess }: Resche
     setIsLoading(true);
 
     try {
-      const dateObj = new Date(`${date}T${time}`);
+      const dateObj = new Date(businessLocalInputToIso(`${date}T${time}`));
       await rescheduleFollowUp(followUp.leadId, followUp.id, {
         newScheduledAt: dateObj.toISOString(),
-        reason: reason || undefined,
+        reason: reason.trim(),
       });
       
       onSuccess();
@@ -69,7 +69,7 @@ export function RescheduleModal({ isOpen, onClose, followUp, onSuccess }: Resche
                 required 
                 value={date} 
                 onChange={(e) => setDate(e.target.value)} 
-                min={new Date().toISOString().split('T')[0]}
+                min={businessTodayIso()}
               />
             </div>
             <div>
@@ -84,9 +84,11 @@ export function RescheduleModal({ isOpen, onClose, followUp, onSuccess }: Resche
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Reason for rescheduling (Optional)</label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Reason for rescheduling *</label>
             <Input 
               type="text" 
+              required
+              maxLength={500}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="e.g. Client requested a different time"
@@ -95,7 +97,7 @@ export function RescheduleModal({ isOpen, onClose, followUp, onSuccess }: Resche
 
           <div className="flex justify-end gap-3 pt-6">
             <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-            <Button type="submit" isLoading={isLoading}>Reschedule</Button>
+            <Button type="submit" isLoading={isLoading} disabled={!reason.trim()}>Reschedule</Button>
           </div>
         </form>
       </div>

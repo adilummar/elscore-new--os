@@ -1,6 +1,6 @@
 'use client';
 
-import { fmtDateTimeMedium } from '@/lib/time';
+import { fmtDateTimeMedium, businessLocalInputToIso, businessTodayIso } from '@/lib/time';
 import * as React from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -76,7 +76,7 @@ export function CompleteFollowUpModal({ isOpen, onClose, followUp, onSuccess }: 
 
       if (scheduleNext && nextDate && nextTime) {
         // Construct ISO string
-        const dateObj = new Date(`${nextDate}T${nextTime}`);
+        const dateObj = new Date(businessLocalInputToIso(`${nextDate}T${nextTime}`));
         data.nextFollowUpAt = dateObj.toISOString();
         data.nextFollowUpRemarks = nextRemarks || undefined;
       }
@@ -166,7 +166,7 @@ export function CompleteFollowUpModal({ isOpen, onClose, followUp, onSuccess }: 
                         required 
                         value={nextDate} 
                         onChange={(e) => setNextDate(e.target.value)} 
-                        min={new Date().toISOString().split('T')[0]}
+                        min={businessTodayIso()}
                       />
                     </div>
                     <div>

@@ -2402,7 +2402,6 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'followup.update',
     'followup.complete',
     'followup.reschedule',
-    'followup.delete',
     'salesnote.create',
     'salesnote.read',
     'salesnote.update',

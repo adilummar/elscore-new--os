@@ -6,19 +6,20 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { getFollowUpsAction, createFollowUpAction, completeFollowUpAction, rescheduleFollowUpAction, deleteFollowUpAction } from '../../actions';
 import { Calendar, AlertCircle } from 'lucide-react';
-import { usePermissions } from '@/components/providers/AuthProvider';
+import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Alert } from '@/components/ui/Alert';
 import { AddEditStudentDialog } from './AddEditStudentDialog';
 import { FollowUpHistory } from './FollowUpHistory';
-import { isNextFollowUpRequired } from '../../../follow-ups/follow-up-rules';
+import { isNextFollowUpRequired, canDeleteFollowUp } from '../../../follow-ups/follow-up-rules';
 
 export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () => void }) {
   const [followUps, setFollowUps] = React.useState<any[]>([]);
   const [loading, setLoading] = React.useState(true);
   const { hasPermission } = usePermissions();
+  const { effectiveUser } = useAuth();
 
   const [isCreateOpen, setIsCreateOpen] = React.useState(false);
   const [isCompleteOpen, setIsCompleteOpen] = React.useState(false);
@@ -201,7 +202,7 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
                       Reschedule
                     </Button>
                   )}
-                  {hasPermission('followup.delete') && (
+                  {canDeleteFollowUp(hasPermission, effectiveUser?.roles) && (
                     <Button variant="ghost" onClick={handleDelete} disabled={actionLoading} className="text-rose-600 hover:text-rose-700 hover:bg-rose-50">
                       Delete
                     </Button>
