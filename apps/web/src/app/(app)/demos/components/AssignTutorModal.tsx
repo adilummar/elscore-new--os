@@ -14,9 +14,16 @@ interface AssignTutorModalProps {
   onClose: () => void;
   demo: any;
   onSuccess: () => void;
+  /** One subject session of the booking: the dialog assigns or changes the tutor of that session only. */
+  session?: any;
 }
 
-export function AssignTutorModal({ isOpen, onClose, demo, onSuccess }: AssignTutorModalProps) {
+function personName(p: any): string | null {
+  if (!p) return null;
+  return `${p.firstName || p.employee?.firstName || ''} ${p.lastName || p.employee?.lastName || ''}`.trim() || p.email || null;
+}
+
+export function AssignTutorModal({ isOpen, onClose, demo, onSuccess, session }: AssignTutorModalProps) {
   const [isLoading, setIsLoading] = React.useState(false);
   const [suggestionsLoading, setSuggestionsLoading] = React.useState(false);
   const [suggestions, setSuggestions] = React.useState<any[]>([]);
@@ -28,11 +35,17 @@ export function AssignTutorModal({ isOpen, onClose, demo, onSuccess }: AssignTut
   const [error, setError] = React.useState<string | null>(null);
 
   // A demo that already has a tutor: this dialog changes the tutor (owner decision 2026-12-11).
-  const currentTutorId: string | null = demo?.tutor?.id || demo?.tutorId || null;
-  const currentTutorName: string | null = demo?.tutor
-    ? `${demo.tutor.firstName || demo.tutor.employee?.firstName || ''} ${demo.tutor.lastName || demo.tutor.employee?.lastName || ''}`.trim() || demo.tutor.email
-    : null;
+  // For one session, the session's own active tutor counts, not the demo's.
+  const sessionTutor = session?.tutorAssignments?.[0]?.tutor ?? null;
+  const currentTutorId: string | null = session
+    ? sessionTutor?.id || session.tutorAssignments?.[0]?.tutorId || null
+    : demo?.tutor?.id || demo?.tutorId || null;
+  const currentTutorName: string | null = session ? personName(sessionTutor) : personName(demo?.tutor);
   const isChange = Boolean(currentTutorId);
+  const subjectName = session ? session.subject?.name : demo?.subject?.name;
+  const gradeName = session ? session.grade?.name : demo?.grade?.name;
+  const curriculumName = session ? session.curriculum?.name : demo?.curriculum?.name;
+  const startsAt = session ? session.scheduledStart : demo?.scheduledAt;
 
   React.useEffect(() => {
     if (isOpen) {
@@ -85,7 +98,7 @@ export function AssignTutorModal({ isOpen, onClose, demo, onSuccess }: AssignTut
     setIsLoading(true);
     setError(null);
     try {
-      const res = await assignTutor(demo.id, tutorId, isChange ? reason.trim() || undefined : undefined);
+      const res = await assignTutor(demo.id, tutorId, isChange ? reason.trim() || undefined : undefined, session?.id);
       if (res && res.success === false) {
         setError(res.error || (isChange ? 'The tutor could not be changed' : 'Failed to assign tutor'));
         return;
@@ -139,17 +152,17 @@ export function AssignTutorModal({ isOpen, onClose, demo, onSuccess }: AssignTut
       <div className="p-3 bg-slate-50 border border-slate-100 rounded-lg text-sm mb-4">
         <div className="flex items-center justify-between">
           <p className="font-semibold text-slate-800">
-            {demo?.subject?.name || 'Subject'} - {demo?.grade?.name || 'Grade'}
+            {session ? `Session ${session.sessionOrder}: ` : ''}{subjectName || 'Subject'} - {gradeName || 'Grade'}
           </p>
-          {demo?.curriculum?.name && (
+          {curriculumName && (
             <span className="text-xs font-medium text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded">
-              {demo.curriculum.name}
+              {curriculumName}
             </span>
           )}
         </div>
         <p className="text-slate-500 text-xs mt-1 flex items-center gap-1">
           <Clock className="w-3.5 h-3.5" />
-          {demo?.scheduledAt ? fmtDateTimeMedium(new Date(demo.scheduledAt)) : ''}
+          {startsAt ? fmtDateTimeMedium(new Date(startsAt)) : ''}
         </p>
       </div>
 

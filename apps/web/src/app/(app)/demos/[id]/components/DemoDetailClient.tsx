@@ -88,6 +88,8 @@ export function DemoDetailClient({
   const [modalState, setModalState] = React.useState<
     'none' | 'reschedule' | 'edit' | 'assign' | 'complete' | 'cancel' | 'noshow' | 'preparation' | 'meetingLink' | 'parentConfirm' | 'reassignCoord' | 'whatsappPreview' | 'editReport'
   >('none');
+  // The subject session whose tutor is being assigned or changed; null means the whole demo.
+  const [tutorSession, setTutorSession] = React.useState<any | null>(null);
 
   const loadDemo = React.useCallback(async () => {
     setIsLoading(true);
@@ -110,6 +112,7 @@ export function DemoDetailClient({
 
   const handleActionSuccess = () => {
     setModalState('none');
+    setTutorSession(null);
     loadDemo();
   };
 
@@ -740,6 +743,15 @@ export function DemoDetailClient({
                         <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
                           {session.status}
                         </span>
+                        {canAssign && !isTerminal && !isNoShow && !['COMPLETED', 'CANCELLED', 'NO_SHOW'].includes(session.status) && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => { setTutorSession(session); setModalState('assign'); }}
+                          >
+                            {assignedTutor ? 'Change tutor' : 'Assign tutor'}
+                          </Button>
+                        )}
                       </div>
                     </div>
                   );
@@ -1045,10 +1057,11 @@ export function DemoDetailClient({
         onSuccess={handleActionSuccess} 
       />
       <AssignTutorModal 
-        isOpen={modalState === 'assign'} 
-        onClose={() => setModalState('none')} 
-        demo={demo} 
-        onSuccess={handleActionSuccess} 
+        isOpen={modalState === 'assign'}
+        onClose={() => { setModalState('none'); setTutorSession(null); }}
+        demo={demo}
+        session={tutorSession ?? undefined}
+        onSuccess={handleActionSuccess}
       />
       <CompleteDemoModal 
         isOpen={modalState === 'complete'} 

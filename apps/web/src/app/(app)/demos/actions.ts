@@ -131,11 +131,12 @@ export async function markNoShowDemo(id: string, data: any) {
   return result;
 }
 
-export async function assignTutor(id: string, tutorId: string, reason?: string) {
+/** sessionId limits the change to one subject session of the booking; without it every session gets this tutor. */
+export async function assignTutor(id: string, tutorId: string, reason?: string, sessionId?: string) {
   try {
     const result = await fetchApi<any>(`/demos/${id}/assign`, {
       method: 'PATCH',
-      body: JSON.stringify(reason ? { tutorId, reason } : { tutorId }),
+      body: JSON.stringify({ tutorId, ...(reason ? { reason } : {}), ...(sessionId ? { sessionId } : {}) }),
     });
     revalidatePath('/demos');
     revalidatePath(`/demos/${id}`);
