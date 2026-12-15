@@ -28,6 +28,11 @@ export default function LoginPage() {
 
     try {
       const result = await login({ email, password });
+      // A sign-in cut off on its way (a page change, a lost connection) comes back with no answer.
+      if (!result) {
+        setError('Sign-in did not complete. Please try again.');
+        return;
+      }
       if (result.error) {
         setError(result.error);
         return;

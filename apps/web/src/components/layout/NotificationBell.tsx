@@ -35,12 +35,14 @@ export function NotificationBell() {
   const wrap = React.useRef<HTMLDivElement>(null);
 
   const load = React.useCallback(async () => {
-    const r = await listMyNotifications();
+    // A server action cut off by a page change, sign-out or rebuild resolves to nothing (or rejects): skip this poll, the next one retries.
+    const r = await listMyNotifications().catch(() => undefined);
+    if (!r) return;
     if (!r.ok) { setError(r.message); setLoaded(true); return; }
     setItems(r.data.items); setUnread(r.data.unread); setError(null); setLoaded(true);
     if (canSeeHiring && r.data.items.some((n) => n.type === EVAL_TYPE)) {
-      const c = await listOverdueEvaluationContext();
-      if (c.ok) setCtx(Object.fromEntries(c.data.filter((x) => x.notificationId).map((x) => [x.notificationId, x])));
+      const c = await listOverdueEvaluationContext().catch(() => undefined);
+      if (c?.ok) setCtx(Object.fromEntries(c.data.filter((x) => x.notificationId).map((x) => [x.notificationId, x])));
     }
   }, [canSeeHiring]);
 
@@ -63,10 +65,10 @@ export function NotificationBell() {
     if (n.readAt) return;
     setItems((p) => p.map((x) => (x.id === n.id ? { ...x, readAt: new Date().toISOString() } : x)));
     setUnread((u) => Math.max(0, u - 1));
-    const r = await markNotificationRead(n.id);
-    if (!r.ok) load();
+    const r = await markNotificationRead(n.id).catch(() => undefined);
+    if (!r?.ok) load();
   };
-  const readAll = async () => { await markAllNotificationsRead(); load(); };
+  const readAll = async () => { await markAllNotificationsRead().catch(() => undefined); load(); };
 
   return (
     <div className="relative" ref={wrap}>

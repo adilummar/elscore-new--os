@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { usePermissions } from '@/components/providers/AuthProvider';
 import { demoViewOf } from '@/components/dashboard/demo-home-view';
 import { getDemosSummary } from '../actions';
@@ -14,8 +14,16 @@ import { Sparkles, Users, Clock, AlertTriangle, CheckCircle2, ChevronRight, Filt
 export function DemoDashboardClient() {
   const { hasPermission } = usePermissions();
   const searchParams = useSearchParams();
-  // A home tile opens a queue directly with ?view=.
-  const [view, setView] = React.useState<string>(() => demoViewOf(searchParams?.get('view')));
+  const router = useRouter();
+  // A home tile or a sidebar link opens a queue directly with ?view=; the tab follows the address, also when only ?view= changes.
+  const urlView = demoViewOf(searchParams?.get('view'));
+  const [view, setViewState] = React.useState<string>(urlView);
+  React.useEffect(() => setViewState(urlView), [urlView]);
+  // Picking a tab puts it in the address, so the sidebar lights the matching link and Back returns to the previous tab.
+  const setView = (next: string) => {
+    setViewState(next);
+    router.push(next === 'all' ? '/demos' : `/demos?view=${next}`, { scroll: false });
+  };
   const [stage, setStage] = React.useState<string>('');
   const [summary, setSummary] = React.useState<any>(null);
   const [isBookModalOpen, setIsBookModalOpen] = React.useState(false);

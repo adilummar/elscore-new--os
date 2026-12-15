@@ -15,6 +15,12 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // A sign-in or set-password submission (a Server Action POST) must reach its action even when the browser still holds an old,
+  // expired or foreign session cookie. Redirecting it to /dashboard left the form with no answer, and the person could not sign in.
+  if (isAuthPage && request.method !== 'GET' && request.method !== 'HEAD') {
+    return NextResponse.next();
+  }
+
   // If no tokens at all and trying to access protected route
   if (!accessToken && !refreshToken && !isAuthPage) {
     return NextResponse.redirect(new URL('/login', request.url), 303);

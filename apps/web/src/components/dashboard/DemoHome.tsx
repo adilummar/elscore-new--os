@@ -3,6 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { ArrowRight, RefreshCw } from 'lucide-react';
+import { BUSINESS_LOCALE, BUSINESS_TIMEZONE } from '@/lib/time';
 import { getDemos, getDemosSummary } from '@/app/(app)/demos/actions';
 import {
   Banner, Empty, FOCUS, ListSkeleton, MUTED, PANEL, PageHeader, Section, StatTile, StatusChip, linkButton,
@@ -39,6 +40,12 @@ export default function DemoHome() {
   }, []);
   React.useEffect(() => { void load(); }, [load]);
 
+  // The date is written in the browser only: server and browser format dates differently, which broke hydration.
+  const [dateLabel, setDateLabel] = React.useState('');
+  React.useEffect(() => {
+    setDateLabel(new Date().toLocaleDateString(BUSINESS_LOCALE, { weekday: 'long', day: 'numeric', month: 'long', timeZone: BUSINESS_TIMEZONE }));
+  }, []);
+
   const n = (v: number | undefined) => (summary ? v ?? 0 : '–');
   const tile = (key: keyof Summary, label: string, view: string, hint?: string, urgent = false) => (
     <StatTile value={n(summary?.[key])} label={label} hint={hint} attention={urgent && (summary?.[key] ?? 0) > 0} href={`/demos?view=${view}`} testId={`tile-${view}`} />
@@ -48,7 +55,7 @@ export default function DemoHome() {
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       <PageHeader
         title="Demos today"
-        subtitle={new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}
+        subtitle={dateLabel}
         actions={<Link href="/demos" className={linkButton('primary')}>Open Demos <ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>}
       />
 

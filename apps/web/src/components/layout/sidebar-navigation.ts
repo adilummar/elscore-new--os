@@ -22,6 +22,9 @@ import {
   Clock,
   ClipboardEdit,
   Calendar,
+  CalendarDays,
+  AlarmClock,
+  UserX,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -134,7 +137,7 @@ export interface NavLink {
   icon: LucideIcon;
 }
 
-export type NavSectionKey = 'me' | 'sales' | 'mentoring' | 'people' | 'finance' | 'admin';
+export type NavSectionKey = 'me' | 'sales' | 'demos' | 'mentoring' | 'people' | 'finance' | 'admin';
 
 export interface NavSection {
   key: NavSectionKey;
@@ -197,8 +200,37 @@ function seesTeamPerformance(hasPermission: (perm: string) => boolean, isCeo: bo
   return isCeo || hasPermission('performance.read.team') || hasPermission('performance.read.all');
 }
 
+/** The Demos page tabs that also have their own sidebar link. On /demos with one of these, the plain Demos link is not lit. */
+export const DEMO_QUEUE_LINK_VIEWS = ['today', 'overdue', 'pending'] as const;
+
 /**
- * The whole sidebar below Dashboard, as sections in a fixed order: Me, Sales, Mentoring, People, Finance, Admin.
+ * The Demos section of the Demo team: their demos, the daily queues as direct links to the matching Demos tab, and the families
+ * whose details they keep up to date (the Leads page, scoped to their demos). A coordinator sees only the demos given to them.
+ */
+export function getDemoTeamNavItems(hasPermission: (perm: string) => boolean): NavLink[] {
+  const items: NavLink[] = [];
+  const companyWide = hasPermission('demo.read_all') || hasPermission('demo.manage_all');
+  if (hasAny(hasPermission, ['demo.read', 'demo.read_all', 'demo.read_assigned', 'demo.manage_all'])) {
+    items.push(
+      { name: companyWide ? 'All demos' : 'My demos', href: '/demos', icon: Presentation },
+      { name: 'Today', href: '/demos?view=today', icon: CalendarDays },
+      { name: 'Overdue', href: '/demos?view=overdue', icon: AlarmClock },
+      { name: 'No tutor', href: '/demos?view=pending', icon: UserX },
+    );
+  }
+  if (hasAny(hasPermission, ['lead.read', 'lead.read-all'])) items.push({ name: 'Families', href: '/leads', icon: Contact });
+  // The Demo Head's saved meeting links (owner decision 2026-12-11).
+  if (hasPermission('demo.meeting_link.manage')) items.push({ name: 'Meeting links', href: '/demos/meeting-links', icon: Link2 });
+  return items;
+}
+
+function hasAny(hasPermission: (perm: string) => boolean, perms: string[]): boolean {
+  return perms.some(hasPermission);
+}
+
+/**
+ * The whole sidebar below Dashboard, as sections in a fixed order: Me, Sales, Demos, Mentoring, People, Finance, Admin.
+ * The Demos section is for the Demo team (Demo Head, Demo Admin, Demo Coordinator); everyone else finds Demos under Sales.
  * A section with nothing the person may open is left out. Every rule is a permission, except Marketing, which has no permission
  * of its own yet and still goes by role. The Mentoring section of someone who runs classes is drawn by MentoringNav, so here it is empty.
  */
@@ -214,14 +246,18 @@ export function getNavSections(
 
   const sales: NavLink[] = [];
   // The Demo team reads leads only for the families it works on (lead.work.demo); the Sales overview is not for them.
-  const salesLeadWork = hasPermission('lead.read') && !hasPermission('lead.work.demo');
+  const demoTeam = hasPermission('lead.work.demo');
+  const salesLeadWork = hasPermission('lead.read') && !demoTeam;
+  const seesDemos = any(['demo.read', 'demo.read_own', 'demo.read_assigned', 'demo.manage_all']) && !seesOnlyOwnDemos(hasPermission);
   if (any(['target.read.own', 'target.read.team']) || salesLeadWork) sales.push({ name: 'Sales overview', href: '/sales', icon: TrendingUp });
-  if (any(['lead.read', 'lead.read-all'])) sales.push({ name: 'Leads', href: '/leads', icon: Contact });
+  if (any(['lead.read', 'lead.read-all']) && !demoTeam) sales.push({ name: 'Leads', href: '/leads', icon: Contact });
   if (any(['followup.read', 'followup.read-all'])) sales.push({ name: 'Follow-ups', href: '/follow-ups', icon: PhoneCall });
-  if (any(['demo.read', 'demo.read_own', 'demo.read_assigned', 'demo.manage_all']) && !seesOnlyOwnDemos(hasPermission)) sales.push({ name: 'Demos', href: '/demos', icon: Presentation });
+  if (seesDemos && !demoTeam) sales.push({ name: 'Demos', href: '/demos', icon: Presentation });
   // The Demo Head's saved meeting links (owner decision 2026-12-11).
-  if (hasPermission('demo.meeting_link.manage')) sales.push({ name: 'Meeting links', href: '/demos/meeting-links', icon: Link2 });
+  if (hasPermission('demo.meeting_link.manage') && !demoTeam) sales.push({ name: 'Meeting links', href: '/demos/meeting-links', icon: Link2 });
   if (roles.some((r) => MARKETING_ROLES.includes(r)) || hasPermission('analytics.ceo.read')) sales.push({ name: 'Marketing', href: '/marketing', icon: Megaphone });
+
+  const demos: NavLink[] = demoTeam ? getDemoTeamNavItems(hasPermission) : [];
 
   const mentoring: NavLink[] = [];
   if (!seesMentoringWork(hasPermission) && hasPermission('mentoring.task.work')) mentoring.push({ name: 'Mentoring tasks', href: '/mentoring', icon: GraduationCap });
@@ -249,6 +285,7 @@ export function getNavSections(
   const sections: NavSection[] = [
     { key: 'me', label: 'Me', items: getPersonalNavItems(hasPermission, isCeo) },
     { key: 'sales', label: 'Sales', items: sales },
+    { key: 'demos', label: 'Demos', items: demos },
     { key: 'mentoring', label: 'Mentoring', items: mentoring },
     { key: 'people', label: 'People', items: people },
     { key: 'finance', label: 'Finance', items: finance },
@@ -257,9 +294,15 @@ export function getNavSections(
   return sections.filter((s) => s.items.length > 0 || (s.key === 'mentoring' && seesMentoringWork(hasPermission)));
 }
 
-/** Whether a sidebar link is the page being shown. An employee's own page also counts as the Employees link. */
-export function isLinkActive(href: string, pathname?: string | null): boolean {
+/**
+ * Whether a sidebar link is the page being shown. An employee's own page also counts as the Employees link.
+ * view is the page's ?view= value: a link to a Demos tab (/demos?view=today) is lit only on that tab.
+ */
+export function isLinkActive(href: string, pathname?: string | null, view?: string | null): boolean {
   if (!pathname) return false;
+  const [path, query] = href.split('?');
+  if (query !== undefined) return pathname === path && new URLSearchParams(query).get('view') === (view ?? null);
+  if (href === '/demos' && pathname === '/demos' && (DEMO_QUEUE_LINK_VIEWS as readonly string[]).includes(view ?? '')) return false;
   if (href === '/settings/employees' && (pathname === '/employees' || pathname.startsWith('/employees/'))) return true;
   if (href === '/settings/performance') return pathname === href || pathname.startsWith(href + '/');
   return isNavItemActive(href, pathname);

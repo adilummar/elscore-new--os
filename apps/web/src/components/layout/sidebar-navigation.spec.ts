@@ -258,8 +258,38 @@ describe('sidebar-navigation', () => {
       ]);
     });
 
-    it('shows demo staff their demos, and the leads of the families they work on, under Sales', () => {
-      expect(menuOf('DEMO_HEAD').menu.Sales).toEqual(['Leads', 'Demos', 'Meeting links']);
+    it('gives the Demo team a Demos section of their own, with no Sales heading', () => {
+      expect(menuOf('DEMO_HEAD').menu).toEqual({
+        Me: ['Attendance', 'Leaves'],
+        Demos: ['All demos', 'Today', 'Overdue', 'No tutor', 'Families', 'Meeting links'],
+        People: ['Employees', 'Performance'],
+      });
+      expect(menuOf('DEMO_ADMIN').menu).toEqual({
+        Me: ['Attendance', 'Leaves', 'My performance'],
+        Demos: ['All demos', 'Today', 'Overdue', 'No tutor', 'Families'],
+        People: ['Employees'],
+      });
+    });
+
+    it('calls a coordinator\'s list My demos, as they see only the demos given to them', () => {
+      expect(menuOf('DEMO_COORDINATOR').menu.Demos).toEqual(['My demos', 'Today', 'Overdue', 'No tutor', 'Families']);
+    });
+
+    it('keeps Leads and Demos under Sales for Sales and the CEO', () => {
+      expect(menuOf('SALES_HEAD').menu.Demos).toBeUndefined();
+      expect(menuOf('CEO').menu.Sales).toEqual(expect.arrayContaining(['Leads', 'Demos']));
+      expect(menuOf('CEO').menu.Demos).toBeUndefined();
+    });
+
+    it('lights a Demos queue link only on its own tab, and All demos on the others', () => {
+      expect(isLinkActive('/demos?view=today', '/demos', 'today')).toBe(true);
+      expect(isLinkActive('/demos?view=today', '/demos', 'overdue')).toBe(false);
+      expect(isLinkActive('/demos?view=today', '/demos', null)).toBe(false);
+      expect(isLinkActive('/demos?view=today', '/demos/abc', 'today')).toBe(false);
+      expect(isLinkActive('/demos', '/demos', 'today')).toBe(false);
+      expect(isLinkActive('/demos', '/demos', 'my_queue')).toBe(true);
+      expect(isLinkActive('/demos', '/demos', null)).toBe(true);
+      expect(isLinkActive('/demos', '/demos/abc', null)).toBe(true);
     });
 
     it('lights up Meeting links, not Demos, on the meeting links page', () => {
