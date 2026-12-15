@@ -102,7 +102,7 @@ export class StudentService {
 
       const updated = await tx.student.update({
         where: { id },
-        data: dto,
+        data: dto.teachingLanguage !== undefined ? { ...dto, teachingLanguage: dto.teachingLanguage.trim().replace(/\s+/g, ' ') } : dto,
       });
 
       await this.audit.recordInTx(tx, {

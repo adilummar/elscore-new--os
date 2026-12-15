@@ -418,6 +418,15 @@ describe('Meeting checklist persistence, progress and blocking (Stage 2)', () =>
     await expect(complete(w, 'preferred_language_collected')).resolves.toMatchObject({ item: { state: 'VERIFIED' } });
   });
 
+  it('saving Preferred Teaching Language saves the one Preferred Language, which the requirement then reads', async () => {
+    const w = world();
+    await w.workflow.updateHandoverField('act-1', 'tutor.preferredLanguage', 'Malayalam', 'mentor-1');
+    const rows = w.db.rows('enrollmentHandoverField');
+    expect(rows.find((r) => r.fieldKey === 'academic.preferredLanguage')?.value).toBe('Malayalam');
+    expect(rows.find((r) => r.fieldKey === 'tutor.preferredLanguage')).toBeUndefined();
+    await expect(complete(w, 'preferred_language_collected')).resolves.toMatchObject({ item: { state: 'VERIFIED' } });
+  });
+
   it('a value that is only a placeholder does not satisfy a requirement', async () => {
     const w = world();
     w.db.seed('enrollmentHandoverField', { handoverId: 'ho-1', fieldKey: 'academic.preferredLanguage', value: ' - ', origin: 'MENTOR_COLLECTED', salesValue: null, updatedByUserId: 'mentor-1' });

@@ -4,6 +4,7 @@ import { EnrollmentState, LeadStatus, Prisma } from '@prisma/client';
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 
+import { liveSalesValues } from './handover-sales-live';
 import { MentoringAllocationService } from './mentoring-allocation.service';
 
 /** The only Sales status transition that starts a Mentoring handover. PAID never does. */
@@ -28,7 +29,6 @@ const STAGE_ONE = { stageNumber: 1, key: 'ADMISSION_HANDOVER' } as const;
 const NOT_COLLECTED_IN_SALES = [
   'parent.relationship',
   'tutor.assignments',
-  'academic.preferredLanguage',
   'academic.previousPerformance',
   'timetable.schedule',
   'examination.upcoming',
@@ -159,8 +159,17 @@ export class MentoringHandoverService {
       take('student.dateOfBirth', 'STUDENT', student.dateOfBirth?.toISOString().slice(0, 10));
       take('student.gender', 'STUDENT', text(student.gender));
       take('student.schoolName', 'STUDENT', text(student.schoolName));
-      take('student.grade', 'STUDENT', student.grade?.name);
-      take('student.curriculum', 'STUDENT', student.curriculum?.name);
+      // Sales records grade and curriculum on each subject requirement, and the class language when booking a demo.
+      const live = liveSalesValues({
+        gradeName: student.grade?.name,
+        curriculumName: student.curriculum?.name,
+        currentGrade: student.currentGrade,
+        teachingLanguage: student.teachingLanguage,
+        requirements: student.requirements.map((r) => ({ gradeName: r.grade?.name, curriculumName: r.curriculum?.name })),
+      });
+      take('student.grade', 'STUDENT', live['student.grade']);
+      take('student.curriculum', 'STUDENT', live['student.curriculum']);
+      take('academic.preferredLanguage', 'STUDENT', live['academic.preferredLanguage']);
       take('student.cityLocation', 'STUDENT', text(student.cityLocation));
       take('student.notes', 'STUDENT', text(student.notes));
 
@@ -206,6 +215,7 @@ export class MentoringHandoverService {
           currentGrade: student.currentGrade,
           cityLocation: student.cityLocation,
           notes: student.notes,
+          teachingLanguage: student.teachingLanguage ?? null,
           curriculum: student.curriculum?.name ?? null,
           grade: student.grade?.name ?? null,
         },

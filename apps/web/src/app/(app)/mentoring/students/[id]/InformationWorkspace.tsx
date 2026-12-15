@@ -153,9 +153,7 @@ function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRegister,
             onCreateSubject={onCreateSubject ? async (name) => { await onCreateSubject(name); await onRefresh(); } : undefined}
             tutorTools={tutorTools}
           />
-        ) : pending ? (
-          <p className="text-sm text-slate-400">No value yet</p>
-        ) : isScheduleValue(row.rawValue) ? (
+        ) : pending ? null : isScheduleValue(row.rawValue) ? (
           <SubjectScheduleView value={row.rawValue} assignments={tutorTools?.assignments} tools={tutorTools} />
         ) : (
           <p className="whitespace-pre-line break-words text-sm text-slate-900 [overflow-wrap:anywhere]">{row.value}</p>
@@ -172,7 +170,8 @@ function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRegister,
 
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 space-y-0.5 text-xs text-slate-500">
-          {row.sourceText && <p>Source: {row.sourceText}</p>}
+          {/* A field still to collect has no source worth naming: the Pending badge already says it. */}
+          {row.sourceText && !pending && <p>Source: {row.sourceText}</p>}
           {row.salesValue && <p className="break-words [overflow-wrap:anywhere]">Sales value: {row.salesValue}</p>}
           {row.fieldKey === 'academic.subjects' && <p>{SUBJECTS_NOTE}</p>}
         </div>
@@ -265,6 +264,7 @@ const FIELD_HINTS: Readonly<Record<string, string>> = {
   'academic.previousPerformanceReason': 'Fill this in only if the marks cannot be collected. The reason lets the requirement be completed.',
   'examination.upcomingReason': 'Fill this in only if the examination details are pending or unavailable. The reason lets the requirement be completed.',
   'tutor.assignments': 'Typed before tutors were chosen for each subject. The tutor of each subject is chosen in its card above.',
+  'tutor.preferredLanguage': 'Same as Preferred Language. Changing it here changes it everywhere.',
 };
 
 function groupRows(sectionId: string, rows: InventoryRow[]): Array<{ label: string | null; rows: InventoryRow[] }> {
@@ -445,8 +445,7 @@ export function InformationWorkspace({ handover, canEdit = false, onSave, onVeri
           <section key={s.sectionId} aria-label={s.label} hidden={!shown} className={`${shown ? '' : 'hidden '}mt-5`} data-testid="section-panel" data-section-panel={s.sectionId}>
             <header>
               <h3 className="text-base font-semibold text-slate-900">{verifiable ? `${i + 1}. ` : ''}{s.label}</h3>
-              <p className="mt-0.5 text-xs text-slate-600">{s.covers}</p>
-              {pending > 0 && <p className="mt-1 text-xs font-medium text-amber-800">{pending} of {requiredRows.length} fields still to collect</p>}
+              {pending > 0 && <p className="mt-1 text-xs font-medium text-amber-800">{pending} of {requiredRows.length} to collect</p>}
             </header>
 
             {isSubjects && (

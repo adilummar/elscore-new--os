@@ -101,6 +101,20 @@ export async function rescheduleDemo(id: string, data: any) {
   }
 }
 
+/** The class language Sales entered when booking the demo; the Demo team can correct it until the student is handed over. */
+export async function updateStudentLanguage(studentId: string, teachingLanguage: string, demoId?: string) {
+  try {
+    const result = await fetchApi<any>(`/students/${studentId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ teachingLanguage }),
+    });
+    if (demoId) revalidatePath(`/demos/${demoId}`);
+    return { success: true, data: result };
+  } catch (err: any) {
+    return { success: false, error: err.message || 'Could not save the language.' };
+  }
+}
+
 export async function editDemo(id: string, data: any) {
   const result = await fetchApi<any>(`/demos/${id}`, {
     method: 'PATCH',

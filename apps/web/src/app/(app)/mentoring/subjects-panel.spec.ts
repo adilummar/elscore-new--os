@@ -35,7 +35,9 @@ describe('the Subjects panel', () => {
 
   it('lists every subject with its origin, tutor and schedule state', () => {
     const html = render();
-    for (const t of ['Subjects (3)', 'Mathematics', 'From Sales', 'Added by Maya Mentor', 'Priya Nair', 'None yet', 'Not set yet', 'Hours not set', 'Needs schedule and tutor', 'Needs a schedule']) expect(html).toContain(t);
+    for (const t of ['Subjects (3)', 'Mathematics', 'Added by Maya Mentor', 'Priya Nair', 'None yet', 'Not set yet', 'Hours not set', 'To set up', 'Needs a schedule']) expect(html).toContain(t);
+    // A Sales subject carries no origin line: only a subject the Mentor added says who added it.
+    expect(html).not.toContain('From Sales');
     expect(html).toContain('data-origin="mentor"');
   });
 
@@ -55,7 +57,7 @@ describe('the Subjects panel', () => {
 
 describe('the subject cards say where each subject stands', () => {
   it('needs a schedule before a tutor, and both before it is ready', () => {
-    expect(subjectState(false, false)).toEqual({ key: 'needs-both', label: 'Needs schedule and tutor' });
+    expect(subjectState(false, false)).toEqual({ key: 'needs-both', label: 'To set up' });
     expect(subjectState(false, true)).toEqual({ key: 'needs-tutor', label: 'Needs a tutor' });
     expect(subjectState(true, false)).toEqual({ key: 'needs-schedule', label: 'Needs a schedule' });
     expect(subjectState(true, true)).toEqual({ key: 'ready', label: 'Ready' });
@@ -66,9 +68,9 @@ describe('the subject cards say where each subject stands', () => {
     expect(scheduleLine(plan)).toBe('Weekly, 2 hours a week: Monday 17:00 to 18:00, Wednesday 17:00 to 18:00');
   });
 
-  it('sums the hours, says when some are not set, and counts the ready subjects', () => {
-    expect(subjectsSummary([{ hours: 12 }, { hours: 8 }, { hours: 0 }], 1)).toBe('20 h a month in total, hours not set for 1. 1 of 3 is ready, with a tutor and a schedule.');
-    expect(subjectsSummary([{ hours: 6 }], 1)).toBe('6 h a month in total. 1 of 1 is ready, with a tutor and a schedule.');
+  it('counts the ready subjects and sums the hours, leaving out a total of zero', () => {
+    expect(subjectsSummary([{ hours: 12 }, { hours: 8 }, { hours: 0 }], 1)).toBe('1 of 3 ready · 20 h a month');
+    expect(subjectsSummary([{ hours: 0 }, { hours: 0 }], 0)).toBe('0 of 2 ready');
   });
 });
 

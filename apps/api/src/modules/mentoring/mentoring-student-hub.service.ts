@@ -4,6 +4,8 @@ import { Prisma } from '@prisma/client';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 import { addDays, isDateString } from '../tutor/tutor-calendar';
 
+import { withLegacyRows } from './handover-legacy';
+import { salesFieldsOf } from './handover-sales-live';
 import { MentoringAccessService, MentoringScope } from './mentoring-access.service';
 import { ClassView, MentoringClassService } from './mentoring-class.service';
 import { HANDOVER_FIELDS, HANDOVER_FIELD_LABELS, PROFILE_FIELD_KEYS } from './mentoring-handover-fields';
@@ -280,7 +282,7 @@ export class MentoringStudentHubService {
       today, period,
       header: {
         activationId: a.id, name: studentName || fullName(a.student), studentId: a.student.businessId, photoUrl: null as string | null,
-        grade: str('student.currentGrade') ?? a.student.currentGrade ?? null, level: a.student.grade?.name ?? null, curriculum: a.student.curriculum?.name ?? null, school: str('student.schoolName') ?? a.student.schoolName ?? null,
+        grade: str('student.currentGrade') ?? a.student.currentGrade ?? null, level: str('student.grade') ?? a.student.grade?.name ?? null, curriculum: str('student.curriculum') ?? a.student.curriculum?.name ?? null, school: str('student.schoolName') ?? a.student.schoolName ?? null,
         status: a.status, statusLabel: STATUS_LABELS[a.status] ?? a.status, activatedAt: a.activatedAt ? a.activatedAt.toISOString() : null,
         mentor: { userId: a.currentMentorUserId, name: mentor ? `${mentor.firstName} ${mentor.lastName}`.trim() : null },
         group, parent, parentHidden: !seeParent,
@@ -335,16 +337,15 @@ export class MentoringStudentHubService {
   // ─── Profile: the admission information, with its source ─────────────────────────────────────────────────────────
   /** What each profile field reads as now: the Mentoring value when a Mentor saved one, otherwise the Sales value. Nothing here is written. */
   private async effectiveProfile(handoverId: string) {
-    const [handover, rows] = await Promise.all([
-      this.db.enrollmentHandover.findUnique({ where: { id: handoverId }, select: { transferredFields: true } }),
+    const [{ transferred: list }, rows] = await Promise.all([
+      salesFieldsOf(this.db, handoverId),
       this.db.enrollmentHandoverField.findMany({ where: { handoverId } }),
     ]);
     const sales = new Map<string, unknown>();
-    const list: Array<{ field: string; value: unknown }> = Array.isArray(handover?.transferredFields) ? (handover.transferredFields as unknown as Array<{ field: string; value: unknown }>) : [];
     for (const e of list) if (e && typeof e.field === 'string') sales.set(e.field, e.value);
     const value = new Map<string, unknown>(sales);
     const origin = new Map<string, string>();
-    for (const r of rows) { value.set(r.fieldKey, r.value); origin.set(r.fieldKey, r.origin); }
+    for (const r of withLegacyRows(rows)) { value.set(r.fieldKey, r.value); origin.set(r.fieldKey, r.origin); }
     return { value, sales, origin };
   }
 

@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/Button';
 import { Timeline } from '@/components/ui/Timeline';
 import { OperationalStageBadge } from '../../components/DemoList';
 import { StudentNotesView } from '@/components/StudentNotesView';
+import { StudentLanguageField } from './StudentLanguageField';
 
 // Modals
 import { RescheduleDemoModal } from '../../components/RescheduleDemoModal';
@@ -885,6 +886,15 @@ export function DemoDetailClient({
                 <p className="text-slate-900 mt-1">{demo.curriculum?.name || demo.booking?.sessions?.[0]?.curriculum?.name || 'N/A'}</p>
               </div>
               <div className="col-span-2">
+                <StudentLanguageField
+                  studentId={demo.student?.id}
+                  demoId={id}
+                  language={demo.student?.teachingLanguage}
+                  canEdit={!salesView && hasPermission('student.update')}
+                  onSaved={loadDemo}
+                />
+              </div>
+              <div className="col-span-2">
                 <p className="text-sm font-medium text-slate-500">Requirement Notes</p>
                 <p className="text-slate-900 mt-1 bg-slate-50 p-3 rounded-lg text-sm border border-slate-100">
                   {demo.requirement?.notes || 'No specific requirement notes provided.'}
@@ -898,11 +908,10 @@ export function DemoDetailClient({
             <h3 className="text-lg font-semibold text-slate-900 mb-1">Student Concerns & Expectations</h3>
             <p className="text-xs text-slate-500 mb-4">Collected by the sales team. Read before the demo.</p>
             <StudentNotesView notes={demo.student?.notes} emptyText="Sales has not recorded any notes for this student." />
-            {(demo.student?.classStartTime || demo.student?.teachingLanguage) && (
+            {demo.student?.classStartTime && (
               <p className="mt-4 text-sm text-slate-600">
                 {demo.student.classStartTime && demo.student.classEndTime && <span>Class time: {fmtClock(demo.student.classStartTime)} – {fmtClock(demo.student.classEndTime)}</span>}
                 {demo.student.classDays?.length > 0 && <span> | {demo.student.classDays.join(', ')}</span>}
-                {demo.student.teachingLanguage && <span> | Language: {demo.student.teachingLanguage}</span>}
               </p>
             )}
           </div>
