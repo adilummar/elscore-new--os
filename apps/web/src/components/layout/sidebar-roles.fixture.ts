@@ -610,6 +610,7 @@ export const STAGING_ROLE_PERMISSIONS: Record<string, string[]> = {
     'lead.reopen',
     'lead.status.change',
     'lead.update',
+    'lead.work.demo',
     'leave.manage',
     'leave.read.all',
     'leave.request.own',

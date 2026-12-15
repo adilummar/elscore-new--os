@@ -246,7 +246,8 @@ export function getNavSections(
 
   const sales: NavLink[] = [];
   // The Demo team reads leads only for the families it works on (lead.work.demo); the Sales overview is not for them.
-  const demoTeam = hasPermission('lead.work.demo');
+  // Whoever also reads every lead (CEO, Sales Head) keeps Leads and Demos under Sales and gets no Demos section.
+  const demoTeam = hasPermission('lead.work.demo') && !hasPermission('lead.read-all');
   const salesLeadWork = hasPermission('lead.read') && !demoTeam;
   const seesDemos = any(['demo.read', 'demo.read_own', 'demo.read_assigned', 'demo.manage_all']) && !seesOnlyOwnDemos(hasPermission);
   if (any(['target.read.own', 'target.read.team']) || salesLeadWork) sales.push({ name: 'Sales overview', href: '/sales', icon: TrendingUp });
