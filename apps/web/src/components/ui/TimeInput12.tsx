@@ -44,9 +44,10 @@ function fire(onChange: BaseProps['onChange'], value: string, name?: string, id?
   onChange({ target, currentTarget: target } as React.ChangeEvent<HTMLInputElement>);
 }
 
+// min-w-max: a narrow width from the caller must never squeeze the hour, minute and AM/PM out of sight.
 const SHELL =
-  'flex h-10 w-full items-center gap-1 rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-900 focus-within:ring-2 focus-within:ring-brand-500 focus-within:border-brand-500 dark:bg-slate-800 dark:text-slate-100 dark:border-slate-700';
-const SELECT = 'h-8 min-w-0 rounded bg-transparent px-1 text-sm focus:outline-none disabled:cursor-not-allowed';
+  'flex h-10 w-full min-w-max items-center gap-1 rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-900 focus-within:ring-2 focus-within:ring-brand-500 focus-within:border-brand-500 dark:bg-slate-800 dark:text-slate-100 dark:border-slate-700';
+const SELECT = 'h-8 shrink-0 rounded bg-transparent px-1 text-sm focus:outline-none disabled:cursor-not-allowed';
 
 function ClockSelects({
   clock, onPick, disabled, required, label, idBase,

@@ -303,11 +303,11 @@ function SubjectCard({ index, baseId, subject, meta, takenIds, salesHours, disab
                 )}
                 <label className="inline-flex items-center gap-1 text-xs text-slate-500">
                   From
-                  <Input aria-label={`${sessionLabel(s, subject.frequency)} start time`} type="time" disabled={disabled} className="h-9 w-28" value={s.start ?? ''} onChange={(e) => onChange(setSessionStart(subject, i, e.target.value))} />
+                  <Input aria-label={`${sessionLabel(s, subject.frequency)} start time`} type="time" disabled={disabled} className="h-9 w-auto" value={s.start ?? ''} onChange={(e) => onChange(setSessionStart(subject, i, e.target.value))} />
                 </label>
                 <label className="inline-flex items-center gap-1 text-xs text-slate-500">
                   To
-                  <Input aria-label={`${sessionLabel(s, subject.frequency)} end time`} type="time" disabled={disabled || !s.start} className="h-9 w-28" value={s.end ?? ''} onChange={(e) => onChange(setSessionEnd(subject, i, e.target.value))} />
+                  <Input aria-label={`${sessionLabel(s, subject.frequency)} end time`} type="time" disabled={disabled || !s.start} className="h-9 w-auto" value={s.end ?? ''} onChange={(e) => onChange(setSessionEnd(subject, i, e.target.value))} />
                 </label>
               </li>
             ))}

@@ -173,9 +173,9 @@ function ExactTimes({ day, ranges, onChange }: { day: DayNumber; ranges: MinuteW
     <div className="space-y-2">
       {rows.map((r, i) => (
         <div key={i} className="flex flex-wrap items-center gap-2">
-          <span className="inline-block w-32"><Input aria-label={`${DAY_NAMES[day]} range ${i + 1} start`} type="time" className="h-9" value={r.start} onChange={(e) => commit(rows.map((x, j) => (j === i ? { ...x, start: e.target.value } : x)))} /></span>
+          <span className="inline-block"><Input aria-label={`${DAY_NAMES[day]} range ${i + 1} start`} type="time" className="h-9" value={r.start} onChange={(e) => commit(rows.map((x, j) => (j === i ? { ...x, start: e.target.value } : x)))} /></span>
           <span className="text-xs text-slate-500">to</span>
-          <span className="inline-block w-32"><Input aria-label={`${DAY_NAMES[day]} range ${i + 1} end`} type="time" className="h-9" value={r.end} onChange={(e) => commit(rows.map((x, j) => (j === i ? { ...x, end: e.target.value } : x)))} /></span>
+          <span className="inline-block"><Input aria-label={`${DAY_NAMES[day]} range ${i + 1} end`} type="time" className="h-9" value={r.end} onChange={(e) => commit(rows.map((x, j) => (j === i ? { ...x, end: e.target.value } : x)))} /></span>
           {r.end === '23:59' && <span className="text-xs text-slate-500">(midnight)</span>}
         </div>
       ))}
