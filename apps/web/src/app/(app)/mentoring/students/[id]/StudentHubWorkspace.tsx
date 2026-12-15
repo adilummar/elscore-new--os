@@ -282,7 +282,7 @@ function Payment({ activationId }: { activationId: string }) {
   const { data, error } = useLoad<PaymentData>(`/mentoring/mentor-students/${activationId}/payment`);
   if (error) return <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>;
   if (!data) return <p className="text-sm text-slate-700">Loading the payment details</p>;
-  return <PaymentTab data={data} />;
+  return <PaymentTab data={data} activationId={activationId} />;
 }
 
 function Communication({ activationId }: { activationId: string }) {

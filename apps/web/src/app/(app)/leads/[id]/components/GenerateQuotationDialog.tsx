@@ -22,7 +22,8 @@ export function GenerateQuotationDialog({
   onSuccess: (quotationId: string) => void;
   /** No longer used: subjects are added on the student record, not in the builder. */
   onAddRequirement?: () => void;
-  onEditRequirement: (req: any) => void;
+  /** Leave out where subjects cannot be changed here (Mentoring: the hours are verified by the Mentor). */
+  onEditRequirement?: (req: any) => void;
 }) {
   const [loading, setLoading] = React.useState(false);
   const [fetchingPreview, setFetchingPreview] = React.useState(true);
@@ -205,7 +206,7 @@ export function GenerateQuotationDialog({
                           <Badge variant="info">{req.curriculum?.name || 'No Curr'}</Badge>
                           <Badge variant="info">{req.grade?.name || 'No Grade'}</Badge>
                         </div>
-                        <Button variant="ghost" size="sm" onClick={() => onEditRequirement(req)}>Edit</Button>
+                        {onEditRequirement && <Button variant="ghost" size="sm" onClick={() => onEditRequirement(req)}>Edit</Button>}
                       </div>
                       
                       <div className={`grid grid-cols-2 ${offerMode === 'subject' ? 'md:grid-cols-5' : 'md:grid-cols-4'} gap-4 mt-3 text-sm`}>
@@ -397,11 +398,11 @@ export function GenerateQuotationDialog({
                 
                 <div className="flex justify-between items-center border-t border-slate-700 pt-3">
                   <span className="text-slate-300">Registration Fee</span>
-                  <span className="font-semibold">AED {previewData.registrationFee}</span>
+                  <span className="font-semibold">{Number(previewData.registrationFee) > 0 ? `AED ${previewData.registrationFee}` : 'Not charged, already paid'}</span>
                 </div>
                 
                 <div className="flex justify-between items-center border-t border-slate-700 pt-4 mt-2">
-                  <span className="font-bold text-base text-white">INITIAL AMOUNT DUE</span>
+                  <span className="font-bold text-base text-white">{Number(previewData.registrationFee) > 0 ? 'INITIAL AMOUNT DUE' : 'AMOUNT DUE'}</span>
                   <span className="font-bold text-xl text-brand-400">AED {previewData.totalAmountDue}</span>
                 </div>
               </div>

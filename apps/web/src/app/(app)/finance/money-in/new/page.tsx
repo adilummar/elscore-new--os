@@ -15,15 +15,15 @@ interface SearchParams {
   /** ADDITIONAL_HOURS when billing hours taught beyond what was bought. */
   type?: string;
   hours?: string;
+  /** Where to go back to, when coming from a Mentoring student (only that page is accepted). */
+  from?: string;
 }
 
-/** The student to start with, if this person may bill them; anything else starts an empty form. */
-async function startingStudent(id: string | undefined, canReadAccounts: boolean): Promise<StudentOption | null> {
-  if (!id || !canReadAccounts) return null;
+/** The student to start with, if this person may bill them (a Mentor: their own students); anything else starts an empty form. */
+async function startingStudent(id: string | undefined): Promise<StudentOption | null> {
+  if (!id) return null;
   try {
-    const account = await financeApi.studentAccount(id);
-    const billable = await financeApi.billableStudents(account.student.businessId);
-    return billable.find((s) => s.id === id) ?? null;
+    return await financeApi.billableStudent(id);
   } catch {
     return null;
   }
@@ -42,7 +42,7 @@ export default async function NewBillPage({ searchParams }: { searchParams: Sear
     );
   }
 
-  const student = await startingStudent(searchParams.student, access.canStudentAccounts);
+  const student = await startingStudent(searchParams.student);
   const extraHours = searchParams.type === 'ADDITIONAL_HOURS';
   const start: BillFormStart | undefined =
     student || extraHours
@@ -52,7 +52,11 @@ export default async function NewBillPage({ searchParams }: { searchParams: Sear
           hours: extraHours && searchParams.hours && /^\d{1,6}(\.\d{1,2})?$/.test(searchParams.hours) ? searchParams.hours : undefined,
         }
       : undefined;
-  const back = student ? { href: `/finance/students/${student.id}`, label: student.name } : { href: '/finance/money-in', label: 'Money in' };
+  const back = student && access.canStudentAccounts
+    ? { href: `/finance/students/${student.id}`, label: student.name }
+    : searchParams.from && /^\/mentoring\/students\/[\w-]+(\?tab=payment)?$/.test(searchParams.from)
+      ? { href: searchParams.from, label: student?.name ?? 'Back to the student' }
+      : { href: '/finance/money-in', label: 'Money in' };
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">

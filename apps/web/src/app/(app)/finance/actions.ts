@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 
 import { fetchApi } from '@/lib/api/client';
 import type { BillDetail, StudentOption, Submission } from '@/lib/finance/money-in';
+import type { QuotationPrice } from '@/app/(app)/mentoring/payment-view';
 import type { Expense, ExpenseDetail } from '@/lib/finance/expenses';
 import type { AdvanceRow, PayrollRunDetail } from '@/lib/finance/payroll';
 import type { BorrowingRow } from '@/lib/finance/borrowing';
@@ -122,6 +123,30 @@ function refreshMoneyIn(billId?: string) {
   revalidatePath('/finance/money-in/verify');
   revalidatePath('/finance/accounts');
   if (billId) revalidatePath(`/finance/money-in/bills/${billId}`);
+}
+
+/** The student's monthly price per the latest quotation sent to Finance (offers included, no registration fee). */
+export async function quotationPriceAction(studentId: string) {
+  return run(() => fetchApi<QuotationPrice | null>(`/finance/students/${encodeURIComponent(studentId)}/quotation-price`));
+}
+
+export type FinanceQuotationState = "waiting" | "accepted" | "all";
+
+/** Quotations Sales or a Mentor sent to Finance. Finance never sees the others. */
+export async function financeQuotationsAction(state: FinanceQuotationState) {
+  return run(() => fetchApi<{ rows: any[]; waiting: number }>(`/quotations/finance?state=${state}`));
+}
+
+/** Finance accepts a sent quotation after checking the payment screenshot. Cannot be undone. */
+export async function acceptQuotationAction(id: string, paymentScreenshotChecked: boolean) {
+  const result = await run(() =>
+    fetchApi<any>(`/quotations/${encodeURIComponent(id)}/finance-accept`, {
+      method: "POST",
+      body: JSON.stringify({ paymentScreenshotChecked }),
+    }),
+  );
+  revalidatePath("/finance/quotations");
+  return result;
 }
 
 export async function searchStudentsAction(q: string) {

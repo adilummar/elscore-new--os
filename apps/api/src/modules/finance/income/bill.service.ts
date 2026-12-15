@@ -10,6 +10,18 @@ import { businessToday } from '../business-day';
 
 import { BillLineItemDto, CancelBillDto, CreateBillDto, ListBillsQueryDto, UpdateBillDto } from './dto/income.dto';
 import { firstOfMonth, lockBill, paymentStatusOf, recomputeBill } from './income.util';
+import { quotationPrice } from '../../mentoring/student-payment';
+
+/** Sales collects the registration fee once, with the first payment. Bills from the Mentoring team (Academics)
+ *  never carry it (owner decision 2026-12-14). */
+export const ACADEMICS_REGISTRATION_FEE_MESSAGE =
+  'Bills from the Mentoring team (Academics) cannot include a registration fee. Sales collects it once with the first payment.';
+
+export function assertNoRegistrationFeeFromAcademics(department: BillSourceDepartment | null | undefined, lines: Array<{ type: string }>) {
+  if (department === BillSourceDepartment.ACADEMICS && lines.some((l) => l.type === 'REGISTRATION_FEE')) {
+    throw new BadRequestException(ACADEMICS_REGISTRATION_FEE_MESSAGE);
+  }
+}
 
 /** What a person may see and do with bills, worked out from permissions (never from role names). */
 export interface BillAccess {
@@ -63,8 +75,51 @@ export class BillService {
     );
   }
 
+  /** Heads and Finance bill any student; a counsellor bills students of their own leads, and a Mentor the
+   *  students assigned to them (owner decision 2026-12-15). */
   private studentScope(a: BillAccess): Prisma.StudentWhereInput {
-    return a.readAll || a.readDepartments.length > 0 ? {} : { lead: { assignedToUserId: a.userId } };
+    if (a.readAll || a.readDepartments.length > 0) return {};
+    return {
+      OR: [
+        { lead: { assignedToUserId: a.userId } },
+        { mentoringActivation: { currentMentorUserId: a.userId, status: { not: 'CANCELLED' } } },
+      ],
+    };
+  }
+
+  /** One student for the bill form, if this person may bill them (used when the form opens from a student). */
+  async billableStudent(id: string, userId: string) {
+    const access = await this.accessFor(userId);
+    if (access.createDepartments.length === 0) throw new ForbiddenException('You cannot create bills');
+    const s = await this.prisma.student.findFirst({
+      where: { id, ...this.studentScope(access) },
+      select: { id: true, businessId: true, firstName: true, lastName: true, currentGrade: true, lead: { select: { firstName: true, lastName: true } } },
+    });
+    if (!s) throw new NotFoundException('Student not found');
+    return {
+      id: s.id,
+      businessId: s.businessId,
+      name: [s.firstName, s.lastName].filter(Boolean).join(' '),
+      grade: s.currentGrade,
+      parentName: [s.lead.firstName, s.lead.lastName].filter(Boolean).join(' ') || null,
+    };
+  }
+
+  /**
+   * The monthly price for a student per the latest quotation sent to Finance (offers included, no registration
+   * fee), so the Mentoring team bills from it from the second payment on. Students whose quotations predate
+   * Send to Finance fall back to their latest generated one.
+   */
+  async quotationPriceFor(studentId: string, userId: string) {
+    const access = await this.accessFor(userId);
+    if (access.createDepartments.length === 0) throw new ForbiddenException('You cannot create bills');
+    const student = await this.prisma.student.findFirst({ where: { id: studentId, ...this.studentScope(access) }, select: { id: true } });
+    if (!student) throw new NotFoundException('Student not found');
+    const include = { lineItems: true } as const;
+    const quotation =
+      (await this.prisma.quotation.findFirst({ where: { studentId, status: 'GENERATED', sentToFinanceAt: { not: null } }, orderBy: { sentToFinanceAt: 'desc' }, include })) ??
+      (await this.prisma.quotation.findFirst({ where: { studentId, status: 'GENERATED' }, orderBy: { createdAt: 'desc' }, include }));
+    return quotationPrice(quotation);
   }
 
   /** Student picker for the bill form: only students this person may bill. */
@@ -112,6 +167,7 @@ export class BillService {
     if (dto.billType === BillType.ADDITIONAL_HOURS && !dto.hoursPurchased) {
       throw new BadRequestException('An extra-hours bill needs the number of hours it covers');
     }
+    assertNoRegistrationFeeFromAcademics(dto.department, dto.lineItems);
     const { subtotal, discount, total } = this.figures(dto.lineItems, dto.discountAmount);
 
     // Heads and Finance can bill any student; a counsellor only bills students of leads assigned to them.
@@ -198,6 +254,7 @@ export class BillService {
       }
 
       const lineItems = dto.lineItems ?? bill.lineItems.map((l) => ({ type: l.type, description: l.description, quantity: l.quantity, unitAmount: l.unitAmount.toFixed(2) }));
+      if (dto.lineItems) assertNoRegistrationFeeFromAcademics(bill.sourceDepartment, dto.lineItems);
       const discountText = dto.discountAmount ?? bill.discountAmount.toFixed(2);
       const { subtotal, discount, total } = this.figures(lineItems, discountText);
       if (total.lt(bill.amountPaid)) {

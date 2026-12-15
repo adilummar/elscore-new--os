@@ -14,7 +14,7 @@ import { MentoringTutorService } from './mentoring-tutor.service';
 import {
   Balance, CONSUMPTION_FILTERS, ConsumptionFilter, DERIVED_SORTS, LIST_SORTS, ListSort, allocatedMinutes, balanceOf, classTone, compareNullable, consumptionBand, countClasses, monthWindow,
 } from './student-hub';
-import { collectionAsPayment, PaymentFacts, PaymentSummary, rateFromQuotation, summarizePayment } from './student-payment';
+import { collectionAsPayment, PaymentFacts, PaymentSummary, QuotationPrice, quotationPrice, rateFromQuotation, summarizePayment } from './student-payment';
 
 const PAGE_MAX = 100;
 /** The window the "next class", "next exam" and "next meeting" columns look into. */
@@ -381,7 +381,7 @@ export class MentoringStudentHubService {
    * What the student has paid, how much class time that buys, how much is used and when it runs out. Money is shown only to the Mentor
    * assigned to the student and to the department-wide roles (the Mentoring Head, the CEO). Read only: nothing here changes a payment.
    */
-  async payment(activationId: string, scope: MentoringScope, now: Date = new Date()): Promise<PaymentSummary & { asOf: string; horizonEnd: string }> {
+  async payment(activationId: string, scope: MentoringScope, now: Date = new Date()): Promise<PaymentSummary & { studentId: string; quotation: QuotationPrice | null; asOf: string; horizonEnd: string }> {
     const a = await this.visible(activationId, scope);
     if (!scope.all && a.currentMentorUserId !== scope.userId) throw new ForbiddenException('Payment details are shown to the assigned Mentor, the Mentoring Head and the CEO only');
     const today = await this.today(now);
@@ -394,7 +394,11 @@ export class MentoringStudentHubService {
         include: { lineItems: true, installments: true, payments: { include: { refunds: true } }, collections: { include: { refunds: { include: { expense: { select: { amountPaid: true } } } } } } },
         orderBy: { createdAt: 'asc' },
       }),
-      this.db.quotation.findFirst({ where: { studentId: a.studentId, status: 'GENERATED' }, orderBy: { createdAt: 'desc' }, include: { lineItems: true } }),
+      // The latest quotation sent to Finance sets the price per hour; students whose quotations
+      // predate Send to Finance fall back to their latest generated one.
+      this.db.quotation
+        .findFirst({ where: { studentId: a.studentId, status: 'GENERATED', sentToFinanceAt: { not: null } }, orderBy: { sentToFinanceAt: 'desc' }, include: { lineItems: true } })
+        .then((sent) => sent ?? this.db.quotation.findFirst({ where: { studentId: a.studentId, status: 'GENERATED' }, orderBy: { createdAt: 'desc' }, include: { lineItems: true } })),
       this.db.mentoringClassSession.aggregate({ where: { activationId: a.id, status: 'VERIFIED' }, _sum: { verifiedMinutes: true } }),
     ]);
 
@@ -435,7 +439,7 @@ export class MentoringStudentHubService {
       expected,
       horizonEnd,
     };
-    return { ...summarizePayment(facts), asOf: today, horizonEnd };
+    return { ...summarizePayment(facts), studentId: a.studentId, quotation: quotationPrice(quotation), asOf: today, horizonEnd };
   }
 
   async communication(activationId: string, scope: MentoringScope) {

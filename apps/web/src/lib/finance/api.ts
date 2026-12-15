@@ -77,6 +77,7 @@ export const financeApi = {
   },
   studentAccount: (id: string) => fetchApi<StudentAccountDetail>(`/finance/student-accounts/${id}`),
   /** Students this person may bill (the bill form's picker). */
+  billableStudent: (id: string) => fetchApi<StudentOption>(`/finance/students/${encodeURIComponent(id)}/billable`),
   billableStudents: (q: string) => fetchApi<StudentOption[]>(`/finance/students/search?q=${encodeURIComponent(q)}`),
   studentAccountFilterOptions: () => fetchApi<{ courses: string[] }>('/finance/student-accounts/filter-options'),
   expenses: (params: Record<string, string | undefined>) => {

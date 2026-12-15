@@ -14,9 +14,16 @@ describe('QuotationController - PDF Download', () => {
   let mockPrisma: any;
   let mockPdfService: any;
   let mockAuthzService: any;
+  let mockQuotationService: any;
   let mockRes: Partial<Response>;
+  let perms: (granted: string[]) => void;
 
   beforeEach(async () => {
+    mockQuotationService = {
+      canSeeAllQuotations: jest.fn().mockResolvedValue(true),
+      // Lead owner, lead.read-all or the assigned Mentor: the service decides; here it says yes unless a test says no.
+      assertCanWorkOnStudent: jest.fn().mockResolvedValue(undefined),
+    };
     mockPrisma = {
       quotation: {
         findUnique: jest.fn(),
@@ -28,6 +35,8 @@ describe('QuotationController - PDF Download', () => {
     mockAuthzService = {
       hasPermissions: jest.fn(),
     };
+    perms = (granted: string[]) =>
+      mockAuthzService.hasPermissions.mockImplementation(async (_id: string, codes: string[]) => codes.every((c) => granted.includes(c)));
     mockRes = {
       setHeader: jest.fn(),
       end: jest.fn(),
@@ -36,7 +45,7 @@ describe('QuotationController - PDF Download', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [QuotationController],
       providers: [
-        { provide: QuotationService, useValue: {} },
+        { provide: QuotationService, useValue: mockQuotationService },
         { provide: PdfService, useValue: mockPdfService },
         { provide: PrismaService, useValue: mockPrisma },
         { provide: AuthorizationService, useValue: mockAuthzService },
@@ -58,7 +67,7 @@ describe('QuotationController - PDF Download', () => {
       lead: { assignedToUserId: 'user-1' },
       lineItems: [],
     });
-    mockAuthzService.hasPermissions.mockResolvedValue(false);
+    perms(['quotation.read']);
     mockPdfService.generateQuotationPdf.mockResolvedValue(Buffer.from('pdf content'));
 
     await controller.downloadPdf('q1', { id: 'user-1' }, mockRes as Response);
@@ -89,9 +98,49 @@ describe('QuotationController - PDF Download', () => {
       lead: { assignedToUserId: 'user-2' }, // different owner
       lineItems: [],
     });
-    mockAuthzService.hasPermissions.mockResolvedValue(false); // No global read permission
+    perms(['quotation.read']); // No global read permission, not the owner or Mentor
+    mockQuotationService.assertCanWorkOnStudent.mockRejectedValue(new ForbiddenException('no'));
 
     await expect(controller.downloadPdf('q1', { id: 'user-1' }, mockRes as Response))
       .rejects.toThrow(ForbiddenException);
+  });
+
+  it('outside Sales, a quotation not sent to Finance cannot be downloaded', async () => {
+    mockPrisma.quotation.findUnique.mockResolvedValue({
+      id: 'q1',
+      quotationNumber: 'QT-1',
+      sentToFinanceAt: null,
+      lead: { assignedToUserId: 'user-2' },
+      lineItems: [],
+    });
+    perms(['quotation.read', 'quotation.finance.read', 'lead.read-all']);
+    mockQuotationService.canSeeAllQuotations.mockResolvedValue(false);
+
+    await expect(controller.downloadPdf('q1', { id: 'finance-1' }, mockRes as Response)).rejects.toThrow(NotFoundException);
+    expect(mockPdfService.generateQuotationPdf).not.toHaveBeenCalled();
+  });
+
+  it('outside Sales, a quotation sent to Finance can be downloaded', async () => {
+    mockPrisma.quotation.findUnique.mockResolvedValue({
+      id: 'q1',
+      quotationNumber: 'QT-1',
+      sentToFinanceAt: new Date(),
+      lead: { assignedToUserId: 'user-2' },
+      lineItems: [],
+    });
+    perms(['quotation.finance.read']);
+    mockQuotationService.assertCanWorkOnStudent.mockRejectedValue(new ForbiddenException('not their student'));
+    mockQuotationService.canSeeAllQuotations.mockResolvedValue(false);
+    mockPdfService.generateQuotationPdf.mockResolvedValue(Buffer.from('pdf content'));
+
+    await controller.downloadPdf('q1', { id: 'finance-1' }, mockRes as Response);
+    expect(mockRes.end).toHaveBeenCalled();
+  });
+
+  it("Finance without quotation.read cannot open a quotation that was not sent", async () => {
+    mockPrisma.quotation.findUnique.mockResolvedValue({ id: "q1", quotationNumber: "QT-1", sentToFinanceAt: null, lead: { assignedToUserId: "user-2" }, lineItems: [] });
+    perms(["quotation.finance.read"]);
+    await expect(controller.downloadPdf("q1", { id: "finance-1" }, mockRes as Response)).rejects.toThrow(ForbiddenException);
+    expect(mockPdfService.generateQuotationPdf).not.toHaveBeenCalled();
   });
 });

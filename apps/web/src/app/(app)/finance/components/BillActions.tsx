@@ -299,7 +299,7 @@ function EditDialog({ bill, onClose }: { bill: BillDetail; onClose: () => void }
             {rows.map((r, i) => (
               <li key={i} className="grid grid-cols-12 items-start gap-2">
                 <select aria-label="Line type" className={`${inputClass} col-span-12 sm:col-span-3`} value={r.type} onChange={(e) => setRow(i, { type: e.target.value })}>
-                  <option value="REGISTRATION_FEE">Registration</option>
+                  {(bill.sourceDepartment !== 'ACADEMICS' || r.type === 'REGISTRATION_FEE') && <option value="REGISTRATION_FEE">Registration</option>}
                   <option value="TUITION">Tuition</option>
                   <option value="OTHER">Other</option>
                 </select>

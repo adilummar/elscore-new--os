@@ -7,14 +7,10 @@ import { Button } from '@/components/ui/Button';
 import { usePermissions } from '@/components/providers/AuthProvider';
 import { AddEditStudentDialog } from './AddEditStudentDialog';
 import { AddEditRequirementDialog } from './AddEditRequirementDialog';
-import { GenerateQuotationDialog } from './GenerateQuotationDialog';
-import { QuotationHistory } from './QuotationHistory';
 import { DeleteStudentDialog } from './DeleteStudentDialog';
 import { studentsAfterDeletion } from './student-deletion';
 import { deleteRequirementAction } from '../../actions';
 import { StudentNotesView } from '@/components/StudentNotesView';
-import { canGenerateQuotation } from '@/lib/leads/quotation-rules';
-import { FileText } from 'lucide-react';
 
 export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () => void }) {
   const { hasPermission } = usePermissions();
@@ -24,9 +20,6 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
   const [editingRequirement, setEditingRequirement] = React.useState<any>(null);
   const [activeStudentIdForReq, setActiveStudentIdForReq] = React.useState<string | null>(null);
   const [isRequirementDialogOpen, setIsRequirementDialogOpen] = React.useState(false);
-  const [isQuotationDialogOpen, setIsQuotationDialogOpen] = React.useState(false);
-  const [activeStudentForQuotation, setActiveStudentForQuotation] = React.useState<any>(null);
-  const [quotationHistoryKey, setQuotationHistoryKey] = React.useState(0);
   const [studentPendingDelete, setStudentPendingDelete] = React.useState<any>(null);
   const [openActionsFor, setOpenActionsFor] = React.useState<string | null>(null);
   const [students, setStudents] = React.useState<any[]>(lead.students ?? []);
@@ -163,25 +156,6 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
                     {hasPermission('requirement.create') && (
                       <Button variant="outline" size="sm" onClick={() => openAddRequirement(student.id)}>Add Subject</Button>
                     )}
-                    {hasPermission('quotation.create') && (
-                      canGenerateQuotation(lead.status) ? (
-                        <Button variant="primary" size="sm" className="gap-1.5" onClick={() => {
-                          setActiveStudentForQuotation(student);
-                          setIsQuotationDialogOpen(true);
-                        }}>
-                          <FileText className="w-4 h-4" aria-hidden="true" />
-                          Generate Quotation
-                        </Button>
-                      ) : (
-                        <span
-                          className="inline-flex items-center gap-1.5 text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5"
-                          title="Quotations open once the lead is Demo Completed, Negotiation or Enrolled."
-                        >
-                          <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-                          Quotation opens at Demo Completed, Negotiation or Enrolled
-                        </span>
-                      )
-                    )}
                   </div>
                 </div>
                 
@@ -223,11 +197,9 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
                   <p className="text-sm text-slate-500 italic">No subjects added yet.</p>
                 )}
 
-                <QuotationHistory
-                  studentId={student.id}
-                  studentName={`${student.firstName} ${student.lastName || ''}`.trim()}
-                  refreshKey={quotationHistoryKey}
-                />
+                {hasPermission('quotation.read') && (
+                  <p className="text-xs text-slate-500">Quotations for this student are on the Finance tab.</p>
+                )}
               </CardContent>
             </Card>
           ))}
@@ -270,22 +242,6 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
           isOpen={isStudentDialogOpen} 
           onClose={() => setIsStudentDialogOpen(false)} 
           onSuccess={onUpdate} 
-        />
-      )}
-
-      {isQuotationDialogOpen && activeStudentForQuotation && (
-        <GenerateQuotationDialog
-          student={activeStudentForQuotation}
-          lead={lead}
-          isOpen={isQuotationDialogOpen}
-          onClose={() => setIsQuotationDialogOpen(false)}
-          onAddRequirement={() => openAddRequirement(activeStudentForQuotation.id)}
-          onEditRequirement={(req) => openEditRequirement(activeStudentForQuotation.id, req)}
-          onSuccess={() => {
-            setIsQuotationDialogOpen(false);
-            setQuotationHistoryKey((key) => key + 1);
-            onUpdate();
-          }}
         />
       )}
 

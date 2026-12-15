@@ -294,8 +294,23 @@ export async function generateQuotationAction(
   }
 }
 
+/** Student, requirements and parent for the Quotation Builder, for people who cannot open the lead (Mentors). */
+export async function getQuotationBuilderAction(studentId: string) {
+  return fetchApi<{ student: any; lead: any; handedOver: boolean }>(`/quotations/student/${encodeURIComponent(studentId)}/builder`);
+}
+
 export async function getStudentQuotationsAction(studentId: string) {
   return fetchApi<any[]>(`/quotations/student/${studentId}`);
+}
+
+/** Send one quotation to Finance. Sales must confirm the payment screenshot was shared. Cannot be undone. */
+export async function sendQuotationToFinanceAction(quotationId: string, paymentScreenshotShared: boolean, leadId: string) {
+  const result = await fetchApi<any>(`/quotations/${quotationId}/send-to-finance`, {
+    method: 'POST',
+    body: JSON.stringify({ paymentScreenshotShared }),
+  });
+  revalidatePath(`/leads/${leadId}`);
+  return result;
 }
 
 export async function deleteRequirementAction(id: string, leadId: string) {
