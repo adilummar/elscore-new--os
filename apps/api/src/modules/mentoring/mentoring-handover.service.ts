@@ -5,6 +5,10 @@ import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 
 import { liveSalesValues } from './handover-sales-live';
+import { HANDOVER_FIELD_LABELS, isMeaningfulValue } from './mentoring-handover-fields';
+
+/** What the Mentor learns from the parents that Sales sees on the lead: the Student Learning Profile section. */
+export const MENTOR_NOTES_FOR_SALES = ['parentExpectations', 'studentEngagement', 'student.learningConcerns'] as const;
 import { MentoringAllocationService } from './mentoring-allocation.service';
 
 /** The only Sales status transition that starts a Mentoring handover. PAID never does. */
@@ -350,10 +354,27 @@ export class MentoringHandoverService {
             missingFields: true,
             lastError: true,
             activation: { select: { id: true, status: true, currentStage: true } },
+            fields: {
+              where: { fieldKey: { in: [...MENTOR_NOTES_FOR_SALES] }, origin: { in: ['MENTORING_UPDATED', 'MENTOR_COLLECTED'] } },
+              select: { fieldKey: true, value: true, updatedByUserId: true, updatedAt: true },
+            },
           },
         },
       },
     });
+
+    const authorIds = [...new Set(students.flatMap((s) => (s.enrollmentHandover?.fields ?? []).map((f) => f.updatedByUserId)))];
+    const authors = new Map<string, string>();
+    if (authorIds.length > 0) {
+      for (const e of await this.prisma.employee.findMany({ where: { userId: { in: authorIds } }, select: { userId: true, firstName: true, lastName: true } })) {
+        authors.set(e.userId, `${e.firstName} ${e.lastName}`.trim());
+      }
+    }
+    const notesOf = (fields: Array<{ fieldKey: string; value: unknown; updatedByUserId: string; updatedAt: Date }>) =>
+      MENTOR_NOTES_FOR_SALES.flatMap((key) => {
+        const row = fields.find((f) => f.fieldKey === key && isMeaningfulValue(f.value) && typeof f.value === 'string');
+        return row ? [{ field: key, label: HANDOVER_FIELD_LABELS[key] ?? key, value: String(row.value).trim(), updatedBy: authors.get(row.updatedByUserId) ?? null, updatedAt: row.updatedAt }] : [];
+      });
 
     return students.map((s) => ({
       studentId: s.id,
@@ -371,6 +392,7 @@ export class MentoringHandoverService {
               : 0,
             lastError: s.enrollmentHandover.lastError,
             activation: s.enrollmentHandover.activation,
+            mentorNotes: notesOf(s.enrollmentHandover.fields ?? []),
           }
         : null,
     }));
