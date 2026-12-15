@@ -8,6 +8,7 @@ import {
   Banner, Empty, FOCUS, ListSkeleton, MUTED, PANEL, PageHeader, Section, StatTile, StatusChip, linkButton,
 } from '@/app/(app)/mentoring/mentoring-ui';
 import type { ChipTone } from '@/app/(app)/mentoring/mentoring-ui';
+import { fmtLongDay } from '@/lib/time';
 import { STAGE_LABEL, toTodayDemo, type TodayDemo } from './demo-home-view';
 
 interface Summary {
@@ -48,7 +49,7 @@ export default function DemoHome() {
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       <PageHeader
         title="Demos today"
-        subtitle={new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}
+        subtitle={fmtLongDay(new Date())}
         actions={<Link href="/demos" className={linkButton('primary')}>Open Demos <ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>}
       />
 

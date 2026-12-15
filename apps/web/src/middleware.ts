@@ -15,6 +15,13 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // The sign-in form posts to its own page (a Server Action). Let that post through untouched: a redirect here
+  // (old session still in the cookies, or a failed token refresh) makes the action return nothing, and the page
+  // showed "Cannot read properties of undefined (reading 'error')". Signing in replaces the cookies anyway.
+  if (isAuthPage && request.method !== 'GET' && request.method !== 'HEAD') {
+    return NextResponse.next();
+  }
+
   // If no tokens at all and trying to access protected route
   if (!accessToken && !refreshToken && !isAuthPage) {
     return NextResponse.redirect(new URL('/login', request.url), 303);
