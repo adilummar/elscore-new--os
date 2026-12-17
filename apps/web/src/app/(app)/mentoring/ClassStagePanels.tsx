@@ -54,16 +54,17 @@ export function BeforePanel({ w, classKey, busy, canWork, run, go, evidence, onR
     <div className="space-y-4" data-testid="stage-before">
       <StepHeading id="before" hint="Check the class details and record that the tutor sent the reminder." />
       <section aria-label="Class details" className={`${PANEL} p-4`}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <dl className="grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
-            <div><dt className="text-xs font-medium text-slate-600">Date</dt><dd className="text-slate-900">{longDayLabel(w.class.date)}</dd></div>
-            <div><dt className="text-xs font-medium text-slate-600">Scheduled time</dt><dd className="text-slate-900" data-testid="scheduled-time">{timeLabel(w.class)}</dd></div>
-          </dl>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-slate-900">Class details</h3>
           {w.workflow?.canReschedule && canWork && (
             <Button type="button" size="sm" variant="outline" onClick={onReschedule}><CalendarClock className="mr-1.5 h-4 w-4" aria-hidden="true" />Edit Schedule / Reschedule</Button>
           )}
         </div>
-        <div className="mt-3"><MeetLinkDisplay link={w.before.meetLink} source={w.before.meetLinkSource ?? null} /></div>
+        <dl className="mt-3 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+          <div><dt className="text-xs font-medium text-slate-600">Date</dt><dd className="font-medium text-slate-900">{longDayLabel(w.class.date)}</dd></div>
+          <div><dt className="text-xs font-medium text-slate-600">Scheduled time</dt><dd className="font-medium text-slate-900" data-testid="scheduled-time">{timeLabel(w.class)}</dd></div>
+        </dl>
+        <div className="mt-3 border-t border-slate-100 pt-3"><MeetLinkDisplay link={w.before.meetLink} source={w.before.meetLinkSource ?? null} /></div>
       </section>
 
       <section aria-label="Before-class checklist" className={`${PANEL} p-4`} data-testid="before-checklist" data-submitted={!!saved}>
@@ -71,15 +72,15 @@ export function BeforePanel({ w, classKey, busy, canWork, run, go, evidence, onR
           <h3 className="text-sm font-semibold text-slate-900">Before-class checklist</h3>
           <StatusChip tone={saved ? 'success' : 'neutral'}>{saved ? 'Submitted' : 'Not submitted'}</StatusChip>
         </div>
-        <div className="mt-3 flex items-start gap-3">
+        <label htmlFor="reminder-sent" className={`mt-3 flex items-start gap-3 rounded-lg border p-3 transition-colors ${ticked ? 'border-brand-300 bg-brand-50/60' : 'border-slate-200'} ${can && !busy ? 'cursor-pointer hover:border-brand-300' : ''}`}>
           <input id="reminder-sent" type="checkbox" className={BOX} checked={ticked} disabled={!can || busy} onChange={(e) => setTicked(e.target.checked)} aria-describedby="reminder-sent-note" />
-          <label htmlFor="reminder-sent" className={`block min-w-0 flex-1 ${can && !busy ? 'cursor-pointer' : ''}`}>
+          <span className="block min-w-0 flex-1">
             <span className="text-sm font-medium text-slate-900">{BEFORE_ITEM.label}</span>
-            <span id="reminder-sent-note" className="mt-1 block text-sm text-slate-700">{saved ? submissionNote(saved) : 'Not submitted yet.'} Ticking records what you say. It does not prove the student received or read it.</span>
-          </label>
-        </div>
+            {saved && <span className="mt-1 block text-sm text-slate-700">{submissionNote(saved)}</span>}
+            <span id="reminder-sent-note" className="mt-1 block text-xs text-slate-600">Your statement only: it does not prove the student received or read it.</span>
+          </span>
+        </label>
         <div className="mt-4 space-y-2">
-          {can && !unchanged && <Problems items={problems} />}
           {can ? (
             <Button type="button" disabled={busy || (!unchanged && problems.length > 0)} onClick={submit}>{unchanged ? 'Continue' : saved ? 'Save correction & Continue' : 'Submit & Continue'}</Button>
           ) : (
@@ -90,9 +91,11 @@ export function BeforePanel({ w, classKey, busy, canWork, run, go, evidence, onR
       </section>
 
       <section aria-label="Reminder message record" className="space-y-2" data-testid="reminder-evidence">
-        <h3 className="text-sm font-semibold text-slate-900">Reminder message and sharing record</h3>
-        <p className="text-sm text-slate-700">The record below shows whether the message was prepared, copied, or recorded as shared. It is separate from the tick above, and neither changes the other.</p>
-        {w.before.warning && <p role="alert" className={`rounded-md px-3 py-2 text-sm ${w.before.warning.level === 'red' ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-900'}`}>{w.before.warning.text}</p>}
+        <div>
+          <h3 className="text-sm font-semibold text-slate-900">Reminder message</h3>
+          <p className="text-xs text-slate-600">Separate from the tick above; neither changes the other.</p>
+        </div>
+        {w.before.warning && <p role="alert" className={`flex items-start gap-2 rounded-md px-3 py-2 text-sm ${w.before.warning.level === 'red' ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-900'}`}><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{w.before.warning.text}</p>}
         {evidence}
       </section>
     </div>
