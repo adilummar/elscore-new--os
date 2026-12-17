@@ -9,8 +9,6 @@ import { FieldCard, salesSuggestions, subjectEntry } from './InformationWorkspac
 import { SubjectsPanel } from './SubjectsPanel';
 import { tutorToolsFor } from './tutor-tools';
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-
 /**
  * The subjects of an Active student: each with its tutor and schedule, and a way to add another one. Subjects whose classes have started stay
  * as they are; a new subject gets its own days, times and tutor, and its classes begin tomorrow or on the date chosen.
