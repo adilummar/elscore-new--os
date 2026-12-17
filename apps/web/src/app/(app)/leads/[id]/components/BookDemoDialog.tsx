@@ -5,6 +5,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
+import { businessLocalInputToIso, fmtClock } from '@/lib/time';
 import { bookDemoAction, saveStudentBundleAction } from '../../actions';
 import { getSubjectsAction, getGradesAction, getCurriculaAction } from '@/app/(app)/settings/actions';
 import { AddEditRequirementDialog } from './AddEditRequirementDialog';
@@ -19,6 +20,9 @@ import {
   Plus,
   Trash2,
   AlertCircle,
+  BookOpen,
+  Check,
+  Pencil,
 } from 'lucide-react';
 import { randomId } from '@/lib/random-id';
 
@@ -195,10 +199,48 @@ export function BookDemoDialog({
     [selectedStudent],
   );
 
-  const effectiveCurriculumId =
-    selectedStudent?.curriculumId || studentRequirements[0]?.curriculumId || newCurriculumId;
-  const effectiveGradeId =
-    selectedStudent?.gradeId || studentRequirements[0]?.gradeId || newGradeId;
+  /** Curriculum and grade already on file for a student (student record first, then its subjects). */
+  const savedStudyLevel = React.useCallback((s: any) => {
+    const reqs: any[] = s?.requirements || [];
+    const curriculumId = s?.curriculumId || reqs.find(r => r.curriculumId)?.curriculumId || '';
+    const gradeId = s?.gradeId || reqs.find(r => r.gradeId)?.gradeId || '';
+    const curriculumName =
+      curriculaRef.find((c: any) => c.id === curriculumId)?.name ||
+      reqs.find(r => r.curriculumId === curriculumId)?.curriculum?.name ||
+      '';
+    const gradeName =
+      gradesRef.find((g: any) => g.id === gradeId)?.name ||
+      reqs.find(r => r.gradeId === gradeId)?.grade?.name ||
+      s?.currentGrade ||
+      '';
+    return { curriculumId, gradeId, curriculumName, gradeName };
+  }, [curriculaRef, gradesRef]);
+
+  const savedLevel = savedStudyLevel(selectedStudent);
+  const effectiveCurriculumId = savedLevel.curriculumId || newCurriculumId;
+  const effectiveGradeId = savedLevel.gradeId || newGradeId;
+  // Only ask for curriculum/grade when a student is chosen and nothing is on file yet.
+  const needsCurriculum = !!selectedStudent && !savedLevel.curriculumId;
+  const needsGrade = !!selectedStudent && !savedLevel.gradeId;
+
+  // A saved class schedule is shown as a summary; the form opens only to change it.
+  const hasSavedSchedule =
+    !!selectedStudent?.classStartTime && !!selectedStudent?.classEndTime && !!selectedStudent?.teachingLanguage;
+  const [editSchedule, setEditSchedule] = React.useState(false);
+  React.useEffect(() => {
+    setEditSchedule(false);
+    setNewCurriculumId('');
+    setNewGradeId('');
+  }, [selectedStudent?.id]);
+  const showScheduleForm = !hasSavedSchedule || editSchedule;
+
+  const handleStudentPick = (newId: string) => {
+    setStudentId(newId);
+    const newStudent = students.find((s: any) => s.id === newId);
+    setSessionRows(buildDefaultSessionRows(newStudent?.requirements || []));
+    lastPopulatedStudentIdRef.current = newId;
+    setError(null);
+  };
 
   // Build selectable subjects list
   const availableSubjectOptions: SubjectOption[] = React.useMemo(() => {
@@ -365,11 +407,11 @@ export function BookDemoDialog({
         return;
       }
       if (!effectiveCurriculumId) {
-        setError('Please select a curriculum for this student.');
+        setError(`No curriculum is on file for ${selectedStudent?.firstName || 'this student'}. Please pick one.`);
         return;
       }
       if (!effectiveGradeId) {
-        setError('Please select a grade for this student.');
+        setError(`No grade is on file for ${selectedStudent?.firstName || 'this student'}. Please pick one.`);
         return;
       }
     }
@@ -407,7 +449,7 @@ export function BookDemoDialog({
     }
 
     if (!mayBookPast) {
-      const past = firstPastStart(sessionRows.map((r) => (rowDate(r) && r.startTime ? new Date(`${rowDate(r)}T${r.startTime}`) : null)));
+      const past = firstPastStart(sessionRows.map((r) => (rowDate(r) && r.startTime ? new Date(businessLocalInputToIso(`${rowDate(r)}T${r.startTime}`)) : null)));
       if (past >= 0) {
         setError(`Session ${past + 1} starts at ${sessionRows[past].startTime} on ${rowDate(sessionRows[past])}, which has already passed. Choose a later time.`);
         return;
@@ -482,8 +524,9 @@ export function BookDemoDialog({
           req = targetRequirements[0];
         }
 
-        const startIso = new Date(`${rowDate(row)}T${row.startTime}`).toISOString();
-        const endIso = new Date(`${rowDate(row)}T${row.endTime}`).toISOString();
+        // Times are entered in business time (UAE), whatever the computer's own timezone.
+        const startIso = new Date(businessLocalInputToIso(`${rowDate(row)}T${row.startTime}`)).toISOString();
+        const endIso = new Date(businessLocalInputToIso(`${rowDate(row)}T${row.endTime}`)).toISOString();
 
         return {
           sessionOrder: idx + 1,
@@ -526,29 +569,24 @@ export function BookDemoDialog({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose}>
-      <div className="flex items-center gap-3 mb-6 pb-4 border-b border-slate-100 mt-2">
-        <div className="h-10 w-10 bg-brand-50 text-brand-600 rounded-xl flex items-center justify-center">
-          <Video className="w-5 h-5" />
+    <Modal isOpen={isOpen} onClose={onClose} size="lg">
+      <div className="flex items-start gap-3 mb-5 pb-4 border-b border-slate-100 pr-10">
+        <div className="h-10 w-10 shrink-0 bg-brand-50 text-brand-600 rounded-xl flex items-center justify-center">
+          <Video className="w-5 h-5" aria-hidden="true" />
         </div>
-        <div>
+        <div className="min-w-0">
           <h2 className="text-xl font-bold text-slate-800">Book Demo</h2>
-          <p className="text-sm text-slate-500">Each subject becomes its own demo. Book one child at a time; open this again for the next child.</p>
+          <p className="text-sm text-slate-500">
+            {lead.firstName} {lead.lastName || ''}
+            {lead.businessId ? <span className="text-slate-400"> · {lead.businessId}</span> : null}
+            {(lead.phone || lead.primaryPhone) ? (
+              <span className="text-slate-400">
+                {' · '}{lead.phone && lead.countryCode ? `+${lead.countryCode.replace(/^\+/, '')} ` : ''}{lead.phone || lead.primaryPhone}
+              </span>
+            ) : null}
+          </p>
+          <p className="text-xs text-slate-400 mt-1">Each subject becomes its own demo. Book one child at a time.</p>
         </div>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 p-3 mb-6 bg-slate-50 border border-slate-100 rounded-xl text-xs text-slate-600">
-        <div>
-          <span className="font-semibold text-slate-700">Lead:</span> {lead.firstName} {lead.lastName || ''} {lead.businessId ? `(${lead.businessId})` : ''}
-        </div>
-        {lead.phone && (
-          <div className="flex items-center gap-1">
-            <span className="font-semibold text-slate-700">Phone:</span>
-            <span className="font-mono font-medium text-slate-800">
-              {lead.countryCode ? `+${lead.countryCode.replace(/^\+/, '')} ` : ''}{lead.phone}
-            </span>
-          </div>
-        )}
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
@@ -631,68 +669,116 @@ export function BookDemoDialog({
             </div>
           </div>
         ) : (
-          <div className="space-y-4 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
-            <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-              <User className="w-4 h-4 text-slate-400" />
-              Student Selection
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="text-sm font-medium text-slate-700 mb-1.5 block">Student *</label>
-                <Select
-                  required
-                  value={studentId}
-                  onChange={e => {
-                    const newId = e.target.value;
-                    setStudentId(newId);
-                    const newStudent = students.find((s: any) => s.id === newId);
-                    setSessionRows(buildDefaultSessionRows(newStudent?.requirements || []));
-                    lastPopulatedStudentIdRef.current = newId;
-                  }}
-                >
-                  <option value="">Select Student...</option>
-                  {students.map((s: any) => (
-                    <option key={s.id} value={s.id}>
-                      {s.firstName} {s.lastName}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-
-              {(!effectiveCurriculumId || !effectiveGradeId) && (
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="text-xs font-medium text-slate-700 mb-1 block">Curriculum *</label>
-                    <Select
-                      required
-                      value={newCurriculumId}
-                      onChange={e => setNewCurriculumId(e.target.value)}
+          <fieldset className="space-y-3">
+            <legend className="text-sm font-semibold text-slate-700 flex items-center gap-2 mb-3">
+              <User className="w-4 h-4 text-slate-400" aria-hidden="true" />
+              {students.length > 1 ? 'Which child is this demo for?' : 'Student'}
+            </legend>
+            <div role="radiogroup" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {students.map((s: any) => {
+                const level = savedStudyLevel(s);
+                const subjectNames: string[] = Array.from(
+                  new Set((s.requirements || []).map((r: any) => r.subject?.name).filter(Boolean)),
+                );
+                const selected = s.id === studentId;
+                const initials = `${s.firstName?.[0] || ''}${s.lastName?.[0] || ''}`.toUpperCase() || '?';
+                return (
+                  <label
+                    key={s.id}
+                    className={`relative flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-brand-500 focus-within:ring-offset-1 ${
+                      selected
+                        ? 'border-brand-500 bg-brand-50/60'
+                        : 'border-slate-200 bg-white hover:border-brand-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="demo-student"
+                      value={s.id}
+                      checked={selected}
+                      onChange={() => handleStudentPick(s.id)}
+                      className="sr-only left-0 top-0"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className={`h-9 w-9 shrink-0 rounded-full flex items-center justify-center text-sm font-semibold ${
+                        selected ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600'
+                      }`}
                     >
-                      <option value="">Select...</option>
-                      {curriculaRef.map((c: any) => (
-                        <option key={c.id} value={c.id}>{c.name}</option>
-                      ))}
-                    </Select>
-                  </div>
-                  <div>
-                    <label className="text-xs font-medium text-slate-700 mb-1 block">Grade *</label>
-                    <Select
-                      required
-                      value={newGradeId}
-                      onChange={e => setNewGradeId(e.target.value)}
-                    >
-                      <option value="">Select...</option>
-                      {gradesRef.map((g: any) => (
-                        <option key={g.id} value={g.id}>{g.name}</option>
-                      ))}
-                    </Select>
-                  </div>
-                </div>
-              )}
+                      {selected ? <Check className="w-4 h-4" /> : initials}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-slate-800 truncate">
+                        {s.firstName} {s.lastName || ''}
+                      </span>
+                      <span className="block text-xs text-slate-500 truncate">
+                        {[level.gradeName, level.curriculumName].filter(Boolean).join(' · ') || (
+                          <span className="text-amber-600">Grade and curriculum not on file</span>
+                        )}
+                      </span>
+                      {subjectNames.length > 0 && (
+                        <span className="block text-xs text-slate-400 truncate mt-0.5">
+                          {subjectNames.join(', ')}
+                        </span>
+                      )}
+                    </span>
+                  </label>
+                );
+              })}
             </div>
-          </div>
+
+            {(needsCurriculum || needsGrade) && (
+              <div className="p-3 rounded-xl border border-amber-200 bg-amber-50/60 space-y-3">
+                <p className="text-xs text-amber-800">
+                  {selectedStudent?.firstName}&apos;s{' '}
+                  {needsCurriculum && needsGrade ? 'curriculum and grade are' : needsCurriculum ? 'curriculum is' : 'grade is'}{' '}
+                  not on file yet. Pick once; it is saved on the student.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {needsCurriculum && (
+                    <div>
+                      <label htmlFor="demo-curriculum" className="text-xs font-medium text-slate-700 mb-1 block">Curriculum *</label>
+                      <Select
+                        id="demo-curriculum"
+                        required
+                        value={newCurriculumId}
+                        onChange={e => setNewCurriculumId(e.target.value)}
+                      >
+                        <option value="">Select curriculum…</option>
+                        {curriculaRef.map((c: any) => (
+                          <option key={c.id} value={c.id}>{c.name}</option>
+                        ))}
+                      </Select>
+                    </div>
+                  )}
+                  {needsGrade && (
+                    <div>
+                      <label htmlFor="demo-grade" className="text-xs font-medium text-slate-700 mb-1 block">Grade *</label>
+                      <Select
+                        id="demo-grade"
+                        required
+                        value={newGradeId}
+                        onChange={e => setNewGradeId(e.target.value)}
+                      >
+                        <option value="">Select grade…</option>
+                        {gradesRef.map((g: any) => (
+                          <option key={g.id} value={g.id}>{g.name}</option>
+                        ))}
+                      </Select>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </fieldset>
         )}
 
+        {hasExistingStudents && !studentId ? (
+          <p className="text-sm text-slate-500 text-center py-6 border border-dashed border-slate-200 rounded-xl">
+            Pick a child above to set up subjects and times.
+          </p>
+        ) : (
+        <>
         {/* SECTION: Demo Date */}
         <div className="space-y-2 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
           <label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
@@ -713,7 +799,7 @@ export function BookDemoDialog({
         <div className="space-y-4 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-slate-400" />
+              <BookOpen className="w-4 h-4 text-slate-400" aria-hidden="true" />
               Subject demos ({sessionRows.length})
             </h3>
             {studentId && (
@@ -748,7 +834,7 @@ export function BookDemoDialog({
                     )}
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="text-xs font-medium text-slate-600 mb-1 block">Subject *</label>
                       <Select
@@ -756,23 +842,27 @@ export function BookDemoDialog({
                         value={row.subjectId}
                         onChange={e => handleSessionChange(index, 'subjectId', e.target.value)}
                       >
-                        <option value="">Select Subject...</option>
-                        {availableSubjectOptions.map((opt: SubjectOption) => {
-                          const isSelectedInOtherRow = sessionRows.some(
-                            (r, i) => i !== index && r.subjectId === opt.id,
-                          );
-                          return (
-                            <option
-                              key={opt.id}
-                              value={opt.id}
-                              disabled={isSelectedInOtherRow}
-                            >
-                              {opt.name}
-                              {opt.isExisting ? ' (Existing)' : ''}
-                              {isSelectedInOtherRow ? ' (Already selected)' : ''}
-                            </option>
-                          );
-                        })}
+                        <option value="">Select subject…</option>
+                        {[
+                          { label: 'Subjects on file', items: availableSubjectOptions.filter(o => o.isExisting) },
+                          { label: 'Other subjects', items: availableSubjectOptions.filter(o => !o.isExisting) },
+                        ]
+                          .filter(group => group.items.length > 0)
+                          .map(group => (
+                            <optgroup key={group.label} label={group.label}>
+                              {group.items.map((opt: SubjectOption) => {
+                                const isSelectedInOtherRow = sessionRows.some(
+                                  (r, i) => i !== index && r.subjectId === opt.id,
+                                );
+                                return (
+                                  <option key={opt.id} value={opt.id} disabled={isSelectedInOtherRow}>
+                                    {opt.name}
+                                    {isSelectedInOtherRow ? ' (already added)' : ''}
+                                  </option>
+                                );
+                              })}
+                            </optgroup>
+                          ))}
                       </Select>
                     </div>
 
@@ -788,31 +878,25 @@ export function BookDemoDialog({
                     </div>
 
                     <div>
-                      <label className="text-xs font-medium text-slate-600 mb-1 block">Start Time *</label>
-                      <div className="relative">
-                        <Input
-                          type="time"
-                          required
-                          value={row.startTime}
-                          onChange={e => handleSessionChange(index, 'startTime', e.target.value)}
-                          className="w-full pl-8"
-                        />
-                        <Clock className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      </div>
+                      <label htmlFor={`demo-row-start-${index}`} className="text-xs font-medium text-slate-600 mb-1 block">Start Time *</label>
+                      <Input
+                        id={`demo-row-start-${index}`}
+                        type="time"
+                        required
+                        value={row.startTime}
+                        onChange={e => handleSessionChange(index, 'startTime', e.target.value)}
+                      />
                     </div>
 
                     <div>
-                      <label className="text-xs font-medium text-slate-600 mb-1 block">End Time *</label>
-                      <div className="relative">
-                        <Input
-                          type="time"
-                          required
-                          value={row.endTime}
-                          onChange={e => handleSessionChange(index, 'endTime', e.target.value)}
-                          className="w-full pl-8"
-                        />
-                        <Clock className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      </div>
+                      <label htmlFor={`demo-row-end-${index}`} className="text-xs font-medium text-slate-600 mb-1 block">End Time *</label>
+                      <Input
+                        id={`demo-row-end-${index}`}
+                        type="time"
+                        required
+                        value={row.endTime}
+                        onChange={e => handleSessionChange(index, 'endTime', e.target.value)}
+                      />
                     </div>
                   </div>
 
@@ -858,20 +942,46 @@ export function BookDemoDialog({
         </div>
 
         <div className="space-y-4 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
-          <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-            <Clock className="w-4 h-4 text-slate-400" />
-            Class Schedule
-          </h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+              <Clock className="w-4 h-4 text-slate-400" aria-hidden="true" />
+              Class Schedule
+            </h3>
+            {hasSavedSchedule && (
+              <button
+                type="button"
+                onClick={() => setEditSchedule(v => !v)}
+                className="inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-800 px-2 py-1 rounded hover:bg-brand-50 transition-colors"
+              >
+                <Pencil className="w-3 h-3" aria-hidden="true" />
+                {editSchedule ? 'Done' : 'Change'}
+              </button>
+            )}
+          </div>
+          {!showScheduleForm ? (
+            <p className="text-sm text-slate-700">
+              {fmtClock(classStartTime)} – {fmtClock(classEndTime)}
+              {classDays.length > 0 && (
+                <span className="text-slate-500">
+                  {' · '}
+                  {WEEKDAYS.filter(d => classDays.includes(d.value)).map(d => d.label).join(', ')}
+                </span>
+              )}
+              <span className="text-slate-500"> · {teachingLanguage}</span>
+              <span className="block text-xs text-slate-400 mt-0.5">Already saved on the student.</span>
+            </p>
+          ) : (
+          <>
           <p className="text-xs text-slate-500 -mt-2">The regular class timing for this student. It is saved on the student record.</p>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="text-sm font-medium text-slate-700 mb-1.5 block">Class From *</label>
-              <Input type="time" required value={classStartTime} onChange={e => setClassStartTime(e.target.value)} className="w-full" />
+              <label htmlFor="demo-class-from" className="text-sm font-medium text-slate-700 mb-1.5 block">Class From *</label>
+              <Input id="demo-class-from" type="time" required value={classStartTime} onChange={e => setClassStartTime(e.target.value)} />
             </div>
             <div>
-              <label className="text-sm font-medium text-slate-700 mb-1.5 block">Class To *</label>
-              <Input type="time" required value={classEndTime} onChange={e => setClassEndTime(e.target.value)} className="w-full" />
+              <label htmlFor="demo-class-to" className="text-sm font-medium text-slate-700 mb-1.5 block">Class To *</label>
+              <Input id="demo-class-to" type="time" required value={classEndTime} onChange={e => setClassEndTime(e.target.value)} />
             </div>
           </div>
           {classTimeInvalid && (
@@ -913,18 +1023,26 @@ export function BookDemoDialog({
               {LANGUAGE_SUGGESTIONS.map(l => <option key={l} value={l} />)}
             </datalist>
           </div>
+          </>
+          )}
         </div>
+        </>
+        )}
 
-        <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+        <div className="sticky bottom-0 z-10 flex justify-end gap-3 pt-4 pb-1 border-t border-slate-100 bg-white dark:bg-slate-900">
           <Button type="button" variant="outline" onClick={onClose} className="w-24">
             Cancel
           </Button>
           <Button
             type="submit"
-            disabled={loading || !date || totalDuration <= 0 || hasOverlap || hasInvalidDuration || classTimeInvalid || !canBookDemoForLead(lead?.status)}
-            className="w-36"
+            disabled={loading || (hasExistingStudents && !studentId) || !date || totalDuration <= 0 || hasOverlap || hasInvalidDuration || classTimeInvalid || !canBookDemoForLead(lead?.status)}
+            className="min-w-36"
           >
-            {loading ? 'Booking...' : 'Book Demo'}
+            {loading
+              ? 'Booking…'
+              : sessionRows.length > 1
+                ? `Book ${sessionRows.length} Demos`
+                : 'Book Demo'}
           </Button>
         </div>
       </form>

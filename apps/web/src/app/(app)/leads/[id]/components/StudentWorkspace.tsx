@@ -13,6 +13,8 @@ import { DeleteStudentDialog } from './DeleteStudentDialog';
 import { studentsAfterDeletion } from './student-deletion';
 import { deleteRequirementAction } from '../../actions';
 import { StudentNotesView } from '@/components/StudentNotesView';
+import { canGenerateQuotation } from '@/lib/leads/quotation-rules';
+import { FileText } from 'lucide-react';
 
 export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () => void }) {
   const { hasPermission } = usePermissions();
@@ -161,11 +163,24 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
                     {hasPermission('requirement.create') && (
                       <Button variant="outline" size="sm" onClick={() => openAddRequirement(student.id)}>Add Subject</Button>
                     )}
-                    {hasPermission('quotation.create') && lead.status === 'DEMO_COMPLETED' && (
-                      <Button variant="primary" size="sm" onClick={() => {
-                        setActiveStudentForQuotation(student);
-                        setIsQuotationDialogOpen(true);
-                      }}>Generate Quotation</Button>
+                    {hasPermission('quotation.create') && (
+                      canGenerateQuotation(lead.status) ? (
+                        <Button variant="primary" size="sm" className="gap-1.5" onClick={() => {
+                          setActiveStudentForQuotation(student);
+                          setIsQuotationDialogOpen(true);
+                        }}>
+                          <FileText className="w-4 h-4" aria-hidden="true" />
+                          Generate Quotation
+                        </Button>
+                      ) : (
+                        <span
+                          className="inline-flex items-center gap-1.5 text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5"
+                          title="Quotations open once the lead is Demo Completed, Negotiation or Enrolled."
+                        >
+                          <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                          Quotation opens at Demo Completed, Negotiation or Enrolled
+                        </span>
+                      )
                     )}
                   </div>
                 </div>

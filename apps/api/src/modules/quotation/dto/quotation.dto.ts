@@ -8,6 +8,12 @@ export class SubjectHoursDto {
   @IsNumber()
   @Min(0.01)
   monthlyHours!: number;
+
+  /** Offer rate for this subject only. Ignored when the quotation has an all-subjects offerHourlyRate. */
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  offerHourlyRate?: number;
 }
 
 export class GenerateQuotationDto {

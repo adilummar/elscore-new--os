@@ -16,7 +16,8 @@ import {
   validateHandoverFieldValue,
 } from './mentoring-handover-fields';
 import { ChecklistSummary, canBeUnavailable, isMeaningfulReason, summarizeChecklist } from './checklist-groups';
-import { withLegacyRows, withLegacyValues } from './handover-legacy';
+import { LANGUAGE_KEY, TEACHING_LANGUAGE_KEY, withLegacyRows, withLegacyValues } from './handover-legacy';
+import { salesFieldsOf } from './handover-sales-live';
 import { MentoringHistoryService } from './mentoring-history.service';
 import { ensureChecklistRows, ensureStageRows, openStage, unresolvedMandatoryItems } from './mentoring-stage.helpers';
 import { MentoringTutorService } from './mentoring-tutor.service';
@@ -95,14 +96,12 @@ export class MentoringWorkflowService {
 
   /** The value the page shows for each handover field: the Mentoring value when there is one, otherwise the Sales value. */
   private async effectiveHandoverValues(tx: PrismaTxClient, handoverId: string): Promise<Map<string, unknown>> {
-    const handover = await tx.enrollmentHandover.findUniqueOrThrow({ where: { id: handoverId }, select: { transferredFields: true } });
+    await tx.enrollmentHandover.findUniqueOrThrow({ where: { id: handoverId }, select: { id: true } });
     const out = new Map<string, unknown>();
-    const transferred: Array<{ field: string; value: unknown }> = Array.isArray(handover.transferredFields)
-      ? (handover.transferredFields as unknown as Array<{ field: string; value: unknown }>)
-      : [];
+    const { transferred } = await salesFieldsOf(tx, handoverId);
     for (const entry of transferred) if (entry && typeof entry.field === 'string') out.set(entry.field, entry.value);
     const rows = await tx.enrollmentHandoverField.findMany({ where: { handoverId } });
-    for (const row of rows) out.set(row.fieldKey, row.value);
+    for (const row of withLegacyRows(rows)) out.set(row.fieldKey, row.value);
     return withLegacyValues(out);
   }
 
@@ -427,20 +426,27 @@ export class MentoringWorkflowService {
     basedOn: unknown,
     extra: Record<string, unknown> = {},
   ) {
+    // The student has one class language: saving Preferred Teaching Language saves Preferred Language (see handover-legacy.ts).
+    if (fieldKey === TEACHING_LANGUAGE_KEY) {
+      fieldKey = LANGUAGE_KEY;
+      definition = getHandoverField(LANGUAGE_KEY) ?? definition;
+    }
     const activationId = activation.id;
     const handover = await tx.enrollmentHandover.findUniqueOrThrow({
       where: { id: activation.handoverId },
-      select: { id: true, transferredFields: true },
+      select: { id: true },
     });
-    const transferred: Array<{ field: string; value: unknown }> = Array.isArray(handover.transferredFields)
-      ? (handover.transferredFields as unknown as Array<{ field: string; value: unknown }>)
-      : [];
+    const { transferred } = await salesFieldsOf(tx, handover.id);
     const salesEntry = transferred.find((f) => f.field === fieldKey);
     const existing = await tx.enrollmentHandoverField.findUnique({
       where: { handoverId_fieldKey: { handoverId: handover.id, fieldKey } },
     });
 
-    const previous = existing ? existing.value : salesEntry?.value ?? null;
+    // A teaching language saved on its own before the two were joined is the language shown while no Preferred Language row exists.
+    const olderTeachingLanguage = fieldKey === LANGUAGE_KEY && !existing
+      ? await tx.enrollmentHandoverField.findUnique({ where: { handoverId_fieldKey: { handoverId: handover.id, fieldKey: TEACHING_LANGUAGE_KEY } } })
+      : null;
+    const previous = existing ? existing.value : isMeaningfulValue(olderTeachingLanguage?.value) ? olderTeachingLanguage!.value : salesEntry?.value ?? null;
 
     const referenceOptions = definition.optionsFrom ? await this.referenceOptions(tx) : undefined;
     // A subject schedule is checked against the live subject and level lists. A subject or level the plan already uses
@@ -1067,11 +1073,11 @@ export class MentoringWorkflowService {
 
     // What each field currently reads as (Mentoring value over Sales value), to compare against confirmations.
     const effectiveValues = new Map<string, unknown>();
-    const salesList: Array<{ field: string; value: unknown }> = Array.isArray(activation.handover?.transferredFields)
-      ? (activation.handover.transferredFields as unknown as Array<{ field: string; value: unknown }>)
-      : [];
+    // The stored Sales snapshot, with grade, curriculum and language filled in from the live Sales records where it has none.
+    const salesFields = activation.handover && activation.handoverId ? await salesFieldsOf(this.prisma, activation.handoverId) : null;
+    const salesList: Array<{ field: string; value: unknown }> = salesFields ? salesFields.transferred : [];
     for (const entry of salesList) if (entry && typeof entry.field === 'string') effectiveValues.set(entry.field, entry.value);
-    for (const row of fieldRows) effectiveValues.set(row.fieldKey, row.value);
+    for (const row of withLegacyRows(fieldRows)) effectiveValues.set(row.fieldKey, row.value);
     withLegacyValues(effectiveValues);
 
     // Stage 1 results saved under an earlier checklist: still there, no longer counted, shown read-only on Stage 2.
@@ -1142,8 +1148,8 @@ export class MentoringWorkflowService {
     const handover = activation.handover && {
       status: activation.handover.status,
       completedAt: activation.handover.completedAt,
-      missingFields: activation.handover.missingFields,
-      transferredFields: withSubjects(seeParent ? activation.handover.transferredFields : strip(activation.handover.transferredFields)),
+      missingFields: salesFields?.missing ?? activation.handover.missingFields,
+      transferredFields: withSubjects(seeParent ? salesList : strip(salesList)),
       sourceSnapshot: seeParent ? activation.handover.sourceSnapshot : undefined,
       // Mentoring-side values, kept apart from the Sales data above.
       fieldValues: withLegacyRows(fieldRows)
@@ -1201,7 +1207,12 @@ export class MentoringWorkflowService {
         submittedForApprovalAt: activation.submittedForApprovalAt,
         activatedAt: activation.activatedAt,
       },
-      student: activation.student,
+      // Grade and curriculum as the handover reads them (Mentoring value, else Sales value, which comes from the subjects when the student record has none).
+      student: {
+        ...activation.student,
+        grade: typeof effectiveValues.get('student.grade') === 'string' ? { name: effectiveValues.get('student.grade') as string } : activation.student.grade,
+        curriculum: typeof effectiveValues.get('student.curriculum') === 'string' ? { name: effectiveValues.get('student.curriculum') as string } : activation.student.curriculum,
+      },
       parent: seeParent
         ? { name: [activation.lead.firstName, activation.lead.lastName].filter(Boolean).join(' '), primaryPhone: activation.lead.primaryPhone, altPhone1: activation.lead.altPhone1, altPhone2: activation.lead.altPhone2, whatsappNumber: activation.lead.whatsappNumber }
         : null,

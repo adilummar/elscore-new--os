@@ -4,6 +4,11 @@ import { EnrollmentState, LeadStatus, Prisma } from '@prisma/client';
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 
+import { liveSalesValues } from './handover-sales-live';
+import { HANDOVER_FIELD_LABELS, isMeaningfulValue } from './mentoring-handover-fields';
+
+/** What the Mentor learns from the parents that Sales sees on the lead: the Student Learning Profile section. */
+export const MENTOR_NOTES_FOR_SALES = ['parentExpectations', 'studentEngagement', 'student.learningConcerns'] as const;
 import { MentoringAllocationService } from './mentoring-allocation.service';
 
 /** The only Sales status transition that starts a Mentoring handover. PAID never does. */
@@ -28,7 +33,6 @@ const STAGE_ONE = { stageNumber: 1, key: 'ADMISSION_HANDOVER' } as const;
 const NOT_COLLECTED_IN_SALES = [
   'parent.relationship',
   'tutor.assignments',
-  'academic.preferredLanguage',
   'academic.previousPerformance',
   'timetable.schedule',
   'examination.upcoming',
@@ -159,8 +163,17 @@ export class MentoringHandoverService {
       take('student.dateOfBirth', 'STUDENT', student.dateOfBirth?.toISOString().slice(0, 10));
       take('student.gender', 'STUDENT', text(student.gender));
       take('student.schoolName', 'STUDENT', text(student.schoolName));
-      take('student.grade', 'STUDENT', student.grade?.name);
-      take('student.curriculum', 'STUDENT', student.curriculum?.name);
+      // Sales records grade and curriculum on each subject requirement, and the class language when booking a demo.
+      const live = liveSalesValues({
+        gradeName: student.grade?.name,
+        curriculumName: student.curriculum?.name,
+        currentGrade: student.currentGrade,
+        teachingLanguage: student.teachingLanguage,
+        requirements: student.requirements.map((r) => ({ gradeName: r.grade?.name, curriculumName: r.curriculum?.name })),
+      });
+      take('student.grade', 'STUDENT', live['student.grade']);
+      take('student.curriculum', 'STUDENT', live['student.curriculum']);
+      take('academic.preferredLanguage', 'STUDENT', live['academic.preferredLanguage']);
       take('student.cityLocation', 'STUDENT', text(student.cityLocation));
       take('student.notes', 'STUDENT', text(student.notes));
 
@@ -206,6 +219,7 @@ export class MentoringHandoverService {
           currentGrade: student.currentGrade,
           cityLocation: student.cityLocation,
           notes: student.notes,
+          teachingLanguage: student.teachingLanguage ?? null,
           curriculum: student.curriculum?.name ?? null,
           grade: student.grade?.name ?? null,
         },
@@ -340,10 +354,27 @@ export class MentoringHandoverService {
             missingFields: true,
             lastError: true,
             activation: { select: { id: true, status: true, currentStage: true } },
+            fields: {
+              where: { fieldKey: { in: [...MENTOR_NOTES_FOR_SALES] }, origin: { in: ['MENTORING_UPDATED', 'MENTOR_COLLECTED'] } },
+              select: { fieldKey: true, value: true, updatedByUserId: true, updatedAt: true },
+            },
           },
         },
       },
     });
+
+    const authorIds = [...new Set(students.flatMap((s) => (s.enrollmentHandover?.fields ?? []).map((f) => f.updatedByUserId)))];
+    const authors = new Map<string, string>();
+    if (authorIds.length > 0) {
+      for (const e of await this.prisma.employee.findMany({ where: { userId: { in: authorIds } }, select: { userId: true, firstName: true, lastName: true } })) {
+        authors.set(e.userId, `${e.firstName} ${e.lastName}`.trim());
+      }
+    }
+    const notesOf = (fields: Array<{ fieldKey: string; value: unknown; updatedByUserId: string; updatedAt: Date }>) =>
+      MENTOR_NOTES_FOR_SALES.flatMap((key) => {
+        const row = fields.find((f) => f.fieldKey === key && isMeaningfulValue(f.value) && typeof f.value === 'string');
+        return row ? [{ field: key, label: HANDOVER_FIELD_LABELS[key] ?? key, value: String(row.value).trim(), updatedBy: authors.get(row.updatedByUserId) ?? null, updatedAt: row.updatedAt }] : [];
+      });
 
     return students.map((s) => ({
       studentId: s.id,
@@ -361,6 +392,7 @@ export class MentoringHandoverService {
               : 0,
             lastError: s.enrollmentHandover.lastError,
             activation: s.enrollmentHandover.activation,
+            mentorNotes: notesOf(s.enrollmentHandover.fields ?? []),
           }
         : null,
     }));

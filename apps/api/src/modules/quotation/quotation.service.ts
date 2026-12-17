@@ -61,8 +61,11 @@ export class QuotationService {
     return { handedOver: true };
   }
 
+  /** Lead stages that may get a quotation (owner decision 2026-12-14). */
+  public static readonly QUOTATION_LEAD_STATUSES: readonly string[] = ['DEMO_COMPLETED', 'NEGOTIATION', 'ENROLLED'];
+
   public canGenerateQuotation(lead: { status: string }): boolean {
-    return lead?.status === 'DEMO_COMPLETED';
+    return QuotationService.QUOTATION_LEAD_STATUSES.includes(lead?.status);
   }
 
   async getQuotationsByStudent(studentId: string, currentUser: RequestUser) {
@@ -183,7 +186,7 @@ export class QuotationService {
     if (!student.lead) throw new BadRequestException('Student must be attached to a Lead');
 
     if (!this.canGenerateQuotation(student.lead)) {
-      throw new BadRequestException('Quotation can only be generated after the Lead reaches DEMO_COMPLETED.');
+      throw new BadRequestException('A quotation can only be generated when the lead is Demo Completed, Negotiation or Enrolled.');
     }
 
     const financeSetting = await this.loadAuthoritativeFinanceSetting(tx);
@@ -199,6 +202,10 @@ export class QuotationService {
     let totalMonthlyHours = 0;
     let normalMonthlyTotal = 0;
     let minNormalRate = Infinity;
+    // An all-subjects offer wins; otherwise each subject may carry its own offer rate.
+    const globalOffer = dto.offerHourlyRate || null;
+    let offeredMonthlyTotal = 0;
+    let anySubjectOffer = false;
 
     for (const req of student.requirements) {
       const override = dto.subjectHours?.find((sh) => sh.subjectId === req.subjectId);
@@ -220,8 +227,18 @@ export class QuotationService {
         minNormalRate = normalRate;
       }
 
+      const subjectOffer = globalOffer ? null : (override?.offerHourlyRate || null);
+      if (subjectOffer !== null && subjectOffer > normalRate) {
+        throw new BadRequestException(
+          `Offer rate for ${req.subject.name} (${subjectOffer}) cannot exceed its normal rate (${normalRate}).`,
+        );
+      }
+      const appliedOfferRate = globalOffer || subjectOffer;
+
       const monthlyAmount = hours * normalRate;
-      const offerAmount = dto.offerHourlyRate ? hours * dto.offerHourlyRate : null;
+      const offerAmount = appliedOfferRate ? hours * appliedOfferRate : null;
+      if (subjectOffer) anySubjectOffer = true;
+      offeredMonthlyTotal += offerAmount ?? monthlyAmount;
 
       normalMonthlyTotal += monthlyAmount;
       totalMonthlyHours += hours;
@@ -234,7 +251,7 @@ export class QuotationService {
         pricingSource,
         monthlyHours: hours,
         originalHourlyRate: normalRate,
-        appliedOfferHourlyRate: dto.offerHourlyRate || null,
+        appliedOfferHourlyRate: appliedOfferRate || null,
         normalMonthlyAmount: monthlyAmount,
         offerMonthlyAmount: offerAmount,
       });
@@ -251,7 +268,11 @@ export class QuotationService {
       }
     }
 
-    const offerMonthlyTotal = dto.offerHourlyRate ? totalMonthlyHours * dto.offerHourlyRate : null;
+    const offerMonthlyTotal = globalOffer
+      ? totalMonthlyHours * globalOffer
+      : anySubjectOffer
+        ? offeredMonthlyTotal
+        : null;
     const finalMonthly = offerMonthlyTotal !== null ? offerMonthlyTotal : normalMonthlyTotal;
     const savingAmount = offerMonthlyTotal !== null ? normalMonthlyTotal - offerMonthlyTotal : 0;
     const savingPercentage = offerMonthlyTotal !== null ? (savingAmount / normalMonthlyTotal) * 100 : 0;

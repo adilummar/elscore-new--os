@@ -65,7 +65,7 @@ export function subjectState(hasTutor: boolean, hasSchedule: boolean): { key: Su
   if (hasTutor && hasSchedule) return { key: 'ready', label: 'Ready' };
   if (hasSchedule) return { key: 'needs-tutor', label: 'Needs a tutor' };
   if (hasTutor) return { key: 'needs-schedule', label: 'Needs a schedule' };
-  return { key: 'needs-both', label: 'Needs schedule and tutor' };
+  return { key: 'needs-both', label: 'To set up' };
 }
 
 /** One short line for a card: "Weekly: Mon 17:00 to 18:00, Wed 17:00 to 18:00". The subject and grade are already on the card, so they are not repeated. */
@@ -79,10 +79,9 @@ export function scheduleLine(plan: Pick<SubjectSchedule, 'frequency' | 'sessions
   return times.length ? `${head}: ${times.join(', ')}` : head;
 }
 
-/** "36 h a month in total. 2 of 6 are ready." Subjects without hours are said, not counted as zero. */
+/** "2 of 6 ready · 36 h a month". With no hours set anywhere the total is left out rather than shown as 0. */
 export function subjectsSummary(list: Array<{ hours: number }>, ready: number): string {
   const total = list.reduce((sum, l) => sum + l.hours, 0);
-  const missing = list.filter((l) => l.hours <= 0).length;
-  const hours = `${Math.round(total * 100) / 100} h a month in total${missing > 0 ? `, hours not set for ${missing}` : ''}`;
-  return `${hours}. ${ready} of ${list.length} ${ready === 1 ? 'is' : 'are'} ready, with a tutor and a schedule.`;
+  const ready_ = `${ready} of ${list.length} ready`;
+  return total > 0 ? `${ready_} · ${Math.round(total * 100) / 100} h a month` : ready_;
 }

@@ -4,7 +4,8 @@ import { ActivationVerificationSection } from '@prisma/client';
 
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 
-import { withLegacyValues } from './handover-legacy';
+import { withLegacyRows, withLegacyValues } from './handover-legacy';
+import { salesFieldsOf } from './handover-sales-live';
 import { HANDOVER_FIELDS, isMeaningfulValue, stableJson } from './mentoring-handover-fields';
 
 /**
@@ -93,14 +94,12 @@ export function fingerprintOf(parts: Record<string, unknown>): string {
 type Db = PrismaTxClient | PrismaService;
 
 async function effectiveValues(db: Db, handoverId: string): Promise<Map<string, unknown>> {
-  const handover = await db.enrollmentHandover.findUniqueOrThrow({ where: { id: handoverId }, select: { transferredFields: true } });
+  await db.enrollmentHandover.findUniqueOrThrow({ where: { id: handoverId }, select: { id: true } });
   const out = new Map<string, unknown>();
-  const transferred: Array<{ field: string; value: unknown }> = Array.isArray(handover.transferredFields)
-    ? (handover.transferredFields as unknown as Array<{ field: string; value: unknown }>)
-    : [];
+  const { transferred } = await salesFieldsOf(db, handoverId);
   for (const entry of transferred) if (entry && typeof entry.field === 'string') out.set(entry.field, entry.value);
   const rows = await db.enrollmentHandoverField.findMany({ where: { handoverId } });
-  for (const row of rows) out.set(row.fieldKey, row.value);
+  for (const row of withLegacyRows(rows)) out.set(row.fieldKey, row.value);
   return withLegacyValues(out);
 }
 

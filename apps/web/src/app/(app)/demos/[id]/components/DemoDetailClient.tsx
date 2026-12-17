@@ -1,17 +1,19 @@
 'use client';
 
-import { fmtTime, BUSINESS_TIMEZONE, fmtDateTimeMedium } from '@/lib/time';
+import { fmtTime, BUSINESS_TIMEZONE, fmtDateTimeMedium, fmtClock } from '@/lib/time';
 import * as React from 'react';
 import Link from 'next/link';
 import { getDemoById, recordWhatsAppOutreach } from '../../actions';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
-import { canRunDemoOperations, hasDemoStarted, isDemoCompanyWide } from '@/lib/demo/demo-access';
+import { canRunDemoOperations, hasDemoStarted, isDemoCompanyWide, isSalesOnlyDemoViewer } from '@/lib/demo/demo-access';
+
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Button } from '@/components/ui/Button';
 import { Timeline } from '@/components/ui/Timeline';
 import { OperationalStageBadge } from '../../components/DemoList';
 import { StudentNotesView } from '@/components/StudentNotesView';
+import { StudentLanguageField } from './StudentLanguageField';
 
 // Modals
 import { RescheduleDemoModal } from '../../components/RescheduleDemoModal';
@@ -45,7 +47,9 @@ import {
   ChevronRight,
   Sparkles,
   FileText,
-  Award
+  Award,
+  CalendarClock,
+  Circle,
 } from 'lucide-react';
 
 function formatDate(dateStr: string) {
@@ -60,6 +64,28 @@ function formatTime(dateStr: string) {
   return fmtTime(dateStr);
 }
 
+/** "IN_PROGRESS" -> "In progress" */
+function statusLabel(status: string | null | undefined): string {
+  if (!status) return 'Pending';
+  const text = status.replace(/_/g, ' ').toLowerCase();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function statusTone(status: string | null | undefined): string {
+  switch (status) {
+    case 'COMPLETED':
+      return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+    case 'CANCELLED':
+    case 'NO_SHOW':
+      return 'bg-rose-50 text-rose-700 border-rose-200';
+    case 'IN_PROGRESS':
+    case 'CONFIRMED':
+      return 'bg-blue-50 text-blue-700 border-blue-200';
+    default:
+      return 'bg-slate-100 text-slate-700 border-slate-200';
+  }
+}
+
 const PIPELINE_STAGES = [
   { id: 'VALID_DEMO', label: '1. Valid Demo' },
   { id: 'PREPARATION', label: '2. Preparation' },
@@ -68,6 +94,31 @@ const PIPELINE_STAGES = [
   { id: 'PARENT_CONFIRMATION', label: '5. Parent Confirmed' },
   { id: 'COMPLETED', label: '6. Completed' },
 ];
+
+/** Plain-language "what is happening now" for the Sales read-only view. */
+const SALES_STAGE_NOTE: Record<string, { now: string; next: string }> = {
+  VALID_DEMO: { now: 'Demo booked', next: 'The demo team is preparing the class plan.' },
+  PREPARATION: { now: 'Class plan ready', next: 'The demo team is assigning a tutor.' },
+  TUTOR_ASSIGNED: { now: 'Tutor assigned', next: 'The demo team is adding the meeting link.' },
+  LINK_SHARED: { now: 'Meeting link ready', next: 'Waiting for the parent to confirm attendance.' },
+  PARENT_CONFIRMATION: { now: 'Parent confirmed', next: 'All set. The demo runs at the scheduled time.' },
+  COMPLETED: { now: 'Demo completed', next: 'See the outcome and feedback below.' },
+  NOT_SHOW: { now: 'Student did not join', next: 'The demo team decides whether to reschedule.' },
+  CANCELLED: { now: 'Demo cancelled', next: 'No further steps for this demo.' },
+};
+
+/** "in 2 days", "today", "3 days ago" */
+function relativeDay(dateStr: string | null | undefined, now: Date = new Date()): string {
+  if (!dateStr) return '';
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return '';
+  const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((startOf(d) - startOf(now)) / 86_400_000);
+  if (days === 0) return 'today';
+  if (days === 1) return 'tomorrow';
+  if (days === -1) return 'yesterday';
+  return days > 0 ? `in ${days} days` : `${-days} days ago`;
+}
 
 export function DemoDetailClient({
   id,
@@ -193,7 +244,10 @@ export function DemoDetailClient({
   const isDemoCoordinator = Boolean(currentUserId && (demo.coordinatorId || demo.booking?.coordinatorId) === currentUserId);
   // Preparation and the meeting link: demo staff, or this demo's coordinator (as the API decides).
   const canOperate = canRunDemoOperations(isDemoCompanyWide(hasPermission, effectiveUser?.roles), demo.coordinatorId || demo.booking?.coordinatorId, currentUserId);
+  // Sales Counsellors only follow the demo: stage and subject status, no actions (owner decision 2026-12-14).
+  const salesView = isSalesOnlyDemoViewer(hasPermission, effectiveUser?.roles, demo.coordinatorId || demo.booking?.coordinatorId, currentUserId);
   const canEditReport =
+    !salesView &&
     (demo.status === 'COMPLETED' || currentStage === 'COMPLETED') &&
     (isLeadOwner || hasPermission('lead.read-all') || isDemoCoordinator || (hasPermission('lead.work.demo') && hasPermission('demo.read_all')));
 
@@ -279,7 +333,12 @@ export function DemoDetailClient({
             </p>
           </div>
 
-          {/* Action Buttons */}
+          {/* Action Buttons (none for a Sales person, who only follows the demo) */}
+          {salesView ? (
+            <span className="self-start lg:self-auto text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-full px-3 py-1">
+              View only
+            </span>
+          ) : (
           <div className="flex flex-wrap items-center gap-2">
             {/* Contextual / Stage-Driven Primary Actions */}
             {currentStage === 'VALID_DEMO' && canOperate && (
@@ -383,6 +442,7 @@ export function DemoDetailClient({
               </>
             )}
           </div>
+          )}
         </div>
 
         {/* 6-Stage Operational Stepper */}
@@ -420,9 +480,9 @@ export function DemoDetailClient({
             <div className="mt-3 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                <span><strong>No-Show Encountered:</strong> This demo was marked as no-show. You can recover it by rescheduling to a new slot.</span>
+                <span><strong>No-Show Encountered:</strong> This demo was marked as no-show.{!salesView && ' You can recover it by rescheduling to a new slot.'}</span>
               </div>
-              {canReschedule && (
+              {canReschedule && !salesView && (
                 <button
                   onClick={() => setModalState('reschedule')}
                   className="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white font-medium text-xs shrink-0"
@@ -442,13 +502,65 @@ export function DemoDetailClient({
         </div>
       </div>
 
+      {/* Sales read-only status summary: where the demo stands and what happens next */}
+      {salesView && (() => {
+        const note = SALES_STAGE_NOTE[isNoShow ? 'NOT_SHOW' : currentStage] || SALES_STAGE_NOTE.VALID_DEMO;
+        const hasTutor = Boolean(demo.tutor || sessions.some((s: any) => s.tutorAssignments?.length > 0));
+        const checks = [
+          { label: 'Tutor assigned', done: hasTutor },
+          { label: 'Meeting link ready', done: Boolean(demo.meetingLink) },
+          { label: 'Parent confirmed', done: Boolean(demo.parentConfirmedAt) },
+        ];
+        const when = relativeDay(demo.scheduledAt);
+        return (
+          <section aria-label="Demo status" className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+            <div className="p-5 flex flex-col md:flex-row md:items-center gap-4 md:gap-6">
+              <div className="flex items-start gap-3 flex-1 min-w-0">
+                <div className="w-10 h-10 shrink-0 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                  <CalendarClock className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Status now</p>
+                  <p className="text-base font-semibold text-slate-900">{note.now}</p>
+                  <p className="text-sm text-slate-600">{note.next}</p>
+                </div>
+              </div>
+              <div className="md:text-right shrink-0">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Demo time</p>
+                <p className="text-base font-semibold text-slate-900">
+                  {formatDate(demo.scheduledAt)}, {formatTime(demo.scheduledAt)}
+                </p>
+                {when && <p className="text-sm text-slate-500">{when}</p>}
+              </div>
+            </div>
+            <ul className="grid grid-cols-1 sm:grid-cols-3 border-t border-slate-100 bg-slate-50/60">
+              {checks.map(c => (
+                <li
+                  key={c.label}
+                  className="flex items-center gap-2 px-5 py-3 text-sm border-b sm:border-b-0 sm:border-r last:border-0 border-slate-100"
+                >
+                  {c.done ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Circle className="w-4 h-4 text-slate-300 shrink-0" aria-hidden="true" />
+                  )}
+                  <span className={c.done ? 'text-slate-800 font-medium' : 'text-slate-500'}>{c.label}</span>
+                  <span className="sr-only">{c.done ? 'done' : 'not yet'}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })()}
+
       {/* Main 2-Column Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         
         {/* Left Column (Span 2): Operational Cards, Sessions, Student & Tutor Details */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className={`${salesView ? 'lg:col-span-3' : 'lg:col-span-2'} space-y-6`}>
 
-          {/* 1. Operational Workflow Control Cards */}
+          {/* 1. Operational Workflow Control Cards (demo staff only) */}
+          {!salesView && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 
             {/* Preparation Guidelines Card */}
@@ -692,6 +804,7 @@ export function DemoDetailClient({
             </div>
 
           </div>
+          )}
 
           {/* 2. Subject Sessions Section */}
           {sessions.length > 0 && (
@@ -730,18 +843,22 @@ export function DemoDetailClient({
                             • {session.grade?.name || ''} {session.curriculum?.name ? `(${session.curriculum.name})` : ''}
                           </span>
                         </div>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-slate-500 flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
                           {session.scheduledStart ? `${formatDate(session.scheduledStart)} at ${formatTime(session.scheduledStart)}` : 'Schedule pending'} • {session.durationMinutes} mins
                         </p>
                       </div>
 
                       <div className="flex items-center gap-3">
-                        <div className="text-right text-xs">
-                          <p className="text-slate-500">Tutor</p>
-                          <p className="font-medium text-slate-800">{tutorName}</p>
-                        </div>
-                        <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-                          {session.status}
+                        {!salesView && (
+                          <div className="text-right text-xs">
+                            <p className="text-slate-500">Tutor</p>
+                            <p className="font-medium text-slate-800">{tutorName}</p>
+                          </div>
+                        )}
+                        <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-full border ${statusTone(session.status)}`}>
+                          <span className="w-1.5 h-1.5 rounded-full bg-current" aria-hidden="true" />
+                          {statusLabel(session.status)}
                         </span>
                         {canAssign && !isTerminal && !isNoShow && !['COMPLETED', 'CANCELLED', 'NO_SHOW'].includes(session.status) && (
                           <Button
@@ -781,6 +898,15 @@ export function DemoDetailClient({
                 <p className="text-slate-900 mt-1">{demo.curriculum?.name || demo.booking?.sessions?.[0]?.curriculum?.name || 'N/A'}</p>
               </div>
               <div className="col-span-2">
+                <StudentLanguageField
+                  studentId={demo.student?.id}
+                  demoId={id}
+                  language={demo.student?.teachingLanguage}
+                  canEdit={!salesView && hasPermission('student.update')}
+                  onSaved={loadDemo}
+                />
+              </div>
+              <div className="col-span-2">
                 <p className="text-sm font-medium text-slate-500">Requirement Notes</p>
                 <p className="text-slate-900 mt-1 bg-slate-50 p-3 rounded-lg text-sm border border-slate-100">
                   {demo.requirement?.notes || 'No specific requirement notes provided.'}
@@ -794,11 +920,10 @@ export function DemoDetailClient({
             <h3 className="text-lg font-semibold text-slate-900 mb-1">Student Concerns & Expectations</h3>
             <p className="text-xs text-slate-500 mb-4">Collected by the sales team. Read before the demo.</p>
             <StudentNotesView notes={demo.student?.notes} emptyText="Sales has not recorded any notes for this student." />
-            {(demo.student?.classStartTime || demo.student?.teachingLanguage) && (
+            {demo.student?.classStartTime && (
               <p className="mt-4 text-sm text-slate-600">
-                {demo.student.classStartTime && demo.student.classEndTime && <span>Class time: {demo.student.classStartTime} - {demo.student.classEndTime}</span>}
+                {demo.student.classStartTime && demo.student.classEndTime && <span>Class time: {fmtClock(demo.student.classStartTime)} – {fmtClock(demo.student.classEndTime)}</span>}
                 {demo.student.classDays?.length > 0 && <span> | {demo.student.classDays.join(', ')}</span>}
-                {demo.student.teachingLanguage && <span> | Language: {demo.student.teachingLanguage}</span>}
               </p>
             )}
           </div>
@@ -819,7 +944,7 @@ export function DemoDetailClient({
                   <p className="text-slate-500 text-sm">Assigned Tutor</p>
                 </div>
                 {/* Change the tutor of a scheduled demo (owner decision 2026-12-11) */}
-                {canAssign && !isTerminal && !isNoShow && (
+                {canAssign && !salesView && !isTerminal && !isNoShow && (
                   <Button size="sm" variant="outline" className="ml-auto" onClick={() => setModalState('assign')}>
                     Change tutor
                   </Button>
@@ -987,7 +1112,8 @@ export function DemoDetailClient({
 
         </div>
 
-        {/* Right Column (Span 1): Demo History & Timeline */}
+        {/* Right Column (Span 1): Demo History & Timeline (not for a Sales person) */}
+        {!salesView && (
         <div className="lg:col-span-1 space-y-6">
           <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
             <h3 className="text-lg font-semibold text-slate-900 mb-4">Workflow & History</h3>
@@ -1009,6 +1135,7 @@ export function DemoDetailClient({
             )}
           </div>
         </div>
+        )}
 
       </div>
 

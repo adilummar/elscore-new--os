@@ -106,7 +106,7 @@ describe('Stage 2 shows every field, existing and pending, as an editable card',
     expect(text(row(html, 'parent.primaryPhone'))).toContain('Sales value: +971500000000');
     expect(row(html, 'student.gender')).toMatch(/<option value="Female" selected/);
     expect(text(row(html, 'student.gender'))).toContain('Source: Collected by Mina Mentor');
-    expect(text(html)).toMatch(/Mathematics\s+Needs schedule and tutor\s+Grade 8, 8 h a month\s+From Sales/); // the Sales subject list is read-only, in the Subjects panel
+    expect(text(html)).toMatch(/Mathematics\s+To set up\s+Grade 8, 8 h a month\s+Tutor/); // the Sales subject list is read-only, in the Subjects panel
   });
 
   it('uses the control that suits each field instead of a text box everywhere', () => {
@@ -119,12 +119,12 @@ describe('Stage 2 shows every field, existing and pending, as an editable card',
     expect(row(html, 'examination.upcoming')).toMatch(/aria-label="Upcoming Examination Details row 1 Examination date"[^>]*type="date"|type="date"[^>]*aria-label="Upcoming Examination Details row 1 Examination date"/); // list of dated rows
   });
 
-  it('a missing field is an empty input with a placeholder, a Pending collection status and its source', () => {
+  it('a missing field is an empty input with a placeholder and a Pending collection status, without a source line', () => {
     const relationship = row(html, 'parent.relationship');
     expect(relationship).toMatch(/<select[^>]*aria-label="Relationship to Student"/);
     expect(relationship).toMatch(/<option value=""[^>]*selected[^>]*>Select<\/option>/);
     expect(text(relationship)).toContain('Pending collection');
-    expect(text(relationship)).toContain('Source: Not collected by Sales');
+    expect(text(relationship)).not.toContain('Source:');
     expect(row(html, 'tutor.requirements')).toContain('placeholder="Enter other tutor requirements"');
     expect(row(html, 'parent.primaryPhone')).toContain('placeholder="e.g. +91 98765 43210"');
   });
@@ -152,7 +152,7 @@ describe('Stage 2 shows every field, existing and pending, as an editable card',
 describe('the summary and the filters come from the stored data', () => {
   const t = text(render(workspace(MENTOR)));
 
-  const stillToCollect = (html: string) => Array.from(html.matchAll(/(\d+) of (\d+) fields still to collect/g)).map((m) => [Number(m[1]), Number(m[2])]);
+  const stillToCollect = (html: string) => Array.from(html.matchAll(/(\d+) of (\d+) to collect/g)).map((m) => [Number(m[1]), Number(m[2])]);
 
   it('says in each step how many of its fields are still to collect, and the steps add up to the whole', () => {
     const per = stillToCollect(render(workspace(MENTOR)));
@@ -250,7 +250,7 @@ describe('who can edit and verify', () => {
     expect(count(html, 'Verify section:') + count(html, 'Withdraw verification:')).toBe(4);
     // The Sales subject list is not editable: the panel shows cards and an Add subject button, with no input until it is opened.
     expect(subjectsPanel(html)).not.toMatch(/<(input|select|textarea)/);
-    expect(text(subjectsPanel(html))).toContain('Sales subjects are locked after handover');
+    expect(text(subjectsPanel(html))).not.toContain('Sales subjects are locked after handover');
     expect(text(subjectsPanel(html))).toContain('Set schedule and tutor');
   });
 

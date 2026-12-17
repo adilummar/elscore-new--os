@@ -24,6 +24,7 @@ import { EditLeadDialog } from './EditLeadDialog';
 import { LeadDistributionHistory } from './LeadDistributionHistory';
 import { LeadStatusHistory } from './LeadStatusHistory';
 import { MentoringHandoverStatus } from './MentoringHandoverStatus';
+import { MentorNotes } from './MentorNotes';
 
 type TabId = 'students' | 'followups' | 'demos' | 'finance' | 'notes' | 'history' | 'assignments';
 
@@ -260,7 +261,10 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
 
         <div className="p-6">
           {activeTab === 'students' && (
-            <StudentWorkspace lead={lead} onUpdate={loadLead} />
+            <>
+              <MentorNotes leadId={leadId} />
+              <StudentWorkspace lead={lead} onUpdate={loadLead} />
+            </>
           )}
           {activeTab === 'followups' && (
             <FollowUpManager lead={lead} onUpdate={loadLead} />

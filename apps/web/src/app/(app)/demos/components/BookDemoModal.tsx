@@ -1,12 +1,13 @@
 "use client";
 
 import * as React from 'react';
+import { businessLocalInputToIso } from '@/lib/time';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { bookDemo, searchLeads } from '../actions';
 import { canBookDemoForLead, DEMO_BOOKABLE_LEAD_STATUS_TEXT } from '@/lib/demo/booking-rules';
-import { Calendar, Clock, User, ArrowRight, Video, Search } from 'lucide-react';
+import { Calendar, User, ArrowRight, Video, Search } from 'lucide-react';
 
 interface BookDemoModalProps {
   isOpen: boolean;
@@ -58,8 +59,8 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
 
   let duration = 0;
   if (date && startTime && endTime) {
-    const start = new Date(`${date}T${startTime}`);
-    const end = new Date(`${date}T${endTime}`);
+    const start = new Date(businessLocalInputToIso(`${date}T${startTime}`));
+    const end = new Date(businessLocalInputToIso(`${date}T${endTime}`));
     duration = (end.getTime() - start.getTime()) / 60000;
   }
 
@@ -94,7 +95,7 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
     setIsLoading(true);
 
     try {
-      const dateObj = new Date(`${date}T${startTime}`);
+      const dateObj = new Date(businessLocalInputToIso(`${date}T${startTime}`));
       await bookDemo({
         studentId: selectedStudent,
         requirementId: selectedRequirement,
@@ -310,9 +311,8 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
                   onChange={handleStartTimeChange}
                   required
                   disabled={!selectedRequirement}
-                  className="w-full pl-9"
+                  className="w-full"
                 />
-                <Clock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
             </div>
             <div>
@@ -324,9 +324,8 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
                   onChange={(e) => setEndTime(e.target.value)}
                   required
                   disabled={!selectedRequirement}
-                  className="w-full pl-9"
+                  className="w-full"
                 />
-                <Clock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
             </div>
           </div>

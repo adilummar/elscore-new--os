@@ -12,6 +12,16 @@ const OLD_EXAM_PORTIONS = 'examination.syllabusPortions';
 const ALT_PHONE = 'parent.altPhone1';
 const OLD_ALT_PHONE_2 = 'parent.altPhone2';
 
+/**
+ * The student has one class language. It is stored as Preferred Language (Sales enters it when booking a demo); Preferred Teaching
+ * Language in the tutor preferences shows the same value and saving it saves Preferred Language. A teaching language saved on its own
+ * before this is used as the language when no Preferred Language exists.
+ */
+export const LANGUAGE_KEY = 'academic.preferredLanguage';
+export const TEACHING_LANGUAGE_KEY = 'tutor.preferredLanguage';
+
+const hasText = (v: unknown) => typeof v === 'string' && v.trim().length > 0;
+
 export interface ExamRow {
   subject: string;
   date: string;
@@ -71,6 +81,12 @@ export function withLegacyRows<T extends RowLike>(rows: T[]): T[] {
     const source = find(OLD_ALT_PHONE_2) as T;
     out.push({ ...source, fieldKey: ALT_PHONE });
   }
+  // One language: the Preferred Language row (or an older teaching-language row when there is none) is shown under both names.
+  const language = out.find((r) => r.fieldKey === LANGUAGE_KEY && hasText(r.value)) ?? out.find((r) => r.fieldKey === TEACHING_LANGUAGE_KEY && hasText(r.value));
+  if (language) {
+    const rest = out.filter((r) => r.fieldKey !== LANGUAGE_KEY && r.fieldKey !== TEACHING_LANGUAGE_KEY);
+    return [...rest, { ...language, fieldKey: LANGUAGE_KEY }, { ...language, fieldKey: TEACHING_LANGUAGE_KEY }];
+  }
   return out;
 }
 
@@ -81,5 +97,10 @@ export function withLegacyValues(values: Map<string, unknown>): Map<string, unkn
     if (merged) values.set(UPCOMING_EXAMS_KEY, merged);
   }
   if (!values.has(ALT_PHONE) && values.has(OLD_ALT_PHONE_2)) values.set(ALT_PHONE, values.get(OLD_ALT_PHONE_2));
+  const language = hasText(values.get(LANGUAGE_KEY)) ? values.get(LANGUAGE_KEY) : hasText(values.get(TEACHING_LANGUAGE_KEY)) ? values.get(TEACHING_LANGUAGE_KEY) : undefined;
+  if (language !== undefined) {
+    values.set(LANGUAGE_KEY, language);
+    values.set(TEACHING_LANGUAGE_KEY, language);
+  }
   return values;
 }

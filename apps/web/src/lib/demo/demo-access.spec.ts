@@ -1,4 +1,4 @@
-import { canRunDemoOperations, hasDemoStarted, isDemoCompanyWide, personName } from './demo-access';
+import { canRunDemoOperations, hasDemoStarted, isDemoCompanyWide, isSalesOnlyDemoViewer, personName } from './demo-access';
 
 const perms = (...codes: string[]) => (code: string) => codes.includes(code);
 
@@ -37,5 +37,26 @@ describe('hasDemoStarted', () => {
     expect(hasDemoStarted('2026-12-14T04:30:00Z', now)).toBe(false);
     expect(hasDemoStarted('2026-12-12T08:00:00Z', now)).toBe(true);
     expect(hasDemoStarted(null, now)).toBe(true);
+  });
+});
+
+describe('isSalesOnlyDemoViewer', () => {
+  const counsellor = perms('demo.book', 'demo.cancel_own', 'demo.read', 'demo.read_own', 'demo.reschedule_own');
+
+  it('is a Sales Counsellor who only follows the demo', () => {
+    expect(isSalesOnlyDemoViewer(counsellor, ['SALES_COUNSELLOR'], 'coord-1', 'sales-1')).toBe(true);
+  });
+
+  it('is not a Sales Head, who has team-wide demo rights', () => {
+    expect(isSalesOnlyDemoViewer(perms('demo.manage_team'), ['SALES_HEAD'], 'coord-1', 'head-1')).toBe(false);
+  });
+
+  it('is not a Sales user who is this demo\'s coordinator', () => {
+    expect(isSalesOnlyDemoViewer(counsellor, ['SALES_COUNSELLOR'], 'sales-1', 'sales-1')).toBe(false);
+  });
+
+  it('is not demo staff or the CEO', () => {
+    expect(isSalesOnlyDemoViewer(perms(), ['DEMO_COORDINATOR'], 'coord-1', 'x')).toBe(false);
+    expect(isSalesOnlyDemoViewer(perms(), ['CEO', 'SALES_HEAD'], 'coord-1', 'x')).toBe(false);
   });
 });

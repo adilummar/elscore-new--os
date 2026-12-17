@@ -81,9 +81,8 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
       </div>
 
       {list.length > 0 && <p className="mt-1 text-sm text-slate-800" data-testid="subjects-summary">{subjectsSummary(list, readyCount)}</p>}
-      {list.some((l) => !l.addedByMentor) && <p className="mt-0.5 text-xs text-slate-600">Sales subjects are locked after handover. Add any subject the parent asks for later.</p>}
-      {canAdd && needsAction && <p className="mt-0.5 text-xs text-slate-600" data-testid="subjects-how">To set up a subject: choose weekly, every two weeks or monthly, the days and the time, then save. Tutors who are free at those times are suggested as you go.</p>}
-      {!canAdd && <p className="mt-1 text-xs font-medium text-slate-700" data-testid="subjects-readonly-note">Only the assigned Mentor can add subjects or set schedules, and only while the student is being activated.</p>}
+      {canAdd && needsAction && <p className="mt-0.5 text-xs text-slate-600" data-testid="subjects-how">Set the days and time; free tutors are suggested.</p>}
+      {!canAdd && <p className="mt-0.5 text-xs text-slate-600" data-testid="subjects-readonly-note">View only. The assigned Mentor sets these up.</p>}
 
       {list.length === 0 ? (
         <p className="mt-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-3 text-sm text-slate-700" data-testid="subjects-empty">
@@ -104,7 +103,7 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
                   </span>
                 </div>
                 <p className="text-slate-800">{[l.grade, l.hoursText].filter(Boolean).join(', ')}</p>
-                <p className={`text-xs ${l.addedByMentor ? 'text-sky-900' : 'text-slate-600'}`}>{l.origin}</p>
+                {l.addedByMentor && <p className="text-xs text-sky-900">{l.origin}</p>}
                 <dl className="mt-2 space-y-1">
                   <div className="flex gap-2"><dt className="w-16 shrink-0 text-slate-600">Tutor</dt><dd className="min-w-0 text-slate-900">{tutor ? tutor.tutorName : <span className="text-slate-600">None yet</span>}</dd></div>
                   <div className="flex gap-2"><dt className="w-16 shrink-0 text-slate-600">Schedule</dt><dd className="min-w-0 text-slate-900">{plan ? scheduleLine(plan) : <span className="text-slate-600">Not set yet</span>}</dd></div>

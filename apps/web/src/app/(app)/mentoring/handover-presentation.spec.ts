@@ -28,7 +28,9 @@ const subject = { requirementId: 'req-1', subject: 'Mathematics', curriculum: 'C
 describe('field labels', () => {
   it('the backend reports the fields this test expects (guards the parser)', () => {
     expect(takenFields.length).toBeGreaterThanOrEqual(13);
-    expect(notCollectedInSales).toHaveLength(8);
+    // Preferred language moved to the Sales fields: Sales asks for it when booking a demo.
+    expect(notCollectedInSales).toHaveLength(7);
+    expect(takenFields).toContain('academic.preferredLanguage');
   });
 
   it.each(backendFields)('%s has a business label that is not a raw path', (field) => {

@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { businessLocalInputToIso, businessTodayIso } from '@/lib/time';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -49,7 +50,7 @@ export function CreateFollowUpModal({ isOpen, onClose, onSuccess }: CreateFollow
     setIsLoading(true);
 
     try {
-      const dateObj = new Date(`${date}T${time}`);
+      const dateObj = new Date(businessLocalInputToIso(`${date}T${time}`));
       await createFollowUp(selectedLead.id, {
         scheduledAt: dateObj.toISOString(),
         remarks: remarks || undefined,
@@ -120,7 +121,7 @@ export function CreateFollowUpModal({ isOpen, onClose, onSuccess }: CreateFollow
                 required 
                 value={date} 
                 onChange={(e) => setDate(e.target.value)} 
-                min={new Date().toISOString().split('T')[0]}
+                min={businessTodayIso()}
               />
             </div>
             <div>
