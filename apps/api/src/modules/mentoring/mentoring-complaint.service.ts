@@ -136,6 +136,11 @@ export class MentoringComplaintService {
     return (await db.mentoringActivation.findMany({ where: this.access.visibilityWhere(scope) })).map((a) => a.id);
   }
 
+  /** A complaint about a tutor is never shown to that tutor, even if they also hold a staff role (owner decision 2026-12-17). */
+  private isAboutSelf(userId: string, c: { tutorUserId: string | null; raisedBy: string }): boolean {
+    return c.tutorUserId === userId && c.raisedBy !== 'TUTOR';
+  }
+
   private async load(tx: PrismaTxClient, id: string) {
     const found = (await tx.mentoringComplaint.findUnique({ where: { id } }));
     if (!found) throw new NotFoundException('Complaint not found');
@@ -145,6 +150,7 @@ export class MentoringComplaintService {
   /** The complaint with the student's workflow locked, after checking the caller may handle it. */
   private async handler(tx: PrismaTxClient, id: string, userId: string) {
     const found = await this.load(tx, id);
+    if (this.isAboutSelf(userId, found)) throw new NotFoundException('Complaint not found');
     const activation = (await loadLockedActivation(tx, found.activationId)) as unknown as Activation;
     const scope = await this.access.scopeFor(userId);
     if (!this.canHandle(scope, found, activation)) throw new ForbiddenException('You are not the Mentor or the staff member handling this complaint.');
@@ -157,7 +163,7 @@ export class MentoringComplaintService {
   }
 
   private async notify(tx: PrismaTxClient, recipient: string | null, type: string, complaint: ComplaintRow, message: string) {
-    if (!recipient) return;
+    if (!recipient || this.isAboutSelf(recipient, complaint)) return;
     const n = (await tx.mentoringComplaintEntry.findMany({ where: { complaintId: complaint.id } })).length;
     await tx.notification.create({ data: { recipientUserId: recipient, type, entityType: ENTITY, entityId: complaint.id, action: `/mentoring/students/${complaint.activationId}`, message, dedupeKey: `complaint:${complaint.id}:${n}:${type}` } });
   }
@@ -235,7 +241,7 @@ export class MentoringComplaintService {
     if (f.mine === true || f.mine === 'true') and.push({ assignedToUserId: scope.userId });
     else if (f.assignedToUserId) and.push({ assignedToUserId: f.assignedToUserId });
     if (f.from || f.to) and.push({ receivedAt: { ...(f.from ? { gte: asDate(f.from) } : {}), ...(f.to ? { lte: new Date(`${f.to}T23:59:59Z`) } : {}) } });
-    const rows = (await db.mentoringComplaint.findMany({ where: and.length ? { AND: and } : {}, orderBy: { receivedAt: 'asc' } }));
+    const rows = (await db.mentoringComplaint.findMany({ where: and.length ? { AND: and } : {}, orderBy: { receivedAt: 'asc' } })).filter((r) => !this.isAboutSelf(scope.userId, r));
     const views = await this.rowsOf(db, rows.slice(0, MAX_ROWS), now);
 
     const counts = { STARTED: 0, ONGOING: 0, RESOLVED: 0, new: 0, WITHIN_SLA: 0, APPROACHING: 0, BREACHED: 0, SLA_RESOLVED: 0 };
@@ -258,7 +264,7 @@ export class MentoringComplaintService {
   async detail(id: string, scope: MentoringScope, now: Date = new Date()): Promise<ComplaintDetail> {
     const db = this.db;
     const found = (await db.mentoringComplaint.findUnique({ where: { id } }));
-    if (!found) throw new NotFoundException('Complaint not found');
+    if (!found || this.isAboutSelf(scope.userId, found)) throw new NotFoundException('Complaint not found');
     const visible = await this.visibleActivationIds(db, scope);
     if (visible !== null && !visible.includes(found.activationId) && found.assignedToUserId !== scope.userId) throw new NotFoundException('Complaint not found');
     const activation = (await db.mentoringActivation.findUnique({ where: { id: found.activationId } })) as unknown as Activation;
@@ -346,8 +352,11 @@ export class MentoringComplaintService {
         if (!tutors.has(v.tutorUserId)) throw new BadRequestException("That tutor does not teach this student, or does not teach the chosen subject.");
       }
       // A Mentor's own complaint goes to the Mentoring Head. Everything else is the student's Mentor's to handle.
-      const heads = v.raisedBy === 'MENTOR' ? await this.headsOf(tx) : [];
-      const assignedTo = heads.includes(userId) ? userId : heads[0] ?? activation.currentMentorUserId ?? userId;
+      // One about a tutor who is also the student's Mentor goes to the Head too: that person must never see it.
+      const mentor = activation.currentMentorUserId ?? userId;
+      const about = (id: string) => this.isAboutSelf(id, v);
+      const heads = v.raisedBy === 'MENTOR' || about(mentor) ? (await this.headsOf(tx)).filter((h) => !about(h)) : [];
+      const assignedTo = heads.includes(userId) ? userId : heads[0] ?? (about(mentor) ? userId : mentor);
       const complaint = (await tx.mentoringComplaint.create({
         data: {
           activationId, title: v.title, category: v.category, description: v.description, priority: v.priority, channel: v.channel, raisedBy: v.raisedBy, parentName: v.parentName, receivedAt: v.receivedAt, loggedAt: now, loggedByUserId: userId,
@@ -424,6 +433,7 @@ export class MentoringComplaintService {
       if (!checked.ok) throw new BadRequestException(checked.message);
       const a = checked.value;
       if (a.userId === complaint.assignedToUserId) throw new ConflictException('The complaint is already assigned to that person.');
+      if (this.isAboutSelf(a.userId, complaint)) throw new BadRequestException('This complaint is about that person. Choose someone else.');
       const target = await this.access.scopeFor(a.userId);
       const employee = await tx.employee.findUnique({ where: { userId: a.userId } });
       if (!target.perms.has(HANDLE) || !employee || employee.employmentStatus !== 'ACTIVE') throw new BadRequestException('That person is not an authorized staff member for complaints.');

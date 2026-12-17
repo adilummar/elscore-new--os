@@ -20,8 +20,24 @@ export class TutorRecordController {
   @Get()
   @RequirePermissions('tutor.record.read')
   @ApiOperation({ summary: 'Demo reviews, observations, Mentor feedback, review notes and complaints for one tutor' })
-  async getRecord(@Param('profileId') profileId: string) {
-    return this.tutorRecord.getRecord(profileId);
+  async getRecord(@Param('profileId') profileId: string, @CurrentUser() user: RequestUser) {
+    return this.tutorRecord.getRecord(profileId, user.id);
+  }
+}
+
+/** Only the complaints about a tutor, for demo staff, Mentors and HR when they check that tutor. Tutors never hold tutor.feedback.read. */
+@ApiTags('Tutor Record')
+@ApiBearerAuth()
+@UseGuards(RbacGuard)
+@Controller('tutors/profile/:tutorId/complaints')
+export class TutorComplaintsController {
+  constructor(private readonly tutorRecord: TutorRecordService) {}
+
+  @Get()
+  @RequirePermissions('tutor.feedback.read')
+  @ApiOperation({ summary: 'Complaints about one tutor, by tutor profile id or user id' })
+  async getComplaints(@Param('tutorId') tutorId: string, @CurrentUser() user: RequestUser) {
+    return this.tutorRecord.getComplaints(tutorId, user.id);
   }
 }
 

@@ -155,7 +155,11 @@ export class MentoringSlaService {
     if ((filters.status ?? 'OPEN') === 'OPEN') where.status = 'OPEN';
     if (filters.from || filters.to) where.startedAt = { ...(filters.from ? { gte: new Date(`${filters.from}T00:00:00Z`) } : {}), ...(filters.to ? { lte: new Date(`${filters.to}T23:59:59Z`) } : {}) };
 
-    const [items, policies, working] = await Promise.all([db.mentoringSlaItem.findMany({ where, orderBy: { dueAt: 'asc' } }), db.mentoringSlaPolicy.findMany({}), this.workingNow(db, now)]);
+    // The clock of a complaint about the caller would tell them it exists.
+    const aboutMe = new Set((await db.mentoringComplaint.findMany({ where: { tutorUserId: scope.userId, raisedBy: { not: 'TUTOR' } }, select: { id: true } })).map((c) => c.id));
+
+    const [found, policies, working] = await Promise.all([db.mentoringSlaItem.findMany({ where, orderBy: { dueAt: 'asc' } }), db.mentoringSlaPolicy.findMany({}), this.workingNow(db, now)]);
+    const items = found.filter((i) => !(i.entityType === 'Complaint' && aboutMe.has(i.entityId)));
     const rules = (key: string): SlaPolicyRules => {
       const row = policies.find((p) => p.key === key);
       if (row) return { key, label: row.label, targetMinutes: row.targetMinutes, mode: row.mode as SlaMode, measure: row.measure as SlaPolicyRules['measure'], approachingPercent: row.approachingPercent };

@@ -168,6 +168,29 @@ describe('logging a complaint for the parent', () => {
     await expect(w.log({ tutorUserId: 'u-other' })).rejects.toThrow('does not teach this student');
   });
 
+  it('never shows a complaint to the tutor it is about, even when that tutor is also the Mentor', async () => {
+    const w = world();
+    const id = await w.log({ subjectId: 'sub-en', tutorUserId: 'u-meera' });
+    w.db.rows('mentoringComplaint').find((c: any) => c.id === id)!.tutorUserId = 'mentor-1';
+    await expect(w.detail(id)).rejects.toThrow('Complaint not found');
+    await expect(w.service.addRemark(id, { text: 'x' }, 'mentor-1', NOW)).rejects.toThrow('Complaint not found');
+    await expect(w.service.assign(id, { userId: 'mentor-1' }, 'head-1', NOW)).rejects.toThrow(/about that person|already assigned/);
+  });
+
+  it('leaves no trace for a tutor who is also the Mentor: it goes to the Head, with no notification, count or clock of theirs', async () => {
+    const w = world();
+    w.db.rows('employee').find((e: any) => e.id === 'e-u-meera')!.userId = 'mentor-1';
+    const id = await w.log({ subjectId: 'sub-en', tutorUserId: 'mentor-1' }, 'act-A', 'head-1');
+    expect(w.row(id).assignedToUserId).toBe('head-1');
+    expect(w.db.rows('notification').filter((n: any) => n.recipientUserId === 'mentor-1')).toHaveLength(0);
+    const mine = await w.service.list(await w.scope('mentor-1'), {}, NOW);
+    expect(mine.rows).toHaveLength(0);
+    expect(mine.counts.new).toBe(0);
+    const sla = new MentoringSlaService(w.db as any, w.access);
+    expect((await sla.list(await w.scope('mentor-1'), {}, NOW)).rows).toHaveLength(0);
+    expect((await sla.list(await w.scope('head-1'), {}, NOW)).rows).toHaveLength(1);
+  });
+
   it('only the assigned Mentor or the Mentoring Head can log one, and nobody without the complaint permission', async () => {
     const w = world();
     await expect(w.log({}, 'act-A', 'mentor-2')).rejects.toBeInstanceOf(ForbiddenException);

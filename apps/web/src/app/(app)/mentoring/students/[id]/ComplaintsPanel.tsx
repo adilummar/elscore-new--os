@@ -113,24 +113,10 @@ export function ClockPanel({ c }: { c: ComplaintDetail }) {
   );
 }
 
-// ─── What the parent can be shown ───────────────────────────────────────────────────────────────────────────────
-export function ParentView({ c }: { c: ComplaintDetail }) {
-  const v = c.parentView;
-  return (
-    <section aria-label={`What the ${whoOf(c.raisedBy)} sees`} className="rounded-md border border-slate-200 bg-white p-3" data-testid="parent-view">
-      <div className="mb-1 flex flex-wrap items-center gap-2"><h4 className="mr-auto text-sm font-semibold text-slate-900">What the {whoOf(c.raisedBy)} sees</h4><Badge variant={STAGE_TONE[v.stage]}>{v.stageLabel}</Badge></div>
-      <p className="text-sm text-slate-900">{v.title}, {v.categoryLabel}</p>
-      <ol className="mt-1 space-y-0.5 text-sm" aria-label="Communication history">
-        {v.history.map((h, i) => <li key={`${h.kind}-${i}`} className="text-slate-700">{when(h.at)}, {ENTRY_LABELS[h.kind] ?? h.kind}{h.text ? `: ${h.text}` : ''}</li>)}
-      </ol>
-      <p className="mt-1 text-xs text-slate-600">{v.note}</p>
-    </section>
-  );
-}
-
 // ─── The timeline for staff ─────────────────────────────────────────────────────────────────────────────────────
 export function Timeline({ entries, who = 'parent' }: { entries: ComplaintDetail['entries']; who?: ReturnType<typeof whoOf> }) {
-  const shared = `${who[0].toUpperCase()}${who.slice(1)} can see`;
+  // Parents have no login and tutors are not shown complaints, so only a Mentor can be said to see an entry here.
+  const shared = who === 'mentor' ? 'Mentor can see' : `With the ${who}`;
   return (
     <ol className="space-y-1" aria-label="Everything recorded" data-testid="timeline">
       {entries.map((e, i) => (
@@ -229,9 +215,10 @@ export function ComplaintDetailView({ c, handlers, busy, error, call, onClose }:
               <Button type="button" size="sm" disabled={busy || !channel} onClick={() => call('ack', `${base}/acknowledge`, { channel, note: ackNote }, 'The complaint is acknowledged.')}>Record the acknowledgement</Button>
             </div>
           )}
-          {a.canRespond && <TextAction label={`Response to the ${who}`} button="Send the response" hint={`The ${who} can be shown this. It is part of the communication history.`} busy={busy} onSubmit={(text) => call('respond', `${base}/respond`, { text }, 'The response is recorded.')} />}
+          {/* Only a Mentor can read an answer here: parents have no login (owner decision 2026-12-17). */}
+          {a.canRespond && who === 'mentor' && <TextAction label="Response to the mentor" button="Send the response" hint="The Mentor who raised it can read this." busy={busy} onSubmit={(text) => call('respond', `${base}/respond`, { text }, 'The response is recorded.')} />}
           <TextAction label={`What the ${who} said`} button={`Record the ${who} message`} hint={`Write down what the ${who} told you. It is part of the communication history.`} busy={busy} onSubmit={(text) => call('message', `${base}/parent-message`, { text }, `The ${who} message is recorded.`)} />
-          <TextAction label="Internal remark" button="Add the remark" hint={who === 'mentor' ? 'Staff only.' : 'Staff only. The parent never sees it.'} busy={busy} onSubmit={(text) => call('remark', `${base}/remark`, { text }, 'The remark is added.')} />
+          <TextAction label="Internal remark" button="Add the remark" hint="Staff only." busy={busy} onSubmit={(text) => call('remark', `${base}/remark`, { text }, 'The remark is added.')} />
           <TextAction label="Action taken" button="Record the action" hint="Staff only." busy={busy} onSubmit={(text) => call('action', `${base}/action`, { text }, 'The action is recorded.')} />
           {a.canSetStatus && (
             <div className="grid gap-2 sm:grid-cols-[14rem_1fr_auto]" data-testid="status-form">
@@ -264,7 +251,6 @@ export function ComplaintDetailView({ c, handlers, busy, error, call, onClose }:
         </div>
       )}
       {error && !a.canResolve && <p role="alert" className="text-xs font-medium text-red-600">{error}</p>}
-      {who !== 'mentor' && <ParentView c={c} />}
       <section aria-label="Everything recorded"><h4 className="mb-1 text-sm font-semibold text-slate-900">Everything recorded</h4><Timeline entries={c.entries} who={who} /></section>
     </section>
   );

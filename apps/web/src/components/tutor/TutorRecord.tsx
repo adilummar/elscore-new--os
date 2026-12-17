@@ -114,16 +114,19 @@ function Body({ item }: { item: TutorRecordItem }) {
 export function TutorRecord({ tutorProfileId, hideObservations = false }: { tutorProfileId: string; hideObservations?: boolean }) {
   const [record, setRecord] = React.useState<TutorRecordData | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [hidden, setHidden] = React.useState(false);
   const [filter, setFilter] = React.useState<Filter>('ALL');
 
   React.useEffect(() => {
     let cancelled = false;
     setRecord(null);
     setError(null);
+    setHidden(false);
     getTutorRecord(tutorProfileId).then((r) => {
       if (cancelled) return;
-      if (r.ok) setRecord(r.data);
-      else setError(r.message);
+      if (!r.ok) setError(r.message);
+      else if ('hidden' in r.data) setHidden(true);
+      else setRecord(r.data);
     });
     return () => {
       cancelled = true;
@@ -144,6 +147,9 @@ export function TutorRecord({ tutorProfileId, hideObservations = false }: { tuto
     (i) => (filter === 'ALL' || i.kind === filter) && !(hideObservations && i.kind === 'OBSERVATION'),
   );
 
+  // Nothing for the tutor themself, and nothing until we know who is asking (owner decision 2026-12-17).
+  if (hidden || (!record && !error)) return null;
+
   return (
     <Card>
       <CardHeader>
@@ -152,7 +158,6 @@ export function TutorRecord({ tutorProfileId, hideObservations = false }: { tuto
       </CardHeader>
       <CardContent className="space-y-4">
         {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-        {!record && !error && <p className="text-sm text-slate-500">Loading the tutor record…</p>}
 
         {record && (
           <>

@@ -6,6 +6,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
+import { TutorComplaints } from '@/components/tutor/TutorComplaints';
 import { Sparkles, Check, User, Clock } from 'lucide-react';
 import { assignTutor, searchTutors, getTutorSuggestions } from '../actions';
 
@@ -204,6 +205,7 @@ export function AssignTutorModal({ isOpen, onClose, demo, onSuccess, session }: 
                         ))}
                       </div>
                     )}
+                    <div className="mt-1.5"><TutorComplaints tutorId={tutor.id} /></div>
                   </div>
                   <Button
                     size="sm"
@@ -257,6 +259,7 @@ export function AssignTutorModal({ isOpen, onClose, demo, onSuccess, session }: 
               <div>
                 <div className="text-sm font-medium text-slate-900">{selectedTutor.firstName} {selectedTutor.lastName}</div>
                 <div className="text-xs text-slate-500">{selectedTutor.email}</div>
+                <div className="mt-1.5"><TutorComplaints tutorId={selectedTutor.id} /></div>
               </div>
               <button
                 type="button"

@@ -1112,7 +1112,7 @@ export class MentoringWorkflowService {
         include: { comments: { orderBy: { createdAt: 'asc' } } },
       }),
       isMentorOrHead
-        ? this.prisma.mentoringEvent.findMany({ where: { activationId }, orderBy: { createdAt: 'desc' }, take: 200 })
+        ? this.prisma.mentoringEvent.findMany({ where: { activationId }, orderBy: { createdAt: 'desc' }, take: 200 }).then((list) => this.withoutComplaintsAbout(scope.userId, list))
         : Promise.resolve([]),
       activation.currentMentorUserId
         ? this.prisma.employee.findFirst({ where: { userId: activation.currentMentorUserId }, select: { firstName: true, lastName: true } })
@@ -1370,6 +1370,14 @@ export class MentoringWorkflowService {
     });
     if (!visible) throw new NotFoundException('Student not found');
     if (!scope.all && visible.currentMentorUserId !== scope.userId) throw new ForbiddenException('History is visible to the Mentor and the Mentoring Head');
-    return this.prisma.mentoringEvent.findMany({ where: { activationId }, orderBy: { createdAt: 'desc' }, take: 500 });
+    return this.withoutComplaintsAbout(scope.userId, await this.prisma.mentoringEvent.findMany({ where: { activationId }, orderBy: { createdAt: 'desc' }, take: 500 }));
+  }
+
+  /** A tutor who is also a Mentor must not learn from the history that someone complained about them (owner decision 2026-12-17). */
+  private async withoutComplaintsAbout<T extends { type: string; payload: unknown }>(userId: string, events: T[]): Promise<T[]> {
+    if (!events.some((e) => e.type.startsWith('MENTORING_COMPLAINT'))) return events;
+    const rows = await this.prisma.mentoringComplaint.findMany({ where: { tutorUserId: userId, raisedBy: { not: 'TUTOR' } }, select: { id: true } });
+    const about = new Set(rows.map((r) => r.id));
+    return events.filter((e) => !about.has((e.payload as { complaintId?: string } | null)?.complaintId ?? ''));
   }
 }

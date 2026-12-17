@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 import { addDays, isDateString } from '../tutor/tutor-calendar';
 
+import { notAboutWhere } from './complaint';
 import { withLegacyRows } from './handover-legacy';
 import { salesFieldsOf } from './handover-sales-live';
 import { MentoringAccessService, MentoringScope } from './mentoring-access.service';
@@ -180,7 +181,7 @@ export class MentoringStudentHubService {
       this.classes.range(scope, period.from, period.to, ids, {}, now),
       this.classes.range(scope, today, horizon, ids, {}, now),
       this.db.mentoringClassSession.groupBy({ by: ['activationId'], where: { activationId: { in: ids }, status: 'AWAITING_MENTOR_VERIFICATION' }, _count: { _all: true } }),
-      this.db.mentoringComplaint.groupBy({ by: ['activationId'], where: { activationId: { in: ids }, status: { in: [...OPEN_COMPLAINT] as never } }, _count: { _all: true } }),
+      this.db.mentoringComplaint.groupBy({ by: ['activationId'], where: { activationId: { in: ids }, status: { in: [...OPEN_COMPLAINT] as never }, ...notAboutWhere(scope.userId) }, _count: { _all: true } }),
       this.db.mentoringTask.groupBy({ by: ['activationId'], where: { activationId: { in: ids }, status: { in: [...OPEN_TASK] as never } }, _count: { _all: true } }),
       this.db.mentoringExam.findMany({ where: { activationId: { in: ids }, dateKey: { not: null }, conducted: null, date: { gte: this.asDate(today) } }, orderBy: [{ date: 'asc' }, { startMinute: 'asc' }], select: { activationId: true, date: true, startMinute: true, title: true } }),
       this.db.mentoringReviewMeeting.findMany({ where: { activationId: { in: ids }, status: 'SCHEDULED', scheduledFor: { gte: this.asDate(today) } }, orderBy: [{ scheduledFor: 'asc' }], select: { activationId: true, scheduledFor: true, scheduledStartMinute: true } }),
@@ -269,7 +270,7 @@ export class MentoringStudentHubService {
       this.classes.stored([a.id], { limit: 500 }, now),
       this.plans.get(a.id, scope).catch(() => null),
       Promise.resolve(null),
-      this.db.mentoringComplaint.count({ where: { activationId: a.id, status: { in: [...OPEN_COMPLAINT] as never } } }),
+      this.db.mentoringComplaint.count({ where: { activationId: a.id, status: { in: [...OPEN_COMPLAINT] as never }, ...notAboutWhere(scope.userId) } }),
       this.db.mentoringExam.count({ where: { activationId: a.id, dateKey: { not: null }, conducted: null, date: { gte: this.asDate(today) } } }),
       this.db.workflowHold.count({ where: { activationId: a.id, resolvedAt: null } }),
     ]);

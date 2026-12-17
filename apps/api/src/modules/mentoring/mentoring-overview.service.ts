@@ -3,6 +3,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 import { addDays, isDateString } from '../tutor/tutor-calendar';
 
+import { notAboutWhere } from './complaint';
 import { MentoringAccessService, MentoringScope } from './mentoring-access.service';
 import { ClassView, MentoringClassService } from './mentoring-class.service';
 import { MentoringDashboardService } from './mentoring-dashboard.service';
@@ -143,7 +144,7 @@ export class MentoringOverviewService {
     const b = await this.base(scope, f, now);
     const rows = await this.classRows(b);
     const waiting = await this.pendingVerification(b);
-    const open = await this.db.mentoringComplaint.findMany({ where: { status: { in: ['NEW', 'ACKNOWLEDGED', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_FOR_PARENT', 'WAITING_FOR_TUTOR', 'REOPENED'] } } });
+    const open = await this.db.mentoringComplaint.findMany({ where: { status: { in: ['NEW', 'ACKNOWLEDGED', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_FOR_PARENT', 'WAITING_FOR_TUTOR', 'REOPENED'] }, ...notAboutWhere(scope.userId) } });
     const mentorOf = new Map(b.activations.map((a) => [a.id, a.currentMentorUserId]));
     const mentorIds = [...new Set(b.activations.map((a) => a.currentMentorUserId).filter((u): u is string => !!u))];
     let list = mentorIds.map((id) => {

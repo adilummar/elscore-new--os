@@ -51,6 +51,12 @@ export const COMMUNICATION_LABELS: Record<Communication, string> = { INFORMED: '
 export const communicationLabelOf = (c: Communication, raisedBy: RaisedBy): string =>
   raisedBy === 'PARENT' ? COMMUNICATION_LABELS[c] : COMMUNICATION_LABELS[c].replace('parent', RAISED_BY_LABELS[raisedBy].toLowerCase());
 
+/**
+ * Leaves out complaints about the person asking. A tutor must not learn that a complaint about them exists, not even from a count
+ * (owner decision 2026-12-17). The null branch is needed: in SQL, "not me" does not match an empty tutor.
+ */
+export const notAboutWhere = (userId: string) => ({ OR: [{ tutorUserId: null }, { tutorUserId: { not: userId } }, { raisedBy: 'TUTOR' }] });
+
 export const ENTRY_KINDS = ['LOGGED', 'ACKNOWLEDGED', 'INTERNAL_REMARK', 'ACTION_TAKEN', 'PARENT_RESPONSE', 'PARENT_MESSAGE', 'STATUS_CHANGED', 'ASSIGNED', 'ESCALATED', 'RESOLVED', 'REOPENED'] as const;
 export type EntryKind = (typeof ENTRY_KINDS)[number];
 

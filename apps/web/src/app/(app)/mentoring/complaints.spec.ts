@@ -5,7 +5,7 @@ import {
   AckView, CATEGORY_CHOICES, categoriesFor, whoOf, COMMUNICATION_CHOICES, ComplaintDetail, ComplaintRow, ENTRY_LABELS, PRIORITY_CHOICES, SETTABLE_STATUS_CHOICES, SLA_CHOICES, STAGE_CHOICES, STATUS_CHOICES, ackText, complaintProblems, emptyComplaintDraft, emptyResolutionDraft,
   isoFromLocal, minutesText, payloadOfComplaint, payloadOfResolution, resolutionProblems,
 } from './complaint-view';
-import { ClockPanel, ComplaintCard, ComplaintDetailView, ComplaintForm, ParentView, ResolveForm, Timeline } from './students/[id]/ComplaintsPanel';
+import { ClockPanel, ComplaintCard, ComplaintDetailView, ComplaintForm, ResolveForm, Timeline } from './students/[id]/ComplaintsPanel';
 
 const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 const noop = () => undefined;
@@ -164,7 +164,11 @@ describe('the complaint detail', () => {
     const c = detail({ status: 'ACKNOWLEDGED', statusLabel: 'Acknowledged', actions: { canHandle: true, canAcknowledge: false, canRespond: true, canAssign: true, canSetStatus: true, canResolve: true, canReopen: false, reopenProblem: null } });
     const html = view(c);
     const t = text(html);
-    for (const part of ['Response to the parent', 'Send the response', 'What the parent said', 'Internal remark', 'Staff only. The parent never sees it.', 'Action taken', 'Change the status', 'Assign or escalate', 'This is an escalation', 'Resolve the complaint']) expect(t).toContain(part);
+    expect(t).not.toContain('Response to the parent'); // parents have no login, so there is nobody to answer here
+    expect(t).not.toContain('What the parent sees');
+    expect(text(view({ ...c, raisedBy: 'MENTOR' }))).toContain('Response to the mentor');
+    expect(text(view({ ...c, raisedBy: 'TUTOR' }))).not.toContain('Send the response');
+    for (const part of ['What the parent said', 'Internal remark', 'Staff only.', 'Action taken', 'Change the status', 'Assign or escalate', 'This is an escalation', 'Resolve the complaint']) expect(t).toContain(part);
     expect(t).not.toContain('Record the acknowledgement');
     for (const [, label] of SETTABLE_STATUS_CHOICES) expect(t).toContain(label);
   });
@@ -194,7 +198,7 @@ describe('the complaint detail', () => {
 
   it('shows someone who may not handle it no action at all, only the record', () => {
     const t = text(view(detail({ actions: { canHandle: false, canAcknowledge: false, canRespond: false, canAssign: false, canSetStatus: false, canResolve: false, canReopen: false, reopenProblem: null } })));
-    for (const part of ['Acknowledge the complaint', 'Add the remark', 'Staff only. The parent never sees it.', 'Assign or escalate', 'Resolve the complaint', 'Record the parent message']) expect(t).not.toContain(part);
+    for (const part of ['Acknowledge the complaint', 'Add the remark', 'Staff only.', 'Assign or escalate', 'Resolve the complaint', 'Record the parent message']) expect(t).not.toContain(part);
     expect(t).toContain('Everything recorded');
     expect(t).toContain('Staff only note'); // the record itself is still readable
   });
@@ -204,21 +208,13 @@ describe('the complaint detail', () => {
   });
 });
 
-describe('what the parent sees, and what only staff see', () => {
-  it('shows the parent only the entries meant for them, with the stage in their words, and says there is no login', () => {
-    const t = text(render(React.createElement(ParentView, { c: detail() })));
-    expect(t).toContain('Started');
-    expect(t).toContain('Complaint recorded: Tutor joins late');
-    expect(t).toContain('Parents have no login');
-    expect(t).not.toContain('Staff only note');
-  });
-
-  it('marks each entry in the staff timeline as internal or visible to the parent', () => {
+describe('the staff timeline', () => {
+  it('marks each entry in the staff timeline as internal or shared with the parent', () => {
     const html = render(React.createElement(Timeline, { entries: detail().entries }));
     expect(html).toContain('data-visibility="PARENT"');
     expect(html).toContain('data-visibility="INTERNAL"');
     const t = text(html);
-    expect(t).toContain('Parent can see');
+    expect(t).toContain('With the parent');
     expect(t).toContain('Internal');
     expect(t).toContain('Staff only note');
   });
@@ -232,7 +228,7 @@ describe('the words', () => {
   it('writes no dashes or emoji in its copy', () => {
     const all = [
       render(React.createElement(ComplaintCard, { c: row(), onOpen: noop })), render(React.createElement(ComplaintForm, { draft: emptyComplaintDraft(), onChange: noop, onSubmit: noop, onCancel: noop })),
-      render(React.createElement(ClockPanel, { c: detail() })), render(React.createElement(ParentView, { c: detail() })), render(React.createElement(ResolveForm, { busy: false, onSubmit: noop })),
+      render(React.createElement(ClockPanel, { c: detail() })), render(React.createElement(ResolveForm, { busy: false, onSubmit: noop })),
       render(React.createElement(ComplaintDetailView, { c: detail(), handlers: [], busy: false, error: null, call: noop, onClose: noop })),
       ...[...CATEGORY_CHOICES, ...PRIORITY_CHOICES, ...STATUS_CHOICES, ...COMMUNICATION_CHOICES, ...SLA_CHOICES, ...STAGE_CHOICES].map((c) => c[1]), ...Object.values(ENTRY_LABELS),
     ].map(text).join(' ');

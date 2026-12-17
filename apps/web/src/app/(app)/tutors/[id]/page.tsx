@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { useParams } from 'next/navigation';
 import { usePermissions } from '@/components/providers/AuthProvider';
+import { TutorComplaints } from '@/components/tutor/TutorComplaints';
 import { TutorRecord } from '@/components/tutor/TutorRecord';
 import { getTutorCalendar } from '../../mentoring/mentoring-client';
 import { TutorCalendar, TutorTimetable, addDays, mondayOf, todayIso } from './TutorTimetable';
@@ -56,6 +57,8 @@ export default function TutorTimetablePage() {
       <TutorTimetable calendar={calendar} selected={selected} mode={mode} loading={loading} error={error} onSelect={setSelected} onMode={setMode} />
       {/* Demo reviews, observations, Mentor feedback and complaints, for the CEO, HR and Mentors (owner decision 2026-12-11) */}
       {id && canReadRecord && <TutorRecord tutorProfileId={id} />}
+      {/* Demo staff see the complaints only (owner decision 2026-12-17) */}
+      {id && !canReadRecord && <TutorComplaints tutorId={id} />}
     </div>
   );
 }

@@ -10,6 +10,12 @@ const nameOf = (u: Person): string | null =>
 const studentName = (s: { firstName: string; lastName: string | null } | null | undefined): string | null =>
   s ? `${s.firstName} ${s.lastName ?? ''}`.trim() : null;
 
+/**
+ * The answer for the tutor themself, even one who also holds a staff role. It is the same whether or not anything is recorded, and the
+ * screens then draw nothing, so it does not give away that a complaint exists (owner decision 2026-12-17).
+ */
+const HIDDEN = { hidden: true } as const;
+
 export type TutorRecordItem =
   | { kind: 'DEMO_REVIEW'; id: string; at: Date; by: string | null; student: string | null; subjects: string[]; demoId: string; wentWell: string | null; needsImprovement: string | null }
   | { kind: 'OBSERVATION'; id: string; at: Date; by: string | null; positive: string | null; negative: string | null }
@@ -29,13 +35,14 @@ export type TutorRecordItem =
 export class TutorRecordService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getRecord(tutorProfileId: string) {
+  async getRecord(tutorProfileId: string, viewerUserId: string) {
     const profile = await this.prisma.tutorProfile.findUnique({
       where: { id: tutorProfileId },
       select: { id: true, tutorCode: true, employee: { select: { userId: true, firstName: true, lastName: true } } },
     });
     if (!profile) throw new NotFoundException('Tutor profile not found');
     const userId = profile.employee.userId;
+    if (userId === viewerUserId) return HIDDEN;
 
     const [demoReviews, observations, feedback, reviewNotes, complaints] = await Promise.all([
       this.prisma.demoFeedbackRecord.findMany({
@@ -139,6 +146,34 @@ export class TutorRecordService {
         openComplaints: aboutTutor.filter((c) => c.status !== 'RESOLVED').length,
       },
       items,
+    };
+  }
+
+  /**
+   * Only the complaints about a tutor (not those the tutor raised), for staff checking them. Found by tutor profile id or user id,
+   * because the demo screens know the tutor as a user.
+   */
+  async getComplaints(tutorId: string, viewerUserId: string) {
+    const profile = await this.prisma.tutorProfile.findFirst({
+      where: { OR: [{ id: tutorId }, { employee: { userId: tutorId } }] },
+      select: { employee: { select: { userId: true } } },
+    });
+    if (!profile) throw new NotFoundException('Tutor profile not found');
+    const userId = profile.employee.userId;
+    if (userId === viewerUserId) return HIDDEN;
+    const rows = await this.prisma.mentoringComplaint.findMany({
+      where: { tutorUserId: userId, raisedBy: { not: 'TUTOR' } },
+      include: { activation: { select: { student: { select: { firstName: true, lastName: true } } } } },
+      orderBy: { receivedAt: 'desc' },
+      take: 200,
+    });
+    return {
+      total: rows.length,
+      open: rows.filter((c) => c.status !== 'RESOLVED').length,
+      items: rows.map((c) => ({
+        id: c.id, at: c.receivedAt, student: studentName(c.activation.student), raisedBy: c.raisedBy, title: c.title, category: c.category,
+        priority: c.priority, status: c.status, description: c.description, resolution: c.resolutionRemarks,
+      })),
     };
   }
 

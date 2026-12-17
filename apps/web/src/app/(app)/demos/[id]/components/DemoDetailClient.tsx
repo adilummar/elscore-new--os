@@ -10,6 +10,7 @@ import { canRunDemoOperations, hasDemoStarted, isDemoCompanyWide, isSalesOnlyDem
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Button } from '@/components/ui/Button';
+import { TutorComplaints } from '@/components/tutor/TutorComplaints';
 import { Timeline } from '@/components/ui/Timeline';
 import { OperationalStageBadge } from '../../components/DemoList';
 import { StudentNotesView } from '@/components/StudentNotesView';
@@ -995,6 +996,14 @@ export function DemoDetailClient({
             ) : (
               <div className="text-slate-500 text-sm italic">
                 No primary tutor assigned yet.
+              </div>
+            )}
+            {/* Complaints about each tutor of this demo, for staff only (owner decision 2026-12-17) */}
+            {!salesView && (
+              <div className="mt-4 space-y-2 empty:hidden">
+                {[...new Map<string, any>([demo.tutor, ...sessions.map((s: any) => s.tutorAssignments?.[0]?.tutor)].filter((t: any) => t?.id).map((t: any) => [t.id, t])).values()].map((t: any) => (
+                  <TutorComplaints key={t.id} tutorId={t.id} name={`${t.firstName || t.employee?.firstName || ''} ${t.lastName || t.employee?.lastName || ''}`.trim() || undefined} />
+                ))}
               </div>
             )}
           </div>
