@@ -213,7 +213,18 @@ export function DemoDetailClient({
 
   if (!demo) return null;
 
-  const currentStage = demo.operationalStage || 'VALID_DEMO';
+  // A reschedule clears "link shared" and "parent confirmed" and stores the stage RESCHEDULED, which is not a step of its own.
+  // The page carries on from the step the demo is back at: no tutor yet, class plan, or tutor kept (share the link again).
+  const storedStage = demo.operationalStage || 'VALID_DEMO';
+  const isRescheduledStage = storedStage === 'RESCHEDULED';
+  const bookingSessions: any[] = demo.booking?.sessions || [];
+  const hasTutorNow = bookingSessions.length > 0
+    ? bookingSessions.every((s: any) => (s.tutorAssignments?.length ?? 0) > 0)
+    : Boolean(demo.tutor || demo.tutorId);
+  const hasClassPlan = (demo.preparationNotes || '').trim().length >= 15;
+  const currentStage = isRescheduledStage
+    ? (hasTutorNow ? 'TUTOR_ASSIGNED' : hasClassPlan ? 'PREPARATION' : 'VALID_DEMO')
+    : storedStage;
   const isTerminal = ['COMPLETED', 'CANCELLED'].includes(demo.status) || currentStage === 'COMPLETED' || currentStage === 'CANCELLED';
   const isNoShow = demo.status === 'NO_SHOW' || currentStage === 'NOT_SHOW';
 
@@ -357,7 +368,7 @@ export function DemoDetailClient({
             {currentStage === 'TUTOR_ASSIGNED' && canOperate && (
               <Button onClick={() => setModalState('meetingLink')} className="bg-indigo-600 hover:bg-indigo-700 text-white gap-1.5">
                 <Link2 className="w-4 h-4" />
-                <span>Add Meeting Link</span>
+                <span>{isRescheduledStage && demo.meetingLink ? 'Share link for the new time' : 'Add Meeting Link'}</span>
               </Button>
             )}
 
@@ -496,7 +507,14 @@ export function DemoDetailClient({
           {demo.isRescheduled && currentStage !== 'NOT_SHOW' && (
             <div className="mt-3 p-3 rounded-lg bg-orange-50 border border-orange-200 text-orange-800 text-xs flex items-center gap-2">
               <RotateCcw className="w-4 h-4 text-orange-600 shrink-0" />
-              <span><strong>Rescheduled Demo:</strong> This booking has been rescheduled. Previous session records are preserved in audit history.</span>
+              <span>
+                <strong>Rescheduled Demo:</strong> This booking has been rescheduled. Previous session records are preserved in audit history.
+                {isRescheduledStage && (
+                  hasTutorNow
+                    ? ' Next: share the meeting link for the new time, then confirm the parent again.'
+                    : ' Next: assign a tutor for the new time.'
+                )}
+              </span>
             </div>
           )}
         </div>

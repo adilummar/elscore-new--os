@@ -1054,7 +1054,8 @@ describe('Demo Operations Workflow Specification & Stage Lifecycle Tests', () =>
           parentConfirmedByUserId: null,
           confirmationNotes: null,
           confirmationChannel: null,
-          status: DemoBookingStatus.SCHEDULED,
+          // The demo keeps its tutor, so the booking stays Assigned (2026-12-17).
+          status: DemoBookingStatus.ASSIGNED,
         }),
       });
 

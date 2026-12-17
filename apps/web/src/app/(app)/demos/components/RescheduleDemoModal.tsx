@@ -62,9 +62,15 @@ export function RescheduleDemoModal({ isOpen, onClose, demo, onSuccess }: Resche
       return;
     }
 
+    const dateObj = new Date(businessLocalInputToIso(`${date}T${startTime}`));
+    // The server refuses a time that has already passed; say so before sending.
+    if (Number.isNaN(dateObj.getTime()) || dateObj.getTime() < Date.now()) {
+      alert('This time has already passed. Choose a later time for the demo.');
+      return;
+    }
+
     setIsLoading(true);
     try {
-      const dateObj = new Date(businessLocalInputToIso(`${date}T${startTime}`));
       const res = await rescheduleDemo(demo.id, {
         scheduledAt: dateObj.toISOString(),
         durationMinutes: duration,
