@@ -141,6 +141,13 @@ export function DemoDetailClient({
   >('none');
   // The subject session whose tutor is being assigned or changed; null means the whole demo.
   const [tutorSession, setTutorSession] = React.useState<any | null>(null);
+  // Read the clock in the browser only, so the server and browser render the same page first.
+  const [nowMs, setNowMs] = React.useState<number | null>(null);
+  React.useEffect(() => {
+    setNowMs(Date.now());
+    const timer = setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const loadDemo = React.useCallback(async () => {
     setIsLoading(true);
@@ -843,6 +850,14 @@ export function DemoDetailClient({
                   const tutorName = assignedTutor 
                     ? `${assignedTutor.firstName || assignedTutor.employee?.firstName || ''} ${assignedTutor.lastName || assignedTutor.employee?.lastName || ''}`.trim() || assignedTutor.email
                     : 'Unassigned';
+                  // A session still open (not completed, cancelled or no-show) whose end time has gone by.
+                  const sessionEndMs = session.scheduledEnd
+                    ? new Date(session.scheduledEnd).getTime()
+                    : session.scheduledStart
+                      ? new Date(session.scheduledStart).getTime() + (session.durationMinutes || 0) * 60000
+                      : NaN;
+                  const sessionOpen = !['COMPLETED', 'CANCELLED', 'NO_SHOW'].includes(session.status);
+                  const timePassed = sessionOpen && nowMs !== null && Number.isFinite(sessionEndMs) && sessionEndMs < nowMs;
 
                   return (
                     <div 
@@ -878,7 +893,16 @@ export function DemoDetailClient({
                           <span className="w-1.5 h-1.5 rounded-full bg-current" aria-hidden="true" />
                           {statusLabel(session.status)}
                         </span>
-                        {canAssign && !isTerminal && !isNoShow && !['COMPLETED', 'CANCELLED', 'NO_SHOW'].includes(session.status) && (
+                        {timePassed && (
+                          <span
+                            className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-full border bg-rose-50 text-rose-700 border-rose-200"
+                            title="This session's time has passed. Complete it, mark a no-show, or reschedule the demo."
+                          >
+                            <AlertTriangle className="w-3 h-3" aria-hidden="true" />
+                            Time passed
+                          </span>
+                        )}
+                        {canAssign && !isTerminal && !isNoShow && sessionOpen && !timePassed && (
                           <Button
                             size="sm"
                             variant="outline"
