@@ -47,6 +47,53 @@ function formatTime(dateStr: string) {
   return fmtTime(dateStr);
 }
 
+type NextStepTone = 'todo' | 'waiting' | 'ready' | 'done' | 'alert';
+
+const NEXT_STEP_TONE: Record<NextStepTone, string> = {
+  todo: 'font-medium text-slate-800',
+  waiting: 'text-amber-700',
+  ready: 'text-teal-700',
+  done: 'text-slate-400',
+  alert: 'font-medium text-rose-700',
+};
+
+/**
+ * What happens next for a demo, in words, for the list. The list only says it; the buttons for it are on the demo page.
+ * "Overdue" marks an open demo whose start time has passed while it still waits for a step before the class.
+ */
+export function nextStepFor(
+  demo: { status?: string; scheduledAt?: string | null },
+  stage: string,
+  hasTutor: boolean,
+  nowMs: number | null,
+): { text: string; tone: NextStepTone; overdue: boolean } {
+  if (demo.status === 'CANCELLED' || stage === 'CANCELLED') return { text: 'Cancelled', tone: 'done', overdue: false };
+  if (demo.status === 'COMPLETED' || stage === 'COMPLETED') return { text: 'Done: evaluation on the demo page', tone: 'done', overdue: false };
+  if (demo.status === 'NO_SHOW' || stage === 'NOT_SHOW') return { text: 'Student did not join: reschedule', tone: 'alert', overdue: false };
+
+  const started = nowMs !== null && Boolean(demo.scheduledAt) && new Date(demo.scheduledAt as string).getTime() <= nowMs;
+  const before = (text: string, tone: NextStepTone) => ({ text, tone, overdue: started });
+
+  switch (stage) {
+    case 'VALID_DEMO':
+      return before('Add the class preparation', 'todo');
+    case 'PREPARATION':
+      return before('Assign a tutor', 'todo');
+    case 'RESCHEDULED':
+      return hasTutor ? before('Share the link for the new time', 'todo') : before('Assign a tutor for the new time', 'todo');
+    case 'TUTOR_ASSIGNED':
+      return before('Add the meeting link', 'todo');
+    case 'LINK_SHARED':
+      return before('Waiting for Sales to confirm the parent', 'waiting');
+    case 'PARENT_CONFIRMATION':
+      return started
+        ? { text: 'Class time passed: complete or mark no-show', tone: 'alert', overdue: false }
+        : { text: 'Ready: class at the booked time', tone: 'ready', overdue: false };
+    default:
+      return before('Open the demo', 'todo');
+  }
+}
+
 export function OperationalStageBadge({ stage, isRescheduled }: { stage?: string; isRescheduled?: boolean }) {
   const stageConfig: Record<string, { label: string; className: string }> = {
     VALID_DEMO: { label: 'Valid Demo', className: 'bg-blue-50 text-blue-700 border-blue-200' },
@@ -106,6 +153,14 @@ export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
   const [modalState, setModalState] = React.useState<
     'none' | 'reschedule' | 'edit' | 'complete' | 'assign' | 'cancel' | 'noshow' | 'preparation' | 'meetingLink' | 'parentConfirm' | 'reassignCoord' | 'whatsappPreview'
   >('none');
+
+  // Read the clock in the browser only, so the server and browser render the same list first.
+  const [nowMs, setNowMs] = React.useState<number | null>(null);
+  React.useEffect(() => {
+    setNowMs(Date.now());
+    const timer = setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const loadDemos = React.useCallback(async () => {
     setIsLoading(true);
@@ -193,7 +248,7 @@ export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
               <th className="px-6 py-3.5 font-medium">Operational Stage</th>
               <th className="px-6 py-3.5 font-medium">Coordinator</th>
               <th className="px-6 py-3.5 font-medium">Tutor</th>
-              <th className="px-6 py-3.5 font-medium text-right">Actions</th>
+              <th className="px-6 py-3.5 font-medium text-right">Next step</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white">
@@ -217,13 +272,6 @@ export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
                 ? `${tutor.firstName} ${tutor.lastName || ''}`.trim()
                 : tutor?.email || null;
 
-              const lead = demo.lead || demo.booking?.lead || demo.student?.lead;
-              const leadOwnerId = lead?.assignedToUserId;
-              const bookerId = demo.bookedByUserId || demo.booking?.bookedByUserId;
-              const isLeadOwner = Boolean(currentUserId && leadOwnerId && currentUserId === leadOwnerId);
-              const isBooker = Boolean(!leadOwnerId && currentUserId && bookerId && currentUserId === bookerId);
-              const canSalesOutreach = Boolean(isLeadOwner || isBooker || canManageSales);
-              const canOperate = canRunDemoOperations(demoCompanyWide, coordinator?.id || demo.coordinatorId || demo.booking?.coordinatorId, currentUserId);
 
               return (
                 <tr key={demo.id} className="hover:bg-slate-50/60 transition-colors">
@@ -318,144 +366,23 @@ export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
                     )}
                   </td>
 
-                  {/* Stage-Driven Actions */}
-                  <td className="px-6 py-4 text-right whitespace-nowrap">
-                    <div className="flex items-center justify-end gap-2 text-xs">
-                      {/* Contextual primary action based on stage */}
-                      {stage === 'VALID_DEMO' && canOperate && (
-                        <button
-                          onClick={() => { setActiveDemo(demo); setModalState('preparation'); }}
-                          className="px-2.5 py-1 rounded-md bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 font-medium flex items-center gap-1"
-                        >
-                          <BookOpen className="w-3 h-3" />
-                          <span>Add Prep</span>
-                        </button>
-                      )}
-
-                      {stage === 'PREPARATION' && canAssign && (
-                        <button
-                          onClick={() => { setActiveDemo(demo); setModalState('assign'); }}
-                          className="px-2.5 py-1 rounded-md bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100 font-medium flex items-center gap-1"
-                        >
-                          <span>Assign Tutor</span>
-                        </button>
-                      )}
-
-                      {stage === 'TUTOR_ASSIGNED' && canOperate && (
-                        <button
-                          onClick={() => { setActiveDemo(demo); setModalState('meetingLink'); }}
-                          className="px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 font-medium flex items-center gap-1"
-                        >
-                          <Link2 className="w-3 h-3" />
-                          <span>Add Link</span>
-                        </button>
-                      )}
-
-                      {stage === 'LINK_SHARED' && (
-                        <>
-                          {canSalesOutreach && (
-                            <>
-                              <button
-                                onClick={() => { setActiveDemo(demo); setModalState('whatsappPreview'); }}
-                                className="px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 font-medium flex items-center gap-1"
-                                title="Open WhatsApp message preview"
-                              >
-                                <Share2 className="w-3 h-3" />
-                                <span>WhatsApp</span>
-                              </button>
-                              <button
-                                onClick={() => { setActiveDemo(demo); setModalState('parentConfirm'); }}
-                                className="px-2.5 py-1 rounded-md bg-teal-50 text-teal-700 border border-teal-200 hover:bg-teal-100 font-medium flex items-center gap-1"
-                              >
-                                <CheckCircle className="w-3 h-3" />
-                                <span>Confirm</span>
-                              </button>
-                            </>
-                          )}
-                          {canRecordMeetingLink && canOperate && (
-                            <button
-                              onClick={() => { setActiveDemo(demo); setModalState('meetingLink'); }}
-                              className="px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 font-medium flex items-center gap-1"
-                              title="Update meeting link"
-                            >
-                              <Link2 className="w-3 h-3" />
-                              <span>Update Link</span>
-                            </button>
-                          )}
-                        </>
-                      )}
-
-                      {stage === 'PARENT_CONFIRMATION' && (
-                        <>
-                          {canComplete && hasDemoStarted(demo.scheduledAt) && (
-                            <button
-                              onClick={() => { setActiveDemo(demo); setModalState('complete'); }}
-                              className="px-2.5 py-1 rounded-md bg-emerald-600 text-white hover:bg-emerald-700 font-medium shadow-sm"
-                            >
-                              Complete
-                            </button>
-                          )}
-                          {canMarkExceptions && hasDemoStarted(demo.scheduledAt) && (
-                            <button
-                              onClick={() => { setActiveDemo(demo); setModalState('noshow'); }}
-                              className="px-2 py-1 rounded-md bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100"
-                            >
-                              No-Show
-                            </button>
-                          )}
-                        </>
-                      )}
-
-                      {stage === 'COMPLETED' && canComplete && (
-                        <button
-                          onClick={() => { setActiveDemo(demo); setModalState('complete'); }}
-                          className="px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 font-medium text-xs flex items-center gap-1 shadow-2xs"
-                        >
-                          <Award className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Evaluation</span>
-                        </button>
-                      )}
-
-                      {/* No-Show Recovery Reschedule Action */}
-                      {isNoShow && canReschedule && (
-                        <button
-                          onClick={() => { setActiveDemo(demo); setModalState('reschedule'); }}
-                          className="px-2.5 py-1 rounded-md bg-orange-50 text-orange-700 border border-orange-200 hover:bg-orange-100 font-medium flex items-center gap-1"
-                        >
-                          <RotateCcw className="w-3 h-3" />
-                          <span>Reschedule</span>
-                        </button>
-                      )}
-
-                      {/* General actions for non-terminal demos */}
-                      {!isTerminal && !isNoShow && (
-                        <>
-                          {canReschedule && (
-                            <button
-                              onClick={() => { setActiveDemo(demo); setModalState('reschedule'); }}
-                              className="text-slate-600 hover:text-slate-900"
-                              title="Reschedule demo"
-                            >
-                              Reschedule
-                            </button>
-                          )}
-                          {canCancel && (
-                            <button
-                              onClick={() => { setActiveDemo(demo); setModalState('cancel'); }}
-                              className="text-rose-600 hover:text-rose-800"
-                              title="Cancel demo"
-                            >
-                              Cancel
-                            </button>
-                          )}
-                        </>
-                      )}
-
-                      <Link 
-                        href={`/demos/${demo.id}`} 
-                        className="text-blue-600 hover:text-blue-800 font-medium hover:underline inline-flex items-center gap-0.5 ml-1"
+                  {/* Next step: what happens next for this demo, in words. Actions live on the demo page. */}
+                  <td className="px-6 py-4">
+                    <div className="flex items-center justify-end gap-3 text-xs">
+                      {(() => {
+                        const next = nextStepFor(demo, stage, Boolean(tutorName), nowMs);
+                        return (
+                          <span className={`text-right ${NEXT_STEP_TONE[next.tone]}`}>
+                            {next.overdue && <span className="mr-1 font-semibold text-rose-700">Overdue ·</span>}
+                            {next.text}
+                          </span>
+                        );
+                      })()}
+                      <Link
+                        href={`/demos/${demo.id}`}
+                        className="text-blue-600 hover:text-blue-800 font-medium hover:underline shrink-0"
                       >
-                        <span>View</span>
+                        View
                       </Link>
                     </div>
                   </td>
