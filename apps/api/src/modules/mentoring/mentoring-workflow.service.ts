@@ -3,9 +3,14 @@ import { ChecklistItemState, MentoringStageStatus, Prisma } from '@prisma/client
 
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 
+import { ChecklistSummary, canBeUnavailable, isMeaningfulReason, summarizeChecklist } from './checklist-groups';
+import { LANGUAGE_KEY, TEACHING_LANGUAGE_KEY, withLegacyRows, withLegacyValues } from './handover-legacy';
+import { salesFieldsOf } from './handover-sales-live';
+import { wouldExceed } from './mentor-capacity';
 import { MentoringAccessService, MentoringScope } from './mentoring-access.service';
 import { MentoringAllocationService } from './mentoring-allocation.service';
-import { MEETING_OPEN_STATUSES, assertMeetingStarted, assertWorkable, loadLockedActivation } from './mentoring-guards';
+import { MentoringCapacityService } from './mentoring-capacity.service';
+import { MEETING_OPEN_STATUSES, SUBJECT_RUNNING_MESSAGE, assertMeetingStarted, assertSubjectsOpen, assertWorkable, loadLockedActivation, runningSubjectIds } from './mentoring-guards';
 import {
   HANDOVER_FIELDS,
   HANDOVER_FIELD_LABELS,
@@ -15,14 +20,9 @@ import {
   stableJson,
   validateHandoverFieldValue,
 } from './mentoring-handover-fields';
-import { ChecklistSummary, canBeUnavailable, isMeaningfulReason, summarizeChecklist } from './checklist-groups';
-import { LANGUAGE_KEY, TEACHING_LANGUAGE_KEY, withLegacyRows, withLegacyValues } from './handover-legacy';
-import { salesFieldsOf } from './handover-sales-live';
 import { MentoringHistoryService } from './mentoring-history.service';
 import { ensureChecklistRows, ensureStageRows, openStage, unresolvedMandatoryItems } from './mentoring-stage.helpers';
 import { MentoringTutorService } from './mentoring-tutor.service';
-import { MentoringCapacityService } from './mentoring-capacity.service';
-import { wouldExceed } from './mentor-capacity';
 import { LEGACY_STAGE1_ITEMS, TOTAL_STAGES, getChecklistDefinition, getStageDefinition, STAGES } from './mentoring.constants';
 import { isSectionId, reconcileSectionVerifications, sectionStates, setSectionVerification as setSectionVerificationInTx } from './section-verification';
 import { DEFAULT_SESSION_MINUTES, FREQUENCIES, Frequency, Reference, ScheduleReferences, ScheduleValue, agreedHours, agreedHoursProblem, isScheduleValue } from './subject-schedule';
@@ -335,8 +335,11 @@ export class MentoringWorkflowService {
       if (perms && fieldKey === 'timetable.schedule') MentoringAllocationService.assertCanManageSubjects(activation, userId, perms);
       else if (perms && !perms.has('mentoring.stage.work')) throw new ForbiddenException('Only the Mentor assigned to this student can do this');
       else this.assertMentor(activation, userId);
-      this.assertWorkable(activation);
-      this.assertMeetingStarted(activation);
+      if (fieldKey === 'timetable.schedule') assertSubjectsOpen(activation);
+      else {
+        this.assertWorkable(activation);
+        this.assertMeetingStarted(activation);
+      }
       return this.saveHandoverField(tx, activation, definition, fieldKey, rawValue, userId, basedOn);
     });
   }
@@ -360,8 +363,7 @@ export class MentoringWorkflowService {
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const activation = await this.loadLocked(tx, activationId);
       MentoringAllocationService.assertCanManageSubjects(activation, userId, perms);
-      this.assertWorkable(activation);
-      this.assertMeetingStarted(activation);
+      assertSubjectsOpen(activation);
 
       const student = await tx.student.findUnique({ where: { id: activation.studentId }, select: { id: true, gradeId: true, curriculumId: true } });
       if (!student) throw new NotFoundException('Student not found');
@@ -408,7 +410,7 @@ export class MentoringWorkflowService {
       await this.history.record(tx, {
         activationId, type: 'MENTORING_SUBJECT_ADDED', actorUserId: userId,
         payload: { requirementId: requirement.id, subjectId, subjectName: subject.name, monthlyHours, hoursPeriod },
-      } as never);
+      });
       const reset = await reconcileSectionVerifications(tx, activationId, userId);
       return { requirementId: requirement.id, subjectName: subject.name, monthlyHours, sectionsReset: reset };
     });
@@ -428,11 +430,11 @@ export class MentoringWorkflowService {
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const activation = await this.loadLocked(tx, activationId);
       MentoringAllocationService.assertCanManageSubjects(activation, userId, perms);
-      this.assertWorkable(activation);
-      this.assertMeetingStarted(activation);
+      assertSubjectsOpen(activation);
 
       const requirement = await tx.requirement.findFirst({ where: { studentId: activation.studentId, subjectId, removedAt: null }, include: { subject: { select: { name: true } } } });
       if (!requirement) throw new NotFoundException('This subject is not one of the student\'s subjects.');
+      if ((await runningSubjectIds(tx, activation)).has(subjectId)) throw new ConflictException(`${requirement.subject?.name ?? 'This subject'} ${SUBJECT_RUNNING_MESSAGE}`);
       await tx.requirement.update({ where: { id: requirement.id }, data: { removedAt: new Date(), removedByUserId: userId, removedReason: reason } });
 
       // The subject leaves the saved schedule. The rest of the schedule is unchanged, so it is written as it is, without re-validation.
@@ -453,7 +455,7 @@ export class MentoringWorkflowService {
       await this.history.record(tx, {
         activationId, type: 'MENTORING_SUBJECT_REMOVED', actorUserId: userId, reason,
         payload: { requirementId: requirement.id, subjectId, subjectName: requirement.subject?.name ?? null, monthlyHours: requirement.monthlyHours?.toString() ?? null },
-      } as never);
+      });
       const reset = await reconcileSectionVerifications(tx, activationId, userId);
       return { requirementId: requirement.id, subjectName: requirement.subject?.name ?? '', sectionsReset: reset };
     });
@@ -466,7 +468,7 @@ export class MentoringWorkflowService {
    */
   private async saveHandoverField(
     tx: PrismaTxClient,
-    activation: { id: string; handoverId: string },
+    activation: { id: string; handoverId: string; activatedAt?: Date | null },
     definition: NonNullable<ReturnType<typeof getHandoverField>>,
     fieldKey: string,
     rawValue: unknown,
@@ -507,6 +509,7 @@ export class MentoringWorkflowService {
       return { fieldKey, value, changed: false as const };
     }
     if (definition.type === 'SCHEDULE') {
+      await this.assertRunningSubjectsKept(tx, activation, previous, value as ScheduleValue);
       const owner = await tx.mentoringActivation.findUniqueOrThrow({ where: { id: activationId }, select: { studentId: true } });
       await this.assertWithinAgreedHours(tx, owner.studentId, previous, value as ScheduleValue);
     }
@@ -624,6 +627,16 @@ export class MentoringWorkflowService {
     for (const s of changed) {
       const problem = agreedHoursProblem(s, agreedHours(requirements.filter((r) => r.subjectId === s.subjectId)));
       if (problem) throw new BadRequestException(problem);
+    }
+  }
+
+  /** An activated student's subjects whose classes have started keep their schedule; new subjects are set up beside them. */
+  private async assertRunningSubjectsKept(tx: PrismaTxClient, activation: { id: string; activatedAt?: Date | null }, previous: unknown, value: ScheduleValue) {
+    const running = await runningSubjectIds(tx, activation);
+    for (const before of isScheduleValue(previous) ? previous.subjects : []) {
+      if (!running.has(before.subjectId)) continue;
+      const after = value.subjects.find((s) => s.subjectId === before.subjectId);
+      if (!after || stableJson(after) !== stableJson(before)) throw new ConflictException(`${before.subjectName} ${SUBJECT_RUNNING_MESSAGE}`);
     }
   }
 
@@ -823,7 +836,7 @@ export class MentoringWorkflowService {
       if (activation.status !== 'ACTIVATION_ON_HOLD' && activation.status !== 'ACTIVATION_BLOCKED') {
         throw new ConflictException('This workflow is not on hold');
       }
-      const hold = await tx.workflowHold.findFirst({ where: { activationId, resolvedAt: null }, orderBy: { createdAt: 'desc' } });
+      const hold = await tx.workflowHold.findFirst({ where: { activationId, resolvedAt: null, kind: { in: ['HOLD', 'BLOCK'] } }, orderBy: { createdAt: 'desc' } });
       if (!hold) throw new ConflictException('No open pause or blocker found');
 
       await tx.workflowHold.update({
@@ -974,6 +987,7 @@ export class MentoringWorkflowService {
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const activation = await this.loadLocked(tx, activationId);
       if (activation.status === 'ACTIVATED' || activation.status === 'CANCELLED') throw new ConflictException('This activation is already closed');
+      if (activation.status === 'STUDENT_PAUSED' || activation.status === 'STUDENT_STOPPED') throw new ConflictException('Restart the student before cancelling the activation.');
 
       await tx.mentorAssignment.updateMany({ where: { activationId, currentKey: activationId }, data: { currentKey: null, endedAt: new Date() } });
       await tx.mentoringTask.updateMany({
@@ -1332,7 +1346,7 @@ export class MentoringWorkflowService {
           }),
         };
       }),
-      openHold: activation.holds.find((h) => !h.resolvedAt) ?? null,
+      openHold: activation.holds.find((h) => !h.resolvedAt && (h.kind === 'HOLD' || h.kind === 'BLOCK')) ?? null,
       holds: activation.holds,
       approvals: activation.approvals,
       tasks,
@@ -1353,8 +1367,10 @@ export class MentoringWorkflowService {
           manageTasks: scope.perms.has('mentoring.task.create') || scope.perms.has('mentoring.task.verify'),
         },
         canEditHandover: activation.currentMentorUserId === scope.userId && activation.status === 'ACTIVATION_IN_PROGRESS' && meetingStarted,
-        // Adding subjects, setting the subject schedule and choosing tutors: the assigned Mentor, or the Mentoring Head, while the meeting is open.
-        canManageSubjects: activation.status === 'ACTIVATION_IN_PROGRESS' && meetingStarted && ((activation.currentMentorUserId === scope.userId && scope.perms.has('mentoring.stage.work')) || (scope.perms.has('mentoring.student.read-all') && scope.perms.has('mentoring.allocation.manage'))),
+        // Adding subjects, setting the subject schedule and choosing tutors: the assigned Mentor, or the Mentoring Head, while the meeting is open and once the student is Active.
+        canManageSubjects: (activation.status === 'ACTIVATED' || (activation.status === 'ACTIVATION_IN_PROGRESS' && meetingStarted)) && ((activation.currentMentorUserId === scope.userId && scope.perms.has('mentoring.stage.work')) || (scope.perms.has('mentoring.student.read-all') && scope.perms.has('mentoring.allocation.manage'))),
+        /** Subjects of an Active student whose classes have started: shown, but not changed here. */
+        lockedSubjectIds: [...(await runningSubjectIds(this.prisma, activation))],
         // The subject's Meet link is also kept up once the student is Active, because that is when the classes run.
         canEditMeetLink: activation.currentMentorUserId === scope.userId && scope.perms.has('mentoring.stage.work') && (activation.status === 'ACTIVATION_IN_PROGRESS' || activation.status === 'ACTIVATED'),
         // Changing a tutor's working hours is for HR and the tutor, under the existing tutor profile permissions.

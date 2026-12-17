@@ -234,7 +234,7 @@ describe('the lifecycle-aware cards', () => {
     let ws = await w.hub.workspace('act-A', mentor, NOW);
     expect(ws.cards).toMatchObject({ openComplaints: 1, upcomingExams: 1, pendingWorkflow: false });
     expect(ws.cards.nextClass).toMatchObject({ date: MON });
-    w.db.seed('workflowHold', { activationId: 'act-A', resolvedAt: null });
+    w.db.seed('workflowHold', { activationId: 'act-A', kind: 'HOLD', resolvedAt: null });
     ws = await w.hub.workspace('act-A', mentor, NOW);
     expect(ws.cards.pendingWorkflow).toBe(true);
   });

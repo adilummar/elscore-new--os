@@ -20,6 +20,7 @@ describe('Mentoring route permissions', () => {
     [W, 'updateItem', 'mentoring.stage.work'],
     [W, 'verifyStage', 'mentoring.stage.verify'],
     [W, 'authorizeException', 'mentoring.exception.authorize'],
+    [W, 'changeStudentStatus', 'mentoring.workflow.pause'],
     [W, 'pause', 'mentoring.workflow.pause'],
     [W, 'block', 'mentoring.workflow.pause'],
     [W, 'resume', 'mentoring.workflow.pause'],

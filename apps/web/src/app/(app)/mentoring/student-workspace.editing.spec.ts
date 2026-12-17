@@ -412,7 +412,7 @@ describe('management controls follow permissions, not visibility', () => {
   const hold = { id: 'h1', kind: 'HOLD', reason: 'Parent travelling', pendingAction: 'Wait', followUpAt: '2026-11-20T09:00:00Z', createdAt: '2026-11-02T09:00:00Z' };
   const renderPanel = (ws: any, initialPanel: 'checklist' | 'tasks') =>
     renderToStaticMarkup(React.createElement(StudentWorkspaceClient, { activationId: 'a1', initialWorkspace: ws, initialPanel }));
-  const MANAGEMENT = ['Pause', 'Report blocker', 'Cancel activation', 'Authorise exception'];
+  const MANAGEMENT = ['Put on hold', 'Report blocker', 'Cancel activation', 'Authorise exception'];
 
   it.each([['the CEO', CEO], ['a CO_FOUNDER', COFOUNDER], ['a Demo Counselor', COUNSELOR], ['a response without capability flags', OLD_API]])('%s sees no management button', (_label, viewer) => {
     const html = render(workspace(viewer));
@@ -431,7 +431,7 @@ describe('management controls follow permissions, not visibility', () => {
 
   it('the Mentoring Head keeps every control the Head had: pause, blocker, cancel, exceptions, resume, tasks and final approval', () => {
     const html = render(workspace(HEAD));
-    for (const label of ['Pause', 'Report blocker', 'Cancel activation', 'Authorise exception']) expect(count(html, `>${label}<`)).toBeGreaterThan(0);
+    for (const label of ['Put on hold', 'Report blocker', 'Cancel activation', 'Authorise exception']) expect(count(html, `>${label}<`)).toBeGreaterThan(0);
     expect(count(renderPanel(workspace(HEAD), 'tasks'), 'New task for a Demo Counselor')).toBe(1);
     const paused = render(workspace(HEAD, { activation: { id: 'a1', status: 'ACTIVATION_ON_HOLD', currentStage: 2, currentMentorUserId: 'mentor-1', currentMentorName: 'Mina Mentor' }, openHold: hold }));
     expect(text(paused)).toContain('Resume exactly where it stopped');
@@ -441,7 +441,7 @@ describe('management controls follow permissions, not visibility', () => {
 
   it('the assigned Mentor can pause, report a blocker and create tasks, but cannot cancel, authorise exceptions or approve', () => {
     const html = render(workspace(MENTOR));
-    expect(count(html, '>Pause<')).toBe(1);
+    expect(count(html, '>Put on hold<')).toBe(1);
     expect(count(html, '>Report blocker<')).toBe(1);
     expect(count(html, '>Cancel activation<')).toBe(0);
     expect(count(html, '>Authorise exception<')).toBe(0);

@@ -8,6 +8,8 @@ export const ACTIVATION_LABELS: Record<string, string> = {
   ACTIVATION_BLOCKED: 'Blocked',
   PENDING_FINAL_APPROVAL: 'Pending final approval',
   ACTIVATED: 'Activated',
+  STUDENT_PAUSED: 'Paused',
+  STUDENT_STOPPED: 'Stopped',
   CANCELLED: 'Cancelled',
 };
 
@@ -35,6 +37,7 @@ export function statusVariant(status: string): BadgeVariant {
     case 'COMPLETED':
     case 'VERIFIED':
       return 'success';
+    case 'STUDENT_PAUSED':
     case 'ACTIVATION_ON_HOLD':
     case 'ON_HOLD':
     case 'PENDING_REVIEW':
@@ -43,6 +46,7 @@ export function statusVariant(status: string): BadgeVariant {
     case 'SUBMITTED':
     case 'AWAITING_ALLOCATION':
       return 'warning';
+    case 'STUDENT_STOPPED':
     case 'ACTIVATION_BLOCKED':
     case 'BLOCKED':
     case 'CANCELLED':
@@ -91,6 +95,9 @@ export const EVENT_TYPE_LABELS: Record<string, string> = {
   MENTORING_TUTOR_ASSIGNED: 'Tutor assigned',
   MENTORING_TUTOR_REASSIGNED: 'Tutor changed',
   MENTORING_TUTOR_REMOVED: 'Tutor removed',
+  MENTORING_SUBJECT_ADDED: 'Subject added',
+  MENTORING_SUBJECT_HOURS_CHANGED: 'Subject hours changed',
+  STUDENT_RESTARTED: 'Student restarted',
   MENTORING_SUBJECT_REMOVED: 'Subject removed',
   MENTORING_TUTOR_NEEDS_REVIEW: 'Tutor needs review',
   MENTORING_TUTOR_CONFIRMED: 'Tutor confirmed again',

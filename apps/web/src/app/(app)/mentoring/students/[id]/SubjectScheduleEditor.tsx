@@ -516,7 +516,9 @@ export function SubjectScheduleEditor({ id, label, meta, value, onChange, disabl
 
       {subjects.length === 0 && <p className="text-sm text-slate-500">No subjects yet. Add a subject, then set how often it meets, the hours and the days.</p>}
 
-      {subjects.map((subject, index) => (
+      {subjects.map((subject, index) => subject.subjectId && tutorTools?.lockedSubjectIds?.includes(subject.subjectId) ? (
+        <SubjectScheduleView key={index} value={{ ...value, subjects: [subject] }} assignments={tutorTools.assignments} tools={tutorTools} />
+      ) : (
         <SubjectCard
           key={index}
           index={index}
@@ -534,7 +536,7 @@ export function SubjectScheduleEditor({ id, label, meta, value, onChange, disabl
         />
       ))}
 
-      <div className="flex flex-wrap items-center gap-2">
+      {!tutorTools?.addFromListOnly && <div className="flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" variant="outline" disabled={disabled || subjects.length >= 15} onClick={() => set([...subjects, withGrade(newSubject('WEEKLY'))])}>
           <Plus aria-hidden className="mr-1 h-3.5 w-3.5" />Add subject
         </Button>
@@ -543,7 +545,7 @@ export function SubjectScheduleEditor({ id, label, meta, value, onChange, disabl
             Add {s.subject} from Sales
           </button>
         ))}
-      </div>
+      </div>}
 
       {lists.canAddSubject && onCreateSubject ? (
         <div className="flex flex-wrap items-end gap-2">

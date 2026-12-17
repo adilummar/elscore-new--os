@@ -49,6 +49,14 @@ export function localMoment(at: Date, timeZone: string): { date: string; minutes
   return { date: `${get('year')}-${get('month')}-${get('day')}`, minutes: Number(get('hour')) * 60 + Number(get('minute')) };
 }
 
+/** Students who have stopped keep their tutor on record, but no longer take the tutor's time. */
+export async function stoppedActivationIds(db: PrismaTxClient, assignments: ReadonlyArray<{ activationId: string }>): Promise<Set<string>> {
+  const ids = [...new Set(assignments.map((a) => a.activationId))];
+  if (ids.length === 0) return new Set();
+  const rows = await db.mentoringActivation.findMany({ where: { id: { in: ids }, status: 'STUDENT_STOPPED' }, select: { id: true } });
+  return new Set(rows.map((r) => r.id));
+}
+
 /**
  * Builds every tutor's calendar input for a range of dates in a handful of queries. Nothing is written. Approved
  * leave is read from the leave module; recurring classes are read from the tutor assignments; one-off bookings are demo
@@ -86,10 +94,13 @@ export async function loadCalendars(db: PrismaTxClient, tutors: readonly TutorRe
   }
 
   // Recurring classes and their changes.
-  const [assignments, sessions] = await Promise.all([
+  const [live, sessions] = await Promise.all([
     db.mentoringTutorAssignment.findMany({ where: { tutorProfileId: { in: ids }, status: { in: LIVE } } }),
     db.mentoringTutorAssignmentSession.findMany({ where: { tutorProfileId: { in: ids } } }),
   ]);
+  // A stopped student no longer takes the tutor's time. A paused one still does.
+  const stopped = await stoppedActivationIds(db, live);
+  const assignments = live.filter((a) => !stopped.has(a.activationId));
   const byAssignment = new Map(assignments.map((a) => [a.id, a]));
   const overrideRows = assignments.length ? await db.mentoringTutorAssignmentOverride.findMany({ where: { assignmentId: { in: assignments.map((a) => a.id) } } }) : [];
   const subjects = assignments.length ? await db.subject.findMany({ where: { id: { in: [...new Set(assignments.map((a) => a.subjectId))] } } }) : [];

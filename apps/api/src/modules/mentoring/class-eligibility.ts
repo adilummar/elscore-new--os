@@ -13,11 +13,11 @@
 /** The timetable stage of the activation. Completing and verifying it is what "approved timetable" means. */
 export const TIMETABLE_STAGE = 3;
 
-export type EligibilityReason = 'NOT_ACTIVATED' | 'PAUSED' | 'CANCELLED' | 'TIMETABLE_NOT_APPROVED';
+export type EligibilityReason = 'NOT_ACTIVATED' | 'PAUSED' | 'STOPPED' | 'CANCELLED' | 'TIMETABLE_NOT_APPROVED';
 export interface Eligibility { eligible: boolean; reason: EligibilityReason | null }
 
 const NOT_ACTIVATED = new Set(['AWAITING_ALLOCATION', 'ACTIVATION_IN_PROGRESS', 'PENDING_FINAL_APPROVAL']);
-const PAUSED = new Set(['ACTIVATION_ON_HOLD', 'ACTIVATION_BLOCKED']);
+const PAUSED = new Set(['ACTIVATION_ON_HOLD', 'ACTIVATION_BLOCKED', 'STUDENT_PAUSED']);
 
 /** The student is Active. The only status in which exams, meetings and classes are operational. */
 export const isActive = (status: string | null | undefined) => status === 'ACTIVATED';
@@ -28,6 +28,7 @@ export const timetableApproved = (stages: ReadonlyArray<{ stageNumber: number; s
 function statusReason(status: string | null | undefined): EligibilityReason | null {
   if (isActive(status)) return null;
   if (status && PAUSED.has(status)) return 'PAUSED';
+  if (status === 'STUDENT_STOPPED') return 'STOPPED';
   if (status === 'CANCELLED') return 'CANCELLED';
   if (!status || NOT_ACTIVATED.has(status)) return 'NOT_ACTIVATED';
   return 'NOT_ACTIVATED';
@@ -39,16 +40,20 @@ export function studentEligibility(activation: { status: string }): Eligibility 
   return { eligible: reason === null, reason };
 }
 
-/** An Active student with an approved timetable can have daily classes. */
+/**
+ * An Active student with an approved timetable can have daily classes. A paused or stopped student keeps the classes from before, so the
+ * tutor can still report them and the Mentor verify them; every class from the pause on is left out by `operationalAt`.
+ */
 export function classEligibility(activation: { status: string }, stages: ReadonlyArray<{ stageNumber: number; status: string }>): Eligibility {
   const base = studentEligibility(activation);
-  if (!base.eligible) return base;
+  if (!base.eligible && !(activation.status === 'STUDENT_PAUSED' || activation.status === 'STUDENT_STOPPED')) return base;
   return timetableApproved(stages) ? { eligible: true, reason: null } : { eligible: false, reason: 'TIMETABLE_NOT_APPROVED' };
 }
 
 const WHAT: Record<EligibilityReason, string> = {
   NOT_ACTIVATED: 'has not been activated yet',
   PAUSED: 'is paused',
+  STOPPED: 'is stopped',
   CANCELLED: 'was cancelled',
   TIMETABLE_NOT_APPROVED: 'does not have an approved timetable yet',
 };

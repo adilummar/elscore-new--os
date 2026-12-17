@@ -57,7 +57,7 @@ describe('opening a student', () => {
   });
 
   it('has the twelve tabs in order, and maps the older panel links onto them', () => {
-    expect(TABS.map(([, l]) => l)).toEqual(['Overview', 'Classes', 'Timetable', 'Exams', 'Complaints', 'Profile Details', 'Tutors', 'Learning Plan', 'Payment', 'Communication', 'Activation History', 'Audit History']);
+    expect(TABS.map(([, l]) => l)).toEqual(['Overview', 'Classes', 'Timetable', 'Exams', 'Complaints', 'Profile Details', 'Subjects and Tutors', 'Learning Plan', 'Payment', 'Communication', 'Activation History', 'Audit History']);
     expect(tabOf('classes')).toBe('classes');
     expect(tabOf('nope')).toBe('overview');
     expect(TAB_FOR_PANEL.review).toBe('plan');

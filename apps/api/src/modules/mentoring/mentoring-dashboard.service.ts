@@ -191,7 +191,7 @@ export class MentoringDashboardService {
     const w = this.window(c);
     const active = new Set(['ACTIVATION_IN_PROGRESS', 'ACTIVATED']);
     for (const a of c.activations) {
-      const r = this.row(c, { id: a.id, kind: 'STUDENT', activationId: a.id, title: c.names.get(a.id)?.name ?? 'Student', status: active.has(a.status) ? 'Active' : a.status.toLowerCase().replace(/^activation_/, '').replace(/_/g, ' '), panel: 'checklist' });
+      const r = this.row(c, { id: a.id, kind: 'STUDENT', activationId: a.id, title: c.names.get(a.id)?.name ?? 'Student', status: active.has(a.status) ? 'Active' : a.status.toLowerCase().replace(/^(activation|student)_/, '').replace(/_/g, ' '), panel: 'checklist' });
       out.students_total.push(r);
       if (active.has(a.status)) out.students_active.push(r);
     }

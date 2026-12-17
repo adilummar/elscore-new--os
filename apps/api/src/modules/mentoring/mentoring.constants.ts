@@ -229,7 +229,7 @@ export function getChecklistDefinition(stageNumber: number): readonly ChecklistI
 }
 
 /** Activation statuses that count against a Mentor's workload. */
-export const CLOSED_ACTIVATION_STATUSES: readonly MentoringActivationStatus[] = ['ACTIVATED', 'CANCELLED'];
+export const CLOSED_ACTIVATION_STATUSES: readonly MentoringActivationStatus[] = ['ACTIVATED', 'STUDENT_PAUSED', 'STUDENT_STOPPED', 'CANCELLED'];
 
 export const MENTOR_ROLE_CODE = 'MENTOR';
 export const MENTORING_HEAD_ROLE_CODE = 'MENTORING_HEAD';

@@ -4416,6 +4416,10 @@ enum MentoringActivationStatus {
   ACTIVATION_BLOCKED
   PENDING_FINAL_APPROVAL
   ACTIVATED
+  /// Classes wait until the student is restarted. Kept with its reason in WorkflowHold.
+  STUDENT_PAUSED
+  /// The student has left, and can be restarted.
+  STUDENT_STOPPED
   CANCELLED
 }
 
@@ -4615,6 +4619,8 @@ enum ChecklistItemState {
 enum WorkflowHoldKind {
   HOLD
   BLOCK
+  PAUSE
+  STOP
 }
 
 enum FinalApprovalDecision {
@@ -5717,6 +5723,8 @@ model WorkflowHold {
   activationId             String                    @map("activation_id")
   stageId                  String?                   @map("stage_id")
   kind                     WorkflowHoldKind
+  /// For PAUSE and STOP: the reason chosen from the list. `reason` then holds the details.
+  reasonCode               String?                   @map("reason_code")
   reason                   String                    @db.Text
   pendingAction            String?                   @map("pending_action") @db.Text
   responsibleUserId        String?                   @map("responsible_user_id")

@@ -6,6 +6,7 @@ import { RequestUser } from '../../common/auth/decorators/current-user.decorator
 import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 import { AuthorizationService } from '../../common/rbac/authorization.service';
+import { assertMentorHoursFit, HoursChange, saveMentorHours } from '../mentoring/mentor-quotation-hours';
 import { MentoringHandoverService, MONTHLY_HOURS_LOCKED_MESSAGE } from '../mentoring/mentoring-handover.service';
 import { PricingService } from '../pricing/pricing.service';
 
@@ -34,31 +35,49 @@ export class QuotationService {
 
   /**
    * Once a student has been handed over to Mentoring, Sales may not change monthly hours (here, through a
-   * quotation). Supplying the hours that are already stored is not a change and is allowed, so quotations
+   * quotation). The student's Mentor and the Mentoring Head may: the changes are returned for the caller to save. Supplying the hours that are already stored is not a change and is allowed, so quotations
    * can still be produced from the verified hours. Anything else is rejected, never silently ignored.
    * This is enforced on the server for both preview and generate; the web form is not relied upon.
    */
-  private async assertMonthlyHoursUnchangedAfterHandover(
+  private async hoursChangesAfterHandover(
     client: PrismaTxClient | PrismaService,
     studentId: string,
     subjectHours: GenerateQuotationDto['subjectHours'],
-  ): Promise<{ handedOver: boolean }> {
-    if (!(await this.mentoringHandover.isHandedOver(client, studentId))) return { handedOver: false };
-    if (!subjectHours || subjectHours.length === 0) return { handedOver: true };
+    userId: string,
+  ): Promise<{ handedOver: boolean; changes: HoursChange[] }> {
+    if (!(await this.mentoringHandover.isHandedOver(client, studentId))) return { handedOver: false, changes: [] };
+    if (!subjectHours || subjectHours.length === 0) return { handedOver: true, changes: [] };
 
     const stored = await client.requirement.findMany({
       where: { studentId, removedAt: null },
-      select: { subjectId: true, monthlyHours: true },
+      select: { subjectId: true, monthlyHours: true, hoursPeriod: true, subject: { select: { name: true } } },
     });
-    const storedBySubject = new Map(stored.map((r) => [r.subjectId, r.monthlyHours]));
+    const storedBySubject = new Map(stored.map((r) => [r.subjectId, r]));
+    const changes: HoursChange[] = [];
+    let hoursChanged = false;
 
     for (const sh of subjectHours) {
-      if (!storedBySubject.has(sh.subjectId)) continue; // not this student's requirement: nothing would change
       const current = storedBySubject.get(sh.subjectId);
-      const unchanged = current !== null && current !== undefined && Number(current).toFixed(2) === Number(sh.monthlyHours).toFixed(2);
-      if (!unchanged) throw new ForbiddenException(MONTHLY_HOURS_LOCKED_MESSAGE);
+      if (!current) continue; // not this student's requirement: nothing would change
+      const from = current.monthlyHours === null || current.monthlyHours === undefined ? null : Number(current.monthlyHours);
+      const sameHours = from !== null && from.toFixed(2) === Number(sh.monthlyHours).toFixed(2);
+      const period = sh.hoursPeriod ?? current.hoursPeriod;
+      if (sameHours && period === current.hoursPeriod) continue;
+      if (!sameHours) hoursChanged = true;
+      changes.push({ subjectId: sh.subjectId, subjectName: current.subject?.name ?? 'This subject', from, fromPeriod: current.hoursPeriod, to: Number(sh.monthlyHours), period });
     }
-    return { handedOver: true };
+    if (changes.length === 0) return { handedOver: true, changes };
+    if (!(await this.canChangeHoursAfterHandover(client, studentId, userId))) {
+      if (hoursChanged) throw new ForbiddenException(MONTHLY_HOURS_LOCKED_MESSAGE);
+      return { handedOver: true, changes: [] }; // the same hours read another way: Sales writes nothing
+    }
+    return { handedOver: true, changes };
+  }
+
+  /** The student's assigned Mentor, or the Mentoring Head: the people who manage the student's subjects after handover. */
+  private async canChangeHoursAfterHandover(client: PrismaTxClient | PrismaService, studentId: string, userId: string): Promise<boolean> {
+    if (await this.isAssignedMentor(client, studentId, userId)) return true;
+    return this.authzService.hasPermissions(userId, ['mentoring.student.read-all', 'mentoring.allocation.manage']);
   }
 
   /** Lead stages that may get a quotation (owner decision 2026-12-14). */
@@ -450,7 +469,8 @@ export class QuotationService {
 
     await this.assertCanWorkOnStudent(this.prisma, studentCheck, currentUser, 'You do not have permission to view quotations for this student');
 
-    await this.assertMonthlyHoursUnchangedAfterHandover(this.prisma, dto.studentId, dto.subjectHours);
+    const { changes } = await this.hoursChangesAfterHandover(this.prisma, dto.studentId, dto.subjectHours, currentUser.id);
+    if (changes.length > 0) await assertMentorHoursFit(this.prisma, dto.studentId, changes);
 
     const result = await this._calculateQuotation(dto, this.prisma);
     const { student: _student, ...preview } = result;
@@ -470,11 +490,12 @@ export class QuotationService {
 
       // Serialise with a concurrent handover for this lead, then apply the Mentoring rule before any write.
       await tx.$executeRaw`SELECT 1 FROM leads WHERE id = ${studentCheck.leadId} FOR UPDATE`;
-      const { handedOver } = await this.assertMonthlyHoursUnchangedAfterHandover(tx, studentCheck.id, dto.subjectHours);
+      const { handedOver, changes } = await this.hoursChangesAfterHandover(tx, studentCheck.id, dto.subjectHours, currentUser.id);
 
       const calc = await this._calculateQuotation(dto, tx);
 
-      // After handover the hours are verified by Mentoring: the guard above proved nothing would change.
+      // After handover only the Mentor or the Mentoring Head gets here with a change; it becomes the student's agreed hours.
+      if (changes.length > 0) await saveMentorHours(tx, this.audit, studentCheck.id, changes, currentUser.id);
       if (!handedOver && dto.subjectHours && dto.subjectHours.length > 0) {
         for (const sh of dto.subjectHours) {
           await tx.requirement.updateMany({

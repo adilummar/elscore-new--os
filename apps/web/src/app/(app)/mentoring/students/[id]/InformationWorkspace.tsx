@@ -52,7 +52,7 @@ function StatusText({ row, dirty }: { row: InventoryRow; dirty: boolean }) {
   return dirty ? <span className="text-xs font-medium text-amber-700">Unsaved changes</span> : <span className="text-xs text-slate-600">Collected</span>;
 }
 
-function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRegister, studentGrade, onPrimaryPhone, primaryPhone, suggestions, onCreateSubject, tutorTools }: CardProps) {
+export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRegister, studentGrade, onPrimaryPhone, primaryPhone, suggestions, onCreateSubject, tutorTools }: CardProps) {
   const meta = row.editor;
   const editable = canEdit && meta !== null;
   const serverSig = JSON.stringify(row.rawValue ?? null);
@@ -217,14 +217,14 @@ interface Props {
 }
 
 /** The `academic.subjects` list as the API sent it: Sales lines plus the ones the Mentor added. */
-function subjectEntry(handover: unknown): unknown {
+export function subjectEntry(handover: unknown): unknown {
   const transferred = handover && typeof handover === 'object' ? (handover as { transferredFields?: unknown }).transferredFields : null;
   const entry = Array.isArray(transferred) ? transferred.find((e) => e && typeof e === 'object' && (e as { field?: unknown }).field === 'academic.subjects') : null;
   return entry ? (entry as { value?: unknown }).value : [];
 }
 
 /** The subject lines Sales entered, offered as quick starting points for the schedule cards. */
-function salesSuggestions(handover: unknown): ScheduleSuggestion[] {
+export function salesSuggestions(handover: unknown): ScheduleSuggestion[] {
   const transferred = (handover && typeof handover === 'object' ? (handover as { transferredFields?: unknown }).transferredFields : null);
   const entry = Array.isArray(transferred) ? transferred.find((e) => e && typeof e === 'object' && (e as { field?: unknown }).field === 'academic.subjects') : null;
   const lines = entry && Array.isArray((entry as { value?: unknown }).value) ? ((entry as { value: unknown[] }).value) : [];

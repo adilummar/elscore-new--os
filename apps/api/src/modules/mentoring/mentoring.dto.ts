@@ -210,6 +210,14 @@ export class RemoveTutorDto {
   @IsOptional() @IsString() reason?: string;
 }
 
+/** Pause, stop or restart. The reason list and the dates are checked by `checkStatusChange`, which says what is wrong in plain words. */
+export class StudentStatusDto {
+  @IsString() @IsNotEmpty() action!: string;
+  @IsOptional() @IsString() reasonCode?: string;
+  @IsOptional() @IsString() details?: string;
+  @IsOptional() @IsString() expectedReturnOn?: string;
+}
+
 export class PauseDto {
   @IsString() @IsNotEmpty() reason!: string;
   @IsString() @IsNotEmpty() pendingAction!: string;

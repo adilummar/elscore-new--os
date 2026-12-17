@@ -469,10 +469,13 @@ describe('QuotationService', () => {
       curriculum: { name: 'CBSE' },
       grade: { name: 'Grade 5', sortOrder: 6 },
     });
+    const MENTORING_HEAD = ['mentoring.student.read-all', 'mentoring.allocation.manage'];
     const handedOver = (hours: unknown = 10) => {
+      // Someone from Sales: may quote, but does not manage the student in Mentoring.
+      mockAuthzService.hasPermissions.mockImplementation(async (_id: string, codes: string[]) => !codes.some((c) => MENTORING_HEAD.includes(c)));
       mockHandover.isHandedOver.mockResolvedValue(true);
       setupMockStudent('DEMO_COMPLETED', { requirements: [storedRequirement(hours)] });
-      mockPrisma.requirement.findMany.mockResolvedValue([{ subjectId: 'subj1', monthlyHours: hours }]);
+      mockPrisma.requirement.findMany.mockResolvedValue([{ subjectId: 'subj1', monthlyHours: hours, hoursPeriod: 'MONTHLY', subject: { name: 'Math' } }]);
     };
     const LOCK_MESSAGE = /handed over to Mentoring.*Request the correction through Mentoring/s;
 
@@ -588,6 +591,60 @@ describe('QuotationService', () => {
       await expect(
         service.generateQuotation({ studentId: 's1', subjectHours: [{ subjectId: 'subj1', monthlyHours: 99 }] }, testUser('someone-else')),
       ).rejects.toThrow('You do not have permission to generate quotations for this student');
+    });
+  });
+
+  describe('Mentoring handover: the Mentor changes the agreed hours through a quotation', () => {
+    const schedule = (minutes: number) => ({ value: { version: 2, subjects: [{ subjectId: 'subj1', subjectName: 'Math', gradeId: 'grade1', gradeName: 'Grade 5', frequency: 'WEEKLY', totalMinutes: minutes, sessions: [{ day: 'Monday', durationMinutes: minutes }] }] } });
+    const mentorOf = (hours: unknown, o: { limit?: number; minutes?: number } = {}) => {
+      mockHandover.isHandedOver.mockResolvedValue(true);
+      mockAuthzService.hasPermissions.mockResolvedValue(false);
+      const requirement = { subjectId: 'subj1', studentId: 's1', curriculumId: 'c1', gradeId: 'grade1', monthlyHours: hours, hoursPeriod: 'MONTHLY', subject: { name: 'Math' }, curriculum: { name: 'CBSE' }, grade: { name: 'Grade 5', sortOrder: 6 } };
+      setupMockStudent('PAID', { requirements: [requirement] });
+      mockPrisma.requirement.findMany.mockResolvedValue([requirement]);
+      const activation = { id: 'act1', handoverId: 'h1', studentId: 's1', status: 'ACTIVE', currentMentorUserId: 'mentor-1' };
+      mockPrisma.mentoringActivation = { findFirst: jest.fn().mockResolvedValue(activation), findMany: jest.fn().mockResolvedValue([activation]), findUnique: jest.fn().mockResolvedValue(activation) };
+      mockPrisma.mentoringSetting = { findUnique: jest.fn().mockResolvedValue(null) };
+      mockPrisma.mentoringStaffProfile = { findMany: jest.fn().mockResolvedValue([{ userId: 'mentor-1', monthlyHourLimit: o.limit ?? 100 }]) };
+      mockPrisma.enrollmentHandoverField = { findUnique: jest.fn().mockResolvedValue(o.minutes ? schedule(o.minutes) : null) };
+      mockPrisma.activationSectionVerification = { findMany: jest.fn().mockResolvedValue([]) };
+      mockPrisma.mentoringEvent = { create: jest.fn() };
+    };
+    const quote = (monthlyHours: number, hoursPeriod?: 'WEEKLY') => ({ studentId: 's1', subjectHours: [{ subjectId: 'subj1', monthlyHours, hoursPeriod }] });
+
+    it('prices the new hours in the preview without saving anything', async () => {
+      mentorOf(10);
+      const preview: any = await service.previewQuotation(quote(16), testUser('mentor-1'));
+      expect(preview.lineItems[0].monthlyHours).toBe(16);
+      expect(mockPrisma.requirement.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('saves them as the agreed hours when the quotation is generated, with a history entry', async () => {
+      mentorOf(10);
+      const q: any = await service.generateQuotation(quote(16, 'WEEKLY'), testUser('mentor-1'));
+      expect(q.lineItems[0].monthlyHours).toBe(16);
+      expect(mockPrisma.requirement.updateMany).toHaveBeenCalledWith({ where: { studentId: 's1', subjectId: 'subj1', removedAt: null }, data: { monthlyHours: 16, hoursPeriod: 'WEEKLY' } });
+      expect(mockPrisma.mentoringEvent.create.mock.calls[0][0].data).toMatchObject({ type: 'MENTORING_SUBJECT_HOURS_CHANGED', payload: { from: 10, to: 16 } });
+    });
+
+    it('can set hours for a subject that has none yet', async () => {
+      mentorOf(null);
+      await service.generateQuotation(quote(5), testUser('mentor-1'));
+      expect(mockPrisma.requirement.updateMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses hours over the Mentor\'s monthly limit, already in the preview', async () => {
+      mentorOf(10, { limit: 12 });
+      await expect(service.previewQuotation(quote(16), testUser('mentor-1'))).rejects.toThrow(/over their monthly limit/);
+      await expect(service.generateQuotation(quote(16), testUser('mentor-1'))).rejects.toThrow(/over their monthly limit/);
+      expect(mockPrisma.quotation.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses to go below the classes in the timetable, and allows it when they fit', async () => {
+      mentorOf(16, { minutes: 240 });
+      await expect(service.generateQuotation(quote(8), testUser('mentor-1'))).rejects.toThrow(/The timetable gives Math more class time/);
+      mentorOf(16, { minutes: 120 });
+      await expect(service.generateQuotation(quote(8), testUser('mentor-1'))).resolves.toBeDefined();
     });
   });
 

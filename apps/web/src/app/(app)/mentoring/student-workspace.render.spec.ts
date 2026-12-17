@@ -223,7 +223,7 @@ describe('role restrictions on the page are unchanged', () => {
 
   it('read-only viewers (CEO, CO_FOUNDER) see no action buttons', () => {
     const html = render(workspace({ viewer: { userId: 'ceo', isMentor: false, isHead: false } }));
-    for (const label of ['Start stage', 'Verify and complete', 'Pause', 'Report blocker', 'Cancel activation', 'Approve activation', 'Authorise exception']) {
+    for (const label of ['Start stage', 'Verify and complete', 'Put on hold', 'Report blocker', 'Cancel activation', 'Approve activation', 'Authorise exception']) {
       expect(has(html, label)).toBe(false);
     }
   });

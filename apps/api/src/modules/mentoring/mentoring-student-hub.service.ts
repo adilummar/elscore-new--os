@@ -19,6 +19,7 @@ import {
   Balance, CONSUMPTION_FILTERS, ConsumptionFilter, DERIVED_SORTS, LIST_SORTS, ListSort, allocatedMinutes, balanceOf, classTone, compareNullable, consumptionBand, countClasses, monthWindow,
 } from './student-hub';
 import { PaymentSummary, QuotationPrice } from './student-payment';
+import { isHeld } from './student-status';
 
 const PAGE_MAX = 100;
 /** The window the "next class", "next exam" and "next meeting" columns look into. */
@@ -27,7 +28,7 @@ const OPEN_COMPLAINT = ['NEW', 'ACKNOWLEDGED', 'ASSIGNED', 'IN_PROGRESS', 'WAITI
 const OPEN_TASK = ['OPEN', 'IN_PROGRESS', 'ON_HOLD', 'SUBMITTED', 'RETURNED'] as const;
 const LIVE_ASSIGNMENT = ['ACTIVE', 'NEEDS_REVIEW'] as const;
 const STATUS_LABELS: Record<string, string> = {
-  AWAITING_ALLOCATION: 'Waiting for a Mentor', ACTIVATION_IN_PROGRESS: 'Activation in progress', ACTIVATION_ON_HOLD: 'On hold', ACTIVATION_BLOCKED: 'Blocked', PENDING_FINAL_APPROVAL: 'Waiting for final approval', ACTIVATED: 'Active', CANCELLED: 'Cancelled',
+  AWAITING_ALLOCATION: 'Waiting for a Mentor', ACTIVATION_IN_PROGRESS: 'Activation in progress', ACTIVATION_ON_HOLD: 'On hold', ACTIVATION_BLOCKED: 'Blocked', PENDING_FINAL_APPROVAL: 'Waiting for final approval', ACTIVATED: 'Active', STUDENT_PAUSED: 'Paused', STUDENT_STOPPED: 'Stopped', CANCELLED: 'Cancelled',
 };
 const dayOf = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
 const fullName = (s: { firstName: string | null; lastName: string | null }) => `${s.firstName} ${s.lastName ?? ''}`.trim();
@@ -87,8 +88,9 @@ export class MentoringStudentHubService {
   }
 
   /** Verification is the assigned Mentor's. The Head, the CEO, a Counselor and everyone else read only. */
-  private canVerify(a: { currentMentorUserId: string | null; status: string }, scope: MentoringScope) {
-    return a.currentMentorUserId === scope.userId && scope.perms.has('mentoring.stage.work') && a.status === 'ACTIVATED';
+  private canVerify(a: { currentMentorUserId: string | null; status: string; activatedAt: Date | null }, scope: MentoringScope) {
+    // Classes from before a pause or a stop are still verified.
+    return a.currentMentorUserId === scope.userId && scope.perms.has('mentoring.stage.work') && (a.status === 'ACTIVATED' || (isHeld(a.status) && !!a.activatedAt));
   }
 
   // ─── The list ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -272,7 +274,7 @@ export class MentoringStudentHubService {
       Promise.resolve(null),
       this.db.mentoringComplaint.count({ where: { activationId: a.id, status: { in: [...OPEN_COMPLAINT] as never }, ...notAboutWhere(scope.userId) } }),
       this.db.mentoringExam.count({ where: { activationId: a.id, dateKey: { not: null }, conducted: null, date: { gte: this.asDate(today) } } }),
-      this.db.workflowHold.count({ where: { activationId: a.id, resolvedAt: null } }),
+      this.db.workflowHold.count({ where: { activationId: a.id, resolvedAt: null, kind: { in: ['HOLD', 'BLOCK'] } } }),
     ]);
     const counts = countClasses(stored.map((c) => ({ key: c.key, status: c.status, state: c.state, scheduledMinutes: c.scheduledMinutes, verifiedMinutes: c.verified?.minutes ?? null })));
     const upcoming = (await this.classes.range(scope, today, addDays(today, LOOKAHEAD_DAYS), [a.id], {}, now)).filter((c) => c.status === 'SCHEDULED' || c.status === 'RESCHEDULED').length;

@@ -49,7 +49,7 @@ export function MentorBilling({ studentId, activationId }: { studentId: string; 
       <div className={`${PANEL} overflow-hidden`} data-testid="mentor-billing">
         <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <p className={`text-sm ${MUTED}`}>
-            From the second payment on, quote and bill this student here. No registration fee: Sales collected it with the first payment.
+            From the second payment on, quote and bill this student here. No registration fee: Sales collected it with the first payment. If the hours change, enter them in the quotation: they become the student&apos;s agreed hours.
           </p>
           <div className="flex flex-wrap gap-2">
             {canQuote && (

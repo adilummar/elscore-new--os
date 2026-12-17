@@ -6,6 +6,7 @@ import { RequirePermissions } from '../../common/rbac/require-permissions.decora
 
 import { MentoringAccessService } from './mentoring-access.service';
 import { MentoringLearningPlanService } from './mentoring-learning-plan.service';
+import { MentoringStudentStatusService } from './mentoring-student-status.service';
 import { MentoringTimetableService } from './mentoring-timetable.service';
 import { MentoringTutorService } from './mentoring-tutor.service';
 import { MentoringWorkflowService } from './mentoring-workflow.service';
@@ -22,6 +23,7 @@ import {
   SaveSubjectPlanDto,
   SetSectionVerificationDto,
   StudentListQueryDto,
+  StudentStatusDto,
   TimetableQueryDto,
   UpdateChecklistItemDto,
   UpdateHandoverFieldDto,
@@ -42,6 +44,7 @@ export class MentoringWorkflowController {
     private readonly tutors: MentoringTutorService,
     private readonly timetables: MentoringTimetableService,
     private readonly learningPlans: MentoringLearningPlanService,
+    private readonly studentStatuses: MentoringStudentStatusService,
   ) {}
 
   @Get()
@@ -216,6 +219,19 @@ export class MentoringWorkflowController {
     @CurrentUser() user: RequestUser,
   ) {
     return this.workflow.authorizeException(id, stage, itemKey, dto.reason, user.id);
+  }
+
+  /** Whether the student is Active, Paused or Stopped, with every earlier pause and its reason. */
+  @Get(':activationId/student-status')
+  async studentStatus(@Param('activationId') id: string, @CurrentUser() user: RequestUser) {
+    return this.studentStatuses.view(id, await this.access.scopeFor(user.id));
+  }
+
+  /** Pause, stop or restart the student, with the reason (assigned Mentor or Mentoring Head). */
+  @Post(':activationId/student-status')
+  @RequirePermissions('mentoring.workflow.pause')
+  async changeStudentStatus(@Param('activationId') id: string, @Body() dto: StudentStatusDto, @CurrentUser() user: RequestUser) {
+    return this.studentStatuses.change(id, dto, await this.access.scopeFor(user.id));
   }
 
   @Post(':activationId/pause')

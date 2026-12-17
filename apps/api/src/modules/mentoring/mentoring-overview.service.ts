@@ -16,7 +16,7 @@ const ACTIVE = 'ACTIVATED';
 /** Open activations: everything that is neither finished nor cancelled. Kept apart from the active students on purpose. */
 const ONGOING = ['AWAITING_ALLOCATION', 'ACTIVATION_IN_PROGRESS', 'ACTIVATION_ON_HOLD', 'ACTIVATION_BLOCKED', 'PENDING_FINAL_APPROVAL'] as const;
 export const ACTIVATION_LABELS: Record<string, string> = {
-  AWAITING_ALLOCATION: 'Waiting for a Mentor', ACTIVATION_IN_PROGRESS: 'In progress', ACTIVATION_ON_HOLD: 'On hold', ACTIVATION_BLOCKED: 'Blocked', PENDING_FINAL_APPROVAL: 'Waiting for final approval', ACTIVATED: 'Active', CANCELLED: 'Cancelled',
+  AWAITING_ALLOCATION: 'Waiting for a Mentor', ACTIVATION_IN_PROGRESS: 'In progress', ACTIVATION_ON_HOLD: 'On hold', ACTIVATION_BLOCKED: 'Blocked', PENDING_FINAL_APPROVAL: 'Waiting for final approval', ACTIVATED: 'Active', STUDENT_PAUSED: 'Paused', STUDENT_STOPPED: 'Stopped', CANCELLED: 'Cancelled',
 };
 const DAY = 86_400_000;
 

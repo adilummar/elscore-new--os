@@ -5,7 +5,7 @@ import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.servic
 import { CapacitySummary, roundHours, studentMonthlyHours, summarizeCapacity, wouldExceed } from './mentor-capacity';
 
 /** A Mentor's students count against capacity from allocation until the student is cancelled (a cancelled activation has no Mentor). */
-const NOT_COUNTED = ['CANCELLED'] as const;
+const NOT_COUNTED = ['CANCELLED', 'STUDENT_STOPPED'] as const;
 
 export interface ContributingStudent {
   activationId: string;

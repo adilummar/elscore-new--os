@@ -19,6 +19,8 @@ import { PaymentTab } from './PaymentTab';
 import { PaidBalanceStrip } from '../../PaidBalanceCard';
 import { PaidBalance } from '../../paid-balance-view';
 import { PaymentData } from '../../payment-view';
+import { ActiveSubjects } from './ActiveSubjects';
+import { StudentStatusCard } from './StudentStatusCard';
 import { StudentWorkspaceClient } from './StudentWorkspaceClient';
 import { TimetablePanel } from './TimetablePanel';
 
@@ -37,7 +39,7 @@ export function StudentHubWorkspace({ activationId, initialTab, initialPanel }: 
   const [balance, setBalance] = React.useState<PaidBalance | null>(null);
 
   // Payments are shown to the assigned Mentor and the department only. For anyone else the API refuses and the line is left out.
-  const active = !!ws && profileModeOf(ws.header.status) !== 'ACTIVATION';
+  const active = !!ws && profileModeOf(ws.header.status, ws.header.activatedAt) !== 'ACTIVATION';
   React.useEffect(() => {
     if (!active) return undefined;
     let live = true;
@@ -56,7 +58,7 @@ export function StudentHubWorkspace({ activationId, initialTab, initialPanel }: 
   if (error) return <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error} <button type="button" className="underline" onClick={() => setReload((n) => n + 1)}>Try again</button></p>;
   if (!ws) return <p className="text-sm text-slate-500" aria-live="polite">Loading the student</p>;
   // Not activated yet: the existing activation workspace is the profile.
-  if (profileModeOf(ws.header.status) === 'ACTIVATION') return <StudentWorkspaceClient activationId={activationId} initialPanel={initialPanel} />;
+  if (profileModeOf(ws.header.status, ws.header.activatedAt) === 'ACTIVATION') return <StudentWorkspaceClient activationId={activationId} initialPanel={initialPanel} />;
 
   const h = ws.header;
   const choose = (k: TabKey) => {
@@ -100,6 +102,7 @@ export function StudentHubWorkspace({ activationId, initialTab, initialPanel }: 
           <Glance label="To verify" value={String(ws.cards.awaitingMentorVerification)} tone={ws.cards.awaitingMentorVerification > 0 ? 'warn' : 'normal'} onClick={() => choose('classes')} />
           <Glance label="Open complaints" value={String(ws.cards.openComplaints)} tone={ws.cards.openComplaints > 0 ? 'warn' : 'normal'} onClick={() => choose('complaints')} />
         </ul>
+        <StudentStatusCard activationId={activationId} onChanged={() => setReload((n) => n + 1)} />
         {balance && <PaidBalanceStrip balance={balance} onOpen={() => choose('payment')} />}
         {ws.cards.pendingWorkflow && (
           <p role="status" className="border-t border-amber-100 bg-amber-50 px-5 py-2.5 text-sm text-amber-900">
@@ -125,7 +128,7 @@ export function StudentHubWorkspace({ activationId, initialTab, initialPanel }: 
         {tab === 'exams' && <ExamsPanel activationId={activationId} />}
         {tab === 'complaints' && <ComplaintsPanel activationId={activationId} parentName={h.parent?.name ?? ''} />}
         {tab === 'profile' && <ProfileDetails activationId={activationId} editing={editing} setEditing={setEditing} saved={saved} onSaved={(changed) => { setEditing(false); setSaved(`Profile saved. ${changed.length} field${changed.length === 1 ? '' : 's'} changed and recorded in the audit history.`); setReload((n) => n + 1); }} />}
-        {tab === 'tutors' && <Tutors ws={ws} />}
+        {tab === 'tutors' && <ActiveSubjects activationId={activationId} onChanged={() => setReload((n) => n + 1)} />}
         {tab === 'plan' && <div className="space-y-6"><LearningPlanPanel activationId={activationId} /><MonthlyReviewPanel activationId={activationId} /></div>}
         {tab === 'payment' && <Payment activationId={activationId} />}
         {tab === 'communication' && <Communication activationId={activationId} />}
@@ -213,26 +216,6 @@ function TimetableTab({ activationId, ws }: { activationId: string; ws: Workspac
           : <p className="text-sm text-slate-700">No class is scheduled in the next two weeks.</p>}
       </section>
       <TimetablePanel activationId={activationId} />
-    </div>
-  );
-}
-
-function Tutors({ ws }: { ws: WorkspaceData }) {
-  if (ws.tutors.length === 0) return <p className="rounded-md border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600">No tutor is assigned yet.</p>;
-  return (
-    <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-      <table className="min-w-full text-sm">
-        <thead className="bg-slate-50 text-left text-slate-600"><tr><th className="px-3 py-2">Subject</th><th className="px-3 py-2">Tutor</th><th className="px-3 py-2">Classes</th><th className="px-3 py-2">Status</th></tr></thead>
-        <tbody>
-          {ws.tutors.map((t) => (
-            <tr key={t.subjectId} className="border-t border-slate-100" data-testid="tutor-row">
-              <td className="px-3 py-2 font-medium">{t.subjectName || 'n/a'}</td><td className="px-3 py-2">{t.tutorName}</td>
-              <td className="px-3 py-2 text-slate-600">{t.sessions.length ? t.sessions.join(', ') : 'n/a'}</td>
-              <td className="px-3 py-2">{t.status === 'NEEDS_REVIEW' ? <Badge variant="warning">Needs review</Badge> : <Badge variant="success">Assigned</Badge>}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </div>
   );
 }

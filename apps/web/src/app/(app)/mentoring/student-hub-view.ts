@@ -123,7 +123,7 @@ export const whenText = (x: { date: string; startMinute: number | null } | null)
 export const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('') || '?';
 
 export const CONSUMPTION_CHOICES: Array<[string, string]> = [['NOT_STARTED', 'Nothing consumed yet'], ['IN_PROGRESS', 'Partly consumed'], ['FULLY_CONSUMED', 'Fully consumed'], ['UNAVAILABLE', 'No allocation recorded']];
-export const STATUS_CHOICES: Array<[string, string]> = [['ACTIVATED', 'Active'], ['ACTIVATION_IN_PROGRESS', 'Activation in progress'], ['ACTIVATION_ON_HOLD', 'On hold'], ['ACTIVATION_BLOCKED', 'Blocked'], ['PENDING_FINAL_APPROVAL', 'Waiting for final approval']];
+export const STATUS_CHOICES: Array<[string, string]> = [['ACTIVATED', 'Active'], ['STUDENT_PAUSED', 'Paused'], ['STUDENT_STOPPED', 'Stopped'], ['ACTIVATION_IN_PROGRESS', 'Activation in progress'], ['ACTIVATION_ON_HOLD', 'On hold'], ['ACTIVATION_BLOCKED', 'Blocked'], ['PENDING_FINAL_APPROVAL', 'Waiting for final approval']];
 export const SORT_CHOICES: Array<[string, string]> = [['name', 'Name'], ['studentId', 'Student ID'], ['grade', 'Grade'], ['activatedAt', 'Activation date'], ['status', 'Status'], ['consumed', 'Classes consumed'], ['remaining', 'Classes remaining'], ['nextClass', 'Next class']];
 
 export interface ListFilters {
@@ -163,12 +163,15 @@ export function filtersFromParams(get: (k: string) => string | null | undefined)
   return f;
 }
 
+/** Paused or stopped. The student page itself decides which view fits, by whether the student was ever activated. */
+export const isHeldStatus = (status: string): boolean => status === 'STUDENT_PAUSED' || status === 'STUDENT_STOPPED';
+
 /** A student still being onboarded opens on the activation workflow; an active one opens on the journey. */
-export const rowHref = (r: Pick<HubRow, 'activationId' | 'status'>): string => `/mentoring/students/${r.activationId}${r.status === 'ACTIVATED' ? '' : '?panel=checklist'}`;
+export const rowHref = (r: Pick<HubRow, 'activationId' | 'status'>): string => `/mentoring/students/${r.activationId}${r.status === 'ACTIVATED' || isHeldStatus(r.status) ? '' : '?panel=checklist'}`;
 
 export const TABS = [
   ['overview', 'Overview'], ['classes', 'Classes'], ['timetable', 'Timetable'], ['exams', 'Exams'], ['complaints', 'Complaints'], ['profile', 'Profile Details'],
-  ['tutors', 'Tutors'], ['plan', 'Learning Plan'], ['payment', 'Payment'], ['communication', 'Communication'], ['activation', 'Activation History'], ['audit', 'Audit History'],
+  ['tutors', 'Subjects and Tutors'], ['plan', 'Learning Plan'], ['payment', 'Payment'], ['communication', 'Communication'], ['activation', 'Activation History'], ['audit', 'Audit History'],
 ] as const;
 export type TabKey = (typeof TABS)[number][0];
 export const tabOf = (value: unknown): TabKey => (TABS.find(([k]) => k === value)?.[0] ?? 'overview');
@@ -222,7 +225,7 @@ export function untilText(today: string, date: string): string {
  * Which profile a student opens. Only an activated student gets the operational workspace; anyone whose activation is still open
  * (in progress, on hold, blocked, waiting for final approval) gets the existing seven-stage activation workspace.
  */
-export const profileModeOf = (status: string): 'OPERATIONS' | 'ACTIVATION' => (status === 'ACTIVATED' ? 'OPERATIONS' : 'ACTIVATION');
+export const profileModeOf = (status: string, activatedAt?: string | null): 'OPERATIONS' | 'ACTIVATION' => (status === 'ACTIVATED' || (isHeldStatus(status) && !!activatedAt) ? 'OPERATIONS' : 'ACTIVATION');
 
 /** Each kind of pending item on a student opens the place where it is dealt with. */
 export function pendingLinks(r: { activationId: string; name: string; pending: { verification: number; complaints: number; tasks: number } }): Array<{ key: 'verification' | 'complaints' | 'tasks'; label: string; href: string }> {

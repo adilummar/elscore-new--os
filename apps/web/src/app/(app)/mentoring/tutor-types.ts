@@ -96,6 +96,10 @@ export interface TutorTools {
   assignments: AssignmentView[];
   /** The assigned Mentor, while the workflow runs and the meeting is open. */
   canAssign: boolean;
+  /** Subjects of an Active student whose classes have started: their schedule and tutor are shown, not changed. */
+  lockedSubjectIds?: string[];
+  /** Subjects are added from the Subjects list with the hours the parent agreed, so the schedule does not offer a second way. */
+  addFromListOnly?: boolean;
   /** HR staff and the tutor themselves. A Mentor sees who to ask instead. */
   canManageAvailability: boolean;
   loadCandidates: (subjectId: string) => Promise<CandidateList>;

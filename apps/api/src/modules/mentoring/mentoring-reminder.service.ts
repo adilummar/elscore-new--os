@@ -91,9 +91,15 @@ export class MentoringReminderService {
   /** Sends every prepared reminder whose time has come. Each goes in its own transaction, so one failure stops no other. */
   async sendDue(actorUserId: string, now: Date = new Date()): Promise<{ sent: number; failed: number }> {
     const due = await (this.prisma as unknown as PrismaTxClient).mentoringReminder.findMany({ where: { status: 'PREPARED', scheduledFor: { lte: now } } });
+    // Nothing is sent about a student who is paused or stopped.
+    const ids = [...new Set(due.map((r) => r.activationId).filter((x): x is string => !!x))];
+    const held = new Set(
+      ids.length ? (await (this.prisma as unknown as PrismaTxClient).mentoringActivation.findMany({ where: { id: { in: ids }, status: { in: ['STUDENT_PAUSED', 'STUDENT_STOPPED'] } }, select: { id: true } })).map((a) => a.id) : [],
+    );
     let sent = 0;
     let failed = 0;
     for (const r of due) {
+      if (r.activationId && held.has(r.activationId)) continue;
       try {
         await this.prisma.$transaction((tx: PrismaTxClient) => this.send(tx, r.id, actorUserId, null, now));
         sent += 1;

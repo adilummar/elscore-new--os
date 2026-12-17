@@ -7,8 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { agreedLabel } from '@/lib/agreed-hours';
-import { addSubjectToList, getTutorAvailability, mentoringApi, saveTutorAvailability } from '../../mentoring-client';
-import { AssignmentView, CandidateList, TutorTools } from '../../tutor-types';
+import { addSubjectToList, mentoringApi } from '../../mentoring-client';
 import { computeProgress, describeRequirements, isItemResolved } from '../../checklist-progress';
 import { buildOverview } from '../../handover-inventory';
 import { describeFieldChange, handoverFieldLabel } from '../../handover-presentation';
@@ -25,7 +24,9 @@ import { DailyClassesPanel } from './DailyClassesPanel';
 import { ExamsPanel } from './ExamsPanel';
 import { LearningPlanPanel } from './LearningPlanPanel';
 import { MonthlyReviewPanel } from './MonthlyReviewPanel';
+import { StudentStatusCard } from './StudentStatusCard';
 import { TimetablePanel } from './TimetablePanel';
+import { tutorToolsFor } from './tutor-tools';
 import { DateTimeInput12 } from '@/components/ui/TimeInput12';
 
 type Panel = WorkspacePanel;
@@ -117,37 +118,9 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
   const can = (viewer.can ?? {}) as { pause?: boolean; cancel?: boolean; authorizeException?: boolean; approve?: boolean; manageTasks?: boolean };
   const canHold = Boolean(can.pause) && (viewer.isMentor || viewer.isHead) && activation.status === 'ACTIVATION_IN_PROGRESS';
   const onHold = activation.status === 'ACTIVATION_ON_HOLD' || activation.status === 'ACTIVATION_BLOCKED';
+  const held = activation.status === 'STUDENT_PAUSED' || activation.status === 'STUDENT_STOPPED';
   const base = `/mentoring/students/${activationId}`;
-  // Choosing a tutor for each subject. Every call goes to the API, which checks availability again before it saves.
-  const tutorTools: TutorTools = {
-    assignments: (Array.isArray(ws.tutorAssignments) ? ws.tutorAssignments : []) as AssignmentView[],
-    canAssign: Boolean((viewer as { canManageSubjects?: boolean }).canManageSubjects ?? viewer.canEditHandover),
-    canEditMeetLink: Boolean((viewer as { canEditMeetLink?: boolean }).canEditMeetLink),
-    setMeetLink: async (subjectId, link) => {
-      await mentoringApi(`${base}/schedule/subjects/${subjectId}/meet-link`, 'PUT', { link });
-      setNotice(link.trim() ? 'Meet link saved.' : 'Meet link removed.');
-      await load();
-    },
-    canManageAvailability: Boolean((viewer as { canManageTutorAvailability?: boolean }).canManageTutorAvailability),
-    loadCandidates: (subjectId) => mentoringApi(`${base}/schedule/subjects/${subjectId}/tutors`) as Promise<CandidateList>,
-    previewCandidates: (subjectId, draft) => mentoringApi(`${base}/schedule/subjects/${subjectId}/tutors/preview`, 'POST', { subject: draft }) as Promise<CandidateList>,
-    assign: async (subjectId, tutorProfileId) => {
-      await mentoringApi(`${base}/schedule/subjects/${subjectId}/tutor`, 'PUT', { tutorProfileId });
-      setNotice('Tutor assigned.');
-      await load();
-    },
-    remove: async (subjectId, reason) => {
-      await mentoringApi(`${base}/schedule/subjects/${subjectId}/tutor/remove`, 'POST', { reason: reason ?? null });
-      setNotice('Tutor removed.');
-      await load();
-    },
-    loadAvailability: (tutorProfileId) => getTutorAvailability(tutorProfileId),
-    saveAvailability: async (tutorProfileId, windows) => {
-      await saveTutorAvailability(tutorProfileId, windows);
-      setNotice('Tutor availability saved.');
-      await load();
-    },
-  };
+  const tutorTools = tutorToolsFor(base, ws, load, setNotice);
   const progress = computeProgress(checklist);
   const overview = buildOverview(ws.handover);
   const updateItem = async (itemKey: string, update: ItemUpdate) => {
@@ -181,6 +154,7 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
           <div><dt className="text-xs font-medium uppercase tracking-wide text-slate-500">Mentor</dt><dd className="mt-0.5 text-slate-900">{activation.currentMentorName ?? <em>unallocated</em>}</dd></div>
           <div><dt className="text-xs font-medium uppercase tracking-wide text-slate-500">Parent / Guardian</dt><dd className="mt-0.5 text-slate-900">{parentLine || <em>details not provided</em>}</dd></div>
         </dl>
+        <div className="-mx-4 -mb-4 mt-4 overflow-hidden rounded-b-xl sm:-mx-5 sm:-mb-5"><StudentStatusCard activationId={activationId} onChanged={() => { void load(); }} /></div>
       </header>
 
       {error && <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
@@ -242,9 +216,9 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
               <Button size="sm" isLoading={busy} disabled={progress.outstandingMandatory.length > 0} title={progress.outstandingMandatory.length > 0 ? 'Resolve every mandatory item first' : undefined}
                 onClick={() => run(() => mentoringApi(`${base}/stages/${stage.number}/verify`, 'POST', {}))}>Verify and complete stage {stage.number}</Button>
             )}
-            {canHold && <Button size="sm" variant="outline" onClick={() => setForm('pause')}>Pause</Button>}
+            {canHold && <Button size="sm" variant="outline" onClick={() => setForm('pause')}>Put on hold</Button>}
             {canHold && <Button size="sm" variant="outline" onClick={() => setForm('block')}>Report blocker</Button>}
-            {Boolean(can.cancel) && activation.status !== 'ACTIVATED' && activation.status !== 'CANCELLED' && (
+            {Boolean(can.cancel) && activation.status !== 'ACTIVATED' && activation.status !== 'CANCELLED' && !held && (
               <Button size="sm" variant="danger" onClick={() => {
                 const reason = window.prompt('Reason for cancelling this activation?');
                 if (reason) run(() => mentoringApi(`${base}/cancel`, 'POST', { reason }));

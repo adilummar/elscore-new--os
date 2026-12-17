@@ -6,7 +6,7 @@ export interface StageCell { stage: number; name: string; count: number; stuck: 
 export function pipeline(activations: Array<{ status: string; stageNumber?: number | null; stageName?: string | null; blocked?: boolean; daysPending?: number }>, stages = 7): StageCell[] {
   const cells: StageCell[] = Array.from({ length: stages }, (_, i) => ({ stage: i + 1, name: '', count: 0, stuck: 0, longestDays: 0 }));
   for (const a of activations) {
-    if (a.status === 'ACTIVE' || a.status === 'ACTIVATED' || a.status === 'CANCELLED') continue;
+    if (a.status === 'ACTIVE' || a.status === 'ACTIVATED' || a.status === 'CANCELLED' || a.status === 'STUDENT_PAUSED' || a.status === 'STUDENT_STOPPED') continue;
     const n = Number(a.stageNumber);
     if (!Number.isInteger(n) || n < 1 || n > stages) continue;
     const c = cells[n - 1];

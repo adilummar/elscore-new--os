@@ -7,10 +7,10 @@ import { QUEUES } from '../../common/queue/queue.constants';
 import { RbacModule } from '../../common/rbac/rbac.module';
 
 import { MentoringAccessService } from './mentoring-access.service';
-import { MentoringAllocationController } from './mentoring-allocation.controller';
-import { MentoringAllocationService } from './mentoring-allocation.service';
 import { MentoringActivityOptionController } from './mentoring-activity-option.controller';
 import { MentoringActivityOptionService } from './mentoring-activity-option.service';
+import { MentoringAllocationController } from './mentoring-allocation.controller';
+import { MentoringAllocationService } from './mentoring-allocation.service';
 import { MentoringCapacityController } from './mentoring-capacity.controller';
 import { MentoringCapacityService } from './mentoring-capacity.service';
 import { MentoringClassStageService } from './mentoring-class-stage.service';
@@ -28,8 +28,6 @@ import { MentoringHandoverService } from './mentoring-handover.service';
 import { MentoringHistoryService } from './mentoring-history.service';
 import { MentoringLearningPlanService } from './mentoring-learning-plan.service';
 import { MentoringOperationsController } from './mentoring-operations.controller';
-import { MentoringStudentHubController } from './mentoring-student-hub.controller';
-import { MentoringStudentHubService } from './mentoring-student-hub.service';
 import { MentoringOverviewController } from './mentoring-overview.controller';
 import { MentoringOverviewService } from './mentoring-overview.service';
 import { MentoringPaymentController } from './mentoring-payment.controller';
@@ -42,6 +40,9 @@ import { MentoringReviewService } from './mentoring-review.service';
 import { MentoringSlaService } from './mentoring-sla.service';
 import { MentoringStaffService } from './mentoring-staff.service';
 import { MentoringStorageService } from './mentoring-storage.service';
+import { MentoringStudentHubController } from './mentoring-student-hub.controller';
+import { MentoringStudentHubService } from './mentoring-student-hub.service';
+import { MentoringStudentStatusService } from './mentoring-student-status.service';
 import { MentoringTaskController } from './mentoring-task.controller';
 import { MentoringTaskService } from './mentoring-task.service';
 import { MentoringTimetableService } from './mentoring-timetable.service';
@@ -82,6 +83,7 @@ import { TutorClassesController } from './tutor-classes.controller';
     MentoringClassStageService,
     MentoringActivityOptionService,
     MentoringWorkflowService,
+    MentoringStudentStatusService,
   ],
   exports: [MentoringHandoverService],
 })
