@@ -130,12 +130,18 @@ export class BillService {
     if (text.length < 2) return [];
     const students = await this.prisma.student.findMany({
       where: {
-        ...this.studentScope(access),
-        OR: [
-          { firstName: { contains: text, mode: 'insensitive' } },
-          { lastName: { contains: text, mode: 'insensitive' } },
-          { businessId: { contains: text, mode: 'insensitive' } },
-          { lead: { firstName: { contains: text, mode: 'insensitive' } } },
+        // Both rules carry their own OR, so they go side by side in AND: spreading them would let the
+        // name search overwrite the scope and show every student.
+        AND: [
+          this.studentScope(access),
+          {
+            OR: [
+              { firstName: { contains: text, mode: 'insensitive' } },
+              { lastName: { contains: text, mode: 'insensitive' } },
+              { businessId: { contains: text, mode: 'insensitive' } },
+              { lead: { firstName: { contains: text, mode: 'insensitive' } } },
+            ],
+          },
         ],
       },
       take: 10,

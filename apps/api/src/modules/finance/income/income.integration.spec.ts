@@ -251,6 +251,22 @@ describeDb('Income (real database)', () => {
       await expect(bills.searchStudents('Ayaan', outsider)).rejects.toBeInstanceOf(ForbiddenException);
       expect(await bills.searchStudents('A', seller)).toHaveLength(0); // too short to search
     });
+
+    it('lets a Mentor find and bill only the students assigned to them', async () => {
+      const mentor = await newUser('mentor', ['finance.bill.create.academics']);
+      const otherMentor = await newUser('other-mentor', ['finance.bill.create.academics']);
+      const { leadId } = await prisma.student.findUniqueOrThrow({ where: { id: studentId } });
+      const mine = await prisma.student.create({ data: { businessId: `STU-${run}-m`, leadId, firstName: 'Ayaan' } });
+      const handover = await prisma.enrollmentHandover.create({
+        data: { leadId, studentId: mine.id, sourceSnapshot: {}, transferredFields: [], missingFields: [], triggeredByUserId: seller },
+      });
+      await prisma.mentoringActivation.create({ data: { leadId, studentId: mine.id, handoverId: handover.id, status: 'ACTIVATED', currentMentorUserId: mentor } });
+
+      expect((await bills.searchStudents('Ayaan', mentor)).map((s) => s.id)).toEqual([mine.id]);
+      expect(await bills.searchStudents('Ayaan', otherMentor)).toHaveLength(0);
+      await expect(bills.billableStudent(studentId, mentor)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(bills.quotationPriceFor(studentId, mentor)).rejects.toBeInstanceOf(NotFoundException);
+    });
   });
 
   describe('verifying payments', () => {

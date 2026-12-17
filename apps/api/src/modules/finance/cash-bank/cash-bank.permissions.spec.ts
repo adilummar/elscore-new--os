@@ -23,7 +23,7 @@ const controllers = [CashBankController, ReconciliationController, IncomeControl
  * so BillService scopes them from the caller's permissions instead of one static permission.
  * This list must stay exactly these (receivables list, detail and contact are scoped to what the caller may see); anything else must declare a permission.
  */
-const SCOPED_IN_SERVICE = ['createBill','billPdf','uploadDocument','downloadDocument', 'listBills', 'billFilterOptions', 'listReceipts', 'getReceipt', 'receiptPdf', 'getBill', 'searchStudents', 'list', 'detail', 'contact', 'create', 'update'];
+const SCOPED_IN_SERVICE = ['createBill','billPdf','uploadDocument','downloadDocument', 'listBills', 'billFilterOptions', 'listReceipts', 'getReceipt', 'receiptPdf', 'getBill', 'searchStudents', 'billableStudent', 'quotationPrice', 'list', 'detail', 'contact', 'create', 'update'];
 const handlers = controllers.flatMap((c) =>
   Object.getOwnPropertyNames(c.prototype)
     .filter((n) => n !== 'constructor')
