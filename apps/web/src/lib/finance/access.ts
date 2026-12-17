@@ -16,7 +16,12 @@ export function financeAccess(permissions: string[]) {
   const canReadExpenses = has('finance.expense.read');
   const canRecordExpense = has('finance.expense.create') || has('finance.expense.submit');
 
+  // Quotations Sales or a Mentor sent to Finance, and accepting them (owner decision 2026-12-15).
+  const canQuotations = has('quotation.finance.read');
+
   return {
+    canQuotations,
+    canAcceptQuotation: canQuotations && has('quotation.finance.accept'),
     canExpenses: canReadExpenses || canRecordExpense,
     canPayroll: has('finance.payroll.read') || has('finance.payroll.prepare') || has('finance.advance.read'),
     canReadPayroll: has('finance.payroll.read'),
@@ -63,7 +68,7 @@ export function financeAccess(permissions: string[]) {
     canCancelBill: has('finance.bill.cancel'),
     canReverseCollection: has('finance.collection.reverse'),
     /** Anyone with a finance role or a bill permission gets the Finance area. */
-    canEnter: has('finance.dashboard.read') || has('finance.account.read') || canSeeBills || canReceivables || canStudentAccounts || canReadExpenses || canRecordExpense || has('finance.tutor-payment.read') || has('finance.tutor-payment.prepare') || has('finance.payroll.read') || has('finance.advance.read') || has('finance.report.read') || has('finance.refund.read') || has('finance.borrowing.read'),
+    canEnter: canQuotations || has('finance.dashboard.read') || has('finance.account.read') || canSeeBills || canReceivables || canStudentAccounts || canReadExpenses || canRecordExpense || has('finance.tutor-payment.read') || has('finance.tutor-payment.prepare') || has('finance.payroll.read') || has('finance.advance.read') || has('finance.report.read') || has('finance.refund.read') || has('finance.borrowing.read'),
   };
 }
 

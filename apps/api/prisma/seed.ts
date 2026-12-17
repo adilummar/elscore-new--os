@@ -402,6 +402,9 @@ const PERMISSIONS: Array<{
   { code: 'quotation.create', resource: 'quotation', action: 'create', description: 'Generate quotations', isDelegatable: false },
   { code: 'quotation.read', resource: 'quotation', action: 'read', description: 'Read quotations', isDelegatable: false },
   { code: 'quotation.update', resource: 'quotation', action: 'update', description: 'Update quotations', isDelegatable: false },
+  // Finance sees quotations Sales sent and accepts them after checking the payment screenshot (owner decision 2026-12-15).
+  { code: 'quotation.finance.read', resource: 'quotation', action: 'finance.read', description: 'See quotations sent to Finance', isDelegatable: false },
+  { code: 'quotation.finance.accept', resource: 'quotation', action: 'finance.accept', description: 'Accept quotations sent to Finance', isDelegatable: false },
   { code: 'pricing.manage', resource: 'pricing', action: 'manage', description: 'Manage pricing slabs and exceptional rates', isDelegatable: false },
 
   // ---------------------------------------------------------------------------
@@ -2116,6 +2119,11 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'mentoring.workflow.pause',
     'mentoring.complaint.handle',
     'finance.receivable.work',
+    // Own students only, checked in QuotationService and BillService (owner decision 2026-12-15):
+    // quotations from the 2nd month on, and the monthly tuition bill (never a registration fee).
+    'quotation.read',
+    'quotation.create',
+    'finance.bill.create.academics',
     'employee.read', // scoped to Tutor-role employees at service layer
     'department.read',
     'tutor.profile.read', // scoped: no rate, no recruitment details
@@ -2420,6 +2428,8 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'performance.review.acknowledge',
   ],
   FINANCE_HEAD: [
+    'quotation.finance.read',
+    'quotation.finance.accept',
     'attendance.action.own',
     'attendance.read.own',
     'leave.request.own',
@@ -2437,6 +2447,8 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'performance.review.acknowledge',
   ],
   FINANCE_MANAGER: [
+    'quotation.finance.read',
+    'quotation.finance.accept',
     'finance.payroll.read',
     'finance.payroll.prepare',
     'finance.payroll.finalize',
@@ -2505,6 +2517,8 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'finance.borrowing.manage',
   ],
   FINANCE_EXECUTIVE: [
+    'quotation.finance.read',
+    'quotation.finance.accept',
     'finance.payroll.read',
     'finance.payroll.prepare',
     'finance.advance.pay',

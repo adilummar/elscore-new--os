@@ -1,14 +1,13 @@
-import { Controller, Get, Post, Param, Body, Res } from '@nestjs/common';
+import { Controller, Get, Post, Param, Body, Res, Query } from '@nestjs/common';
 import { Response } from 'express';
 import { QuotationService } from './quotation.service';
 import { PdfService } from './pdf.service';
 import { RequirePermissions } from '../../common/rbac/require-permissions.decorator';
 import { CurrentUser } from '../../common/auth/decorators/current-user.decorator';
-import { GenerateQuotationDto } from './dto/quotation.dto';
+import { AcceptQuotationDto, FinanceQuotationListQueryDto, GenerateQuotationDto, SendQuotationToFinanceDto } from './dto/quotation.dto';
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { assertOwnershipOrBypass } from '../../common/rbac/ownership.utils';
 import { AuthorizationService } from '../../common/rbac/authorization.service';
-import { NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 
 @Controller('quotations')
 export class QuotationController {
@@ -18,6 +17,25 @@ export class QuotationController {
     private readonly prisma: PrismaService,
     private readonly authzService: AuthorizationService,
   ) {}
+
+  @Get('finance')
+  @RequirePermissions('quotation.finance.read')
+  listForFinance(@Query() query: FinanceQuotationListQueryDto) {
+    const state = query.state === 'accepted' || query.state === 'all' ? query.state : 'waiting';
+    return this.quotationService.listForFinance(state);
+  }
+
+  @Post(':id/finance-accept')
+  @RequirePermissions('quotation.finance.accept')
+  acceptByFinance(@Param('id') id: string, @Body() dto: AcceptQuotationDto, @CurrentUser() user: any) {
+    return this.quotationService.acceptByFinance(id, dto, user);
+  }
+
+  @Get('student/:studentId/builder')
+  @RequirePermissions('quotation.create')
+  builder(@Param('studentId') studentId: string, @CurrentUser() user: any) {
+    return this.quotationService.builderFor(studentId, user);
+  }
 
   @Get('student/:studentId')
   @RequirePermissions('quotation.read')
@@ -37,8 +55,13 @@ export class QuotationController {
     return this.quotationService.generateQuotation(dto, user);
   }
 
+  @Post(':id/send-to-finance')
+  @RequirePermissions('quotation.create')
+  sendToFinance(@Param('id') id: string, @Body() dto: SendQuotationToFinanceDto, @CurrentUser() user: any) {
+    return this.quotationService.sendToFinance(id, dto, user);
+  }
+
   @Get(':id/pdf')
-  @RequirePermissions('quotation.read')
   async downloadPdf(@Param('id') id: string, @CurrentUser() user: any, @Res() res: Response) {
     const quotation = await this.prisma.quotation.findUnique({
       where: { id },
@@ -46,8 +69,23 @@ export class QuotationController {
     });
     if (!quotation) throw new NotFoundException('Quotation not found');
 
-    const hasBypass = await this.authzService.hasPermissions(user.id, ['lead.read-all']);
-    assertOwnershipOrBypass(quotation.lead?.assignedToUserId, user.id, hasBypass, 'You do not have permission to download this quotation');
+    // Finance opens any quotation Sales sent. Everyone else needs quotation.read and must work on the student
+    // (lead owner, lead.read-all, or the assigned Mentor); outside Sales only sent quotations open.
+    const financeReader = !!quotation.sentToFinanceAt && (await this.authzService.hasPermissions(user.id, ['quotation.finance.read']));
+    if (!financeReader) {
+      if (!(await this.authzService.hasPermissions(user.id, ['quotation.read']))) {
+        throw new ForbiddenException('You do not have permission to download this quotation');
+      }
+      await this.quotationService.assertCanWorkOnStudent(
+        this.prisma,
+        { id: quotation.studentId, lead: quotation.lead },
+        user,
+        'You do not have permission to download this quotation',
+      );
+      if (!quotation.sentToFinanceAt && !(await this.quotationService.canSeeAllQuotations(user.id))) {
+        throw new NotFoundException('Quotation not found');
+      }
+    }
 
     const buffer = await this.pdfService.generateQuotationPdf(quotation);
     

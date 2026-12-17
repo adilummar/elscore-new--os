@@ -1,15 +1,15 @@
 import { Injectable, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { RequestUser } from '../../common/auth/decorators/current-user.decorator';
 import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 import { AuthorizationService } from '../../common/rbac/authorization.service';
-import { assertOwnershipOrBypass } from '../../common/rbac/ownership.utils';
 import { MentoringHandoverService, MONTHLY_HOURS_LOCKED_MESSAGE } from '../mentoring/mentoring-handover.service';
 import { PricingService } from '../pricing/pricing.service';
 
-import { GenerateQuotationDto } from './dto/quotation.dto';
+import { AcceptQuotationDto, GenerateQuotationDto, SendQuotationToFinanceDto } from './dto/quotation.dto';
 
 
 const MIXED_CURRICULUM_GRADE_MESSAGE =
@@ -68,6 +68,148 @@ export class QuotationService {
     return QuotationService.QUOTATION_LEAD_STATUSES.includes(lead?.status);
   }
 
+  /**
+   * Who may work on a student's quotations: the counsellor who owns the lead, anyone with lead.read-all
+   * (Sales Head, CEO), and the student's assigned Mentor after handover (owner decision 2026-12-15).
+   */
+  async assertCanWorkOnStudent(
+    client: PrismaTxClient | PrismaService,
+    student: { id: string; lead?: { assignedToUserId?: string | null } | null },
+    currentUser: RequestUser,
+    message: string,
+  ) {
+    if (student.lead?.assignedToUserId && student.lead.assignedToUserId === currentUser.id) return;
+    if (await this.authzService.hasPermissions(currentUser.id, ['lead.read-all'])) return;
+    if (await this.isAssignedMentor(client, student.id, currentUser.id)) return;
+    throw new ForbiddenException(message);
+  }
+
+  async isAssignedMentor(client: PrismaTxClient | PrismaService, studentId: string, userId: string): Promise<boolean> {
+    const activation = await client.mentoringActivation.findFirst({
+      where: { studentId, currentMentorUserId: userId, status: { not: 'CANCELLED' } },
+      select: { id: true },
+    });
+    return activation !== null;
+  }
+
+  /**
+   * Sales (anyone who can create quotations, the CEO included) sees every quotation.
+   * Everyone else, Finance included, sees only those sent to Finance (owner decision 2026-12-14).
+   */
+  async canSeeAllQuotations(userId: string): Promise<boolean> {
+    return this.authzService.hasPermissions(userId, ['quotation.create']);
+  }
+
+  /** Mark a quotation as sent to Finance. Several per student may be sent; it cannot be undone. */
+  async sendToFinance(quotationId: string, dto: SendQuotationToFinanceDto, currentUser: RequestUser) {
+    if (dto.paymentScreenshotShared !== true) {
+      throw new BadRequestException('Confirm the payment screenshot was shared with Finance before sending.');
+    }
+    const quotation = await this.prisma.quotation.findUnique({ where: { id: quotationId }, include: { lead: true } });
+    if (!quotation) throw new NotFoundException('Quotation not found');
+
+    await this.assertCanWorkOnStudent(
+      this.prisma,
+      { id: quotation.studentId, lead: quotation.lead },
+      currentUser,
+      'You do not have permission to send this quotation to Finance',
+    );
+    if (quotation.sentToFinanceAt) throw new BadRequestException('This quotation was already sent to Finance.');
+
+    return this.prisma.$transaction(async (tx) => {
+      // Only the first send counts, even if two people press Send at once.
+      const { count } = await tx.quotation.updateMany({
+        where: { id: quotationId, sentToFinanceAt: null },
+        data: { sentToFinanceAt: new Date(), sentToFinanceById: currentUser.id, paymentScreenshotShared: true },
+      });
+      if (count === 0) throw new BadRequestException('This quotation was already sent to Finance.');
+      await this.audit.recordInTx(tx, {
+        entityType: 'Quotation',
+        entityId: quotationId,
+        action: 'QUOTATION_SENT_TO_FINANCE',
+        actorUserId: currentUser.id,
+        newValue: { quotationNumber: quotation.quotationNumber, paymentScreenshotShared: true },
+      });
+      return tx.quotation.findUnique({
+        where: { id: quotationId },
+        include: QuotationService.LIST_INCLUDE,
+      });
+    });
+  }
+
+  private static readonly LIST_INCLUDE = {
+    lineItems: true,
+    creator: { select: { id: true, email: true } },
+    sentToFinanceBy: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } },
+    financeAcceptedBy: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } },
+  } as const;
+
+  /** Quotations Sales sent to Finance, waiting first. Finance sees nothing else (owner decision 2026-12-14). */
+  async listForFinance(state: 'waiting' | 'accepted' | 'all' = 'waiting') {
+    const where: Prisma.QuotationWhereInput = { sentToFinanceAt: { not: null } };
+    if (state === 'waiting') where.financeAcceptedAt = null;
+    if (state === 'accepted') where.financeAcceptedAt = { not: null };
+    const [rows, waiting] = await Promise.all([
+      this.prisma.quotation.findMany({
+        where,
+        include: {
+          ...QuotationService.LIST_INCLUDE,
+          student: { select: { id: true, businessId: true, firstName: true, lastName: true } },
+          lead: { select: { id: true, businessId: true, firstName: true, lastName: true } },
+        },
+        orderBy: { sentToFinanceAt: 'desc' },
+        take: 200,
+      }),
+      this.prisma.quotation.count({ where: { sentToFinanceAt: { not: null }, financeAcceptedAt: null } }),
+    ]);
+    return { rows, waiting };
+  }
+
+  /** Finance accepts a sent quotation after checking the payment screenshot. Cannot be undone. */
+  async acceptByFinance(quotationId: string, dto: AcceptQuotationDto, currentUser: RequestUser) {
+    if (dto.paymentScreenshotChecked !== true) {
+      throw new BadRequestException('Confirm you checked the payment screenshot before accepting.');
+    }
+    const quotation = await this.prisma.quotation.findUnique({ where: { id: quotationId } });
+    if (!quotation || !quotation.sentToFinanceAt) throw new NotFoundException('Quotation not found');
+    if (quotation.financeAcceptedAt) throw new BadRequestException('This quotation was already accepted.');
+
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.quotation.updateMany({
+        where: { id: quotationId, sentToFinanceAt: { not: null }, financeAcceptedAt: null },
+        data: { financeAcceptedAt: new Date(), financeAcceptedById: currentUser.id },
+      });
+      if (count === 0) throw new BadRequestException('This quotation was already accepted.');
+      await this.audit.recordInTx(tx, {
+        entityType: 'Quotation',
+        entityId: quotationId,
+        action: 'QUOTATION_ACCEPTED_BY_FINANCE',
+        actorUserId: currentUser.id,
+        newValue: { quotationNumber: quotation.quotationNumber, paymentScreenshotChecked: true },
+      });
+      return tx.quotation.findUnique({ where: { id: quotationId }, include: QuotationService.LIST_INCLUDE });
+    });
+  }
+
+  /** What the Quotation Builder needs for one student, for people who cannot open the lead page (Mentors). */
+  async builderFor(studentId: string, currentUser: RequestUser) {
+    const student = await this.prisma.student.findUnique({
+      where: { id: studentId },
+      include: {
+        curriculum: true,
+        grade: true,
+        requirements: { include: { subject: true, curriculum: true, grade: true } },
+        lead: { select: { id: true, businessId: true, status: true, firstName: true, lastName: true, primaryPhone: true, assignedToUserId: true } },
+      },
+    });
+    if (!student) throw new NotFoundException('Student not found');
+    await this.assertCanWorkOnStudent(this.prisma, student, currentUser, 'You do not have permission to generate quotations for this student');
+    const { lead, ...rest } = student;
+    const { assignedToUserId: _owner, ...leadView } = lead;
+    void _owner;
+    return { student: rest, lead: leadView, handedOver: await this.mentoringHandover.isHandedOver(this.prisma, student.id) };
+  }
+
   async getQuotationsByStudent(studentId: string, currentUser: RequestUser) {
     const student = await this.prisma.student.findUnique({
       where: { id: studentId },
@@ -75,21 +217,12 @@ export class QuotationService {
     });
     if (!student) throw new NotFoundException('Student not found');
 
-    const hasBypass = await this.authzService.hasPermissions(currentUser.id, ['lead.read-all']);
+    await this.assertCanWorkOnStudent(this.prisma, student, currentUser, 'You do not have permission to view quotations for this student');
 
-    assertOwnershipOrBypass(
-      student.lead?.assignedToUserId,
-      currentUser.id,
-      hasBypass,
-      'You do not have permission to view quotations for this student',
-    );
-
+    const seeAll = await this.canSeeAllQuotations(currentUser.id);
     return this.prisma.quotation.findMany({
-      where: { studentId },
-      include: {
-        lineItems: true,
-        creator: { select: { id: true, email: true } },
-      },
+      where: seeAll ? { studentId } : { studentId, sentToFinanceAt: { not: null } },
+      include: QuotationService.LIST_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -185,7 +318,10 @@ export class QuotationService {
     if (!student) throw new NotFoundException('Student not found');
     if (!student.lead) throw new BadRequestException('Student must be attached to a Lead');
 
-    if (!this.canGenerateQuotation(student.lead)) {
+    // After handover the student is already enrolled and the registration fee is paid: Mentoring quotes
+    // the monthly fee from the 2nd month on, whatever the lead stage, and never charges the fee again.
+    const handedOver = await this.mentoringHandover.isHandedOver(tx, student.id);
+    if (!handedOver && !this.canGenerateQuotation(student.lead)) {
       throw new BadRequestException('A quotation can only be generated when the lead is Demo Completed, Negotiation or Enrolled.');
     }
 
@@ -277,12 +413,13 @@ export class QuotationService {
     const savingAmount = offerMonthlyTotal !== null ? normalMonthlyTotal - offerMonthlyTotal : 0;
     const savingPercentage = offerMonthlyTotal !== null ? (savingAmount / normalMonthlyTotal) * 100 : 0;
 
-    const totalAmountDue = finalMonthly + financeSetting.registrationFee;
+    const registrationFee = handedOver ? 0 : financeSetting.registrationFee;
+    const totalAmountDue = finalMonthly + registrationFee;
 
     return {
       student,
       currency: financeSetting.currency,
-      registrationFee: financeSetting.registrationFee,
+      registrationFee,
       accountHolderName: financeSetting.accountHolderName,
       bankName: financeSetting.bankName,
       accountNumber: financeSetting.accountNumber,
@@ -310,13 +447,7 @@ export class QuotationService {
     });
     if (!studentCheck) throw new NotFoundException('Student not found');
 
-    const hasBypass = await this.authzService.hasPermissions(currentUser.id, ['lead.read-all']);
-    assertOwnershipOrBypass(
-      studentCheck.lead?.assignedToUserId,
-      currentUser.id,
-      hasBypass,
-      'You do not have permission to view quotations for this student',
-    );
+    await this.assertCanWorkOnStudent(this.prisma, studentCheck, currentUser, 'You do not have permission to view quotations for this student');
 
     await this.assertMonthlyHoursUnchangedAfterHandover(this.prisma, dto.studentId, dto.subjectHours);
 
@@ -334,13 +465,7 @@ export class QuotationService {
       });
       if (!studentCheck) throw new NotFoundException('Student not found');
 
-      const hasBypass = await this.authzService.hasPermissions(currentUser.id, ['lead.read-all']);
-      assertOwnershipOrBypass(
-        studentCheck.lead?.assignedToUserId,
-        currentUser.id,
-        hasBypass,
-        'You do not have permission to generate quotations for this student',
-      );
+      await this.assertCanWorkOnStudent(tx, studentCheck, currentUser, 'You do not have permission to generate quotations for this student');
 
       // Serialise with a concurrent handover for this lead, then apply the Mentoring rule before any write.
       await tx.$executeRaw`SELECT 1 FROM leads WHERE id = ${studentCheck.leadId} FOR UPDATE`;

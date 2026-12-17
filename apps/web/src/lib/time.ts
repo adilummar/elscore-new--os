@@ -74,6 +74,16 @@ export function fmtTimeRange(start: TimeInput, end: TimeInput): string {
   return `${clock(s, BUSINESS_TIMEZONE)} – ${clock(e, BUSINESS_TIMEZONE)} ${BUSINESS_TIMEZONE_LABEL} (${clock(s, INDIA_TIMEZONE)} – ${clock(e, INDIA_TIMEZONE)} ${INDIA_TIMEZONE_LABEL}${indiaDaySuffix(s)})`;
 }
 
+/**
+ * "Monday 14 December" (UAE day). Fixed locale and timezone, so the server and the browser
+ * render the same text (a default locale caused a hydration error on the Leads page).
+ */
+export function fmtLongDay(ts: TimeInput): string {
+  const d = toDate(ts);
+  if (!d) return '-';
+  return d.toLocaleDateString('en-GB', { timeZone: BUSINESS_TIMEZONE, weekday: 'long', day: 'numeric', month: 'long' });
+}
+
 /** "29/09/2026" (UAE day) */
 export function fmtDate(ts: TimeInput): string {
   const d = toDate(ts);

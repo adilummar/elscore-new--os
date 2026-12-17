@@ -32,6 +32,9 @@ describe('QuotationService', () => {
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       findMany: jest.fn().mockResolvedValue([]),
     },
+    mentoringActivation: {
+      findFirst: jest.fn().mockResolvedValue(null),
+    },
   };
 
   const mockHandover = {
@@ -56,6 +59,7 @@ describe('QuotationService', () => {
     mockIdGenerator.nextIdInTx.mockResolvedValue('QUO-0001');
     mockHandover.isHandedOver.mockResolvedValue(false);
     mockPrisma.requirement.findMany.mockResolvedValue([]);
+    mockPrisma.mentoringActivation.findFirst.mockResolvedValue(null);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -584,6 +588,137 @@ describe('QuotationService', () => {
       await expect(
         service.generateQuotation({ studentId: 's1', subjectHours: [{ subjectId: 'subj1', monthlyHours: 99 }] }, testUser('someone-else')),
       ).rejects.toThrow('You do not have permission to generate quotations for this student');
+    });
+  });
+
+  describe('Send to Finance', () => {
+    const perms = (granted: string[]) =>
+      mockAuthzService.hasPermissions.mockImplementation(async (_id: string, codes: string[]) => codes.every((c) => granted.includes(c)));
+
+    beforeEach(() => {
+      mockPrisma.quotation.findUnique = jest.fn();
+      mockPrisma.quotation.updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    });
+
+    it('Sales sees every quotation of the student', async () => {
+      setupMockStudent('NEGOTIATION');
+      perms(['quotation.create']);
+      mockPrisma.quotation.findMany.mockResolvedValue([]);
+      await service.getQuotationsByStudent('s1', testUser('u1'));
+      expect(mockPrisma.quotation.findMany.mock.calls[0][0].where).toEqual({ studentId: 's1' });
+    });
+
+    it('everyone else sees only quotations sent to Finance', async () => {
+      setupMockStudent('NEGOTIATION');
+      perms(['quotation.read', 'lead.read-all']);
+      mockPrisma.quotation.findMany.mockResolvedValue([]);
+      await service.getQuotationsByStudent('s1', testUser('finance-1'));
+      expect(mockPrisma.quotation.findMany.mock.calls[0][0].where).toEqual({ studentId: 's1', sentToFinanceAt: { not: null } });
+    });
+
+    it('needs the payment screenshot tick', async () => {
+      await expect(service.sendToFinance('q1', { paymentScreenshotShared: false }, testUser('u1'))).rejects.toThrow(
+        /payment screenshot/,
+      );
+      expect(mockPrisma.quotation.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('marks the quotation as sent, once', async () => {
+      perms(['quotation.create']);
+      mockPrisma.quotation.findUnique
+        .mockResolvedValueOnce({ id: 'q1', quotationNumber: 'QUO-0001', sentToFinanceAt: null, lead: { assignedToUserId: 'u1' } })
+        .mockResolvedValueOnce({ id: 'q1', sentToFinanceAt: new Date() });
+      await service.sendToFinance('q1', { paymentScreenshotShared: true }, testUser('u1'));
+      const call = mockPrisma.quotation.updateMany.mock.calls[0][0];
+      expect(call.where).toEqual({ id: 'q1', sentToFinanceAt: null });
+      expect(call.data).toEqual(expect.objectContaining({ sentToFinanceById: 'u1', paymentScreenshotShared: true }));
+    });
+
+    it('refuses a quotation already sent (cannot be undone or repeated)', async () => {
+      perms(['quotation.create']);
+      mockPrisma.quotation.findUnique.mockResolvedValue({ id: 'q1', sentToFinanceAt: new Date(), lead: { assignedToUserId: 'u1' } });
+      await expect(service.sendToFinance('q1', { paymentScreenshotShared: true }, testUser('u1'))).rejects.toThrow(/already sent/);
+    });
+
+    it('another counsellor cannot send it', async () => {
+      perms(['quotation.create']);
+      mockPrisma.quotation.findUnique.mockResolvedValue({ id: 'q1', sentToFinanceAt: null, lead: { assignedToUserId: 'u1' } });
+      await expect(service.sendToFinance('q1', { paymentScreenshotShared: true }, testUser('u2'))).rejects.toThrow(ForbiddenException);
+    });
+  });
+
+  describe("Mentors quote their own students (owner decision 2026-12-15)", () => {
+    const perms = (granted: string[]) =>
+      mockAuthzService.hasPermissions.mockImplementation(async (_id: string, codes: string[]) => codes.every((c) => granted.includes(c)));
+
+    it("the assigned Mentor may generate a quotation for the student", async () => {
+      setupMockStudent("ENROLLED");
+      perms(["quotation.create"]);
+      mockHandover.isHandedOver.mockResolvedValue(true);
+      mockPrisma.mentoringActivation.findFirst.mockResolvedValue({ id: "a1" });
+      await expect(service.generateQuotation({ studentId: "s1" }, testUser("mentor-1"))).resolves.toBeDefined();
+      expect(mockPrisma.mentoringActivation.findFirst.mock.calls[0][0].where).toEqual(
+        expect.objectContaining({ studentId: "s1", currentMentorUserId: "mentor-1" }),
+      );
+    });
+
+    it("a Mentor who is not assigned to the student is refused", async () => {
+      setupMockStudent("ENROLLED");
+      perms(["quotation.create"]);
+      mockPrisma.mentoringActivation.findFirst.mockResolvedValue(null);
+      await expect(service.generateQuotation({ studentId: "s1" }, testUser("mentor-2"))).rejects.toThrow(ForbiddenException);
+    });
+
+    it("after handover there is no registration fee and no lead stage gate", async () => {
+      setupMockStudent("LOST");
+      mockHandover.isHandedOver.mockResolvedValue(true);
+      const preview: any = await service.previewQuotation({ studentId: "s1" }, testUser("u1"));
+      expect(preview.registrationFee).toBe(0);
+      expect(preview.totalAmountDue).toBe(preview.normalMonthlyTotal);
+    });
+
+    it("before handover the stage gate and registration fee stay", async () => {
+      setupMockStudent("LOST");
+      await expect(service.previewQuotation({ studentId: "s1" }, testUser("u1"))).rejects.toThrow(/Demo Completed/);
+    });
+  });
+
+  describe("Finance accepts sent quotations (owner decision 2026-12-15)", () => {
+    beforeEach(() => {
+      mockPrisma.quotation.findUnique = jest.fn();
+      mockPrisma.quotation.updateMany = jest.fn().mockResolvedValue({ count: 1 });
+      mockPrisma.quotation.count = jest.fn().mockResolvedValue(0);
+    });
+
+    it("lists only quotations sent to Finance, waiting ones by default", async () => {
+      mockPrisma.quotation.findMany.mockResolvedValue([]);
+      await service.listForFinance();
+      expect(mockPrisma.quotation.findMany.mock.calls[0][0].where).toEqual({ sentToFinanceAt: { not: null }, financeAcceptedAt: null });
+    });
+
+    it("needs the screenshot check", async () => {
+      await expect(service.acceptByFinance("q1", { paymentScreenshotChecked: false }, testUser("fin-1"))).rejects.toThrow(/payment screenshot/);
+      expect(mockPrisma.quotation.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("refuses a quotation that was not sent to Finance", async () => {
+      mockPrisma.quotation.findUnique.mockResolvedValue({ id: "q1", sentToFinanceAt: null });
+      await expect(service.acceptByFinance("q1", { paymentScreenshotChecked: true }, testUser("fin-1"))).rejects.toThrow(/not found/);
+    });
+
+    it("accepts once and records who accepted", async () => {
+      mockPrisma.quotation.findUnique
+        .mockResolvedValueOnce({ id: "q1", quotationNumber: "QUO-0001", sentToFinanceAt: new Date(), financeAcceptedAt: null })
+        .mockResolvedValueOnce({ id: "q1" });
+      await service.acceptByFinance("q1", { paymentScreenshotChecked: true }, testUser("fin-1"));
+      const call = mockPrisma.quotation.updateMany.mock.calls[0][0];
+      expect(call.where).toEqual({ id: "q1", sentToFinanceAt: { not: null }, financeAcceptedAt: null });
+      expect(call.data).toEqual(expect.objectContaining({ financeAcceptedById: "fin-1" }));
+    });
+
+    it("refuses a second accept", async () => {
+      mockPrisma.quotation.findUnique.mockResolvedValue({ id: "q1", sentToFinanceAt: new Date(), financeAcceptedAt: new Date() });
+      await expect(service.acceptByFinance("q1", { paymentScreenshotChecked: true }, testUser("fin-1"))).rejects.toThrow(/already accepted/);
     });
   });
 });

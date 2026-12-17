@@ -277,7 +277,7 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
             />
           )}
           {activeTab === 'finance' && (
-            <FinanceTab lead={lead} />
+            <FinanceTab lead={lead} onUpdate={loadLead} />
           )}
           {activeTab === 'notes' && (
             <SalesNotes leadId={leadId} initialNotes={lead.salesNotes} />

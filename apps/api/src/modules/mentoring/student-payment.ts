@@ -187,3 +187,42 @@ export function summarizePayment(f: PaymentFacts): PaymentSummary {
     payments: payments.map((p) => ({ id: p.id, businessId: p.businessId, amount: num(p.amount), status: p.status, receivedAt: p.receivedAt, refundedAmount: num(p.refundedAmount) })).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)).slice(0, 12),
   };
 }
+
+/** The monthly tuition a quotation sets, as Mentors bill it from the second payment on. No registration fee: Sales collects that once. */
+export interface QuotationPrice {
+  quotationNumber: string;
+  sentToFinanceAt: string | null;
+  currency: string;
+  normalMonthly: number;
+  /** The monthly price after offers, or null when the quotation has none. */
+  offerMonthly: number | null;
+  lines: Array<{ subjectName: string; monthlyHours: number; normalRate: number; offerRate: number | null; normalMonthly: number; offerMonthly: number | null }>;
+}
+
+type NumberLike = unknown;
+export function quotationPrice(q: {
+  quotationNumber: string;
+  sentToFinanceAt?: Date | null;
+  currency: string;
+  normalMonthlyTotal: NumberLike;
+  offerMonthlyTotal?: NumberLike;
+  lineItems: Array<{ subjectName: string; monthlyHours: NumberLike; originalHourlyRate: NumberLike; appliedOfferHourlyRate?: NumberLike; normalMonthlyAmount: NumberLike; offerMonthlyAmount?: NumberLike }>;
+} | null | undefined): QuotationPrice | null {
+  if (!q) return null;
+  const opt = (v: NumberLike) => (v === null || v === undefined ? null : round2(num(v)));
+  return {
+    quotationNumber: q.quotationNumber,
+    sentToFinanceAt: q.sentToFinanceAt ? q.sentToFinanceAt.toISOString() : null,
+    currency: q.currency,
+    normalMonthly: round2(num(q.normalMonthlyTotal)),
+    offerMonthly: opt(q.offerMonthlyTotal),
+    lines: q.lineItems.map((l) => ({
+      subjectName: l.subjectName,
+      monthlyHours: round2(num(l.monthlyHours)),
+      normalRate: round2(num(l.originalHourlyRate)),
+      offerRate: opt(l.appliedOfferHourlyRate),
+      normalMonthly: round2(num(l.normalMonthlyAmount)),
+      offerMonthly: opt(l.offerMonthlyAmount),
+    })),
+  };
+}

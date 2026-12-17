@@ -29,8 +29,21 @@ export interface PaymentData {
   nextInstallment: { sequence: number; amount: number; dueDate: string; overdue: boolean } | null;
   overdueAmount: number;
   payments: Array<{ id: string; businessId: string; amount: number; status: string; receivedAt: string; refundedAmount: number }>;
+  /** The latest quotation sent to Finance (or, for older students, the latest one): monthly tuition with offers, no registration fee. */
+  quotation?: QuotationPrice | null;
+  /** The student behind this activation, for the quotation and bill buttons. */
+  studentId?: string;
   asOf: string;
   horizonEnd: string;
+}
+
+export interface QuotationPrice {
+  quotationNumber: string;
+  sentToFinanceAt: string | null;
+  currency: string;
+  normalMonthly: number;
+  offerMonthly: number | null;
+  lines: Array<{ subjectName: string; monthlyHours: number; normalRate: number; offerRate: number | null; normalMonthly: number; offerMonthly: number | null }>;
 }
 
 export const money = (amount: number, currency: string): string => `${currency} ${amount.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 })}`;

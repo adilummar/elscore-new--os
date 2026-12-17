@@ -5,10 +5,44 @@ import { login } from '@/lib/api/auth';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
+import { Eye, EyeOff } from 'lucide-react';
+
+/** Only the email is kept on the device. The password is saved by the browser's own password manager, never by the app. */
+const REMEMBER_KEY = 'elscore.rememberedEmail';
+
+/**
+ * Ask the browser to offer "Save password?" (Chromium browsers). Other browsers offer it on their own from the
+ * form's autocomplete attributes. Never fails the sign-in.
+ */
+async function offerToSavePassword(email: string, password: string) {
+  try {
+    const PasswordCred = (window as any).PasswordCredential;
+    if (!PasswordCred || !navigator.credentials?.store) return;
+    await navigator.credentials.store(new PasswordCred({ id: email, password, name: email }));
+  } catch {
+    // The person declined or the browser does not support it: nothing to do.
+  }
+}
 
 export default function LoginPage() {
   const [isLoading, setIsLoading] = React.useState(false);
   const [error, setError] = React.useState('');
+  const [email, setEmail] = React.useState('');
+  const [remember, setRemember] = React.useState(false);
+  const [showPassword, setShowPassword] = React.useState(false);
+
+  // Fill in the email remembered on this device.
+  React.useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(REMEMBER_KEY);
+      if (saved) {
+        setEmail(saved);
+        setRemember(true);
+      }
+    } catch {
+      // Storage blocked: the person types the email.
+    }
+  }, []);
 
   // Set by the middleware when an existing session was ended because the account is not active.
   React.useEffect(() => {
@@ -23,12 +57,12 @@ export default function LoginPage() {
     setError('');
 
     const formData = new FormData(e.currentTarget);
-    const email = formData.get('email') as string;
-    const password = formData.get('password') as string;
+    const emailValue = String(formData.get('email') ?? '').trim();
+    const password = String(formData.get('password') ?? '');
 
     try {
-      const result = await login({ email, password });
-      // A sign-in cut off on its way (a page change, a lost connection) comes back with no answer.
+      const result = await login({ email: emailValue, password });
+      // The action gives nothing back when the request was cut short (for example the page was out of date).
       if (!result) {
         setError('Sign-in did not complete. Please try again.');
         return;
@@ -37,6 +71,13 @@ export default function LoginPage() {
         setError(result.error);
         return;
       }
+      try {
+        if (remember) window.localStorage.setItem(REMEMBER_KEY, emailValue);
+        else window.localStorage.removeItem(REMEMBER_KEY);
+      } catch {
+        // Storage blocked: nothing is remembered.
+      }
+      await offerToSavePassword(emailValue, password);
       // Hard navigation so the browser sends the newly set HttpOnly cookies
       if (result.mustChangePassword) {
         window.location.href = '/setup-password';
@@ -61,20 +102,44 @@ export default function LoginPage() {
           <p className="text-slate-500 mt-2 text-sm">Learn · Grow · Succeed</p>
         </CardHeader>
         <CardContent>
-          <form onSubmit={onSubmit} className="space-y-4">
+          <form onSubmit={onSubmit} className="space-y-4" method="post" autoComplete="on">
             {error && (
-              <div className="p-3 rounded bg-red-50 border border-red-200 text-red-700 text-sm">
+              <div className="p-3 rounded bg-red-50 border border-red-200 text-red-700 text-sm" role="alert">
                 {error}
               </div>
             )}
             <div className="space-y-2">
               <label htmlFor="email" className="text-sm font-medium text-slate-700">Email address</label>
-              <Input id="email" name="email" type="email" autoComplete="username" required placeholder="you@elscore.internal" />
+              <Input id="email" name="email" type="email" autoComplete="username" required placeholder="you@elscore.internal" value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
             <div className="space-y-2">
               <label htmlFor="password" className="text-sm font-medium text-slate-700">Password</label>
-              <Input id="password" name="password" type="password" autoComplete="current-password" required />
+              <div className="relative">
+                <Input id="password" name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" required className="pr-11" />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-md text-slate-500 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+                </button>
+              </div>
             </div>
+            <label htmlFor="remember" className="flex cursor-pointer items-start gap-2.5 text-sm text-slate-700">
+              <input
+                id="remember"
+                type="checkbox"
+                checked={remember}
+                onChange={(e) => setRemember(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-2 focus:ring-brand-500"
+              />
+              <span>
+                Remember me
+                <span className="block text-xs text-slate-500">Keeps your email on this device. Your browser will offer to save the password.</span>
+              </span>
+            </label>
             <Button type="submit" className="w-full mt-6" isLoading={isLoading}>
               Sign In
             </Button>

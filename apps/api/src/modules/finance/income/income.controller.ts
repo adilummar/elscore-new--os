@@ -48,6 +48,18 @@ export class IncomeController {
     return this.bills.create(dto, user.id);
   }
 
+  @Get('students/:id/billable')
+  @ApiOperation({ summary: 'One student you may bill (for opening the bill form from a student)' })
+  billableStudent(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    return this.bills.billableStudent(id, user.id);
+  }
+
+  @Get('students/:id/quotation-price')
+  @ApiOperation({ summary: 'Monthly price per the latest quotation sent to Finance (for the bill form)' })
+  quotationPrice(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    return this.bills.quotationPriceFor(id, user.id);
+  }
+
   @Get('students/search')
   @ApiOperation({ summary: 'Students you may bill (for the bill form)' })
   searchStudents(@Query('q') q: string, @CurrentUser() user: RequestUser) {

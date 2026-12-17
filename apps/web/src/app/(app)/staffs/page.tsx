@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { fmtLongDay } from '@/lib/time';
 import { Users, Search, RefreshCw, Building2, CheckCircle, Clock, Coffee, UserX } from 'lucide-react';
 import { getAllStaffsAction, getStaffDetailAction } from './actions';
 import type { StaffSummary, StaffDetail } from './actions';
@@ -99,7 +100,7 @@ export default function StaffsPage() {
               Staffs
             </h1>
             <p className="text-sm text-text-muted mt-0.5">
-              Live attendance overview for {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}
+              Live attendance overview for {fmtLongDay(new Date())}
             </p>
           </div>
           <button

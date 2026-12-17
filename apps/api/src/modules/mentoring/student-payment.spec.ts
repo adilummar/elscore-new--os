@@ -1,4 +1,4 @@
-import { LOW_DAYS, PaymentFacts, collectionAsPayment, daysBetween, rateFromQuotation, runOutOf, summarizePayment } from './student-payment';
+import { LOW_DAYS, PaymentFacts, collectionAsPayment, daysBetween, quotationPrice, rateFromQuotation, runOutOf, summarizePayment } from './student-payment';
 
 const TODAY = '2026-12-07';
 const cls = (date: string, minutes = 60, kind: 'WAITING' | 'SCHEDULED' = 'SCHEDULED') => ({ date, minutes, kind });
@@ -151,5 +151,36 @@ describe('money verified in the Finance module (collections) counts as paid', ()
     const base = facts();
     const withFinance = facts({ invoices: [{ ...base.invoices[0], payments: [...base.invoices[0].payments, collectionAsPayment(collection({ amount: '500.00' }))] }] });
     expect(summarizePayment(withFinance).paid).toBe(summarizePayment(base).paid + 500);
+  });
+});
+
+describe('quotationPrice (what Mentors see)', () => {
+  it('lists each subject with its offer, and the monthly fee without the registration fee', () => {
+    const p = quotationPrice({
+      quotationNumber: 'QUO-0007',
+      sentToFinanceAt: new Date('2026-12-14T06:00:00.000Z'),
+      currency: 'AED',
+      normalMonthlyTotal: '960',
+      offerMonthlyTotal: '880',
+      lineItems: [
+        { subjectName: 'Maths', monthlyHours: '8', originalHourlyRate: '60', appliedOfferHourlyRate: '50', normalMonthlyAmount: '480', offerMonthlyAmount: '400' },
+        { subjectName: 'Science', monthlyHours: '8', originalHourlyRate: '60', appliedOfferHourlyRate: null, normalMonthlyAmount: '480', offerMonthlyAmount: null },
+      ],
+    });
+    expect(p).toEqual({
+      quotationNumber: 'QUO-0007',
+      sentToFinanceAt: '2026-12-14T06:00:00.000Z',
+      currency: 'AED',
+      normalMonthly: 960,
+      offerMonthly: 880,
+      lines: [
+        { subjectName: 'Maths', monthlyHours: 8, normalRate: 60, offerRate: 50, normalMonthly: 480, offerMonthly: 400 },
+        { subjectName: 'Science', monthlyHours: 8, normalRate: 60, offerRate: null, normalMonthly: 480, offerMonthly: null },
+      ],
+    });
+  });
+
+  it('is null with no quotation', () => {
+    expect(quotationPrice(null)).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import { IsString, IsNumber, IsOptional, Min, IsArray, ValidateNested, IsUUID } from 'class-validator';
+import { IsString, IsNumber, IsOptional, Min, IsArray, ValidateNested, IsUUID, IsBoolean } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class SubjectHoursDto {
@@ -36,3 +36,21 @@ export class GenerateQuotationDto {
   subjectHours?: SubjectHoursDto[];
 }
 
+
+export class SendQuotationToFinanceDto {
+  /** Sales confirms the payment screenshot was shared with Finance. Must be true. */
+  @IsBoolean()
+  paymentScreenshotShared!: boolean;
+}
+
+export class AcceptQuotationDto {
+  /** Finance confirms it checked the payment screenshot Sales shared. Must be true. */
+  @IsBoolean()
+  paymentScreenshotChecked!: boolean;
+}
+
+export class FinanceQuotationListQueryDto {
+  @IsOptional()
+  @IsString()
+  state?: 'waiting' | 'accepted' | 'all';
+}

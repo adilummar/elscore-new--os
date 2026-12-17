@@ -1,0 +1,251 @@
+"use client";
+
+import * as React from 'react';
+import { Button } from '@/components/ui/Button';
+import { usePermissions } from '@/components/providers/AuthProvider';
+import { fmtDate } from '@/lib/time';
+import { amountDueLabel, canGenerateQuotation, canSendToFinance, senderName } from '@/lib/leads/quotation-rules';
+import { BadgeCheck, CheckCircle2, Download, FileText, Send } from 'lucide-react';
+import { getStudentQuotationsAction } from '../../actions';
+import { GenerateQuotationDialog } from './GenerateQuotationDialog';
+import { AddEditRequirementDialog } from './AddEditRequirementDialog';
+import { SendToFinanceDialog } from './SendToFinanceDialog';
+
+const money = (currency: string, value: unknown) =>
+  `${currency} ${Number(value ?? 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+
+const studentNameOf = (s: any) => `${s?.firstName ?? ''} ${s?.lastName ?? ''}`.trim();
+
+/**
+ * Quotations on the lead's Finance tab (moved from the Students tab, owner decision 2026-12-14).
+ * Sales generates quotations here and sends the agreed ones to Finance. Everyone else sees only the
+ * quotations sent to Finance; the API enforces that, this page only lays it out.
+ */
+export function LeadQuotations({ lead, onUpdate }: { lead: any; onUpdate: () => void }) {
+  const { hasPermission } = usePermissions();
+  const canCreate = hasPermission('quotation.create');
+  const students: any[] = lead?.students ?? [];
+
+  const [builderFor, setBuilderFor] = React.useState<any>(null);
+  const [requirement, setRequirement] = React.useState<{ studentId: string; req: any } | null>(null);
+  const [refreshKey, setRefreshKey] = React.useState(0);
+
+  if (!hasPermission('quotation.read')) return null;
+
+  const stageOpen = canGenerateQuotation(lead?.status);
+
+  return (
+    <section aria-labelledby="quotations-heading" className="space-y-4">
+      <div>
+        <h2 id="quotations-heading" className="text-base font-semibold text-slate-900">Quotations</h2>
+        <p className="mt-0.5 text-sm text-slate-600">
+          {canCreate
+            ? 'Generate a quotation, then send the one agreed with the family to Finance. Finance sees only the quotations you send.'
+            : 'Quotations Sales has sent to Finance.'}
+        </p>
+      </div>
+
+      {students.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-600">
+          No students on this lead yet. Add one on the Students tab first.
+        </p>
+      ) : (
+        students.map((student) => (
+          <div key={student.id} className="rounded-lg border border-slate-200 bg-white shadow-sm">
+            <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <h3 className="truncate font-semibold text-slate-900">{studentNameOf(student) || 'Unnamed student'}</h3>
+                <p className="text-xs text-slate-500">
+                  {[student.businessId, `${student.requirements?.length ?? 0} subject${student.requirements?.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}
+                </p>
+              </div>
+              {canCreate && (
+                stageOpen ? (
+                  <Button size="sm" className="gap-1.5 self-start sm:self-auto" onClick={() => setBuilderFor(student)}>
+                    <FileText className="h-4 w-4" aria-hidden="true" />
+                    Generate Quotation
+                  </Button>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 self-start rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-600 sm:self-auto">
+                    <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                    Quotation opens at Demo Completed, Negotiation or Enrolled
+                  </span>
+                )
+              )}
+            </div>
+            <StudentQuotationList
+              student={student}
+              leadId={lead.id}
+              canCreate={canCreate}
+              refreshKey={refreshKey}
+            />
+          </div>
+        ))
+      )}
+
+      {builderFor && (
+        <GenerateQuotationDialog
+          student={builderFor}
+          lead={lead}
+          isOpen={!!builderFor}
+          onClose={() => setBuilderFor(null)}
+          onEditRequirement={(req) => setRequirement({ studentId: builderFor.id, req })}
+          onSuccess={() => {
+            setBuilderFor(null);
+            setRefreshKey((k) => k + 1);
+            onUpdate();
+          }}
+        />
+      )}
+
+      {requirement && (
+        <AddEditRequirementDialog
+          student={students.find((s) => s.id === requirement.studentId)}
+          requirement={requirement.req}
+          isOpen={!!requirement}
+          onClose={() => setRequirement(null)}
+          onSuccess={onUpdate}
+        />
+      )}
+    </section>
+  );
+}
+
+/** One student's quotations with Send to Finance. Used on the lead's Finance tab and on the Mentor's Payment tab. */
+export function StudentQuotationList({
+  student,
+  leadId,
+  canCreate,
+  refreshKey,
+}: {
+  student: any;
+  leadId: string;
+  canCreate: boolean;
+  refreshKey: number;
+}) {
+  const [quotations, setQuotations] = React.useState<any[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
+  const [sending, setSending] = React.useState<any>(null);
+
+  const load = React.useCallback(async () => {
+    try {
+      setLoading(true);
+      const data = await getStudentQuotationsAction(student.id);
+      setQuotations(Array.isArray(data) ? data : []);
+      setError(null);
+    } catch (e: any) {
+      if (e instanceof Error && e.message === 'UNAUTHORIZED') throw e;
+      setError(e?.message || 'Could not load quotations.');
+    } finally {
+      setLoading(false);
+    }
+  }, [student.id]);
+
+  React.useEffect(() => {
+    load();
+  }, [load, refreshKey]);
+
+  if (loading) {
+    return (
+      <div className="space-y-2 p-4" aria-busy="true" aria-label="Loading quotations">
+        <div className="h-14 animate-pulse rounded-md bg-slate-100" />
+        <div className="h-14 animate-pulse rounded-md bg-slate-100" />
+      </div>
+    );
+  }
+  if (error) return <p className="p-4 text-sm text-red-700" role="alert">{error}</p>;
+  if (quotations.length === 0) {
+    return (
+      <p className="px-4 py-5 text-sm text-slate-600">
+        {canCreate ? 'No quotations yet.' : 'No quotation has been sent to Finance for this student.'}
+      </p>
+    );
+  }
+
+  return (
+    <>
+      <ul className="divide-y divide-slate-100" aria-label={`Quotations for ${studentNameOf(student) || 'this student'}`}>
+        {quotations.map((q) => {
+          const sent = !!q.sentToFinanceAt;
+          const hasOffer = q.offerMonthlyTotal != null;
+          return (
+            <li key={q.id} className="grid grid-cols-1 gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.3fr)_auto] sm:items-center" data-testid="quotation-row" data-sent={sent}>
+              <div className="min-w-0">
+                <p className="font-semibold text-slate-900">{q.quotationNumber}</p>
+                <p className="truncate text-xs text-slate-500">{fmtDate(q.quotationDate)} · by {q.creator?.email || 'Unknown'}</p>
+              </div>
+
+              <div className="tabular-nums">
+                <p className="text-xs text-slate-500">{amountDueLabel(q.registrationFee)}</p>
+                <p className="font-semibold text-slate-900">{money(q.currency, q.totalAmountDue)}</p>
+                <p className="text-xs text-slate-600">
+                  {money(q.currency, hasOffer ? q.offerMonthlyTotal : q.normalMonthlyTotal)}/month{hasOffer && <span className="ml-1 font-medium text-emerald-700">offer</span>}
+                </p>
+              </div>
+
+              <div className="min-w-0">
+                {sent ? (
+                  <>
+                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Sent to Finance
+                    </span>
+                    <p className="mt-1 truncate text-xs text-slate-600">
+                      {fmtDate(q.sentToFinanceAt)} by {senderName(q.sentToFinanceBy)}
+                      {q.paymentScreenshotShared ? ' · screenshot shared' : ''}
+                    </p>
+                    {q.financeAcceptedAt ? (
+                      <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-emerald-800" data-testid="finance-accepted">
+                        <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                        Accepted by Finance {fmtDate(q.financeAcceptedAt)}
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-xs text-amber-700">Waiting for Finance to accept</p>
+                    )}
+                  </>
+                ) : (
+                  <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700">
+                    Not sent to Finance
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                {canSendToFinance(q, canCreate) && (
+                  <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setSending(q)}>
+                    <Send className="h-4 w-4" aria-hidden="true" />
+                    Send to Finance
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="gap-1"
+                  aria-label={`Download ${q.quotationNumber} as PDF`}
+                  onClick={() => window.open(`/api/v1/quotations/${q.id}/pdf`, '_blank')}
+                >
+                  <Download className="h-4 w-4" aria-hidden="true" /> PDF
+                </Button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      {sending && (
+        <SendToFinanceDialog
+          quotation={sending}
+          leadId={leadId}
+          studentName={studentNameOf(student)}
+          isOpen={!!sending}
+          onClose={() => setSending(null)}
+          onSent={(updated) => {
+            if (updated?.id) setQuotations((list) => list.map((q) => (q.id === updated.id ? updated : q)));
+            else load();
+          }}
+        />
+      )}
+    </>
+  );
+}

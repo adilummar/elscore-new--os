@@ -425,6 +425,8 @@ model User {
   tutorEscalationsReceived       TutorEvaluationEscalation[]      @relation("TutorEscalationRecipient")
   tutorAdSpendEntered            TutorAdSpend[]                   @relation("TutorAdSpendEnteredBy")
   Quotation                      Quotation[]
+  quotationsSentToFinance        Quotation[]                      @relation("QuotationSentToFinanceBy")
+  quotationsAcceptedByFinance    Quotation[]                      @relation("QuotationFinanceAcceptedBy")
 
   @@map("users")
 }
@@ -3544,6 +3546,15 @@ model Quotation {
   registrationFee    Decimal  @default(0) @map("registration_fee") @db.Decimal(10, 2)
   totalAmountDue     Decimal  @map("total_amount_due") @db.Decimal(10, 2)
 
+  // Send to Finance (owner decision 2026-12-14): Finance sees only quotations Sales has sent.
+  // Several per student may be sent; sending cannot be undone.
+  sentToFinanceAt         DateTime? @map("sent_to_finance_at")
+  sentToFinanceById       String?   @map("sent_to_finance_by")
+  paymentScreenshotShared Boolean   @default(false) @map("payment_screenshot_shared")
+  // Finance accepts a sent quotation after checking the payment screenshot (owner decision 2026-12-15). Cannot be undone.
+  financeAcceptedAt       DateTime? @map("finance_accepted_at")
+  financeAcceptedById     String?   @map("finance_accepted_by")
+
   accountHolderName String? @map("account_holder_name")
   bankName          String? @map("bank_name")
   accountNumber     String? @map("account_number")
@@ -3556,6 +3567,8 @@ model Quotation {
   student Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
   lead    Lead    @relation(fields: [leadId], references: [id], onDelete: Restrict)
   creator User    @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  sentToFinanceBy User? @relation("QuotationSentToFinanceBy", fields: [sentToFinanceById], references: [id], onDelete: Restrict)
+  financeAcceptedBy User? @relation("QuotationFinanceAcceptedBy", fields: [financeAcceptedById], references: [id], onDelete: Restrict)
 
   lineItems QuotationLineItem[]
 

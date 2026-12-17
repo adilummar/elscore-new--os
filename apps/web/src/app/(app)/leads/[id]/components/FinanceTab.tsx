@@ -5,12 +5,14 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
 import { usePermissions } from '@/components/providers/AuthProvider';
+import { LeadQuotations } from './LeadQuotations';
 
-export function FinanceTab({ lead }: { lead: any }) {
+export function FinanceTab({ lead, onUpdate }: { lead: any; onUpdate: () => void }) {
   const { hasPermission } = usePermissions();
-  const invoices = lead?.invoices || [];
+  const canQuotes = hasPermission('quotation.read');
+  const canInvoices = hasPermission('finance.invoice.read');
 
-  if (!hasPermission('finance.invoice.read')) {
+  if (!canQuotes && !canInvoices) {
     return (
       <Card>
         <CardContent className="p-8 text-center text-slate-500">
@@ -19,6 +21,17 @@ export function FinanceTab({ lead }: { lead: any }) {
       </Card>
     );
   }
+
+  return (
+    <div className="space-y-8">
+      {canQuotes && <LeadQuotations lead={lead} onUpdate={onUpdate} />}
+      {canInvoices && <Invoices lead={lead} />}
+    </div>
+  );
+}
+
+function Invoices({ lead }: { lead: any }) {
+  const invoices = lead?.invoices || [];
 
   if (invoices.length === 0) {
     return (
