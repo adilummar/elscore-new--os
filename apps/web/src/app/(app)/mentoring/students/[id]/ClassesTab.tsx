@@ -139,9 +139,16 @@ interface Detail {
   adjustments: Array<{ at: string; previousMinutes: number; newMinutes: number; deltaMinutes: number; reason: string; appliedToRecord: boolean }>;
 }
 
-/** The right-side drawer: what the record says, then the existing class workspace for verification. */
+/**
+ * The right-side drawer. The assigned Mentor opens a class to verify it, so for them Verify and manage comes first and is
+ * open on arrival; Details is the second tab. Everyone else reads the class, so Details comes first for them.
+ */
 export function ClassDrawer({ record, canVerify, onClose, onChanged }: { record: ClassRecord; canVerify: boolean; onClose: () => void; onChanged: () => void }) {
-  const [tab, setTab] = React.useState<'summary' | 'workspace'>('summary');
+  const verifyFirst = canVerify && !!record.sessionId;
+  const [tab, setTab] = React.useState<'summary' | 'workspace'>(verifyFirst ? 'workspace' : 'summary');
+  const tabs = verifyFirst
+    ? ([['workspace', 'Verify and manage'], ['summary', 'Details']] as const)
+    : ([['summary', 'Details'], ['workspace', canVerify ? 'Verify and manage' : 'Class workspace']] as const);
   const [d, setD] = React.useState<Detail | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   React.useEffect(() => {
@@ -168,7 +175,7 @@ export function ClassDrawer({ record, canVerify, onClose, onChanged }: { record:
           <button type="button" className="rounded border px-2 py-1 text-sm" onClick={onClose} aria-label="Close class details">Close</button>
         </div>
         <div role="tablist" className="mb-3 flex gap-1 border-b border-slate-200">
-          {([['summary', 'Details'], ['workspace', canVerify ? 'Verify and manage' : 'Class workspace']] as const).map(([k, label]) => (
+          {tabs.map(([k, label]) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`px-3 py-1.5 text-sm ${tab === k ? 'border-b-2 border-brand-600 font-semibold text-brand-700' : 'text-slate-600'}`}>{label}</button>
           ))}
         </div>
