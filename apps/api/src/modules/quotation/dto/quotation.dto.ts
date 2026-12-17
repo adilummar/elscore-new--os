@@ -1,4 +1,5 @@
-import { IsString, IsNumber, IsOptional, Min, IsArray, ValidateNested, IsUUID, IsBoolean } from 'class-validator';
+import { HoursPeriod } from '@prisma/client';
+import { IsString, IsNumber, IsOptional, Min, IsArray, ValidateNested, IsUUID, IsBoolean, IsEnum } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class SubjectHoursDto {
@@ -8,6 +9,11 @@ export class SubjectHoursDto {
   @IsNumber()
   @Min(0.01)
   monthlyHours!: number;
+
+  /** How the hours were agreed with the parent. monthlyHours is always the four-week amount. */
+  @IsOptional()
+  @IsEnum(HoursPeriod)
+  hoursPeriod?: HoursPeriod;
 
   /** Offer rate for this subject only. Ignored when the quotation has an all-subjects offerHourlyRate. */
   @IsOptional()

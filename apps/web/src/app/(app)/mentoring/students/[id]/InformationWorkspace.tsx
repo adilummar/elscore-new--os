@@ -211,7 +211,7 @@ interface Props {
   /** The Mentoring Head: may give a reason to approve subject hours that go over the Mentor's limit. */
   canApproveOverCapacity?: boolean;
   /** Adds a subject the parent asked for. The API counts its hours toward the Mentor's capacity and refuses it when they would not fit. */
-  onAddSubject?: (subjectId: string, monthlyHours: number, overCapacityReason?: string) => Promise<void>;
+  onAddSubject?: (subjectId: string, hours: { monthlyHours: number; hoursPeriod: string }, overCapacityReason?: string) => Promise<void>;
   /** Removes a subject the student no longer takes, with a reason. Its history is kept. */
   onRemoveSubject?: (subjectId: string, reason: string) => Promise<void>;
 }
@@ -230,7 +230,7 @@ function salesSuggestions(handover: unknown): ScheduleSuggestion[] {
   const lines = entry && Array.isArray((entry as { value?: unknown }).value) ? ((entry as { value: unknown[] }).value) : [];
   return lines
     .filter((l): l is Record<string, unknown> => !!l && typeof l === 'object')
-    .map((l) => ({ subject: typeof l.subject === 'string' ? l.subject.trim() : '', grade: typeof l.grade === 'string' ? l.grade.trim() : '', monthlyHours: l.monthlyHours === null || l.monthlyHours === undefined ? null : String(l.monthlyHours).trim() || null }))
+    .map((l) => ({ subjectId: typeof l.subjectId === 'string' ? l.subjectId : null, subject: typeof l.subject === 'string' ? l.subject.trim() : '', grade: typeof l.grade === 'string' ? l.grade.trim() : '', monthlyHours: l.monthlyHours === null || l.monthlyHours === undefined ? null : String(l.monthlyHours).trim() || null, hoursPeriod: typeof l.hoursPeriod === 'string' ? l.hoursPeriod : null }))
     .filter((l) => l.subject);
 }
 

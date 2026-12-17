@@ -11,11 +11,6 @@
  *  - The payment "finishes" on the class that uses the last of the bought time, counting the waiting classes first and then the scheduled ones.
  */
 
-export const LOW_DAYS = 14;
-export const LOW_CLASSES = 4;
-
-export type PaymentState = 'UNKNOWN' | 'OK' | 'LOW' | 'EXHAUSTED' | 'OVERDRAWN';
-
 export interface PaymentFacts {
   /** YYYY-MM-DD, the school day it is today. */
   today: string;
@@ -66,7 +61,6 @@ export interface PaymentSummary {
   /** Bought time not yet used by a verified class. Negative when more has been used than was paid for. */
   remainingMinutes: number | null;
   runOut: RunOut;
-  state: PaymentState;
   nextInstallment: { sequence: number; amount: number; dueDate: string; overdue: boolean } | null;
   overdueAmount: number;
   payments: Array<{ id: string; businessId: string; amount: number; status: string; receivedAt: string; refundedAmount: number }>;
@@ -152,16 +146,6 @@ export function summarizePayment(f: PaymentFacts): PaymentSummary {
   const remainingMinutes = paidMinutes === null ? null : paidMinutes - f.consumedMinutes;
   const runOut: RunOut = remainingMinutes === null || paid <= 0 ? { kind: 'UNKNOWN' } : runOutOf(remainingMinutes - waitingMinutes, f.expected, f.today, f.horizonEnd);
 
-  const averageClass = (() => {
-    const s = f.expected.filter((e) => e.kind === 'SCHEDULED');
-    return s.length ? s.reduce((sum, e) => sum + e.minutes, 0) / s.length : 60;
-  })();
-  let state: PaymentState = 'OK';
-  if (runOut.kind === 'UNKNOWN') state = 'UNKNOWN';
-  else if (runOut.kind === 'OVERDRAWN') state = 'OVERDRAWN';
-  else if (runOut.kind === 'EXHAUSTED') state = 'EXHAUSTED';
-  else if (runOut.kind === 'ENDS' && (runOut.daysLeft <= LOW_DAYS || (remainingMinutes ?? 0) - waitingMinutes <= averageClass * LOW_CLASSES)) state = 'LOW';
-
   const owing = live.flatMap((i) => i.installments).filter((x) => x.status !== 'PAID' && num(x.amount) - num(x.amountPaid) > 0).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   const next = owing[0];
   const overdueAmount = round2(owing.filter((x) => x.dueDate < f.today).reduce((sum, x) => sum + (num(x.amount) - num(x.amountPaid)), 0));
@@ -181,7 +165,6 @@ export function summarizePayment(f: PaymentFacts): PaymentSummary {
     waitingMinutes,
     remainingMinutes,
     runOut,
-    state,
     nextInstallment: next ? { sequence: next.sequence, amount: round2(num(next.amount) - num(next.amountPaid)), dueDate: next.dueDate, overdue: next.dueDate < f.today } : null,
     overdueAmount,
     payments: payments.map((p) => ({ id: p.id, businessId: p.businessId, amount: num(p.amount), status: p.status, receivedAt: p.receivedAt, refundedAmount: num(p.refundedAmount) })).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)).slice(0, 12),

@@ -4,6 +4,8 @@ import * as React from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
+import { AgreedHoursInput } from '@/components/AgreedHoursInput';
+import { HoursPeriod, periodOf, toAgreed, toMonthly } from '@/lib/agreed-hours';
 import { createRequirementAction, updateRequirementAction, getReferenceDataAction } from '../../actions';
 
 export function AddEditRequirementDialog({
@@ -33,7 +35,11 @@ export function AddEditRequirementDialog({
   const [subjectId, setSubjectId] = React.useState(requirement?.subjectId || '');
   const [curriculumId, setCurriculumId] = React.useState(requirement?.curriculumId || defaultCurriculum);
   const [gradeId, setGradeId] = React.useState(requirement?.gradeId || defaultGrade);
-  const [monthlyHours, setMonthlyHours] = React.useState(requirement?.monthlyHours || '');
+  // A new subject starts as per week: that is how parents usually ask.
+  const storedPeriod = requirement?.monthlyHours ? periodOf(requirement.hoursPeriod) : 'WEEKLY';
+  const storedHours = String(toAgreed(requirement?.monthlyHours, storedPeriod) ?? '');
+  const [hours, setHours] = React.useState(storedHours);
+  const [hoursPeriod, setHoursPeriod] = React.useState<HoursPeriod>(storedPeriod);
   const [notes, setNotes] = React.useState(requirement?.notes || '');
 
   React.useEffect(() => {
@@ -41,12 +47,13 @@ export function AddEditRequirementDialog({
       setSubjectId(requirement?.subjectId || '');
       setCurriculumId(requirement?.curriculumId || defaultCurriculum);
       setGradeId(requirement?.gradeId || defaultGrade);
-      setMonthlyHours(requirement?.monthlyHours || '');
+      setHours(storedHours);
+      setHoursPeriod(storedPeriod);
       setNotes(requirement?.notes || '');
       setError(null);
       loadReferenceData();
     }
-  }, [isOpen, requirement, defaultCurriculum, defaultGrade]);
+  }, [isOpen, requirement, defaultCurriculum, defaultGrade, storedHours, storedPeriod]);
 
   const loadReferenceData = async () => {
     setFetchingRefs(true);
@@ -81,7 +88,8 @@ export function AddEditRequirementDialog({
         subjectId,
         curriculumId,
         gradeId,
-        monthlyHours: monthlyHours ? Number(monthlyHours) : null,
+        monthlyHours: hours ? toMonthly(Number(hours), hoursPeriod) : null,
+        hoursPeriod,
         notes,
       };
 
@@ -157,16 +165,8 @@ export function AddEditRequirementDialog({
             )}
 
             <div className="space-y-2">
-              <label className="text-sm font-medium">Monthly Hours</label>
-              <input
-                type="number"
-                min="0.5"
-                step="0.5"
-                className="w-full p-2 border border-slate-200 rounded-md text-sm"
-                value={monthlyHours}
-                onChange={e => setMonthlyHours(e.target.value)}
-                placeholder="e.g. 10"
-              />
+              <label htmlFor="requirement-hours" className="text-sm font-medium">Hours agreed with the parent</label>
+              <AgreedHoursInput id="requirement-hours" hours={hours} period={hoursPeriod} onHours={setHours} onPeriod={setHoursPeriod} />
             </div>
 
             <div className="space-y-2">

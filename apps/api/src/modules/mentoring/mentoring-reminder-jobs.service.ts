@@ -4,6 +4,7 @@ import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.servic
 import { addDays } from '../tutor/tutor-calendar';
 
 import { CLASS_REMINDER_ENTITY, MentoringClassService, UPDATE_REMINDER_LOOKBACK_DAYS } from './mentoring-class.service';
+import { MentoringPaymentService } from './mentoring-payment.service';
 import { MentoringReminderService } from './mentoring-reminder.service';
 import { localMomentOf } from './mentoring-sla';
 import { MentoringSlaService } from './mentoring-sla.service';
@@ -12,6 +13,8 @@ import { MentoringSlaService } from './mentoring-sla.service';
 export const SYSTEM_ACTOR = 'system';
 /** How many days ahead the reminders are prepared. */
 export const PREPARE_DAYS_AHEAD = 7;
+/** The job runs every minute; payment balances read every active student, so they are checked less often. */
+export const PAYMENT_CHECK_MINUTES = 5;
 
 export interface ReminderRunResult { prepared: number; late: number; withdrawn: number; sent: number; failed: number }
 
@@ -25,6 +28,8 @@ export interface ReminderRunResult { prepared: number; late: number; withdrawn: 
  *  3. Send every prepared reminder whose time has come, as an in-app notification. A reminder counts as sent only once that
  *     notification exists.
  *
+ * Every few minutes it first checks the paid class balances, so a class that is stopped for payment gets no reminder.
+ *
  * Nothing here writes to WhatsApp. WhatsApp sharing stays manual, with a separate confirmation by a named person.
  */
 @Injectable()
@@ -36,6 +41,7 @@ export class MentoringReminderJobsService {
     private readonly classes: MentoringClassService,
     private readonly reminders: MentoringReminderService,
     private readonly sla: MentoringSlaService,
+    private readonly payments: MentoringPaymentService,
   ) {}
 
   private get db() {
@@ -43,6 +49,7 @@ export class MentoringReminderJobsService {
   }
 
   async run(now: Date = new Date()): Promise<ReminderRunResult> {
+    if (now.getUTCMinutes() % PAYMENT_CHECK_MINUTES === 0) await this.checkPayments(now);
     const withdrawn = await this.withdrawNoLongerApplicable();
     const { prepared, late, failed: prepareFailed } = await this.prepareClassReminders(now);
     const updates = await this.prepareUpdateReminders(now);
@@ -50,6 +57,15 @@ export class MentoringReminderJobsService {
     const result = { prepared, late, withdrawn, sent, failed: failed + prepareFailed + updates.failed };
     if (result.prepared || result.sent || result.withdrawn || result.failed) this.logger.log(`Mentoring reminders: ${JSON.stringify(result)}`);
     return result;
+  }
+
+  /** The class reminders must go out even when the balances cannot be read. */
+  private async checkPayments(now: Date): Promise<void> {
+    try {
+      await this.payments.sync(now);
+    } catch (err) {
+      this.logger.error(`Payment balances were not checked: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   /** Cancels prepared class reminders for a student who is not eligible any more, or a class that is no longer open. */

@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
+import { agreedLabel } from '@/lib/agreed-hours';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { usePermissions } from '@/components/providers/AuthProvider';
@@ -168,7 +169,7 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
                           <Badge variant="default">{req.curriculum?.name}</Badge>
                           <Badge variant="default">{req.grade?.name}</Badge>
                           {req.monthlyHours ? (
-                            <Badge variant="default" className="text-slate-600 bg-slate-100">{Number(req.monthlyHours)} hrs/mo</Badge>
+                            <Badge variant="default" className="text-slate-600 bg-slate-100">{agreedLabel(req.monthlyHours, req.hoursPeriod)}</Badge>
                           ) : (
                             <Badge variant="warning" className="text-amber-700 bg-amber-50 border border-amber-200">Hours not set</Badge>
                           )}

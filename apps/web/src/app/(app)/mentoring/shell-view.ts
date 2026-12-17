@@ -22,6 +22,7 @@ export function primaryNav(can: Can): NavItem[] {
     { href: '/mentoring/exams', label: 'Exams', section: 'exams' },
     { href: '/mentoring/meetings', label: 'Meetings', section: 'meetings' },
     { href: '/mentoring/complaints', label: 'Complaints', section: 'complaints' },
+    { href: '/mentoring/payments', label: 'Payments', section: 'payments' },
   ];
 }
 
@@ -90,7 +91,7 @@ export function readOnlyNotice(can: Can): string | null {
 
 const titleOf = (section: string, can?: Can): string => {
   const base: Record<string, string> = {
-    classes: 'Classes', exams: 'Exams', meetings: 'Meetings', complaints: 'Complaints', students: can && wide(can) ? 'Students' : 'My Students', tasks: 'Tasks', allocation: 'Allocation',
+    classes: 'Classes', exams: 'Exams', meetings: 'Meetings', complaints: 'Complaints', payments: 'Payments', students: can && wide(can) ? 'Students' : 'My Students', tasks: 'Tasks', allocation: 'Allocation',
     approvals: 'Final approvals', staff: 'Mentors and counselors', dashboard: 'Work lists', overview: can && wide(can) ? 'Department overview' : 'Hours and workload',
   };
   return base[section] ?? 'Mentoring';

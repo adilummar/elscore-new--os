@@ -93,6 +93,7 @@ export class MentoringAllocationService {
         defaultMonthlyHourLimit: new Prisma.Decimal(160),
         capacityWarningPercent: 80,
         siblingAffinity: true,
+        stopUnpaidClasses: false,
         updatedByUserId: null,
         updatedAt: new Date(0),
       }

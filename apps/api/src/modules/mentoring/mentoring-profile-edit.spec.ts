@@ -52,7 +52,7 @@ function world(status = 'ACTIVATED') {
   const history = new MentoringHistoryService({ recordInTx: jest.fn().mockResolvedValue(undefined) } as any);
   const access = new MentoringAccessService({ getPermissionsForUser: jest.fn((id: string) => Promise.resolve(new Set(PERMS[id] ?? []))) } as any);
   const workflow = new MentoringWorkflowService(db as any, access, history, new MentoringTutorService(db as any, history));
-  const hub = new MentoringStudentHubService(db as any, access, {} as any, {} as any, {} as any, {} as any);
+  const hub = new MentoringStudentHubService(db as any, access, {} as any, {} as any, {} as any, {} as any, {} as any);
   return { db, workflow, hub, scope: (u: string) => access.scopeFor(u) };
 }
 

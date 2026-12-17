@@ -5,6 +5,7 @@ import { MentoringAccessService } from './mentoring-access.service';
 import { MentoringClassService } from './mentoring-class.service';
 import { MentoringHistoryService } from './mentoring-history.service';
 import { MentoringLearningPlanService } from './mentoring-learning-plan.service';
+import { MentoringPaymentService } from './mentoring-payment.service';
 import { MentoringReminderService } from './mentoring-reminder.service';
 import { MentoringSlaService } from './mentoring-sla.service';
 import { MentoringStudentHubService } from './mentoring-student-hub.service';
@@ -68,7 +69,7 @@ function world(extra = 0) {
   const classes = new MentoringClassService(db as any, access, history, sla, reminders, ids as any, tutors);
   makeVerifyLenient(classes, db);
   const plans = { get: jest.fn().mockResolvedValue(null) } as unknown as MentoringLearningPlanService;
-  const hub = new MentoringStudentHubService(db as any, access, classes, tutors, plans, sla);
+  const hub = new MentoringStudentHubService(db as any, access, classes, tutors, plans, sla, new MentoringPaymentService(db as any, access, classes, sla));
   const scope = (u: string) => access.scopeFor(u);
   return { db, hub, classes, scope };
 }

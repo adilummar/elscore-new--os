@@ -115,7 +115,7 @@ export class MentoringWorkflowController {
   /** Add a subject the parent asked for (assigned Mentor). Its hours count toward the Mentor's monthly capacity; the Mentor cannot approve going over it. */
   @Post(':activationId/subjects')
   @RequirePermissions() // The service decides: the assigned Mentor (stage work) or the Mentoring Head.
-  async addSubject(@Param('activationId') id: string, @Body() dto: { subjectId?: unknown; monthlyHours?: unknown; overCapacityReason?: unknown }, @CurrentUser() user: RequestUser) {
+  async addSubject(@Param('activationId') id: string, @Body() dto: { subjectId?: unknown; monthlyHours?: unknown; hoursPeriod?: unknown; overCapacityReason?: unknown }, @CurrentUser() user: RequestUser) {
     const scope = await this.access.scopeFor(user.id);
     return this.workflow.addSubject(id, user.id, dto ?? {}, scope.perms);
   }

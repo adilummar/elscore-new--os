@@ -10,13 +10,14 @@ import { MentoringAccessService, MentoringScope } from './mentoring-access.servi
 import { ClassView, MentoringClassService } from './mentoring-class.service';
 import { HANDOVER_FIELDS, HANDOVER_FIELD_LABELS, PROFILE_FIELD_KEYS } from './mentoring-handover-fields';
 import { MentoringLearningPlanService } from './mentoring-learning-plan.service';
+import { BalanceView, MentoringPaymentService, StudentMoney } from './mentoring-payment.service';
 import { localMomentOf } from './mentoring-sla';
 import { MentoringSlaService } from './mentoring-sla.service';
 import { MentoringTutorService } from './mentoring-tutor.service';
 import {
   Balance, CONSUMPTION_FILTERS, ConsumptionFilter, DERIVED_SORTS, LIST_SORTS, ListSort, allocatedMinutes, balanceOf, classTone, compareNullable, consumptionBand, countClasses, monthWindow,
 } from './student-hub';
-import { collectionAsPayment, PaymentFacts, PaymentSummary, QuotationPrice, quotationPrice, rateFromQuotation, summarizePayment } from './student-payment';
+import { PaymentSummary, QuotationPrice } from './student-payment';
 
 const PAGE_MAX = 100;
 /** The window the "next class", "next exam" and "next meeting" columns look into. */
@@ -62,6 +63,7 @@ export class MentoringStudentHubService {
     private readonly tutors: MentoringTutorService,
     private readonly plans: MentoringLearningPlanService,
     private readonly sla: MentoringSlaService,
+    private readonly payments: MentoringPaymentService,
   ) {}
 
   private get db() {
@@ -382,65 +384,13 @@ export class MentoringStudentHubService {
    * What the student has paid, how much class time that buys, how much is used and when it runs out. Money is shown only to the Mentor
    * assigned to the student and to the department-wide roles (the Mentoring Head, the CEO). Read only: nothing here changes a payment.
    */
-  async payment(activationId: string, scope: MentoringScope, now: Date = new Date()): Promise<PaymentSummary & { studentId: string; quotation: QuotationPrice | null; asOf: string; horizonEnd: string }> {
+  async payment(activationId: string, scope: MentoringScope, now: Date = new Date()): Promise<PaymentSummary & { balance: BalanceView; studentId: string; quotation: QuotationPrice | null; asOf: string; horizonEnd: string }> {
     const a = await this.visible(activationId, scope);
     if (!scope.all && a.currentMentorUserId !== scope.userId) throw new ForbiddenException('Payment details are shown to the assigned Mentor, the Mentoring Head and the CEO only');
-    const today = await this.today(now);
+    const today = await this.payments.today(now);
     const horizonEnd = addDays(today, 150);
-
-    const [invoices, quotation, verified] = await Promise.all([
-      this.db.invoice.findMany({
-        where: { studentId: a.studentId, status: { in: ['ISSUED', 'PARTIALLY_PAID', 'PAID', 'OVERPAID'] } },
-        // Money verified in the Finance module is stored as collections, not payments, so both are read.
-        include: { lineItems: true, installments: true, payments: { include: { refunds: true } }, collections: { include: { refunds: { include: { expense: { select: { amountPaid: true } } } } } } },
-        orderBy: { createdAt: 'asc' },
-      }),
-      // The latest quotation sent to Finance sets the price per hour; students whose quotations
-      // predate Send to Finance fall back to their latest generated one.
-      this.db.quotation
-        .findFirst({ where: { studentId: a.studentId, status: 'GENERATED', sentToFinanceAt: { not: null } }, orderBy: { sentToFinanceAt: 'desc' }, include: { lineItems: true } })
-        .then((sent) => sent ?? this.db.quotation.findFirst({ where: { studentId: a.studentId, status: 'GENERATED' }, orderBy: { createdAt: 'desc' }, include: { lineItems: true } })),
-      this.db.mentoringClassSession.aggregate({ where: { activationId: a.id, status: 'VERIFIED' }, _sum: { verifiedMinutes: true } }),
-    ]);
-
-    // Classes that will use paid time: held but not verified yet, then the scheduled ones ahead.
-    // The class list answers for at most 31 days at a time, so look back 45 days and ahead in month-sized steps.
-    const ahead: ClassView[] = [];
-    for (let from = addDays(today, -45); from <= horizonEnd; from = addDays(from, 31)) {
-      const to = addDays(from, 30) < horizonEnd ? addDays(from, 30) : horizonEnd;
-      ahead.push(...(await this.classes.range(scope, from, to, [a.id], {}, now)));
-    }
-    const expected: PaymentFacts['expected'] = [];
-    for (const c of ahead) {
-      const minutes = c.scheduledMinutes ?? Math.max(0, c.endMinute - c.startMinute);
-      if (c.date <= today && ['AWAITING_TUTOR_UPDATE', 'AWAITING_MENTOR_VERIFICATION', 'RETURNED_FOR_CORRECTION'].includes(c.state)) expected.push({ date: c.date, minutes, kind: 'WAITING' });
-      else if (c.date >= today && ['SCHEDULED', 'RESCHEDULED'].includes(c.state)) expected.push({ date: c.date, minutes, kind: 'SCHEDULED' });
-    }
-    expected.sort((x, y) => x.date.localeCompare(y.date));
-
-    const rate = rateFromQuotation(quotation ? { normalMonthlyTotal: quotation.normalMonthlyTotal, offerMonthlyTotal: quotation.offerMonthlyTotal, lineItems: quotation.lineItems } : null);
-    const facts: PaymentFacts = {
-      today,
-      currency: quotation?.currency ?? 'AED',
-      invoices: invoices.map((i) => ({
-        id: i.id,
-        businessId: i.businessId,
-        status: i.status,
-        total: Number(i.total),
-        registrationFee: i.lineItems.filter((l) => l.type === 'REGISTRATION_FEE').reduce((sum, l) => sum + Number(l.totalAmount), 0),
-        payments: [
-          ...i.payments.map((p) => ({ id: p.id, businessId: p.businessId, amount: Number(p.amount), status: p.status, receivedAt: p.receivedAt.toISOString().slice(0, 10), refundedAmount: p.refunds.filter((r) => r.status === 'EXECUTED').reduce((sum, r) => sum + Number(r.amount), 0) })),
-          ...i.collections.map(collectionAsPayment),
-        ],
-        installments: i.installments.map((x) => ({ sequence: x.sequence, amount: Number(x.amount), amountPaid: Number(x.amountPaid), dueDate: x.dueDate.toISOString().slice(0, 10), status: x.status })),
-      })),
-      hourlyRate: rate?.rate ?? null,
-      rateSource: rate?.source ?? null,
-      consumedMinutes: verified._sum.verifiedMinutes ?? 0,
-      expected,
-      horizonEnd,
-    };
-    return { ...summarizePayment(facts), studentId: a.studentId, quotation: quotationPrice(quotation), asOf: today, horizonEnd };
+    const m = (await this.payments.money([a], now, horizonEnd)).get(a.id) as StudentMoney;
+    return { ...m.summary, balance: await this.payments.view(a.id, m.balance), studentId: a.studentId, quotation: m.quotation, asOf: today, horizonEnd };
   }
 
   async communication(activationId: string, scope: MentoringScope) {

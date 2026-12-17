@@ -479,7 +479,7 @@ export class QuotationService {
         for (const sh of dto.subjectHours) {
           await tx.requirement.updateMany({
             where: { studentId: studentCheck.id, subjectId: sh.subjectId },
-            data: { monthlyHours: sh.monthlyHours },
+            data: { monthlyHours: sh.monthlyHours, ...(sh.hoursPeriod ? { hoursPeriod: sh.hoursPeriod } : {}) },
           });
         }
       }

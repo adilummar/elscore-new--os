@@ -123,7 +123,7 @@ describe('presentHandover', () => {
       ['Student First Name', 'Asha', 'COLLECTED'],
       ['Date of Birth', '12 May 2015', 'COLLECTED'],
       ['Primary Contact Number', '9876543210', 'COLLECTED'],
-      ['Subjects Required', 'Mathematics (CBSE · Grade 8) · 12 hrs / month', 'COLLECTED'],
+      ['Subjects Required', 'Mathematics (CBSE · Grade 8) · 12 h a month', 'COLLECTED'],
       ['Subjects Required', 'Science (CBSE · Grade 8)', 'COLLECTED'],
     ]);
     expect(missing.map((f) => [f.label, f.status, f.value])).toEqual([

@@ -65,7 +65,7 @@ describe('Stage 1 is a handover overview', () => {
   });
 
   it('shows actual values with business labels and where Sales took them from', () => {
-    for (const [label, value] of [['Student First Name', 'Asha'], ['Parent / Guardian Name', 'Priya Menon'], ['Primary Contact Number', '9876543210'], ['Subjects Required', 'Mathematics (CBSE · Grade 8) · 8 hrs / month']]) {
+    for (const [label, value] of [['Student First Name', 'Asha'], ['Parent / Guardian Name', 'Priya Menon'], ['Primary Contact Number', '9876543210'], ['Subjects Required', 'Mathematics (CBSE · Grade 8) · 8 h a month']]) {
       expect(t).toContain(`${label} ${value}`);
     }
     expect(t).toContain('Sales lead record');

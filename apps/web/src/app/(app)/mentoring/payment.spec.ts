@@ -1,13 +1,15 @@
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { PaymentData, STATE_WORDS, headline, money, segmentsOf } from './payment-view';
+import { PaidBalance } from './paid-balance-view';
+import { PaymentData, headline, money, segmentsOf } from './payment-view';
 import { PaymentTab } from './students/[id]/PaymentTab';
 
+const balance: PaidBalance = { state: 'OK', unknownReason: null, paidClasses: 25, usedClasses: 10, leftClasses: 15, waitingClasses: 2, extraClasses: 0, extraAllowed: 3, fewLeft: false, monthShort: false, stoppedSince: null, stopEnabled: true };
 const base: PaymentData = {
   currency: 'AED', billed: 3500, paid: 3000, refunded: 0, outstanding: 500, registrationFee: 500, tuitionPaid: 2500, hourlyRate: 100, rateSource: 'OFFER',
   paidMinutes: 1500, consumedMinutes: 600, waitingMinutes: 120, remainingMinutes: 900,
-  runOut: { kind: 'ENDS', date: '2027-03-02', daysLeft: 85, classesCovered: 13, partial: false }, state: 'OK',
+  runOut: { kind: 'ENDS', date: '2027-03-02', daysLeft: 85, classesCovered: 13, partial: false }, balance,
   nextInstallment: { sequence: 2, amount: 500, dueDate: '2026-12-15', overdue: false }, overdueAmount: 0,
   payments: [{ id: 'p2', businessId: 'PAY-2', amount: 1000, status: 'SUCCESS', receivedAt: '2026-12-01', refundedAmount: 0 }, { id: 'p3', businessId: 'PAY-3', amount: 700, status: 'REVERSED', receivedAt: '2026-12-02', refundedAmount: 0 }],
   asOf: '2026-12-07', horizonEnd: '2027-06-05',
@@ -68,12 +70,12 @@ describe('the Payment tab', () => {
     expect(t).toContain('Nothing here changes a payment.');
   });
   it('marks an overdrawn student in words as well as colour', () => {
-    const out = text(render({ ...base, state: 'OVERDRAWN', remainingMinutes: -90, runOut: { kind: 'OVERDRAWN', minutesOver: 90 } }));
-    expect(out).toContain(STATE_WORDS.OVERDRAWN.label);
+    const out = text(render({ ...base, balance: { ...balance, state: 'PENDING', usedClasses: 25, leftClasses: 0, extraClasses: 1 }, remainingMinutes: -90, runOut: { kind: 'OVERDRAWN', minutesOver: 90 } }));
+    expect(out).toContain('Payment pending');
     expect(out).toContain('1 h 30 min over');
   });
   it('asks for a quotation when there is money but no price per hour', () => {
-    const out = text(render({ ...base, hourlyRate: null, rateSource: null, paidMinutes: null, remainingMinutes: null, runOut: { kind: 'UNKNOWN' }, state: 'UNKNOWN' }));
+    const out = text(render({ ...base, hourlyRate: null, rateSource: null, paidMinutes: null, remainingMinutes: null, runOut: { kind: 'UNKNOWN' }, balance: { ...balance, state: 'UNKNOWN', unknownReason: 'NO_PRICE' } }));
     expect(out).toContain('Generate the student');
     expect(out).toContain('n/a');
   });

@@ -1,4 +1,5 @@
 /** Pure helpers for the Subjects panel of the Student information step. No React, so they are tested directly. */
+import { HoursPeriod, agreedLabel, toMonthly } from '@/lib/agreed-hours';
 import { FREQUENCY_LABELS, formatMinutes, sessionLabel } from './subject-schedule';
 import type { SubjectSchedule } from './subject-schedule';
 
@@ -40,7 +41,7 @@ export function subjectLines(raw: unknown): SubjectLine[] {
       subjectId: text(r.subjectId) || null,
       subject,
       grade: text(r.grade),
-      hoursText: Number.isFinite(hours) && hours > 0 ? `${hours} h a month` : 'Hours not set',
+      hoursText: agreedLabel(hours, r.hoursPeriod) ?? 'Hours not set',
       hours: Number.isFinite(hours) && hours > 0 ? hours : 0,
       addedByMentor: added,
       origin: added ? `Added by ${who || 'the Mentor'}${when ? `, ${when}` : ''}` : 'From Sales',
@@ -50,11 +51,12 @@ export function subjectLines(raw: unknown): SubjectLine[] {
 }
 
 /** Why the Add subject form cannot be submitted yet, or null when it can. */
-export function subjectProblem(subjectId: string, hours: string): string | null {
+export function subjectProblem(subjectId: string, hours: string, period: HoursPeriod = 'MONTHLY'): string | null {
   if (!subjectId) return 'Choose a subject.';
   const n = Number(hours);
-  if (hours.trim() === '' || !Number.isFinite(n) || n <= 0) return 'Enter the hours a month.';
-  if (n > 200) return 'Hours a month cannot be more than 200.';
+  const monthly = toMonthly(n, period);
+  if (hours.trim() === '' || !Number.isFinite(n) || n <= 0) return 'Enter the hours agreed with the parent.';
+  if (monthly > 200) return 'Hours a month cannot be more than 200.';
   return null;
 }
 

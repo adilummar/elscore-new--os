@@ -39,7 +39,7 @@ const SALES_PHONE = '+971500000000';
  * `at: 2` (default) is a student whose Admission Handover is complete and whose Meeting with Parents is open, which is
  * where information is collected. `at: 1` is a student still in Stage 1.
  */
-function world(over: { status?: string; at?: 1 | 2 } = {}) {
+function world(over: { status?: string; at?: 1 | 2; noHours?: boolean } = {}) {
   const at = over.at ?? 2;
   const db = new FakeDb();
   db.seed('student', { id: 'stu-1', businessId: 'STU-0001', firstName: 'Asha', lastName: 'K', currentGrade: '8', grade: { name: 'Grade 8' }, curriculum: { name: 'CBSE' } });
@@ -66,6 +66,8 @@ function world(over: { status?: string; at?: 1 | 2 } = {}) {
   for (const [id, name] of [['sub-en', 'English'], ['sub-ma', 'Mathematics'], ['sub-sc', 'Science'], ['sub-ss', 'Social Studies']]) db.seed('subject', { id, name, isActive: true });
   db.seed('subject', { id: 'sub-old', name: 'Latin', isActive: false });
   db.seed('curriculum', { name: 'CBSE' }); db.seed('curriculum', { name: 'IGCSE' });
+  // Generous monthly hours on every subject, so a schedule is never held back by them here (that rule has its own spec).
+  if (!over.noHours) for (const subjectId of ['sub-en', 'sub-ma', 'sub-sc', 'sub-ss', 'sub-old']) db.seed('requirement', { studentId: 'stu-1', subjectId, monthlyHours: 200, removedAt: null });
   const activation = db.seed('mentoringActivation', {
     id: 'act-1', leadId: 'lead-1', studentId: 'stu-1', handoverId: 'ho-1',
     status: over.status ?? 'ACTIVATION_IN_PROGRESS', currentStage: at, currentMentorUserId: 'mentor-1', submittedForApprovalAt: null, activatedAt: null,
@@ -94,7 +96,7 @@ describe('Editing a collected Sales field', () => {
   });
 
   it('shows the Mentoring value as current and still exposes the Sales value, who changed it and when', async () => {
-    const { db, workflow, scope } = world();
+    const { db, workflow, scope } = world({ noHours: true }); // no Sales subject rows, so the transferred list holds only the lead's fields
     await workflow.updateHandoverField('act-1', 'student.dateOfBirth', '2015-06-01', 'mentor-1');
 
     const view = (await workflow.getWorkspace('act-1', await scope('mentor-1'))).handover;
@@ -879,6 +881,51 @@ describe('Subject-wise preferred schedule: saving and reloading', () => {
     const result = await w.workflow.updateHandoverField('act-1', KEY, reordered, 'mentor-1', stored);
     expect(result.changed).toBe(false);
     expect(w.db.rows('mentoringEvent').filter((e) => e.type === 'HANDOVER_FIELD_UPDATED')).toHaveLength(1);
+  });
+});
+
+describe('Subject-wise preferred schedule: held to the hours the parent pays for', () => {
+  const withHours = (...rows: Array<[string, number | null]>) => {
+    const w = world({ noHours: true });
+    for (const [subjectId, monthlyHours] of rows) w.db.seed('requirement', { studentId: 'stu-1', subjectId, monthlyHours, removedAt: null });
+    return w;
+  };
+  const save = (w: ReturnType<typeof world>, value: unknown, basedOn: unknown = null) => w.workflow.updateHandoverField('act-1', KEY, value, 'mentor-1', basedOn);
+
+  it('refuses a schedule over the monthly hours and stores nothing', async () => {
+    const w = withHours(['sub-en', 12]); // English is 4 hours a week, 16 a month
+    await expect(save(w, plan(english()))).rejects.toThrow(/English: the parent pays for 12 hours per month, but this schedule gives 16 hours per month \(4 hours per week\)/);
+    expect(w.db.rows('enrollmentHandoverField')).toHaveLength(0);
+    expect(w.db.rows('mentoringEvent').filter((e) => e.type === 'HANDOVER_FIELD_UPDATED')).toHaveLength(0);
+  });
+
+  it('refuses a subject with no monthly hours, or that is not one of the student\'s subjects', async () => {
+    await expect(save(withHours(['sub-en', null]), plan(english()))).rejects.toThrow(/English has no agreed hours/);
+    await expect(save(withHours(), plan(english()))).rejects.toThrow(/English has no agreed hours/);
+  });
+
+  it('accepts a schedule that uses the hours exactly, and adds up two requirements of one subject', async () => {
+    expect((await save(withHours(['sub-en', 16]), plan(english()))).changed).toBe(true);
+    expect((await save(withHours(['sub-en', 10], ['sub-en', 6]), plan(english()))).changed).toBe(true);
+  });
+
+  it('holds a weekly agreement to the week', async () => {
+    const w = withHours(['sub-en', 16]);
+    w.db.rows('requirement')[0].hoursPeriod = 'WEEKLY';
+    expect((await save(w, plan(english()))).changed).toBe(true);
+    w.db.rows('requirement')[0].monthlyHours = 12;
+    const longer = { ...english(), startDate: '2026-12-21' };
+    await expect(save(w, plan(longer), fieldOf(w.db, KEY).value)).rejects.toThrow(/the parent pays for 3 hours per week, but this schedule gives 4 hours per week/);
+  });
+
+  it('leaves an older subject that is over alone while another subject is edited, and checks it once it is changed', async () => {
+    const w = withHours(['sub-en', 16], ['sub-ma', 12]);
+    await save(w, plan(english()));
+    const stored = fieldOf(w.db, KEY).value;
+    w.db.rows('requirement').find((r) => r.subjectId === 'sub-en')!.monthlyHours = 4;
+    expect((await save(w, plan(english(), maths()), stored)).changed).toBe(true);
+    const shorter = { ...english(), totalMinutes: 120, sessions: [weekly('Monday', 60), weekly('Tuesday', 60)] };
+    await expect(save(w, plan(shorter, maths()), fieldOf(w.db, KEY).value)).rejects.toThrow(/8 hours per month/);
   });
 });
 

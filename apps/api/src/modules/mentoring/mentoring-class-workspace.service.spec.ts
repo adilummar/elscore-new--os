@@ -1309,7 +1309,7 @@ describe('eligibility: classes exist only for an Active student with an approved
 
 // ─── Step 1: the automatic 45 minute class reminder ─────────────────────────────────────────────────────────────────
 describe('automatic class reminders', () => {
-  const jobs = (w: ReturnType<typeof world>) => new MentoringReminderJobsService(w.db as any, w.classes, new MentoringReminderService(w.db as any), new MentoringSlaService(w.db as any, w.access));
+  const jobs = (w: ReturnType<typeof world>) => new MentoringReminderJobsService(w.db as any, w.classes, new MentoringReminderService(w.db as any), new MentoringSlaService(w.db as any, w.access), { sync: jest.fn() } as any);
   const reminders = (w: ReturnType<typeof world>) => w.db.rows('mentoringReminder');
   const setStatus = (w: ReturnType<typeof world>, id: string, status: string) => { w.db.rows('mentoringActivation').find((a) => a.id === id)!.status = status; };
   const EARLY = at(MON, '09:00');
@@ -1842,7 +1842,7 @@ describe('Stage 1: activity topic, grade, level and option groups', () => {
 });
 
 describe('Stage 1: the pending update reminder schedule', () => {
-  const jobs = (w: ReturnType<typeof world>) => new MentoringReminderJobsService(w.db as any, w.classes, new MentoringReminderService(w.db as any), new MentoringSlaService(w.db as any, w.access));
+  const jobs = (w: ReturnType<typeof world>) => new MentoringReminderJobsService(w.db as any, w.classes, new MentoringReminderService(w.db as any), new MentoringSlaService(w.db as any, w.access), { sync: jest.fn() } as any);
   const rows = (w: ReturnType<typeof world>, prefix: string, activation = 'act-A') => w.db.rows('mentoringReminder').filter((r) => r.kind.startsWith(prefix) && r.activationId === activation && r.kind.includes(`${MON}:900`));
   const due = (w: ReturnType<typeof world>) => rows(w, 'CLASS_UPDATE_DUE').sort((a, b) => a.kind.localeCompare(b.kind));
   const tutorNotes = (w: ReturnType<typeof world>) => w.db.rows('notification').filter((n) => n.recipientUserId === 'u-meera' && n.message.includes('Class update pending: English with Asha'));
@@ -2151,7 +2151,7 @@ describe('classes are operational only after activation and outside every pause'
   const MONDAYS = ['2026-10-05', '2026-10-12', '2026-10-19', '2026-10-26', '2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30'];
   const keyOf = (d: string) => `as-class-A~${d}~900`;
   const LATER = at('2026-12-01', '10:00');
-  const jobs = (w: ReturnType<typeof world>) => new MentoringReminderJobsService(w.db as any, w.classes, new MentoringReminderService(w.db as any), new MentoringSlaService(w.db as any, w.access));
+  const jobs = (w: ReturnType<typeof world>) => new MentoringReminderJobsService(w.db as any, w.classes, new MentoringReminderService(w.db as any), new MentoringSlaService(w.db as any, w.access), { sync: jest.fn() } as any);
 
   /** Asha's English class every Monday at 15:00, assigned from 5 October, activated at the given moment, with the given pauses (from, to). */
   const setup = (activatedAt: string | null, holds: Array<[string, string | null]> = []) => {

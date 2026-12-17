@@ -3,9 +3,9 @@ import { breadcrumbsOf, isCurrent, landingPath, primaryNav, readOnlyNotice, seco
 const has = (...p: string[]) => (x: string) => p.includes(x);
 
 describe('the Mentoring shell', () => {
-  it('shows Students first, then Classes, Exams, Meetings and Complaints, to anyone who can see students', () => {
-    expect(primaryNav(has('mentoring.student.read-assigned')).map((n) => n.label)).toEqual(['My Students', 'Classes', 'Exams', 'Meetings', 'Complaints']);
-    expect(primaryNav(has('mentoring.student.read-all')).map((n) => n.label)).toEqual(['Students', 'Classes', 'Exams', 'Meetings', 'Complaints']);
+  it('shows Students first, then Classes, Exams, Meetings, Complaints and Payments, to anyone who can see students', () => {
+    expect(primaryNav(has('mentoring.student.read-assigned')).map((n) => n.label)).toEqual(['My Students', 'Classes', 'Exams', 'Meetings', 'Complaints', 'Payments']);
+    expect(primaryNav(has('mentoring.student.read-all')).map((n) => n.label)).toEqual(['Students', 'Classes', 'Exams', 'Meetings', 'Complaints', 'Payments']);
   });
 
   it('shows no workspace to someone without student access', () => {

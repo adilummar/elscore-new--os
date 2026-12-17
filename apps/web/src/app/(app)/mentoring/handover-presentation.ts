@@ -7,6 +7,7 @@
  * It only reads the API response; it never changes it.
  */
 
+import { agreedLabel } from '@/lib/agreed-hours';
 import { isScheduleValue, summariseSchedule } from './subject-schedule';
 
 /** Presentation labels. Keys are the API's field paths; the API and database names are not renamed. */
@@ -199,7 +200,8 @@ export function describeRequirement(requirement: Record<string, unknown>): strin
     .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
     .map((part) => part.trim())
     .join(' · ');
-  const hours = isMeaningfulValue(requirement.monthlyHours) ? ` · ${String(requirement.monthlyHours).trim()} hrs / month` : '';
+  const agreed = agreedLabel(requirement.monthlyHours, requirement.hoursPeriod);
+  const hours = agreed ? ` · ${agreed}` : '';
   return `${subject}${detail ? ` (${detail})` : ''}${hours}`;
 }
 

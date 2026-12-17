@@ -1,4 +1,4 @@
-import { LOW_DAYS, PaymentFacts, collectionAsPayment, daysBetween, quotationPrice, rateFromQuotation, runOutOf, summarizePayment } from './student-payment';
+import { PaymentFacts, collectionAsPayment, daysBetween, quotationPrice, rateFromQuotation, runOutOf, summarizePayment } from './student-payment';
 
 const TODAY = '2026-12-07';
 const cls = (date: string, minutes = 60, kind: 'WAITING' | 'SCHEDULED' = 'SCHEDULED') => ({ date, minutes, kind });
@@ -63,7 +63,6 @@ describe('how much was paid and how much class time it buys', () => {
     const u = summarizePayment(facts({ hourlyRate: null, rateSource: null }));
     expect(u.paidMinutes).toBeNull();
     expect(u.remainingMinutes).toBeNull();
-    expect(u.state).toBe('UNKNOWN');
     expect(u.runOut).toEqual({ kind: 'UNKNOWN' });
   });
 });
@@ -91,22 +90,6 @@ describe('where the paid time runs out', () => {
   it('says exhausted at zero and overdrawn below zero', () => {
     expect(runOutOf(0, weekly(3), TODAY, '2027-06-30')).toEqual({ kind: 'EXHAUSTED' });
     expect(runOutOf(-45, weekly(3), TODAY, '2027-06-30')).toEqual({ kind: 'OVERDRAWN', minutesOver: 45 });
-  });
-});
-
-describe('the state shown for the payment', () => {
-  it('is OK with plenty of paid time ahead', () => {
-    expect(summarizePayment(facts({ consumedMinutes: 0 })).state).toBe('OK');
-  });
-  it('is LOW when the paid time ends within two weeks, or in the next four classes', () => {
-    const near = summarizePayment(facts({ consumedMinutes: 1500 - 60 * 3 }));
-    expect(near.runOut.kind).toBe('ENDS');
-    expect(near.state).toBe('LOW');
-    expect(LOW_DAYS).toBe(14);
-  });
-  it('is EXHAUSTED when everything paid for has been used, and OVERDRAWN when more has been used', () => {
-    expect(summarizePayment(facts({ consumedMinutes: 1500 })).state).toBe('EXHAUSTED');
-    expect(summarizePayment(facts({ consumedMinutes: 1700 })).state).toBe('OVERDRAWN');
   });
 });
 

@@ -4,6 +4,8 @@ import * as React from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { AgreedHoursInput } from '@/components/AgreedHoursInput';
+import { HoursPeriod, periodOf, toAgreed, toMonthly } from '@/lib/agreed-hours';
 import { previewQuotationAction, generateQuotationAction } from '../../actions';
 import { useDebounce } from '@/hooks/use-debounce';
 
@@ -29,7 +31,9 @@ export function GenerateQuotationDialog({
   const [fetchingPreview, setFetchingPreview] = React.useState(true);
   const [offerRateInput, setOfferRateInput] = React.useState<string>('');
   const [quotationNotes, setQuotationNotes] = React.useState<string>('');
+  // The hours as agreed with the parent, and how often they repeat. The API is sent the month they come to.
   const [subjectHours, setSubjectHours] = React.useState<Record<string, string>>({});
+  const [subjectPeriods, setSubjectPeriods] = React.useState<Record<string, HoursPeriod>>({});
   // Special offer: none, one rate for all subjects, or a rate per subject.
   const [offerMode, setOfferMode] = React.useState<'none' | 'all' | 'subject'>('none');
   const [subjectOffers, setSubjectOffers] = React.useState<Record<string, string>>({});
@@ -37,10 +41,13 @@ export function GenerateQuotationDialog({
   React.useEffect(() => {
     if (student?.requirements) {
       const initial: Record<string, string> = {};
+      const periods: Record<string, HoursPeriod> = {};
       student.requirements.forEach((r: any) => {
-        initial[r.subjectId] = r.monthlyHours ? String(Number(r.monthlyHours)) : '';
+        periods[r.subjectId] = r.monthlyHours ? periodOf(r.hoursPeriod) : 'WEEKLY';
+        initial[r.subjectId] = String(toAgreed(r.monthlyHours, periods[r.subjectId]) ?? '');
       });
       setSubjectHours(initial);
+      setSubjectPeriods(periods);
     }
   }, [student]);
 
@@ -55,16 +62,16 @@ export function GenerateQuotationDialog({
       .filter(([_, val]) => val && Number(val) > 0)
       .map(([subjectId, val]) => {
         const offer = Number(offersMap[subjectId]);
-        return offerMode === 'subject' && offer > 0
-          ? { subjectId, monthlyHours: Number(val), offerHourlyRate: offer }
-          : { subjectId, monthlyHours: Number(val) };
+        const hoursPeriod = subjectPeriods[subjectId] ?? 'MONTHLY';
+        const hours = { subjectId, monthlyHours: toMonthly(Number(val), hoursPeriod), hoursPeriod };
+        return offerMode === 'subject' && offer > 0 ? { ...hours, offerHourlyRate: offer } : hours;
       });
   const allSubjectsRate = (value: string) => (offerMode === 'all' && value ? Number(value) : undefined);
   
   const [previewData, setPreviewData] = React.useState<any>(null);
   const [error, setError] = React.useState<string | null>(null);
 
-  // Subjects still without monthly hours. Until every subject has them there is
+  // Subjects still without agreed hours. Until every subject has them there is
   // no price to show, so ask for the hours instead of showing a server error.
   const subjectsMissingHours: string[] = (student?.requirements ?? [])
     .filter((r: any) => !(Number(debouncedSubjectHours[r.subjectId]) > 0))
@@ -88,7 +95,7 @@ export function GenerateQuotationDialog({
     }
   // fetchPreview reads the same debounced inputs listed here; it is not memoised, so leave it out.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, student, debouncedOfferRate, debouncedNotes, debouncedSubjectHours, debouncedSubjectOffers, offerMode, hoursComplete]);
+  }, [isOpen, student, debouncedOfferRate, debouncedNotes, debouncedSubjectHours, subjectPeriods, debouncedSubjectOffers, offerMode, hoursComplete]);
 
   const fetchPreview = async (
     studentId: string,
@@ -162,7 +169,7 @@ export function GenerateQuotationDialog({
       {error && <div className="mb-4 p-4 bg-red-50 text-red-700 border border-red-200 rounded-md text-sm" role="alert">{error}</div>}
       {!error && !hoursComplete && (
         <div className="mb-4 p-3 bg-amber-50 text-amber-800 border border-amber-200 rounded-md text-sm">
-          Enter monthly hours for {subjectsMissingHours.join(', ')} to see the price.
+          Enter the agreed hours for {subjectsMissingHours.join(', ')} to see the price.
         </div>
       )}
 
@@ -209,24 +216,17 @@ export function GenerateQuotationDialog({
                         {onEditRequirement && <Button variant="ghost" size="sm" onClick={() => onEditRequirement(req)}>Edit</Button>}
                       </div>
                       
-                      <div className={`grid grid-cols-2 ${offerMode === 'subject' ? 'md:grid-cols-5' : 'md:grid-cols-4'} gap-4 mt-3 text-sm`}>
-                        <div>
-                          <p className="text-slate-500 text-xs mb-1 uppercase tracking-wider">Monthly Hours</p>
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="number"
-                              min="1"
-                              step="1"
-                              className="w-20 p-1 border border-slate-300 rounded text-sm font-semibold text-slate-800 bg-white focus:ring-2 focus:ring-brand-500 outline-none"
-                              value={subjectHours[req.subjectId] ?? ''}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setSubjectHours((prev) => ({ ...prev, [req.subjectId]: val }));
-                              }}
-                              placeholder="e.g. 10"
-                            />
-                            <span className="text-xs text-slate-500 font-medium">hrs</span>
-                          </div>
+                      <div className={`grid grid-cols-2 ${offerMode === 'subject' ? 'md:grid-cols-6' : 'md:grid-cols-5'} gap-4 mt-3 text-sm`}>
+                        <div className="col-span-2">
+                          <label htmlFor={`hours-${req.subjectId}`} className="block text-slate-500 text-xs mb-1 uppercase tracking-wider">Agreed Hours</label>
+                          <AgreedHoursInput
+                            id={`hours-${req.subjectId}`}
+                            subject={req.subject?.name}
+                            hours={subjectHours[req.subjectId] ?? ''}
+                            period={subjectPeriods[req.subjectId] ?? 'WEEKLY'}
+                            onHours={(val) => setSubjectHours((prev) => ({ ...prev, [req.subjectId]: val }))}
+                            onPeriod={(val) => setSubjectPeriods((prev) => ({ ...prev, [req.subjectId]: val }))}
+                          />
                         </div>
                         <div>
                           <p className="text-slate-500 text-xs mb-1 uppercase tracking-wider">Normal Hourly Rate</p>
@@ -411,7 +411,7 @@ export function GenerateQuotationDialog({
                 {student?.requirements?.length === 0
                   ? 'Add subjects to see summary.'
                   : !hoursComplete
-                    ? 'Enter monthly hours for every subject to see the price.'
+                    ? 'Enter the agreed hours for every subject to see the price.'
                     : 'Price not available yet.'}
               </div>
             )}

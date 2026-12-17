@@ -7,8 +7,13 @@ import { ClassWorkspaceDrawer } from '../../ClassWorkspaceDrawer';
 import { mentoringApi } from '../../mentoring-client';
 import { ClassCounts, ClassRecord, ClassesData, TONES, TONE_ORDER, Window, clock, dateText, minutesText, shiftAnchor, weekdayOf, windowOf } from '../../student-hub-view';
 
+/** The colour of each tone's dot in the key, matching the left bar of its records. */
+const DOT: Record<string, string> = { grey: 'bg-slate-500', blue: 'bg-blue-500', amber: 'bg-amber-500', red: 'bg-red-500', neutral: 'border border-dashed border-slate-500 bg-white' };
+const SEG = 'min-h-10 px-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500';
+const NAV = 'min-h-10 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500';
+
 const STATE_FILTERS: Array<[string, string]> = [
-  ['', 'All records'], ['AWAITING_TUTOR_UPDATE', 'Awaiting tutor update'], ['AWAITING_MENTOR_VERIFICATION', 'Awaiting Mentor verification'], ['RETURNED_FOR_CORRECTION', 'Returned for correction'],
+  ['', 'Any status'], ['AWAITING_TUTOR_UPDATE', 'Awaiting tutor update'], ['AWAITING_MENTOR_VERIFICATION', 'Awaiting Mentor verification'], ['RETURNED_FOR_CORRECTION', 'Returned for correction'],
   ['VERIFIED', 'Verified'], ['NOT_CONDUCTED', 'Not conducted'], ['RESCHEDULED', 'Rescheduled'], ['CANCELLED', 'Cancelled'], ['SCHEDULED', 'Scheduled'],
 ];
 
@@ -39,47 +44,40 @@ export function ClassesTab({ activationId }: { activationId: string }) {
   if (!data) return <p className="text-sm text-slate-500">Loading the classes</p>;
   const b = data.balance;
   const c = data.counts.period;
+  /** The timetable holds more class time this month than the subjects' monthly hours allow. */
+  const overScheduled = b.allocatedMinutes !== null && b.scheduledMinutes !== null && b.scheduledMinutes > b.allocatedMinutes;
 
   return (
     <div className="space-y-4" data-testid="classes-tab">
-      <section aria-label="Class balance this month" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-        {([
-          ['Allocated', minutesText(b.allocatedMinutes), 'Monthly hours on the requirements'],
-          ['Scheduled', minutesText(b.scheduledMinutes), 'On the timetable, cancelled classes left out'],
-          ['Consumed', minutesText(b.consumedMinutes), `${c.consumedClasses} verified class${c.consumedClasses === 1 ? '' : 'es'}`],
-          ['Remaining', minutesText(b.remainingMinutes), b.over ? 'More than allocated has been consumed' : 'Allocated minus consumed'],
-          ['Pending', minutesText(b.pendingMinutes), `${c.awaitingTutor} awaiting tutor, ${c.awaitingMentor} awaiting you`],
-        ] as Array<[string, string, string]>).map(([k, v, hint]) => (
-          <div key={k} className="rounded-md border border-slate-200 bg-white p-3" data-testid={`balance-${k.toLowerCase()}`}>
-            <p className="text-xs text-slate-500">{k}</p><p className="text-lg font-semibold text-slate-900">{v}</p><p className="text-xs text-slate-500">{hint}</p>
+      <HoursPanel b={b} period={data.period} overScheduled={overScheduled} awaitingYou={c.awaitingMentor} />
+
+      <div className="space-y-3 rounded-lg bg-white p-3 shadow-sm ring-1 ring-slate-200">
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Timeline range" className="inline-flex overflow-hidden rounded-md border border-slate-300 bg-white">
+            {([['week', 'Week'], ['month', 'Month'], ['all', 'All time']] as Array<[Window, string]>).map(([k, label], i) => (
+              <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)} className={`${SEG} ${i > 0 ? 'border-l border-slate-300' : ''} ${view === k ? 'bg-brand-50 font-semibold text-brand-700' : 'text-slate-700 hover:bg-slate-50'}`}>{label}</button>
+            ))}
           </div>
-        ))}
-      </section>
+          {view !== 'all' && (
+            <>
+              <button type="button" className={NAV} aria-label={view === 'week' ? 'Previous week' : 'Previous month'} onClick={() => setAnchor(shiftAnchor(view, anchor, -1))}>‹ Previous</button>
+              <button type="button" className={NAV} onClick={() => setAnchor(new Date().toISOString().slice(0, 10))}>Today</button>
+              <button type="button" className={NAV} aria-label={view === 'week' ? 'Next week' : 'Next month'} onClick={() => setAnchor(shiftAnchor(view, anchor, 1))}>Next ›</button>
+              <span className="text-sm font-medium text-slate-900" data-testid="timeline-range">{dateText(windowOf(view, anchor)!.from)} to {dateText(windowOf(view, anchor)!.to)}</span>
+            </>
+          )}
+          <select aria-label="Show classes" className="ml-auto min-h-10 rounded-md border border-slate-300 bg-white px-2 text-sm" value={state} onChange={(e) => setState(e.target.value)}>
+            {STATE_FILTERS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-slate-100 pt-2">
+          <Totals all={data.counts.allTime} />
+          <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600" aria-label="Colour key">
+            {TONE_ORDER.map((t) => <li key={t} className="inline-flex items-center gap-1.5"><span className={`h-2.5 w-2.5 rounded-full ${DOT[t]}`} aria-hidden="true" />{TONES[t].label}</li>)}
+          </ul>
+        </div>
+      </div>
       <p className="text-xs text-slate-500">{data.note}</p>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <ul className="flex flex-wrap gap-2 text-xs" aria-label="Colour key">
-          {TONE_ORDER.map((t) => <li key={t} className={`rounded-full border px-2 py-0.5 ${TONES[t].chip}`}>{TONES[t].label}</li>)}
-        </ul>
-        <select aria-label="Show classes" className="ml-auto h-9 rounded-md border border-slate-300 px-2 text-sm" value={state} onChange={(e) => setState(e.target.value)}>
-          {STATE_FILTERS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
-      </div>
-      <Totals all={data.counts.allTime} />
-
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Timeline range">
-        {([['week', 'Week'], ['month', 'Month'], ['all', 'All records']] as Array<[Window, string]>).map(([k, label]) => (
-          <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)} className={`min-h-11 rounded-md border px-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${view === k ? 'border-brand-600 bg-brand-50 font-semibold text-brand-700' : 'border-slate-300 bg-white text-slate-700'}`}>{label}</button>
-        ))}
-        {view !== 'all' && (
-          <>
-            <button type="button" className="min-h-11 rounded-md border border-slate-300 px-3 text-sm" aria-label={view === 'week' ? 'Previous week' : 'Previous month'} onClick={() => setAnchor(shiftAnchor(view, anchor, -1))}>Previous</button>
-            <button type="button" className="min-h-11 rounded-md border border-slate-300 px-3 text-sm" onClick={() => setAnchor(new Date().toISOString().slice(0, 10))}>Today</button>
-            <button type="button" className="min-h-11 rounded-md border border-slate-300 px-3 text-sm" aria-label={view === 'week' ? 'Next week' : 'Next month'} onClick={() => setAnchor(shiftAnchor(view, anchor, 1))}>Next</button>
-            <span className="text-sm text-slate-700" data-testid="timeline-range">{dateText(windowOf(view, anchor)!.from)} to {dateText(windowOf(view, anchor)!.to)}</span>
-          </>
-        )}
-      </div>
 
       {data.records.length === 0
         ? <p className="rounded-md border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600" data-testid="classes-empty">{view === 'all' ? 'No class records yet. A record appears when something happens to a scheduled class, such as a reminder or the tutor’s update.' : 'No class records in this period.'}</p>
@@ -87,12 +85,12 @@ export function ClassesTab({ activationId }: { activationId: string }) {
           <ol className="space-y-4" aria-label="Class timeline">
             {groupByDate(data.records).map(([date, records]) => (
               <li key={date}>
-                <h3 className="mb-1 text-sm font-semibold text-slate-900">{weekdayOf(date)}, {dateText(date)}</h3>
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{weekdayOf(date)}, {dateText(date)}</h3>
                 <ul className="space-y-2">
                   {records.map((r) => (
                     <li key={r.key}>
                       <button type="button" onClick={() => setOpen(r)} data-testid="class-record" data-tone={r.tone} data-key={r.key}
-                        className={`flex min-h-11 w-full flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-l-4 border-slate-200 bg-white p-3 text-left text-sm hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${TONES[r.tone].bar}`}>
+                        className={`flex min-h-11 w-full flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-l-4 border-slate-200 bg-white p-3 text-left text-sm shadow-sm transition-colors hover:border-brand-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${TONES[r.tone].bar}`}>
                         <span className="font-medium text-slate-900">{clock(r.startMinute)} to {clock(r.endMinute)} <span className="font-normal text-slate-600">({minutesText(r.scheduledMinutes)})</span></span>
                         <span className={r.tone === 'neutral' ? 'line-through' : ''}>{r.subjectName}</span>
                         <span className="text-slate-600">{r.tutorName}</span>
@@ -119,10 +117,66 @@ export function ClassesTab({ activationId }: { activationId: string }) {
   );
 }
 
+/** Hours as "4 h" or "1 h 30 min", with zero as "0 h" so every figure on the panel uses the same unit. */
+const hrs = (m: number | null) => (m === null ? 'Not set' : m === 0 ? '0 h' : minutesText(m));
+
+/**
+ * This month's hours in one panel. Allocated is the budget (monthly hours on the subjects); the bar shows how much of it is consumed (verified)
+ * and how much is waiting for verification. Scheduled is what the timetable holds, compared with the budget. Remaining is budget minus consumed.
+ */
+function HoursPanel({ b, period, overScheduled, awaitingYou }: { b: ClassesData['balance']; period: { from: string; to: string }; overScheduled: boolean; awaitingYou: number }) {
+  const a = b.allocatedMinutes;
+  const pct = (m: number) => (a ? Math.min(100, Math.round((m / a) * 100)) : 0);
+  const consumedPct = pct(b.consumedMinutes);
+  const pendingPct = Math.min(100 - consumedPct, pct(b.pendingMinutes));
+  const month = new Date(`${period.from}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const Stat = ({ id, label, value, hint, tone = 'plain' }: { id: string; label: string; value: string; hint: string; tone?: 'plain' | 'warn' }) => (
+    <div data-testid={`balance-${id}`} className="min-w-0">
+      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
+      <p className={`mt-0.5 text-xl font-semibold tabular-nums ${tone === 'warn' ? 'text-amber-700' : 'text-slate-900'}`}>{value}</p>
+      <p className={`text-xs ${tone === 'warn' ? 'text-amber-800' : 'text-slate-500'}`}>{hint}</p>
+    </div>
+  );
+  return (
+    <section aria-label="Class balance this month" className="rounded-lg bg-white p-4 shadow-sm ring-1 ring-slate-200">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-sm font-semibold text-slate-900">Hours in {month}</h3>
+        <p className="text-sm text-slate-700">
+          {a === null
+            ? <span className="font-medium text-amber-800">No monthly hours set on the subjects</span>
+            : <><span className="font-semibold text-slate-900">{hrs(b.consumedMinutes)}</span> of {hrs(a)} used</>}
+        </p>
+      </div>
+      {a !== null && (
+        <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-slate-100" role="img" aria-label={`${hrs(b.consumedMinutes)} consumed and ${hrs(b.pendingMinutes)} awaiting verification, of ${hrs(a)} allocated`}>
+          <div className="bg-brand-600" style={{ width: `${consumedPct}%` }} />
+          <div className="bg-amber-400" style={{ width: `${pendingPct}%` }} />
+        </div>
+      )}
+      {a !== null && (
+        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600" aria-hidden="true">
+          <li className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-brand-600" />Consumed</li>
+          <li className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-amber-400" />Awaiting verification</li>
+          <li className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-slate-200" />Not used yet</li>
+        </ul>
+      )}
+      <div className="mt-4 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4 sm:grid-cols-3 lg:grid-cols-5">
+        <Stat id="allocated" label="Allocated" value={hrs(a)} hint={a === null ? 'Add monthly hours to the subjects' : 'Monthly hours on the subjects'} tone={a === null ? 'warn' : 'plain'} />
+        <Stat id="scheduled" label="Scheduled" value={hrs(b.scheduledMinutes)} hint={overScheduled ? `${hrs((b.scheduledMinutes ?? 0) - (a ?? 0))} more than allocated` : 'Class time on the timetable'} tone={overScheduled ? 'warn' : 'plain'} />
+        <Stat id="consumed" label="Consumed" value={hrs(b.consumedMinutes)} hint={`${b.consumedClasses} verified class${b.consumedClasses === 1 ? '' : 'es'}`} />
+        <Stat id="pending" label="Awaiting verification" value={hrs(b.pendingMinutes)} hint={awaitingYou > 0 ? `${awaitingYou} waiting for you` : 'Classes held, not yet verified'} tone={awaitingYou > 0 ? 'warn' : 'plain'} />
+        <Stat id="remaining" label="Remaining" value={hrs(b.remainingMinutes)} hint={a === null ? 'Needs allocated hours' : b.over ? 'More than allocated is consumed' : 'Allocated minus consumed'} tone={b.over ? 'warn' : 'plain'} />
+      </div>
+    </section>
+  );
+}
+
+/** All-time totals. Only the counts that are not zero are named, after the record count, so the line reads at a glance. */
 function Totals({ all }: { all: ClassCounts }) {
+  const parts = ([[all.consumedClasses, 'consumed'], [all.awaitingMentor, 'awaiting Mentor'], [all.awaitingTutor, 'awaiting tutor'], [all.returned, 'returned'], [all.notConducted, 'not conducted'], [all.cancelled, 'cancelled']] as Array<[number, string]>).filter(([n]) => n > 0);
   return (
     <p className="text-sm text-slate-700" data-testid="class-totals">
-      {all.records} record{all.records === 1 ? '' : 's'} · {all.consumedClasses} consumed · {all.awaitingMentor} awaiting Mentor · {all.awaitingTutor} awaiting tutor · {all.returned} returned · {all.notConducted} not conducted · {all.cancelled} cancelled
+      <span className="font-semibold text-slate-900">{all.records} record{all.records === 1 ? '' : 's'}</span> in all{parts.map(([n, label]) => ` · ${n} ${label}`).join('')}
     </p>
   );
 }

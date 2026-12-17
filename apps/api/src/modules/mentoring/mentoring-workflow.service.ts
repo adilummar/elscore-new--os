@@ -25,7 +25,7 @@ import { MentoringCapacityService } from './mentoring-capacity.service';
 import { wouldExceed } from './mentor-capacity';
 import { LEGACY_STAGE1_ITEMS, TOTAL_STAGES, getChecklistDefinition, getStageDefinition, STAGES } from './mentoring.constants';
 import { isSectionId, reconcileSectionVerifications, sectionStates, setSectionVerification as setSectionVerificationInTx } from './section-verification';
-import { DEFAULT_SESSION_MINUTES, Reference, ScheduleReferences, ScheduleValue, isScheduleValue } from './subject-schedule';
+import { DEFAULT_SESSION_MINUTES, FREQUENCIES, Frequency, Reference, ScheduleReferences, ScheduleValue, agreedHours, agreedHoursProblem, isScheduleValue } from './subject-schedule';
 
 export interface HoldInput {
   reason: string;
@@ -347,12 +347,15 @@ export class MentoringWorkflowService {
    * subject. The Mentor cannot approve going over the limit: that stays with the Mentoring Head, who raises the limit or moves a student.
    * Adding a subject returns a verified Subjects section to Not verified, and is recorded with who added it and when.
    */
-  async addSubject(activationId: string, userId: string, dto: { subjectId?: unknown; monthlyHours?: unknown; overCapacityReason?: unknown }, perms?: ReadonlySet<string>) {
+  async addSubject(activationId: string, userId: string, dto: { subjectId?: unknown; monthlyHours?: unknown; hoursPeriod?: unknown; overCapacityReason?: unknown }, perms?: ReadonlySet<string>) {
     const subjectId = typeof dto.subjectId === 'string' ? dto.subjectId.trim() : '';
     const hours = typeof dto.monthlyHours === 'number' ? dto.monthlyHours : Number(dto.monthlyHours);
     if (!subjectId) throw new BadRequestException('Choose the subject to add.');
     if (!Number.isFinite(hours) || hours <= 0 || hours > 200) throw new BadRequestException('Enter the monthly hours for this subject, more than 0 and at most 200.');
     const monthlyHours = Math.round(hours * 100) / 100;
+    // How the parent agreed the hours. The hours themselves are always sent as the four-week amount.
+    const hoursPeriod = (dto.hoursPeriod ?? 'MONTHLY') as Frequency;
+    if (!FREQUENCIES.includes(hoursPeriod)) throw new BadRequestException('Choose whether the hours are per week, per two weeks or per month.');
 
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const activation = await this.loadLocked(tx, activationId);
@@ -399,12 +402,12 @@ export class MentoringWorkflowService {
       const requirement = await tx.requirement.create({
         data: {
           businessId: `REQ-MA-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
-          studentId: student.id, subjectId, curriculumId, gradeId, monthlyHours,
+          studentId: student.id, subjectId, curriculumId, gradeId, monthlyHours, hoursPeriod,
         },
       });
       await this.history.record(tx, {
         activationId, type: 'MENTORING_SUBJECT_ADDED', actorUserId: userId,
-        payload: { requirementId: requirement.id, subjectId, subjectName: subject.name, monthlyHours },
+        payload: { requirementId: requirement.id, subjectId, subjectName: subject.name, monthlyHours, hoursPeriod },
       } as never);
       const reset = await reconcileSectionVerifications(tx, activationId, userId);
       return { requirementId: requirement.id, subjectName: subject.name, monthlyHours, sectionsReset: reset };
@@ -502,6 +505,10 @@ export class MentoringWorkflowService {
     if (basedOn !== undefined) this.assertNotStale(basedOn, previous);
     if (previous !== null && stableJson(previous) === stableJson(value)) {
       return { fieldKey, value, changed: false as const };
+    }
+    if (definition.type === 'SCHEDULE') {
+      const owner = await tx.mentoringActivation.findUniqueOrThrow({ where: { id: activationId }, select: { studentId: true } });
+      await this.assertWithinAgreedHours(tx, owner.studentId, previous, value as ScheduleValue);
     }
 
     const origin = existing ? existing.origin : salesEntry ? ('MENTORING_UPDATED' as const) : ('MENTOR_COLLECTED' as const);
@@ -602,6 +609,22 @@ export class MentoringWorkflowService {
       this.assertMeetingStarted(activation);
       return setSectionVerificationInTx(tx, activation, sectionId, input.verified, userId);
     });
+  }
+
+  /**
+   * A subject's schedule may not hold more class time than the hours agreed with the parent (a month counted as four
+   * weeks). Only subjects whose schedule changed in this save are checked, so an older plan that is over
+   * stays as it is until that subject is next edited.
+   */
+  private async assertWithinAgreedHours(tx: PrismaTxClient, studentId: string, previous: unknown, value: ScheduleValue) {
+    const before = new Map((isScheduleValue(previous) ? previous.subjects : []).map((s) => [s.subjectId, stableJson(s)]));
+    const changed = value.subjects.filter((s) => before.get(s.subjectId) !== stableJson(s));
+    if (changed.length === 0) return;
+    const requirements = await tx.requirement.findMany({ where: { studentId, removedAt: null, subjectId: { in: changed.map((s) => s.subjectId) } }, select: { subjectId: true, monthlyHours: true, hoursPeriod: true } });
+    for (const s of changed) {
+      const problem = agreedHoursProblem(s, agreedHours(requirements.filter((r) => r.subjectId === s.subjectId)));
+      if (problem) throw new BadRequestException(problem);
+    }
   }
 
   /** The active subjects and levels (grades) a subject schedule can use, plus any the stored plan already refers to. */
@@ -1183,7 +1206,7 @@ export class MentoringWorkflowService {
       const add = addedBy.get(r.id);
       return {
         requirementId: r.id, subjectId: r.subjectId, subject: r.subject?.name ?? '', curriculum: r.curriculum?.name ?? '', grade: r.grade?.name ?? '',
-        monthlyHours: r.monthlyHours?.toString() ?? null, syllabus: r.syllabus ?? null, notes: r.notes ?? null,
+        monthlyHours: r.monthlyHours?.toString() ?? null, hoursPeriod: r.hoursPeriod, syllabus: r.syllabus ?? null, notes: r.notes ?? null,
         addedByMentor: !!add, addedAt: add ? add.at.toISOString() : null, addedByName: add?.by ? addedNames.get(add.by) ?? null : null,
       };
     });

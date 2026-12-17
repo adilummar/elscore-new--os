@@ -2,9 +2,11 @@
 
 import * as React from 'react';
 import { Plus } from 'lucide-react';
+import { AgreedHoursInput } from '@/components/AgreedHoursInput';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { HoursPeriod, toMonthly } from '@/lib/agreed-hours';
 import { AssignmentView, TutorTools } from '../../tutor-types';
 import { TutorSelectionModal } from './TutorPanel';
 import { isScheduleValue } from '../../subject-schedule';
@@ -28,7 +30,7 @@ interface Props {
   /** Subjects the Mentor may add. Empty hides the form. */
   options: Array<{ id: string; name: string }>;
   canAdd: boolean;
-  onAdd?: (subjectId: string, monthlyHours: number, overCapacityReason?: string) => Promise<void>;
+  onAdd?: (subjectId: string, hours: { monthlyHours: number; hoursPeriod: HoursPeriod }, overCapacityReason?: string) => Promise<void>;
   /** The Mentoring Head can approve hours that go over the Mentor's limit, with a reason that is recorded. */
   canApproveOverCapacity?: boolean;
   /** Removes a subject the student no longer takes. A reason is required; the subject's history is kept. */
@@ -51,10 +53,11 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
   const [open, setOpen] = React.useState(false);
   const [subjectId, setSubjectId] = React.useState('');
   const [hours, setHours] = React.useState('');
+  const [period, setPeriod] = React.useState<HoursPeriod>('WEEKLY');
   const [reason, setReason] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const problem = subjectProblem(subjectId, hours);
+  const problem = subjectProblem(subjectId, hours, period);
   const scheduleSubjects = isScheduleValue(schedule) ? schedule.subjects : [];
   const stateOf = (l: SubjectLine) => subjectState(!!assignments.find((a) => a.subjectId === l.subjectId && a.status !== 'ENDED'), !!scheduleSubjects.find((x) => x.subjectId === l.subjectId));
   const readyCount = list.filter((l) => stateOf(l).key === 'ready').length;
@@ -66,7 +69,7 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
     setBusy(true);
     setError(null);
     try {
-      await onAdd(subjectId, Number(hours), canApproveOverCapacity && reason.trim() ? reason.trim() : undefined);
+      await onAdd(subjectId, { monthlyHours: toMonthly(Number(hours), period), hoursPeriod: period }, canApproveOverCapacity && reason.trim() ? reason.trim() : undefined);
       setSubjectId('');
       setHours('');
       setReason('');
@@ -144,17 +147,17 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
       )}
 
       {open && (
-        <form onSubmit={submit} className="mt-3 grid gap-3 rounded-xl border border-sky-200 bg-sky-50/50 p-3 sm:grid-cols-[1fr_9rem_auto] sm:items-end" aria-label="Add a subject">
+        <form onSubmit={submit} className="mt-3 grid gap-3 rounded-xl border border-sky-200 bg-sky-50/50 p-3 sm:grid-cols-[1fr_auto_auto] sm:items-start" aria-label="Add a subject">
           <label className="text-sm"><span className="mb-1 block font-medium text-slate-800">Subject</span>
             <Select value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
               <option value="">Choose a subject</option>
               {choices.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
             </Select>
           </label>
-          <label className="text-sm"><span className="mb-1 block font-medium text-slate-800">Hours a month</span>
-            <Input type="number" inputMode="decimal" min={0.5} max={200} step="0.5" value={hours} onChange={(e) => setHours(e.target.value)} aria-invalid={!!hours && !!problem} />
-          </label>
-          <div className="flex gap-2">
+          <div className="text-sm"><label htmlFor="add-subject-hours" className="mb-1 block font-medium text-slate-800">Hours agreed with the parent</label>
+            <AgreedHoursInput id="add-subject-hours" hours={hours} period={period} onHours={setHours} onPeriod={setPeriod} />
+          </div>
+          <div className="flex gap-2 sm:mt-7">
             <Button type="submit" size="sm" disabled={!!problem} isLoading={busy}>Add subject</Button>
             <Button type="button" size="sm" variant="ghost" onClick={() => { setOpen(false); setError(null); }}>Cancel</Button>
           </div>

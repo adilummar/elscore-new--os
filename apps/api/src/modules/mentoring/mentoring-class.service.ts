@@ -361,6 +361,13 @@ export class MentoringClassService {
     return this.applyFilters(await this.classesFor(this.db, where, where, from, to, now), filters);
   }
 
+  /** The classes of these students for at most 31 days. The caller has already checked who may see them, or is the system itself. */
+  classesOf(activationIds: string[], from: string, to: string, now: Date): Promise<ClassView[]> {
+    this.checkRange(from, to);
+    const where = { activationId: { in: activationIds } };
+    return this.classesFor(this.db, where, where, from, to, now);
+  }
+
   /** Stored classes across the caller's students, for the Mentor's review queue: by status, tutor, subject, student and dates. */
   async queue(scope: MentoringScope, filters: ClassFilters = {}, now: Date = new Date()) {
     this.access.requireAnyScope(scope);
@@ -461,17 +468,18 @@ export class MentoringClassService {
   }
 
   /**
-   * A function that says whether a class of a student starts at an operational moment: on or after the recorded activation and outside
-   * every recorded pause. Reads the activation and its holds once, for all the students asked about.
+   * A function that says whether a class of a student starts at an operational moment: on or after the recorded activation, outside every
+   * recorded pause, and outside every time the classes were stopped for payment. Reads them once, for all the students asked about.
    */
   async operationalChecker(db: PrismaTxClient, activationIds: string[]): Promise<(activationId: string, date: string, startMinute: number) => boolean> {
     if (activationIds.length === 0) return () => false;
-    const [activations, holds, working] = await Promise.all([
+    const [activations, holds, stops, working] = await Promise.all([
       db.mentoringActivation.findMany({ where: { id: { in: activationIds } } }),
       db.workflowHold.findMany({ where: { activationId: { in: activationIds } } }),
+      db.mentoringPaymentStop.findMany({ where: { activationId: { in: activationIds } } }),
       this.sla.workingNow(db, new Date()),
     ]);
-    const boundaries = new Map<string, OperationalBoundary>(activations.map((a) => [a.id, { activatedAt: a.activatedAt ?? null, holds: holds.filter((h) => h.activationId === a.id).map((h) => ({ from: h.createdAt, to: h.resolvedAt ?? null })) }]));
+    const boundaries = new Map<string, OperationalBoundary>(activations.map((a) => [a.id, { activatedAt: a.activatedAt ?? null, holds: [...holds.filter((h) => h.activationId === a.id).map((h) => ({ from: h.createdAt, to: h.resolvedAt ?? null })), ...stops.filter((s) => s.activationId === a.id).map((s) => ({ from: s.startedAt, to: s.endedAt ?? null }))] }]));
     return (activationId, date, startMinute) => {
       const b = boundaries.get(activationId);
       return !!b && operationalAt(b, zonedInstant(date, startMinute, working.timeZone));

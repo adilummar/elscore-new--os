@@ -1447,6 +1447,13 @@ model Student {
   @@map("students")
 }
 
+/// How often the agreed class hours repeat.
+enum HoursPeriod {
+  WEEKLY
+  BIWEEKLY
+  MONTHLY
+}
+
 model Requirement {
   id           String   @id @default(uuid())
   businessId   String   @unique @map("business_id")
@@ -1454,7 +1461,10 @@ model Requirement {
   subjectId    String   @map("subject_id")
   curriculumId String   @map("curriculum_id")
   gradeId      String   @map("grade_id")
+  /// The agreed hours as a month of four weeks. Capacity, quotations and allocated time read this.
   monthlyHours Decimal? @map("monthly_hours") @db.Decimal(10, 2)
+  /// How the hours were agreed with the parent. 4 hours a week is stored as 16 monthly hours with WEEKLY, so dividing gives the agreed 4 back exactly.
+  hoursPeriod  HoursPeriod @default(MONTHLY) @map("hours_period")
   syllabus     String?
   notes        String?  @db.Text
   /// Set when the Mentor removes the subject after handover. The row stays so its demos, quotations and history keep their subject.
@@ -4523,6 +4533,7 @@ model MentoringActivation {
   exams            MentoringExam[]
   complaints       MentoringComplaint[]
   holds            WorkflowHold[]
+  paymentStops     MentoringPaymentStop[]
   tasks            MentoringTask[]
   approvals        FinalApproval[]
   events           MentoringEvent[]
@@ -4643,6 +4654,8 @@ model MentoringSetting {
   /// Utilization percentage from which a Mentor is shown as "approaching" capacity.
   capacityWarningPercent  Int            @default(80) @map("capacity_warning_percent")
   siblingAffinity         Boolean        @default(true) @map("sibling_affinity")
+  /// Off until the affected students were reviewed. When on, classes stop after the extra classes allowed past the paid ones.
+  stopUnpaidClasses       Boolean        @default(false) @map("stop_unpaid_classes")
   updatedByUserId         String?        @map("updated_by_user_id")
   updatedAt               DateTime       @updatedAt @map("updated_at")
 
@@ -5680,6 +5693,25 @@ model WorkflowException {
 
 /// A pause (HOLD) or blocker (BLOCK) on the whole student workflow. Nothing entered is touched.
 /// The previous statuses are stored so resume restores the exact saved stage.
+/// A time when a student's classes were stopped because the paid classes and the extra ones were used up. Written by the payment job,
+/// ended when Finance confirms a payment. Classes that fall inside it are not held, like classes inside a pause.
+model MentoringPaymentStop {
+  id           String    @id @default(uuid())
+  activationId String    @map("activation_id")
+  /// The activation while the stop is open, null once it ended: a student has at most one open stop.
+  openKey      String?   @unique @map("open_key")
+  paidClasses  Int       @map("paid_classes")
+  extraClasses Int       @map("extra_classes")
+  startedAt    DateTime  @map("started_at")
+  endedAt      DateTime? @map("ended_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  activation MentoringActivation @relation(fields: [activationId], references: [id], onDelete: Restrict)
+
+  @@index([activationId, endedAt])
+  @@map("mentoring_payment_stops")
+}
+
 model WorkflowHold {
   id                       String                    @id @default(uuid())
   activationId             String                    @map("activation_id")

@@ -74,11 +74,11 @@ describe('the Head account and navigation', () => {
   it('puts the Head\'s decisions ahead of the team pages and keeps the workspaces', () => {
     expect(secondaryNav(can).map((n) => n.section)).toEqual(['tasks', 'onboarding', 'allocation', 'staff', 'overview']);
     expect(navGroups(can).map((g) => [g.label, g.items.map((n) => n.section)])).toEqual([
-      ['Daily work', ['students', 'classes', 'exams', 'meetings', 'complaints', 'tasks']],
+      ['Daily work', ['students', 'classes', 'exams', 'meetings', 'complaints', 'payments', 'tasks']],
       ['Department', ['onboarding', 'allocation', 'staff', 'overview']],
     ]);
     expect(primaryNav(can).map((n) => n.section)).toEqual(['students', 'classes', 'exams', 'meetings', 
-'complaints']);
+'complaints', 'payments']);
   });
 });
 

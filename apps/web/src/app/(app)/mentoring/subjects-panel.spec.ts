@@ -21,8 +21,8 @@ describe('the subject list', () => {
 
   it('explains why a subject cannot be added yet', () => {
     expect(subjectProblem('', '4')).toBe('Choose a subject.');
-    expect(subjectProblem('s1', '')).toBe('Enter the hours a month.');
-    expect(subjectProblem('s1', '0')).toBe('Enter the hours a month.');
+    expect(subjectProblem('s1', '')).toBe('Enter the hours agreed with the parent.');
+    expect(subjectProblem('s1', '0')).toBe('Enter the hours agreed with the parent.');
     expect(subjectProblem('s1', '500')).toBe('Hours a month cannot be more than 200.');
     expect(subjectProblem('s1', '4.5')).toBeNull();
   });

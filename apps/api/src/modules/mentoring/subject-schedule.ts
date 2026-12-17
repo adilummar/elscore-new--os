@@ -82,6 +82,8 @@ export const MAX_TOTAL_MINUTES = 250 * 60;
 export const MAX_SUBJECTS = 15;
 /** A month is planned as four weeks, so "every Tuesday" is four sessions. */
 export const WEEKS_IN_MONTH = 4;
+/** How many times each period fits in a month. */
+export const PERIODS_IN_MONTH: Record<Frequency, number> = { WEEKLY: WEEKS_IN_MONTH, BIWEEKLY: WEEKS_IN_MONTH / 2, MONTHLY: 1 };
 
 export const FREQUENCY_LABELS: Record<Frequency, string> = { WEEKLY: 'Weekly', BIWEEKLY: 'Bi-weekly', MONTHLY: 'Monthly' };
 /** The period the total hours belong to. Shown beside every total so hours are never read as the wrong period. */
@@ -329,6 +331,52 @@ export function hoursMismatch(subject: Pick<SubjectSchedule, 'frequency' | 'sess
   return planned < subject.totalMinutes
     ? `The sessions add up to ${formatMinutes(planned)} ${period}, but ${formatMinutes(subject.totalMinutes)} are required. ${formatMinutes(subject.totalMinutes - planned)} remaining.`
     : `The sessions add up to ${formatMinutes(planned)} ${period}, but only ${formatMinutes(subject.totalMinutes)} are required. ${formatMinutes(planned - subject.totalMinutes)} over.`;
+}
+
+/**
+ * A subject's class time in one month, counting a month as four weeks: weekly times four, bi-weekly times two, monthly as
+ * it is.
+ */
+export function monthlyMinutes(subject: Pick<SubjectSchedule, 'frequency' | 'sessions'>): number {
+  return scheduledMinutes(subject) * PERIODS_IN_MONTH[subject.frequency];
+}
+
+/** The hours agreed with the parent: an amount for each week, two weeks or month. */
+export interface AgreedHours {
+  minutes: number;
+  period: Frequency;
+}
+
+/**
+ * What the parent agreed for a subject, from its stored lines. Hours are stored as a month of four weeks with the period
+ * they were agreed in, so 16 a month agreed weekly reads as 4 a week. Several lines for one subject add up, and read as a
+ * month when they were agreed in different periods. Null when no hours are set.
+ */
+export function agreedHours(lines: ReadonlyArray<{ monthlyHours: unknown; hoursPeriod?: unknown }>): AgreedHours | null {
+  const set = lines.filter((l) => Number(l.monthlyHours) > 0);
+  if (set.length === 0) return null;
+  const monthly = set.reduce((sum, l) => sum + Number(l.monthlyHours), 0);
+  const periodOf = (l: { hoursPeriod?: unknown }) => FREQUENCIES.find((f) => f === l.hoursPeriod) ?? 'MONTHLY';
+  const first = periodOf(set[0]);
+  const period = set.every((l) => periodOf(l) === first) ? first : 'MONTHLY';
+  return { minutes: Math.round((monthly * 60) / PERIODS_IN_MONTH[period]), period };
+}
+
+/** "4 hours per week". */
+export const agreedText = (a: AgreedHours): string => `${formatMinutes(a.minutes)} ${PERIOD_LABELS[a.period]}`;
+
+/** The schedule's class time in the period the hours were agreed in, so the two can be read side by side. */
+export const scheduledPerAgreed = (subject: Pick<SubjectSchedule, 'frequency' | 'sessions'>, agreed: AgreedHours): number => Math.round(monthlyMinutes(subject) / PERIODS_IN_MONTH[agreed.period]);
+
+/**
+ * Why a subject's schedule gives more class time than the parent agreed to pay for, or null when it fits. A subject with
+ * no agreed hours cannot be scheduled: what the parent pays for comes first, then the timetable.
+ */
+export function agreedHoursProblem(subject: Pick<SubjectSchedule, 'subjectName' | 'frequency' | 'sessions'>, agreed: AgreedHours | null): string | null {
+  if (!agreed) return `${subject.subjectName} has no agreed hours. Set the hours the parent pays for before scheduling its classes.`;
+  if (monthlyMinutes(subject) <= agreed.minutes * PERIODS_IN_MONTH[agreed.period]) return null;
+  const own = subject.frequency === agreed.period ? '' : ` (${formatMinutes(scheduledMinutes(subject))} ${PERIOD_LABELS[subject.frequency]})`;
+  return `${subject.subjectName}: the parent pays for ${agreedText(agreed)}, but this schedule gives ${formatMinutes(scheduledPerAgreed(subject, agreed))} ${PERIOD_LABELS[agreed.period]}${own}. Shorten the classes, or agree more hours with the parent first.`;
 }
 
 /**

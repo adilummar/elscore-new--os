@@ -361,3 +361,9 @@ export class UpdateProfileDto {
   @IsOptional() basedOn?: unknown;
   @IsOptional() reason?: unknown;
 }
+
+/** Switching the stop for unpaid classes on or off. */
+export class SetPaymentStopDto {
+  @IsBoolean()
+  enabled!: boolean;
+}

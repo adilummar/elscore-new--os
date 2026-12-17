@@ -1,7 +1,6 @@
 /** What the Payment tab shows, arranged from the numbers the API worked out. No money rule lives here: the API (student-payment.ts) owns them. */
+import type { PaidBalance } from './paid-balance-view';
 import { dateText, minutesText } from './student-hub-view';
-
-export type PaymentState = 'UNKNOWN' | 'OK' | 'LOW' | 'EXHAUSTED' | 'OVERDRAWN';
 
 export type RunOut =
   | { kind: 'UNKNOWN' }
@@ -25,7 +24,8 @@ export interface PaymentData {
   waitingMinutes: number;
   remainingMinutes: number | null;
   runOut: RunOut;
-  state: PaymentState;
+  /** The same payments counted in classes, with the alerts. */
+  balance: PaidBalance;
   nextInstallment: { sequence: number; amount: number; dueDate: string; overdue: boolean } | null;
   overdueAmount: number;
   payments: Array<{ id: string; businessId: string; amount: number; status: string; receivedAt: string; refundedAmount: number }>;
@@ -48,14 +48,6 @@ export interface QuotationPrice {
 
 export const money = (amount: number, currency: string): string => `${currency} ${amount.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 })}`;
 
-export const STATE_WORDS: Record<PaymentState, { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' }> = {
-  OK: { label: 'Paid time is healthy', tone: 'success' },
-  LOW: { label: 'Paid time is running low', tone: 'warning' },
-  EXHAUSTED: { label: 'Paid time is used up', tone: 'warning' },
-  OVERDRAWN: { label: 'More classes taken than paid for', tone: 'danger' },
-  UNKNOWN: { label: 'Class time cannot be worked out yet', tone: 'neutral' },
-};
-
 /** The one sentence at the top: when the paid time finishes, or why that cannot be said. */
 export function headline(d: PaymentData): string {
   const r = d.runOut;
@@ -67,7 +59,7 @@ export function headline(d: PaymentData): string {
         ? `The paid time covers every class scheduled until ${dateText(r.coveredUntil)}. At the current pace it lasts until about ${dateText(r.estimatedEnd)}.`
         : `The paid time covers every class scheduled until ${dateText(r.coveredUntil)}.`;
     case 'EXHAUSTED':
-      return 'All the paid class time has been used. The next class needs a new payment.';
+      return 'All the paid class time has been used. The next payment is needed now.';
     case 'OVERDRAWN':
       return `${minutesText(r.minutesOver)} more have been taken than were paid for. A payment is needed to cover them.`;
     default:

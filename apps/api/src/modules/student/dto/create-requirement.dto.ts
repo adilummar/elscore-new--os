@@ -1,4 +1,5 @@
-import { IsNotEmpty, IsOptional, IsString, IsUUID, IsNumber } from 'class-validator';
+import { HoursPeriod } from '@prisma/client';
+import { IsNotEmpty, IsOptional, IsString, IsUUID, IsNumber, IsEnum } from 'class-validator';
 
 export class CreateRequirementDto {
   @IsUUID()
@@ -16,6 +17,11 @@ export class CreateRequirementDto {
   @IsNumber()
   @IsOptional()
   monthlyHours?: number;
+
+  /** How the hours were agreed with the parent. monthlyHours is always the four-week amount. */
+  @IsEnum(HoursPeriod)
+  @IsOptional()
+  hoursPeriod?: HoursPeriod;
 
   @IsString()
   @IsOptional()

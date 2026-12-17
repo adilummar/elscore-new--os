@@ -32,6 +32,8 @@ import { MentoringStudentHubController } from './mentoring-student-hub.controlle
 import { MentoringStudentHubService } from './mentoring-student-hub.service';
 import { MentoringOverviewController } from './mentoring-overview.controller';
 import { MentoringOverviewService } from './mentoring-overview.service';
+import { MentoringPaymentController } from './mentoring-payment.controller';
+import { MentoringPaymentService } from './mentoring-payment.service';
 import { MentoringReminderJobsService } from './mentoring-reminder-jobs.service';
 import { MentoringReminderProcessor, MentoringReminderScheduler } from './mentoring-reminder.processor';
 import { MentoringReminderService } from './mentoring-reminder.service';
@@ -50,7 +52,7 @@ import { TutorClassesController } from './tutor-classes.controller';
 
 @Module({
   imports: [PrismaModule, AuditModule, RbacModule, BullModule.registerQueue({ name: QUEUES.MENTORING })],
-  controllers: [MentoringActivityOptionController, MentoringWorkflowController, MentoringAllocationController, MentoringCapacityController, MentoringTaskController, MentoringOperationsController, MentoringClassController, TutorClassesController, MentoringExamController, TutorExamsController, MentoringReviewController, MentoringComplaintController, MentoringDashboardController, MentoringOverviewController, MentoringStudentHubController, MentoringClassWorkspaceController, TutorClassWorkspaceController],
+  controllers: [MentoringActivityOptionController, MentoringWorkflowController, MentoringAllocationController, MentoringCapacityController, MentoringTaskController, MentoringOperationsController, MentoringClassController, TutorClassesController, MentoringExamController, TutorExamsController, MentoringReviewController, MentoringComplaintController, MentoringDashboardController, MentoringOverviewController, MentoringStudentHubController, MentoringPaymentController, MentoringClassWorkspaceController, TutorClassWorkspaceController],
   providers: [
     MentoringHandoverService,
     MentoringAccessService,
@@ -74,6 +76,7 @@ import { TutorClassesController } from './tutor-classes.controller';
     MentoringDashboardService,
     MentoringOverviewService,
     MentoringStudentHubService,
+    MentoringPaymentService,
     MentoringStorageService,
     MentoringClassWorkspaceService,
     MentoringClassStageService,

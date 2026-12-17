@@ -58,7 +58,7 @@ describe('student details page renders with a complete handover', () => {
   it('shows business labels with the real values for collected information', () => {
     const t = text(html);
     for (const [label, value] of [['Student First Name', 'Asha'], ['Student Last Name', 'Menon'], ['Grade / Class', 'Grade 8'], ['Curriculum / Board', 'CBSE'],
-      ['Parent / Guardian Name', 'Priya Menon'], ['Primary Contact Number', '9876543210'], ['Subjects Required', 'Mathematics (CBSE · Grade 8) · 8 hrs / month']]) {
+      ['Parent / Guardian Name', 'Priya Menon'], ['Primary Contact Number', '9876543210'], ['Subjects Required', 'Mathematics (CBSE · Grade 8) · 8 h a month']]) {
       expect(t).toContain(`${label} ${value}`);
     }
   });

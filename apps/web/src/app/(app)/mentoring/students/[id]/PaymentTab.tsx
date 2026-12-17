@@ -3,11 +3,11 @@
 import * as React from 'react';
 import { StatusChip, PANEL, MUTED, Section, Banner } from '../../mentoring-ui';
 import { dateText, minutesText } from '../../student-hub-view';
-import { PaymentData, RATE_WORDS, STATE_WORDS, headline, money, segmentsOf } from '../../payment-view';
+import { PaymentData, RATE_WORDS, headline, money, segmentsOf } from '../../payment-view';
+import { PaidBalanceCard } from '../../PaidBalanceCard';
 import { MentorBilling } from './MentorBilling';
 
 const BAR = { used: 'bg-brand-600', waiting: 'bg-amber-400', left: 'bg-slate-200' } as const;
-const ACCENT = { OK: 'border-l-emerald-500', LOW: 'border-l-amber-500', EXHAUSTED: 'border-l-amber-500', OVERDRAWN: 'border-l-red-600', UNKNOWN: 'border-l-slate-300' } as const;
 const DOT = { used: 'bg-brand-600', waiting: 'bg-amber-400', left: 'bg-slate-300' } as const;
 
 function Tile({ label, value, hint, tone = 'normal' }: { label: string; value: string; hint?: string; tone?: 'normal' | 'warn' | 'bad' }) {
@@ -72,18 +72,17 @@ function QuotationPriceCard({ q }: { q: NonNullable<PaymentData['quotation']> })
  * come from the API, which also explains how they are worked out; this page only lays them out.
  */
 export function PaymentTab({ data, activationId }: { data: PaymentData; activationId?: string }) {
-  const state = STATE_WORDS[data.state];
   const segments = segmentsOf(data);
   const money$ = (n: number) => money(n, data.currency);
   const left = data.remainingMinutes;
   return (
-    <div className="space-y-6" data-testid="payment-tab" data-state={data.state}>
-      <section aria-label="Paid time" className={`${PANEL} space-y-2 border-l-4 p-5 ${ACCENT[data.state]}`}>        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-slate-900">When the paid time finishes</h2>
-          <StatusChip tone={state.tone}>{state.label}</StatusChip>
-        </div>
-        <p className="text-lg font-medium leading-snug text-slate-900" data-testid="payment-headline">{headline(data)}</p>
-        {data.state === 'UNKNOWN' && data.paid > 0 && <p className={`text-sm ${MUTED}`}>Generate the student&apos;s quotation to record the price per hour. The hours follow from it.</p>}
+    <div className="space-y-6" data-testid="payment-tab">
+      <PaidBalanceCard balance={data.balance} />
+
+      <section aria-label="Paid time" className={`${PANEL} space-y-1 p-5`}>
+        <h2 className="text-base font-semibold text-slate-900">When the paid time finishes</h2>
+        <p className="text-sm text-slate-900" data-testid="payment-headline">{headline(data)}</p>
+        {data.hourlyRate === null && data.paid > 0 && <p className={`text-sm ${MUTED}`}>Generate the student&apos;s quotation to record the price per hour. The hours follow from it.</p>}
       </section>
 
       <ul className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 xl:grid-cols-4" aria-label="Payment figures">
@@ -145,6 +144,7 @@ export function PaymentTab({ data, activationId }: { data: PaymentData; activati
           <li>The registration fee is paid first, so it is taken off before the money is turned into class time.</li>
           <li>Class time paid for is the tuition paid divided by the price per hour in the student&apos;s quotation.</li>
           <li>Class time used counts only classes the Mentor has verified. A class that was held but not verified yet is shown as waiting.</li>
+          <li>Paid classes are the same time counted in the student&apos;s usual class length. The balance is low at 3 classes left, and from the 16th when it will not cover the rest of the month. After the paid classes, 3 extra classes are allowed, and they come off the next payment first.</li>
           <li>The paid time finishes on the class that uses the last of it, counting the waiting classes first and then the classes in the timetable. Past the last scheduled class the date is an estimate from the weekly pace.</li>
           <li>As of {dateText(data.asOf)}, looking ahead to {dateText(data.horizonEnd)}. Nothing here changes a payment.</li>
         </ul>

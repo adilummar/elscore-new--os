@@ -16,6 +16,8 @@ import { EditProfileDialog } from './EditProfileDialog';
 import { LearningPlanPanel } from './LearningPlanPanel';
 import { MonthlyReviewPanel } from './MonthlyReviewPanel';
 import { PaymentTab } from './PaymentTab';
+import { PaidBalanceStrip } from '../../PaidBalanceCard';
+import { PaidBalance } from '../../paid-balance-view';
 import { PaymentData } from '../../payment-view';
 import { StudentWorkspaceClient } from './StudentWorkspaceClient';
 import { TimetablePanel } from './TimetablePanel';
@@ -32,6 +34,16 @@ export function StudentHubWorkspace({ activationId, initialTab, initialPanel }: 
   const [reload, setReload] = React.useState(0);
   const [editing, setEditing] = React.useState(false);
   const [saved, setSaved] = React.useState<string | null>(null);
+  const [balance, setBalance] = React.useState<PaidBalance | null>(null);
+
+  // Payments are shown to the assigned Mentor and the department only. For anyone else the API refuses and the line is left out.
+  const active = !!ws && profileModeOf(ws.header.status) !== 'ACTIVATION';
+  React.useEffect(() => {
+    if (!active) return undefined;
+    let live = true;
+    mentoringApi(`/mentoring/payment-balances/${activationId}`).then((b: PaidBalance) => { if (live) setBalance(b); }).catch(() => { if (live) setBalance(null); });
+    return () => { live = false; };
+  }, [activationId, active, reload, tab]);
 
   React.useEffect(() => {
     let live = true;
@@ -88,6 +100,7 @@ export function StudentHubWorkspace({ activationId, initialTab, initialPanel }: 
           <Glance label="To verify" value={String(ws.cards.awaitingMentorVerification)} tone={ws.cards.awaitingMentorVerification > 0 ? 'warn' : 'normal'} onClick={() => choose('classes')} />
           <Glance label="Open complaints" value={String(ws.cards.openComplaints)} tone={ws.cards.openComplaints > 0 ? 'warn' : 'normal'} onClick={() => choose('complaints')} />
         </ul>
+        {balance && <PaidBalanceStrip balance={balance} onOpen={() => choose('payment')} />}
         {ws.cards.pendingWorkflow && (
           <p role="status" className="border-t border-amber-100 bg-amber-50 px-5 py-2.5 text-sm text-amber-900">
             An activation workflow is still open for this student. <Link className="font-medium underline" href={`/mentoring/students/${activationId}?panel=checklist`}>Open the activation checklist</Link>

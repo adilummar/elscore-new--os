@@ -264,7 +264,7 @@ export async function previewQuotationAction(
   studentId: string,
   offerHourlyRate?: number,
   quotationNotes?: string,
-  subjectHours?: Array<{ subjectId: string; monthlyHours: number; offerHourlyRate?: number }>,
+  subjectHours?: Array<{ subjectId: string; monthlyHours: number; hoursPeriod?: string; offerHourlyRate?: number }>,
 ) {
   try {
     const res = await fetchApi<any>('/quotations/preview', {
@@ -281,7 +281,7 @@ export async function generateQuotationAction(
   studentId: string,
   offerHourlyRate?: number,
   quotationNotes?: string,
-  subjectHours?: Array<{ subjectId: string; monthlyHours: number; offerHourlyRate?: number }>,
+  subjectHours?: Array<{ subjectId: string; monthlyHours: number; hoursPeriod?: string; offerHourlyRate?: number }>,
 ) {
   try {
     const res = await fetchApi<any>('/quotations/generate', {

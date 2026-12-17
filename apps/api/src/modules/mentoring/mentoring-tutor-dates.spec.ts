@@ -62,6 +62,8 @@ function world(schedule: unknown, studentId = '1') {
   db.seed('lead', { id: `lead-${studentId}`, businessId: 'LED-1', firstName: 'P', lastName: 'One', primaryPhone: '+971500000000', altPhone1: null, altPhone2: null, whatsappNumber: null });
   db.seed('student', { id: `stu-${studentId}`, businessId: 'STU-1', firstName: 'A', lastName: 'B', grade: { name: 'Grade 8' }, curriculum: { name: 'CBSE' } });
   db.seed('enrollmentHandover', { id: `ho-${studentId}`, status: 'COMPLETED', transferredFields: [], missingFields: [], sourceSnapshot: {} });
+  // Generous monthly hours on every subject, so a schedule is never held back by them here (that rule has its own spec).
+  for (const subjectId of ['sub-sc', 'sub-bi']) db.seed('requirement', { studentId: `stu-${studentId}`, subjectId, monthlyHours: 200, removedAt: null });
   db.seed('mentoringActivation', { id: `act-${studentId}`, leadId: `lead-${studentId}`, studentId: `stu-${studentId}`, handoverId: `ho-${studentId}`, status: 'ACTIVATION_IN_PROGRESS', currentStage: 2, currentMentorUserId: 'mentor-1' });
   db.seed('mentoringStage', { activationId: `act-${studentId}`, stageNumber: 1, key: 'S1', status: 'COMPLETED' });
   db.seed('mentoringStage', { activationId: `act-${studentId}`, stageNumber: 2, key: 'S2', status: 'IN_PROGRESS' });

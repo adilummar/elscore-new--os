@@ -190,6 +190,7 @@ export class MentoringHandoverService {
         curriculum: r.curriculum.name,
         grade: r.grade.name,
         monthlyHours: r.monthlyHours?.toString() ?? null,
+        hoursPeriod: r.hoursPeriod,
         syllabus: text(r.syllabus),
         notes: text(r.notes),
       }));

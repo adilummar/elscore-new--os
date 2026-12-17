@@ -5,6 +5,7 @@ import { initialEditorValue, isEditorDirty, validateEditorValue } from './handov
 import { EditableFieldMeta, describeFieldChange } from './handover-presentation';
 import { buildInventory } from './handover-inventory';
 import { InformationWorkspace } from './students/[id]/InformationWorkspace';
+import { capHours, mostMinutes, toAgreedHours, SubjectScheduleEditor } from './students/[id]/SubjectScheduleEditor';
 
 const KEY = 'timetable.schedule';
 const lists = {
@@ -141,8 +142,47 @@ describe('the subject schedule editor', () => {
     expect(text(render(handover(plan(maths()))))).not.toContain('Add Mathematics from Sales');
   });
 
-  it('tells the Mentor what Sales recorded for a subject already in the plan', () => {
-    expect(text(render(handover(plan(maths()))))).toContain('Sales recorded 12 hours a month for this subject.');
+  it('shows what the parent pays for beside what the schedule gives, and no warning when it fits exactly', () => {
+    const markup = render(handover(plan(maths()))); // 3 hours a week against 12 a month
+    expect(text(markup)).toContain('Parent pays for 12 hours per month This schedule gives 12 hours per month The schedule matches what the parent pays for.');
+    expect(markup).not.toContain('data-testid="agreed-hours-problem"');
+    expect(markup).not.toContain('data-testid="schedule-not-ready"');
+  });
+
+  it('warns when a schedule is over what the parent pays for, and says a saved one stays until it is changed', () => {
+    const over = { ...maths(), totalMinutes: 240, sessions: [day('Monday', 120), day('Wednesday', 120)] };
+    const t = text(render(handover(plan(over))));
+    expect(t).toContain('Parent pays for 12 hours per month This schedule gives 16 hours per month');
+    expect(t).toMatch(/4 hours per month too many\. Up to 3 hours per week fits\./);
+    expect(t).toContain('Change to 3 hours');
+    expect(t).toContain('stays as it is until you change it');
+    expect(t).not.toContain('Not ready to save');
+  });
+
+  it('a changed schedule over the agreed hours, or with none set, is not ready to save', () => {
+    const editor = (value: object, previous: object, suggestions: object[]) => text(renderToStaticMarkup(React.createElement(SubjectScheduleEditor, {
+      id: 'x', label: 'Schedule', meta: scheduleMeta(), value, previous, suggestions, onChange: () => undefined,
+    } as never)));
+    const over = { ...maths(), totalMinutes: 240, sessions: [day('Monday', 120), day('Wednesday', 120)] };
+    const line = { subjectId: 'sub-ma', subject: 'Mathematics', grade: 'Grade 8', monthlyHours: '12' };
+    expect(editor(plan(over), plan(maths()), [line])).toContain('Not ready to save: Mathematics: the parent pays for 12 hours per month, but this schedule gives 16 hours per month');
+    expect(editor(plan(maths()), plan(), [])).toContain('Not ready to save: Mathematics has no agreed hours.');
+    // Two lines for one subject add up, so 16 hours fit.
+    expect(editor(plan(over), plan(maths()), [line, { ...line, monthlyHours: '4' }])).not.toContain('Not ready to save');
+    // Agreed as 4 hours a week, the same schedule fits, and is compared by the week.
+    const weekly = editor(plan(over), plan(maths()), [{ ...line, monthlyHours: '16', hoursPeriod: 'WEEKLY' }]);
+    expect(weekly).toContain('Parent pays for 4 hours per week This schedule gives 4 hours per week');
+    expect(weekly).not.toContain('Not ready to save');
+  });
+
+  it('holds typed hours to what the parent pays for, in whatever period the schedule uses', () => {
+    const agreed = { minutes: 240, period: 'WEEKLY' as const };
+    expect([mostMinutes(agreed, 'WEEKLY'), mostMinutes(agreed, 'BIWEEKLY'), mostMinutes(agreed, 'MONTHLY'), mostMinutes(null, 'WEEKLY')]).toEqual([240, 480, 960, null]);
+    expect(capHours(300, 240)).toEqual({ minutes: 240, capped: true });
+    expect(capHours(180, 240)).toEqual({ minutes: 180, capped: false });
+    expect(capHours(300, null)).toEqual({ minutes: 300, capped: false });
+    const biweekly = toAgreedHours({ ...maths(), frequency: 'BIWEEKLY' } as never, agreed);
+    expect(biweekly.totalMinutes).toBe(480);
   });
 
   it('adding a subject to the master list is offered only when the API said it is allowed', () => {
