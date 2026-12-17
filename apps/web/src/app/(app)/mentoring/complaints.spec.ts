@@ -91,6 +91,17 @@ describe('logging a complaint', () => {
     expect(payloadOfComplaint({ ...tutorDraft, tutorUserId: 'tutor-1' })).toMatchObject({ raisedBy: 'TUTOR', tutorUserId: 'tutor-1', category: 'PARENT', parentName: 'Parent A' });
   });
 
+  it('a mentor can raise a complaint of their own, with no channel, time or parent to fill in', () => {
+    const draft = { ...emptyComplaintDraft(), raisedBy: 'MENTOR' as const, title: 'No reply', category: 'TUTOR', description: 'Messages are not answered.' };
+    const t = text(render(React.createElement(ComplaintForm, { draft, onChange: noop, onSubmit: noop, onCancel: noop })));
+    for (const part of ['A mentor', 'Raise a complaint as a mentor', 'Parent it is about, if any', 'What the complaint is about', 'This goes to the Mentoring Head', 'Raise the complaint']) expect(t).toContain(part);
+    for (const part of ['How the', 'When the', 'Still needed']) expect(t).not.toContain(part);
+    expect(payloadOfComplaint(draft)).toMatchObject({ raisedBy: 'MENTOR', channel: undefined, receivedAt: undefined });
+    expect(complaintProblems({ ...draft, category: 'PARENT' })).toEqual(['the name of the parent it is about']);
+    expect(categoriesFor('MENTOR')).toHaveLength(6);
+    expect(whoOf('MENTOR')).toBe('mentor');
+  });
+
   it('a parent complaint stays the default and may name the tutor it is about; the categories follow who complains', () => {
     expect(payloadOfComplaint(full)).toMatchObject({ raisedBy: 'PARENT', tutorUserId: undefined });
     expect(categoriesFor('PARENT').map((c) => c[1])).toEqual(['Tutor', 'Timetable', 'Payment', 'Learning or academic progress', 'Other']);

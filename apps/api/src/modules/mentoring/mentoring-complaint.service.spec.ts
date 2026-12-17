@@ -65,6 +65,46 @@ function world() {
   return { db, service, access, scope, log, row, entries, clocks, detail, ack };
 }
 
+describe("a Mentor's own complaint", () => {
+  const own = { raisedBy: 'MENTOR', channel: undefined, parentName: '', title: 'Tutor does not reply', description: 'Three messages about the timetable were not answered.' };
+
+  it('needs no parent or channel, and goes to the Mentoring Head with the clock and a notification', async () => {
+    const w = world();
+    const id = await w.log(own);
+    expect(await w.detail(id)).toMatchObject({ raisedBy: 'MENTOR', raisedByLabel: 'Mentor', parentName: '', channelLabel: 'Writing it here', assignedToUserId: 'head-1', loggedByName: 'Mira Mentor' });
+    expect(w.clocks(id)[0]).toMatchObject({ responsibleUserId: 'head-1' });
+    expect(w.db.rows('notification')).toEqual([expect.objectContaining({ recipientUserId: 'head-1', message: expect.stringContaining('A Mentor raised a complaint: Tutor does not reply') })]);
+    expect(w.entries(id).map((e) => e.visibility)).toEqual(['INTERNAL']);
+  });
+
+  it('asks for the parent only when it is about a parent', async () => {
+    const w = world();
+    await expect(w.log({ ...own, category: 'PARENT' })).rejects.toThrow('name of the parent the complaint is about');
+    await expect(w.log({ ...own, description: '' })).rejects.toThrow('Write what the complaint is about.');
+    expect((await w.detail(await w.log({ ...own, category: 'PARENT', parentName: 'Parent A' }))).parentName).toBe('Parent A');
+  });
+
+  it('is answered by the Head and not by the Mentor who raised it, who can still add to it', async () => {
+    const w = world();
+    const id = await w.log(own);
+    expect((await w.detail(id)).actions).toMatchObject({ canHandle: true, canAcknowledge: false, canResolve: false });
+    await expect(w.ack(id)).rejects.toThrow('answered by the person it is assigned to');
+    await w.service.addRemark(id, { text: 'A fourth message was sent today.' }, 'mentor-1');
+    await w.ack(id, NOW, 'head-1');
+    await expect(w.service.resolve(id, resolution, 'mentor-1', NOW)).rejects.toThrow('answered by the person it is assigned to');
+    await w.service.resolve(id, resolution, 'head-1', NOW);
+    expect((await w.detail(id)).resolution?.communicationLabel).toBe('The mentor has been told');
+  });
+
+  it('stays with the Mentor when there is no Head to send it to', async () => {
+    const w = world();
+    w.db.rows('userRole').length = 0;
+    const id = await w.log(own);
+    expect(w.row(id).assignedToUserId).toBe('mentor-1');
+    expect((await w.detail(id)).actions.canAcknowledge).toBe(true);
+  });
+});
+
 describe('logging a complaint for the parent', () => {
   it('records the title, category, description, student, parent, date, priority and assigned Mentor, with status New', async () => {
     const w = world();

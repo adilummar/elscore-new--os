@@ -20,7 +20,7 @@ describe('logging a complaint for the parent', () => {
 
   it('is a parent complaint unless it says otherwise, and refuses an unknown source', () => {
     expect(checkComplaint(good, NOW)).toMatchObject({ ok: true, value: { raisedBy: 'PARENT' } });
-    expect(checkComplaint({ ...good, raisedBy: 'SCHOOL' }, NOW)).toMatchObject({ ok: false, message: 'Say who raised the complaint: a parent or a tutor.' });
+    expect(checkComplaint({ ...good, raisedBy: 'SCHOOL' }, NOW)).toMatchObject({ ok: false, message: 'Say who raised the complaint: a parent, a tutor or a mentor.' });
   });
 
   it('a tutor can complain about a parent: it names the tutor who complained and the parent it is about', () => {

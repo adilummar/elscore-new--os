@@ -21,6 +21,7 @@ import {
   STATUS_CHOICES,
   ackText,
   minutesText,
+  whoOf,
 } from '../complaint-view';
 import { mentoringApi } from '../mentoring-client';
 import { ListSkeleton, Overlay, StatusChip, chipTone } from '../mentoring-ui';
@@ -105,18 +106,18 @@ export function ComplaintsWorkspaceClient({
     void loadComplaints();
   }, [loadComplaints]);
 
-  // Load students for the "Log complaint" modal
+  // Every student the user may log a complaint for, active ones included. The API gives at most 100 at a time.
   React.useEffect(() => {
     let live = true;
-    mentoringApi('/mentoring/overview/activations?pageSize=200')
-      .then((res: { rows: Array<{ activationId: string; studentName: string; studentId?: string | null }> }) => {
-        if (live && res?.rows) {
-          setStudents(res.rows.map((r) => ({ activationId: r.activationId, studentName: r.studentName, studentId: r.studentId })));
-        }
-      })
-      .catch(() => {
-        // Fallback: silence or ignore
-      });
+    void (async () => {
+      const all: Array<{ activationId: string; studentName: string; studentId?: string | null }> = [];
+      for (let page = 1, pages = 1; page <= pages; page += 1) {
+        const res = await mentoringApi(`/mentoring/overview/students?pageSize=100&page=${page}`);
+        all.push(...(res?.rows ?? []));
+        pages = res?.pages ?? 1;
+      }
+      if (live) setStudents(all.map((r) => ({ activationId: r.activationId, studentName: r.studentName, studentId: r.studentId })));
+    })().catch(() => undefined);
     return () => {
       live = false;
     };
@@ -172,7 +173,7 @@ export function ComplaintsWorkspaceClient({
     void act(
       'create',
       () => mentoringApi(`/mentoring/students/${selectedActivationId}/complaints`, 'POST', payloadOfComplaint(creating)),
-      'The complaint is logged. The 2-hour acknowledgement clock is running.',
+      creating.raisedBy === 'MENTOR' ? 'The complaint is raised. The Mentoring Head has 2 working hours to acknowledge it.' : 'The complaint is logged. The 2-hour acknowledgement clock is running.',
       () => {
         setCreating(null);
         setSelectedActivationId('');
@@ -325,9 +326,10 @@ export function ComplaintsWorkspaceClient({
             <div>
               <label className="mb-1 block text-sm font-medium text-slate-700">Raised by</label>
               <Select value={raisedBy} onChange={(e) => setRaisedBy(e.target.value)}>
-                <option value="">Parents and tutors</option>
+                <option value="">Everyone</option>
                 <option value="PARENT">Parents</option>
                 <option value="TUTOR">Tutors</option>
+                <option value="MENTOR">Mentors</option>
               </Select>
             </div>
             <div>
@@ -395,7 +397,7 @@ export function ComplaintsWorkspaceClient({
                   <StatusChip tone={chipTone(PRIORITY_TONE[c.priority])}>{c.priorityLabel}</StatusChip>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <StatusChip tone={c.raisedBy === 'TUTOR' ? 'info' : 'neutral'}>From a {c.raisedBy === 'TUTOR' ? 'tutor' : 'parent'}</StatusChip>
+                  <StatusChip tone={whoOf(c.raisedBy) === 'parent' ? 'neutral' : 'info'}>From a {whoOf(c.raisedBy)}</StatusChip>
                   <StatusChip tone="neutral">{categoryText(c.categoryLabel)}</StatusChip>
                   <StatusChip tone={chipTone(STAGE_TONE[c.stage])}>{c.statusLabel}</StatusChip>
                   {c.ack.state && <StatusChip tone={chipTone(SLA_TONE[c.ack.state])}>{c.ack.stateLabel}</StatusChip>}
@@ -431,7 +433,7 @@ export function ComplaintsWorkspaceClient({
                     </td>
                     <td className="px-3 py-2.5 text-slate-800">{c.studentName}</td>
                     <td className="px-3 py-2.5 text-slate-600">{c.parentName}</td>
-                    <td className="px-3 py-2.5"><StatusChip tone={c.raisedBy === 'TUTOR' ? 'info' : 'neutral'}>{c.raisedBy === 'TUTOR' ? 'Tutor' : 'Parent'}</StatusChip></td>
+                    <td className="px-3 py-2.5"><StatusChip tone={whoOf(c.raisedBy) === 'parent' ? 'neutral' : 'info'}>{c.raisedByLabel ?? 'Parent'}</StatusChip></td>
                     <td className="px-3 py-2.5">
                       <StatusChip tone="neutral">{categoryText(c.categoryLabel)}</StatusChip>
                     </td>

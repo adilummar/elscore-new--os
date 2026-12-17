@@ -92,7 +92,7 @@ function Body({ item }: { item: TutorRecordItem }) {
           <p className="text-sm font-medium text-slate-900">
             {item.title}
             <span className="ml-2 text-xs font-normal text-slate-500">
-              {item.raisedBy === 'TUTOR' ? 'Raised by the tutor' : 'From the parent'}
+              {item.raisedBy === 'TUTOR' ? 'Raised by the tutor' : item.raisedBy === 'MENTOR' ? 'Raised by the Mentor' : 'From the parent'}
               {item.student ? `, ${item.student}` : ''}. {plain(item.category)}, {plain(item.priority)} priority. Status: {plain(item.status)}.
             </span>
           </p>

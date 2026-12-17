@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import {
-  CATEGORY_CHOICES, RAISED_BY_CHOICES, categoriesFor, whoOf, CHANNEL_CHOICES, COMMUNICATION_CHOICES, ComplaintDetail, ComplaintDraft, ComplaintList, ComplaintRow, ENTRY_LABELS, PRIORITY_CHOICES, PRIORITY_TONE, ResolutionDraft, SETTABLE_STATUS_CHOICES, SLA_CHOICES, SLA_TONE, STAGE_CHOICES, STAGE_TONE,
+  CATEGORY_CHOICES, RAISED_BY_CHOICES, RaisedBy, categoriesFor, whoOf, CHANNEL_CHOICES, COMMUNICATION_CHOICES, ComplaintDetail, ComplaintDraft, ComplaintList, ComplaintRow, ENTRY_LABELS, PRIORITY_CHOICES, PRIORITY_TONE, ResolutionDraft, SETTABLE_STATUS_CHOICES, SLA_CHOICES, SLA_TONE, STAGE_CHOICES, STAGE_TONE,
   ackText, complaintProblems, emptyComplaintDraft, emptyResolutionDraft, minutesText, payloadOfComplaint, payloadOfResolution, resolutionProblems,
 } from '../../complaint-view';
 import { mentoringApi } from '../../mentoring-client';
@@ -28,7 +28,7 @@ export function ComplaintCard({ c, onOpen }: { c: ComplaintRow; onOpen: () => vo
         <Badge variant={STAGE_TONE[c.stage]} data-testid="complaint-stage">{c.stageLabel}</Badge>
       </div>
       <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
-        {([['Category', c.categoryLabel], ['Status', c.statusLabel], ['Raised by', c.raisedByLabel ?? 'Parent'], ['Parent', c.parentName], ['Received', when(c.receivedAt)], ['Assigned to', c.assignedToName ?? 'No one'], ['Resolution time', c.resolutionMinutes !== null ? minutesText(c.resolutionMinutes) : 'Not resolved yet']] as Array<[string, string]>)
+        {([['Category', c.categoryLabel], ['Status', c.statusLabel], ['Raised by', c.raisedByLabel ?? 'Parent'], ['Parent', c.parentName || 'n/a'], ['Received', when(c.receivedAt)], ['Assigned to', c.assignedToName ?? 'No one'], ['Resolution time', c.resolutionMinutes !== null ? minutesText(c.resolutionMinutes) : 'Not resolved yet']] as Array<[string, string]>)
           .map(([k, v]) => <div key={k}><dt className="text-xs text-slate-500">{k}</dt><dd className="text-slate-900">{v}</dd></div>)}
       </dl>
       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -47,10 +47,11 @@ export function ComplaintForm({ draft, busy = false, error = null, tutors = [], 
   const raisedBy = draft.raisedBy ?? 'PARENT';
   const who = whoOf(raisedBy);
   const categories = categoriesFor(raisedBy);
-  const pick = (v: 'PARENT' | 'TUTOR') => onChange({ ...draft, raisedBy: v, category: categoriesFor(v).some(([c]) => c === draft.category) ? draft.category : '', tutorUserId: v === 'TUTOR' ? draft.tutorUserId : '' });
+  const own = raisedBy === 'MENTOR';
+  const pick = (v: RaisedBy) => onChange({ ...draft, raisedBy: v, category: categoriesFor(v).some(([c]) => c === draft.category) ? draft.category : '', tutorUserId: v === 'TUTOR' ? draft.tutorUserId : '' });
   return (
     <section aria-label="Log a complaint" className="rounded-md border border-slate-200 bg-slate-50 p-3" data-testid="complaint-form">
-      <h3 className="mb-2 text-sm font-semibold text-slate-900">{raisedBy === 'TUTOR' ? 'Log a complaint from a tutor' : 'Log a complaint for the parent'}</h3>
+      <h3 className="mb-2 text-sm font-semibold text-slate-900">{raisedBy === 'TUTOR' ? 'Log a complaint from a tutor' : own ? 'Raise a complaint as a mentor' : 'Log a complaint for the parent'}</h3>
       <fieldset className="mb-3">
         <legend className="mb-1 text-sm font-medium text-slate-700">Who is complaining</legend>
         <div role="radiogroup" aria-label="Who is complaining" className="inline-flex overflow-hidden rounded-md border border-slate-300 bg-white" data-testid="raised-by">
@@ -62,7 +63,7 @@ export function ComplaintForm({ draft, busy = false, error = null, tutors = [], 
       </fieldset>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Complaint title <span className="text-red-600">required</span></span><Input value={draft.title} onChange={(e) => set('title', e.target.value)} /></label>
-        <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">{raisedBy === 'TUTOR' ? 'Parent it is about' : 'Parent'} <span className="text-red-600">required</span></span><Input value={draft.parentName} onChange={(e) => set('parentName', e.target.value)} /></label>
+        <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">{own && draft.category !== 'PARENT' ? 'Parent it is about, if any' : <>{raisedBy === 'PARENT' ? 'Parent' : 'Parent it is about'} <span className="text-red-600">required</span></>}</span><Input value={draft.parentName} onChange={(e) => set('parentName', e.target.value)} /></label>
         {raisedBy === 'TUTOR'
           ? <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Tutor who complained <span className="text-red-600">required</span></span>
               <Select value={draft.tutorUserId ?? ''} onChange={(e) => set('tutorUserId', e.target.value)}><option value="">Choose a tutor</option>{tutors.map((t) => <option key={t.userId} value={t.userId}>{t.name}</option>)}</Select></label>
@@ -72,15 +73,15 @@ export function ComplaintForm({ draft, busy = false, error = null, tutors = [], 
           <Select value={draft.category} onChange={(e) => set('category', e.target.value)}><option value="">Choose a category</option>{categories.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
         <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Priority</span>
           <Select value={draft.priority} onChange={(e) => set('priority', e.target.value)}>{PRIORITY_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
-        <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">How the {who} made it <span className="text-red-600">required</span></span>
-          <Select value={draft.channel} onChange={(e) => set('channel', e.target.value)}><option value="">Choose</option>{CHANNEL_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
-        <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">When the {who} made it</span><Input type="datetime-local" value={draft.receivedAtLocal} onChange={(e) => set('receivedAtLocal', e.target.value)} /></label>
-        <label className="block text-sm sm:col-span-2"><span className="mb-1 block font-medium text-slate-700">What the {who} complained about <span className="text-red-600">required</span></span><textarea className={AREA} rows={4} value={draft.description} onChange={(e) => set('description', e.target.value)} /></label>
+        {!own && <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">How the {who} made it <span className="text-red-600">required</span></span>
+          <Select value={draft.channel} onChange={(e) => set('channel', e.target.value)}><option value="">Choose</option>{CHANNEL_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>}
+        {!own && <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">When the {who} made it</span><Input type="datetime-local" value={draft.receivedAtLocal} onChange={(e) => set('receivedAtLocal', e.target.value)} /></label>}
+        <label className="block text-sm sm:col-span-2"><span className="mb-1 block font-medium text-slate-700">{own ? 'What the complaint is about' : `What the ${who} complained about`} <span className="text-red-600">required</span></span><textarea className={AREA} rows={4} value={draft.description} onChange={(e) => set('description', e.target.value)} /></label>
         <label className="block text-sm sm:col-span-2"><span className="mb-1 block font-medium text-slate-700">Supporting material, if any</span><Input value={draft.supportingNote} placeholder="Say what exists, for example a screenshot you kept. Files are not stored here." onChange={(e) => set('supportingNote', e.target.value)} /></label>
       </div>
-      <p className="mt-1 text-xs text-slate-600">The two-hour acknowledgement target counts working hours from the time the {who} made the complaint. Leave the time empty if it is now.</p>
+      <p className="mt-1 text-xs text-slate-600">{own ? 'This goes to the Mentoring Head, who has two working hours to acknowledge it. The parent and the tutor are not told.' : `The two-hour acknowledgement target counts working hours from the time the ${who} made the complaint. Leave the time empty if it is now.`}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" isLoading={busy} disabled={busy || problems.length > 0} onClick={onSubmit}>Log the complaint</Button>
+        <Button type="button" size="sm" isLoading={busy} disabled={busy || problems.length > 0} onClick={onSubmit}>{own ? 'Raise the complaint' : 'Log the complaint'}</Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
         {problems.length > 0 && <p className="text-xs text-slate-600" data-testid="complaint-missing">Still needed: {problems.join(', ')}.</p>}
       </div>
@@ -128,12 +129,13 @@ export function ParentView({ c }: { c: ComplaintDetail }) {
 }
 
 // ─── The timeline for staff ─────────────────────────────────────────────────────────────────────────────────────
-export function Timeline({ entries }: { entries: ComplaintDetail['entries'] }) {
+export function Timeline({ entries, who = 'parent' }: { entries: ComplaintDetail['entries']; who?: ReturnType<typeof whoOf> }) {
+  const shared = `${who[0].toUpperCase()}${who.slice(1)} can see`;
   return (
     <ol className="space-y-1" aria-label="Everything recorded" data-testid="timeline">
       {entries.map((e, i) => (
         <li key={`${e.kind}-${i}`} className="flex flex-wrap items-baseline gap-2 text-sm" data-visibility={e.visibility}>
-          <Badge variant={e.visibility === 'PARENT' ? 'info' : 'default'}>{e.visibility === 'PARENT' ? 'Parent can see' : 'Internal'}</Badge>
+          <Badge variant={e.visibility === 'PARENT' ? 'info' : 'default'}>{e.visibility === 'PARENT' ? shared : 'Internal'}</Badge>
           <span className="font-medium text-slate-900">{ENTRY_LABELS[e.kind] ?? e.kind}</span>
           <span className="text-slate-700">{e.text}</span>
           <span className="text-xs text-slate-500">{when(e.at)}{e.by ? `, ${e.by}` : ''}</span>
@@ -155,9 +157,9 @@ function TextAction({ label, button, hint, busy, onSubmit }: { label: string; bu
   );
 }
 
-export function ResolveForm({ busy, error, onSubmit }: { busy: boolean; error?: string | null; onSubmit: (d: ResolutionDraft) => void }) {
+export function ResolveForm({ who = 'parent', busy, error, onSubmit }: { who?: ReturnType<typeof whoOf>; busy: boolean; error?: string | null; onSubmit: (d: ResolutionDraft) => void }) {
   const [d, setD] = React.useState<ResolutionDraft>(emptyResolutionDraft());
-  const problems = resolutionProblems(d);
+  const problems = resolutionProblems(d, who);
   return (
     <section aria-label="Resolve the complaint" className="space-y-2 rounded-md bg-slate-50 p-3" data-testid="resolve-form">
       <h4 className="text-sm font-semibold text-slate-900">Resolve the complaint</h4>
@@ -165,10 +167,10 @@ export function ResolveForm({ busy, error, onSubmit }: { busy: boolean; error?: 
       <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">How the problem was resolved <span className="text-red-600">required</span></span><textarea className={AREA} rows={2} value={d.how} onChange={(e) => setD({ ...d, how: e.target.value })} /></label>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Resolution date</span><Input type="date" value={d.resolutionDate} onChange={(e) => setD({ ...d, resolutionDate: e.target.value })} /></label>
-        <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Parent communication <span className="text-red-600">required</span></span>
-          <Select value={d.communication} onChange={(e) => setD({ ...d, communication: e.target.value })}><option value="">Choose</option>{COMMUNICATION_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
+        <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">{who === 'parent' ? 'Parent communication' : `Telling the ${who}`} <span className="text-red-600">required</span></span>
+          <Select value={d.communication} onChange={(e) => setD({ ...d, communication: e.target.value })}><option value="">Choose</option>{COMMUNICATION_CHOICES.map(([v, l]) => <option key={v} value={v}>{l.replace('parent', who)}</option>)}</Select></label>
       </div>
-      {d.communication && d.communication !== 'INFORMED' && <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Why the parent has not been told <span className="text-red-600">required</span></span><Input value={d.communicationNote} onChange={(e) => setD({ ...d, communicationNote: e.target.value })} /></label>}
+      {d.communication && d.communication !== 'INFORMED' && <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Why the {who} has not been told <span className="text-red-600">required</span></span><Input value={d.communicationNote} onChange={(e) => setD({ ...d, communicationNote: e.target.value })} /></label>}
       <p className="text-xs text-slate-600">A complaint cannot be resolved without this explanation. You are recorded as the person who resolved it.</p>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" isLoading={busy} disabled={busy || problems.length > 0} onClick={() => onSubmit(d)}>Resolve the complaint</Button>
@@ -182,6 +184,7 @@ export function ResolveForm({ busy, error, onSubmit }: { busy: boolean; error?: 
 export function ComplaintDetailView({ c, handlers, busy, error, call, onClose }: { c: ComplaintDetail; handlers: Array<{ userId: string; name: string }>; busy: boolean; error: string | null; call: Call; onClose: () => void }) {
   const base = `/mentoring/complaints/${c.id}`;
   const a = c.actions;
+  const who = whoOf(c.raisedBy);
   const [channel, setChannel] = React.useState('');
   const [ackNote, setAckNote] = React.useState('');
   const [status, setStatus] = React.useState('');
@@ -220,15 +223,15 @@ export function ComplaintDetailView({ c, handlers, busy, error, call, onClose }:
             <div className="space-y-2 rounded-md bg-slate-50 p-3" data-testid="ack-form">
               <h4 className="text-sm font-semibold text-slate-900">Acknowledge the complaint</h4>
               <div className="grid gap-2 sm:grid-cols-2">
-                <label className="block text-sm"><span className="mb-1 block text-slate-700">How you told the parent <span className="text-red-600">required</span></span><Select value={channel} onChange={(e) => setChannel(e.target.value)}><option value="">Choose</option>{CHANNEL_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
+                <label className="block text-sm"><span className="mb-1 block text-slate-700">How you told the {who} <span className="text-red-600">required</span></span><Select value={channel} onChange={(e) => setChannel(e.target.value)}><option value="">Choose</option>{CHANNEL_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
                 <label className="block text-sm"><span className="mb-1 block text-slate-700">Note</span><Input value={ackNote} onChange={(e) => setAckNote(e.target.value)} /></label>
               </div>
               <Button type="button" size="sm" disabled={busy || !channel} onClick={() => call('ack', `${base}/acknowledge`, { channel, note: ackNote }, 'The complaint is acknowledged.')}>Record the acknowledgement</Button>
             </div>
           )}
-          {a.canRespond && <TextAction label="Response to the parent" button="Send the response" hint="The parent can be shown this. It is part of the communication history." busy={busy} onSubmit={(text) => call('respond', `${base}/respond`, { text }, 'The response is recorded.')} />}
-          <TextAction label="What the parent said" button="Record the parent message" hint="Write down what the parent told you. It is part of the communication history." busy={busy} onSubmit={(text) => call('message', `${base}/parent-message`, { text }, 'The parent message is recorded.')} />
-          <TextAction label="Internal remark" button="Add the remark" hint="Staff only. The parent never sees it." busy={busy} onSubmit={(text) => call('remark', `${base}/remark`, { text }, 'The remark is added.')} />
+          {a.canRespond && <TextAction label={`Response to the ${who}`} button="Send the response" hint={`The ${who} can be shown this. It is part of the communication history.`} busy={busy} onSubmit={(text) => call('respond', `${base}/respond`, { text }, 'The response is recorded.')} />}
+          <TextAction label={`What the ${who} said`} button={`Record the ${who} message`} hint={`Write down what the ${who} told you. It is part of the communication history.`} busy={busy} onSubmit={(text) => call('message', `${base}/parent-message`, { text }, `The ${who} message is recorded.`)} />
+          <TextAction label="Internal remark" button="Add the remark" hint={who === 'mentor' ? 'Staff only.' : 'Staff only. The parent never sees it.'} busy={busy} onSubmit={(text) => call('remark', `${base}/remark`, { text }, 'The remark is added.')} />
           <TextAction label="Action taken" button="Record the action" hint="Staff only." busy={busy} onSubmit={(text) => call('action', `${base}/action`, { text }, 'The action is recorded.')} />
           {a.canSetStatus && (
             <div className="grid gap-2 sm:grid-cols-[14rem_1fr_auto]" data-testid="status-form">
@@ -246,7 +249,7 @@ export function ComplaintDetailView({ c, handlers, busy, error, call, onClose }:
               <Button type="button" size="sm" variant="outline" disabled={busy || !assignee || (escalate && !reason.trim())} onClick={() => call('assign', `${base}/assign`, { userId: assignee, escalate, reason }, escalate ? 'The complaint is escalated.' : 'The complaint is assigned.', () => { setAssignee(''); setEscalate(false); setReason(''); })}>{escalate ? 'Escalate' : 'Assign'}</Button>
             </div>
           )}
-          {a.canResolve && <ResolveForm busy={busy} error={error} onSubmit={(d) => call('resolve', `${base}/resolve`, payloadOfResolution(d), 'The complaint is resolved.')} />}
+          {a.canResolve && <ResolveForm who={who} busy={busy} error={error} onSubmit={(d) => call('resolve', `${base}/resolve`, payloadOfResolution(d), 'The complaint is resolved.')} />}
           {c.status === 'RESOLVED' && (
             <div className="space-y-2 rounded-md bg-slate-50 p-3" data-testid="reopen-form">
               <h4 className="text-sm font-semibold text-slate-900">Reopen the complaint</h4>
@@ -261,8 +264,8 @@ export function ComplaintDetailView({ c, handlers, busy, error, call, onClose }:
         </div>
       )}
       {error && !a.canResolve && <p role="alert" className="text-xs font-medium text-red-600">{error}</p>}
-      <ParentView c={c} />
-      <section aria-label="Everything recorded"><h4 className="mb-1 text-sm font-semibold text-slate-900">Everything recorded</h4><Timeline entries={c.entries} /></section>
+      {who !== 'mentor' && <ParentView c={c} />}
+      <section aria-label="Everything recorded"><h4 className="mb-1 text-sm font-semibold text-slate-900">Everything recorded</h4><Timeline entries={c.entries} who={who} /></section>
     </section>
   );
 }
@@ -346,7 +349,7 @@ export function ComplaintsPanel({ activationId, parentName = '' }: { activationI
       {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {notice && <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{notice}</p>}
       {actionError && !creating && !open && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</p>}
-      {creating && <ComplaintForm draft={creating} tutors={tutors} busy={busy !== null} error={actionError} onChange={setCreating} onCancel={() => setCreating(null)} onSubmit={() => void act('create', () => mentoringApi(`/mentoring/students/${activationId}/complaints`, 'POST', payloadOfComplaint(creating)), 'The complaint is logged. The acknowledgement clock is running.', () => setCreating(null))} />}
+      {creating && <ComplaintForm draft={creating} tutors={tutors} busy={busy !== null} error={actionError} onChange={setCreating} onCancel={() => setCreating(null)} onSubmit={() => void act('create', () => mentoringApi(`/mentoring/students/${activationId}/complaints`, 'POST', payloadOfComplaint(creating)), creating.raisedBy === 'MENTOR' ? 'The complaint is raised. The Mentoring Head has 2 working hours to acknowledge it.' : 'The complaint is logged. The acknowledgement clock is running.', () => setCreating(null))} />}
       {!data && !error && <p className="text-sm text-slate-500">Loading the complaints</p>}
       {data && data.rows.length === 0 && <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-500" data-testid="no-complaints">{stage || category || priority || sla ? 'No complaints match these filters.' : 'No complaint has been logged for this student.'}</p>}
       <div className="space-y-2">{data?.rows.map((c) => <ComplaintCard key={c.id} c={c} onOpen={() => void openComplaint(c.id)} />)}</div>

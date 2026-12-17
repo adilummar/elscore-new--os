@@ -15,10 +15,11 @@ export const CATEGORIES = ['TUTOR', 'TIMETABLE', 'PAYMENT', 'ACADEMIC_PROGRESS',
 export type Category = (typeof CATEGORIES)[number];
 export const CATEGORY_LABELS: Record<Category, string> = { TUTOR: 'Tutor', TIMETABLE: 'Timetable', PAYMENT: 'Payment', ACADEMIC_PROGRESS: 'Learning or academic progress', PARENT: 'Parent', OTHER: 'Other' };
 
-/** Who made the complaint. A parent complains about a tutor or anything else; a tutor complains about a parent. The Mentor logs both. */
-export const RAISED_BY = ['PARENT', 'TUTOR'] as const;
+/** Who made the complaint. A parent complains about a tutor or anything else; a tutor complains about a parent. The Mentor logs both, and can raise
+ * one of their own, which goes to the Mentoring Head. */
+export const RAISED_BY = ['PARENT', 'TUTOR', 'MENTOR'] as const;
 export type RaisedBy = (typeof RAISED_BY)[number];
-export const RAISED_BY_LABELS: Record<RaisedBy, string> = { PARENT: 'Parent', TUTOR: 'Tutor' };
+export const RAISED_BY_LABELS: Record<RaisedBy, string> = { PARENT: 'Parent', TUTOR: 'Tutor', MENTOR: 'Mentor' };
 
 export const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const;
 export type Priority = (typeof PRIORITIES)[number];
@@ -48,7 +49,7 @@ export const COMMUNICATION_LABELS: Record<Communication, string> = { INFORMED: '
 
 /** What the Mentor tells the person who complained, in that person's words. */
 export const communicationLabelOf = (c: Communication, raisedBy: RaisedBy): string =>
-  raisedBy === 'TUTOR' ? { INFORMED: 'The tutor has been told', NOT_YET_INFORMED: 'The tutor has not been told yet', NOT_REACHABLE: 'The tutor could not be reached' }[c] : COMMUNICATION_LABELS[c];
+  raisedBy === 'PARENT' ? COMMUNICATION_LABELS[c] : COMMUNICATION_LABELS[c].replace('parent', RAISED_BY_LABELS[raisedBy].toLowerCase());
 
 export const ENTRY_KINDS = ['LOGGED', 'ACKNOWLEDGED', 'INTERNAL_REMARK', 'ACTION_TAKEN', 'PARENT_RESPONSE', 'PARENT_MESSAGE', 'STATUS_CHANGED', 'ASSIGNED', 'ESCALATED', 'RESOLVED', 'REOPENED'] as const;
 export type EntryKind = (typeof ENTRY_KINDS)[number];
@@ -82,22 +83,25 @@ export function checkComplaint(raw: unknown, now: Date): Checked<CheckedComplain
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, message: 'Send the complaint details.' };
   const r = raw as Record<string, unknown>;
   const raisedBy = r.raisedBy === undefined || r.raisedBy === null || r.raisedBy === '' ? 'PARENT' : r.raisedBy;
-  if (!(RAISED_BY as readonly unknown[]).includes(raisedBy)) return { ok: false, message: 'Say who raised the complaint: a parent or a tutor.' };
-  const who = raisedBy === 'TUTOR' ? 'tutor' : 'parent';
+  if (!(RAISED_BY as readonly unknown[]).includes(raisedBy)) return { ok: false, message: 'Say who raised the complaint: a parent, a tutor or a mentor.' };
+  const who = RAISED_BY_LABELS[raisedBy as RaisedBy].toLowerCase();
+  const own = raisedBy === 'MENTOR';
   const f = { title: text(r.title), description: text(r.description), parentName: text(r.parentName), supportingNote: text(r.supportingNote) };
   if (Object.values(f).some((v) => v === undefined)) return { ok: false, message: 'The title, description, parent name and supporting note must be text.' };
   if (!f.title) return { ok: false, message: 'Give the complaint a title.' };
   if (f.title.length > 200) return { ok: false, message: 'The title must be 200 characters or fewer.' };
   if (!(CATEGORIES as readonly unknown[]).includes(r.category)) return { ok: false, message: 'Choose a category: tutor, timetable, payment, learning or academic progress, or other.' };
-  if (!f.description) return { ok: false, message: `Write what the ${who} complained about.` };
+  if (!f.description) return { ok: false, message: own ? 'Write what the complaint is about.' : `Write what the ${who} complained about.` };
   if (f.description.length > TEXT_LIMIT) return { ok: false, message: `The description must be ${TEXT_LIMIT} characters or fewer.` };
-  if (!f.parentName) return { ok: false, message: who === 'tutor' ? 'Write the name of the parent the complaint is about.' : 'Write the name of the parent who complained.' };
+  // A Mentor's own complaint names a parent only when it is about one.
+  if (!f.parentName && (!own || r.category === 'PARENT')) return { ok: false, message: who !== 'parent' ? 'Write the name of the parent the complaint is about.' : 'Write the name of the parent who complained.' };
   if (raisedBy === 'TUTOR' && !(typeof r.tutorUserId === 'string' && r.tutorUserId)) return { ok: false, message: 'Choose the tutor who complained.' };
-  if (f.parentName.length > 100) return { ok: false, message: 'The parent name must be 100 characters or fewer.' };
+  if ((f.parentName ?? '').length > 100) return { ok: false, message: 'The parent name must be 100 characters or fewer.' };
   if ((f.supportingNote ?? '').length > 1000) return { ok: false, message: 'The supporting note must be 1000 characters or fewer.' };
   const priority = r.priority === undefined || r.priority === null || r.priority === '' ? 'NORMAL' : r.priority;
   if (!(PRIORITIES as readonly unknown[]).includes(priority)) return { ok: false, message: 'Choose a priority: low, normal, high or urgent.' };
-  if (!(CHANNELS as readonly unknown[]).includes(r.channel)) return { ok: false, message: `Say how the ${who} made the complaint: phone, WhatsApp, email, in person or another way.` };
+  const channel = own ? 'OTHER' : r.channel; // written here by the Mentor, so there is nothing to ask
+  if (!(CHANNELS as readonly unknown[]).includes(channel)) return { ok: false, message: `Say how the ${who} made the complaint: phone, WhatsApp, email, in person or another way.` };
   let receivedAt = now;
   if (r.receivedAt !== undefined && r.receivedAt !== null && r.receivedAt !== '') {
     const t = typeof r.receivedAt === 'string' ? Date.parse(r.receivedAt) : Number.NaN;
@@ -109,7 +113,7 @@ export function checkComplaint(raw: unknown, now: Date): Checked<CheckedComplain
   return {
     ok: true,
     value: {
-      raisedBy: raisedBy as RaisedBy, title: f.title, category: r.category as Category, description: f.description, priority: priority as Priority, channel: r.channel as Channel, parentName: f.parentName, receivedAt,
+      raisedBy: raisedBy as RaisedBy, title: f.title, category: r.category as Category, description: f.description, priority: priority as Priority, channel: channel as Channel, parentName: f.parentName ?? '', receivedAt,
       subjectId: typeof r.subjectId === 'string' && r.subjectId ? r.subjectId : null, tutorUserId: typeof r.tutorUserId === 'string' && r.tutorUserId ? r.tutorUserId : null, supportingNote: f.supportingNote || null,
     },
   };

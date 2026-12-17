@@ -40,7 +40,7 @@ export interface SlaPolicyRules {
 export const DEFAULT_POLICIES: Readonly<Record<string, SlaPolicyRules>> = {
   CLASS_UPDATE_REVIEW: { key: 'CLASS_UPDATE_REVIEW', label: 'Review a tutor class update', targetMinutes: DEFAULT_TARGET_MINUTES, mode: 'WORKING_HOURS', measure: 'COMPLETION', approachingPercent: DEFAULT_APPROACHING_PERCENT },
   RETURNED_UPDATE_ACTION: { key: 'RETURNED_UPDATE_ACTION', label: 'Act on a returned tutor update', targetMinutes: DEFAULT_TARGET_MINUTES, mode: 'WORKING_HOURS', measure: 'COMPLETION', approachingPercent: DEFAULT_APPROACHING_PERCENT },
-  COMPLAINT_ACKNOWLEDGEMENT: { key: 'COMPLAINT_ACKNOWLEDGEMENT', label: 'Acknowledge a parent complaint', targetMinutes: DEFAULT_TARGET_MINUTES, mode: 'WORKING_HOURS', measure: 'FIRST_RESPONSE', approachingPercent: DEFAULT_APPROACHING_PERCENT },
+  COMPLAINT_ACKNOWLEDGEMENT: { key: 'COMPLAINT_ACKNOWLEDGEMENT', label: 'Acknowledge a complaint', targetMinutes: DEFAULT_TARGET_MINUTES, mode: 'WORKING_HOURS', measure: 'FIRST_RESPONSE', approachingPercent: DEFAULT_APPROACHING_PERCENT },
 };
 
 /** "09:00" to 540. Returns null for anything that is not a clock time. */

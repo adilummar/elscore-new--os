@@ -30,7 +30,7 @@ export interface ComplaintRow {
   studentName: string;
   parentName: string;
   /** Who made the complaint. A row from before this existed is a parent complaint. */
-  raisedBy?: 'PARENT' | 'TUTOR';
+  raisedBy?: RaisedBy;
   raisedByLabel?: string;
   status: string;
   statusLabel: string;
@@ -75,13 +75,13 @@ export const PRIORITY_TONE: Record<string, 'default' | 'info' | 'warning' | 'dan
 
 export const CATEGORY_CHOICES: Array<[string, string]> = [['TUTOR', 'Tutor'], ['TIMETABLE', 'Timetable'], ['PAYMENT', 'Payment'], ['ACADEMIC_PROGRESS', 'Learning or academic progress'], ['PARENT', 'Parent'], ['OTHER', 'Other']];
 
-export type RaisedBy = 'PARENT' | 'TUTOR';
-export const RAISED_BY_CHOICES: Array<[RaisedBy, string]> = [['PARENT', 'A parent'], ['TUTOR', 'A tutor']];
+export type RaisedBy = 'PARENT' | 'TUTOR' | 'MENTOR';
+export const RAISED_BY_CHOICES: Array<[RaisedBy, string]> = [['PARENT', 'A parent'], ['TUTOR', 'A tutor'], ['MENTOR', 'A mentor']];
 /** A parent complains about a tutor, the timetable, payment or learning; a tutor complains about a parent or something else. */
 export const categoriesFor = (raisedBy: RaisedBy): Array<[string, string]> =>
-  CATEGORY_CHOICES.filter(([v]) => (raisedBy === 'TUTOR' ? ['PARENT', 'TIMETABLE', 'OTHER'].includes(v) : v !== 'PARENT'));
+  raisedBy === 'MENTOR' ? CATEGORY_CHOICES : CATEGORY_CHOICES.filter(([v]) => (raisedBy === 'TUTOR' ? ['PARENT', 'TIMETABLE', 'OTHER'].includes(v) : v !== 'PARENT'));
 /** The word for the person who complained. */
-export const whoOf = (raisedBy: RaisedBy | undefined): 'parent' | 'tutor' => (raisedBy === 'TUTOR' ? 'tutor' : 'parent');
+export const whoOf = (raisedBy: RaisedBy | undefined): 'parent' | 'tutor' | 'mentor' => (raisedBy === 'TUTOR' ? 'tutor' : raisedBy === 'MENTOR' ? 'mentor' : 'parent');
 export const PRIORITY_CHOICES: Array<[string, string]> = [['LOW', 'Low'], ['NORMAL', 'Normal'], ['HIGH', 'High'], ['URGENT', 'Urgent']];
 export const CHANNEL_CHOICES: Array<[string, string]> = [['PHONE', 'Phone call'], ['WHATSAPP', 'WhatsApp message'], ['EMAIL', 'Email'], ['IN_PERSON', 'In person'], ['OTHER', 'Another way']];
 export const STAGE_CHOICES: Array<[Stage, string]> = [['STARTED', 'Started'], ['ONGOING', 'Ongoing'], ['RESOLVED', 'Resolved']];
@@ -130,16 +130,17 @@ export function complaintProblems(d: ComplaintDraft): string[] {
   const out: string[] = [];
   if (!d.title.trim()) out.push('a title');
   if (!d.category) out.push('the category');
-  if (!d.description.trim()) out.push(`what the ${whoOf(d.raisedBy)} complained about`);
-  if (!d.parentName.trim()) out.push(d.raisedBy === 'TUTOR' ? 'the name of the parent it is about' : 'the name of the parent');
+  const own = d.raisedBy === 'MENTOR';
+  if (!d.description.trim()) out.push(own ? 'what it is about' : `what the ${whoOf(d.raisedBy)} complained about`);
+  if (!d.parentName.trim() && (!own || d.category === 'PARENT')) out.push(d.raisedBy !== 'PARENT' && d.raisedBy !== undefined ? 'the name of the parent it is about' : 'the name of the parent');
   if (d.raisedBy === 'TUTOR' && !d.tutorUserId) out.push('the tutor who complained');
-  if (!d.channel) out.push(`how the ${whoOf(d.raisedBy)} made the complaint`);
-  if (d.receivedAtLocal && isoFromLocal(d.receivedAtLocal) === undefined) out.push('a real date and time');
+  if (!own && !d.channel) out.push(`how the ${whoOf(d.raisedBy)} made the complaint`);
+  if (!own && d.receivedAtLocal && isoFromLocal(d.receivedAtLocal) === undefined) out.push('a real date and time');
   return out;
 }
 
 export const payloadOfComplaint = (d: ComplaintDraft): Record<string, unknown> => ({
-  raisedBy: d.raisedBy ?? 'PARENT', tutorUserId: d.tutorUserId || undefined, title: d.title, category: d.category, priority: d.priority, channel: d.channel, parentName: d.parentName, description: d.description, supportingNote: d.supportingNote || undefined, receivedAt: isoFromLocal(d.receivedAtLocal),
+  raisedBy: d.raisedBy ?? 'PARENT', tutorUserId: d.tutorUserId || undefined, title: d.title, category: d.category, priority: d.priority, channel: d.raisedBy === 'MENTOR' ? undefined : d.channel, parentName: d.parentName, description: d.description, supportingNote: d.supportingNote || undefined, receivedAt: d.raisedBy === 'MENTOR' ? undefined : isoFromLocal(d.receivedAtLocal),
 });
 
 // ─── The resolution, as it is being typed ───────────────────────────────────────────────────────────────────────
@@ -147,12 +148,12 @@ export interface ResolutionDraft { remarks: string; how: string; resolutionDate:
 export const emptyResolutionDraft = (): ResolutionDraft => ({ remarks: '', how: '', resolutionDate: '', communication: '', communicationNote: '' });
 
 /** What is plainly missing for the complaint to be resolved. The server decides. */
-export function resolutionProblems(d: ResolutionDraft): string[] {
+export function resolutionProblems(d: ResolutionDraft, who: ReturnType<typeof whoOf> = 'parent'): string[] {
   const out: string[] = [];
   if (d.remarks.trim().length < 10) out.push('the resolution remarks, explaining how it was resolved');
   if (!d.how.trim()) out.push('how the problem was resolved');
-  if (!d.communication) out.push('whether the parent has been told');
-  else if (d.communication !== 'INFORMED' && !d.communicationNote.trim()) out.push('why the parent has not been told yet');
+  if (!d.communication) out.push(`whether the ${who} has been told`);
+  else if (d.communication !== 'INFORMED' && !d.communicationNote.trim()) out.push(`why the ${who} has not been told yet`);
   return out;
 }
 export const payloadOfResolution = (d: ResolutionDraft): Record<string, unknown> => ({ remarks: d.remarks, how: d.how, resolutionDate: d.resolutionDate || undefined, communication: d.communication, communicationNote: d.communicationNote });

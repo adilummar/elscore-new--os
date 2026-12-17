@@ -110,7 +110,7 @@ const mockComplaintList: ComplaintList = {
 describe('ComplaintsWorkspaceClient Component', () => {
   beforeEach(() => {
     (mentoringApi as jest.Mock).mockImplementation((path: string) => {
-      if (path.includes('/mentoring/overview/activations')) {
+      if (path.includes('/mentoring/overview/students')) {
         return Promise.resolve({
           rows: [
             { activationId: 'act-1', studentName: 'Aarav Patel', studentId: 'STU-001' },

@@ -13,7 +13,7 @@ export default async function MentoringComplaintsPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Complaints Workspace</h1>
           <p className="mt-1 max-w-3xl text-sm leading-relaxed text-slate-600">
-            Complaints from parents, and from tutors about a parent, logged and handled by the Mentor for assigned students. The 2-hour target applies to acknowledgement.
+            Complaints from parents, tutors and mentors. The Mentor handles those for assigned students, and the Mentoring Head answers those a Mentor raises. The 2-hour target applies to acknowledgement.
           </p>
         </div>
       </header>

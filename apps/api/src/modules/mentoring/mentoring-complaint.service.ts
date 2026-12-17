@@ -88,6 +88,8 @@ const RESOLUTION_NOTE = 'The resolution time is measured from when the parent co
  * Parent complaints, logged and handled by the Mentor on the parent's behalf. The acknowledgement clock is the existing response-time
  * policy; the resolution time is only measured. A complaint is resolved only with its explanation, and reopened only for a while.
  */
+const OWN_COMPLAINT = 'A complaint raised by a Mentor is answered by the person it is assigned to or the Mentoring Head.';
+
 @Injectable()
 export class MentoringComplaintService {
   constructor(
@@ -112,6 +114,22 @@ export class MentoringComplaintService {
     return complaint.assignedToUserId === scope.userId || activation.currentMentorUserId === scope.userId || scope.perms.has('mentoring.allocation.manage');
   }
 
+  /** A Mentor's own complaint is answered by the person it went to or the Mentoring Head, so nobody acknowledges or resolves their own. */
+  private canDecide(scope: MentoringScope, complaint: Pick<ComplaintRow, 'raisedBy' | 'assignedToUserId'>) {
+    return complaint.raisedBy !== 'MENTOR' || complaint.assignedToUserId === scope.userId || scope.perms.has('mentoring.allocation.manage');
+  }
+
+  /** People holding the Mentoring Head role who may really handle complaints, by name. */
+  private async headsOf(db: PrismaTxClient): Promise<string[]> {
+    const roles = await db.role.findMany({ where: { code: 'MENTORING_HEAD' } });
+    if (roles.length === 0) return [];
+    const ids = [...new Set((await db.userRole.findMany({ where: { roleId: { in: roles.map((r) => r.id) } } })).map((r) => r.userId))];
+    const employees = ids.length ? await db.employee.findMany({ where: { userId: { in: ids }, employmentStatus: 'ACTIVE' } }) : [];
+    const out: string[] = [];
+    for (const e of employees.sort((a, b) => a.firstName.localeCompare(b.firstName))) if ((await this.access.scopeFor(e.userId)).perms.has(HANDLE)) out.push(e.userId);
+    return out;
+  }
+
   private async visibleActivationIds(db: PrismaTxClient, scope: MentoringScope): Promise<string[] | null> {
     this.access.requireAnyScope(scope);
     if (scope.all) return null;
@@ -131,7 +149,7 @@ export class MentoringComplaintService {
     const scope = await this.access.scopeFor(userId);
     if (!this.canHandle(scope, found, activation)) throw new ForbiddenException('You are not the Mentor or the staff member handling this complaint.');
     const complaint = await this.load(tx, id);
-    return { complaint, activation };
+    return { complaint, activation, scope };
   }
 
   private async entry(tx: PrismaTxClient, complaintId: string, kind: EntryKind, visibility: 'INTERNAL' | 'PARENT', text: string | null, actorUserId: string | null, payload?: Record<string, unknown>) {
@@ -250,12 +268,13 @@ export class MentoringComplaintService {
     const subject = found.subjectId ? await db.subject.findUnique({ where: { id: found.subjectId } }) : null;
     const status = found.status as Status;
     const mine = this.canHandle(scope, found, activation);
+    const decides = mine && this.canDecide(scope, found);
     const reopenBlock = status === 'RESOLVED' ? reopenProblem(found.resolvedAt, now) : 'Only a resolved complaint can be reopened.';
     const asEntries: Entry[] = entries.map((e) => ({ kind: e.kind as EntryKind, visibility: e.visibility as 'INTERNAL' | 'PARENT', text: e.text, at: e.createdAt.toISOString(), by: e.actorUserId ? people.get(e.actorUserId) ?? null : null }));
     const ackDone = found.acknowledgedAt !== null;
     return {
       ...view,
-      description: found.description, channel: found.channel as Channel, channelLabel: CHANNEL_LABELS[found.channel as Channel] ?? found.channel, supportingNote: found.supportingNote, subjectName: subject?.name ?? null,
+      description: found.description, channel: found.channel as Channel, channelLabel: found.raisedBy === 'MENTOR' ? 'Writing it here' : CHANNEL_LABELS[found.channel as Channel] ?? found.channel, supportingNote: found.supportingNote, subjectName: subject?.name ?? null,
       tutorName: found.tutorUserId ? people.get(found.tutorUserId) ?? null : null, loggedAt: found.loggedAt.toISOString(), loggedByName: people.get(found.loggedByUserId) ?? null,
       acknowledged: found.acknowledgedAt ? { at: found.acknowledgedAt.toISOString(), byName: found.acknowledgedByUserId ? people.get(found.acknowledgedByUserId) ?? null : null, channelLabel: found.acknowledgedChannel ? CHANNEL_LABELS[found.acknowledgedChannel as Channel] ?? null : null, note: found.acknowledgedNote } : null,
       resolution: found.resolvedAt ? {
@@ -266,8 +285,8 @@ export class MentoringComplaintService {
       entries: asEntries,
       parentView: { stage: view.stage, stageLabel: view.stageLabel, title: found.title, categoryLabel: view.categoryLabel, history: parentHistory(asEntries).map((e) => ({ kind: e.kind, text: e.text, at: e.at, by: e.by })), note: PARENT_NOTE },
       actions: {
-        canHandle: mine, canAcknowledge: mine && !ackDone && status !== 'RESOLVED', canRespond: mine && ackDone, canAssign: mine && status !== 'RESOLVED', canSetStatus: mine && ackDone && status !== 'RESOLVED',
-        canResolve: mine && ackDone && status !== 'RESOLVED', canReopen: mine && status === 'RESOLVED' && reopenBlock === null, reopenProblem: status === 'RESOLVED' ? reopenBlock : null,
+        canHandle: mine, canAcknowledge: decides && !ackDone && status !== 'RESOLVED', canRespond: decides && ackDone, canAssign: mine && status !== 'RESOLVED', canSetStatus: decides && ackDone && status !== 'RESOLVED',
+        canResolve: decides && ackDone && status !== 'RESOLVED', canReopen: mine && status === 'RESOLVED' && reopenBlock === null, reopenProblem: status === 'RESOLVED' ? reopenBlock : null,
       },
     };
   }
@@ -326,7 +345,9 @@ export class MentoringComplaintService {
         }
         if (!tutors.has(v.tutorUserId)) throw new BadRequestException("That tutor does not teach this student, or does not teach the chosen subject.");
       }
-      const assignedTo = activation.currentMentorUserId ?? userId;
+      // A Mentor's own complaint goes to the Mentoring Head. Everything else is the student's Mentor's to handle.
+      const heads = v.raisedBy === 'MENTOR' ? await this.headsOf(tx) : [];
+      const assignedTo = heads.includes(userId) ? userId : heads[0] ?? activation.currentMentorUserId ?? userId;
       const complaint = (await tx.mentoringComplaint.create({
         data: {
           activationId, title: v.title, category: v.category, description: v.description, priority: v.priority, channel: v.channel, raisedBy: v.raisedBy, parentName: v.parentName, receivedAt: v.receivedAt, loggedAt: now, loggedByUserId: userId,
@@ -334,8 +355,8 @@ export class MentoringComplaintService {
         },
       }));
       const clock = await this.sla.start(tx, { policyKey: POLICY, entityType: ENTITY, entityId: complaint.id, activationId, responsibleUserId: assignedTo, startedAt: v.receivedAt });
-      await this.entry(tx, complaint.id, 'LOGGED', v.raisedBy === 'TUTOR' ? 'INTERNAL' : 'PARENT', `Complaint recorded: ${v.title}`, userId, { channel: v.channel, raisedBy: v.raisedBy, parentName: v.parentName, receivedAt: v.receivedAt.toISOString() });
-      if (assignedTo !== userId) await this.notify(tx, assignedTo, 'MENTORING_COMPLAINT_LOGGED', complaint, `A complaint was logged for your student: ${v.title}. Acknowledge it by ${clock.dueAt.toISOString().slice(0, 16).replace('T', ' ')} UTC.`);
+      await this.entry(tx, complaint.id, 'LOGGED', v.raisedBy === 'PARENT' ? 'PARENT' : 'INTERNAL', `Complaint recorded: ${v.title}`, userId, { channel: v.channel, raisedBy: v.raisedBy, parentName: v.parentName, receivedAt: v.receivedAt.toISOString() });
+      if (assignedTo !== userId) await this.notify(tx, assignedTo, 'MENTORING_COMPLAINT_LOGGED', complaint, `${v.raisedBy === 'MENTOR' ? 'A Mentor raised a complaint' : 'A complaint was logged for your student'}: ${v.title}. Acknowledge it by ${clock.dueAt.toISOString().slice(0, 16).replace('T', ' ')} UTC.`);
       await this.history.record(tx, { activationId, type: 'MENTORING_COMPLAINT_LOGGED', actorUserId: userId, payload: { complaintId: complaint.id, category: v.category, priority: v.priority } });
       return { complaintId: complaint.id, number: `CMP-${complaint.id.slice(0, 8).toUpperCase()}`, acknowledgeBy: clock.dueAt.toISOString() };
     });
@@ -345,7 +366,8 @@ export class MentoringComplaintService {
   /** Tells the parent the complaint was received. This stops the acknowledgement clock, on time or late. */
   async acknowledge(id: string, body: unknown, userId: string, now: Date = new Date()) {
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
-      const { complaint } = await this.handler(tx, id, userId);
+      const { complaint, scope } = await this.handler(tx, id, userId);
+      if (!this.canDecide(scope, complaint)) throw new ForbiddenException(OWN_COMPLAINT);
       if (complaint.status === 'RESOLVED') throw new ConflictException('This complaint is resolved. Reopen it first.');
       if (complaint.acknowledgedAt) throw new ConflictException('This complaint has already been acknowledged.');
       const checked = checkAcknowledge(body);
@@ -361,7 +383,8 @@ export class MentoringComplaintService {
 
   private async write(id: string, kind: EntryKind, visibility: 'INTERNAL' | 'PARENT', body: unknown, label: string, userId: string, opts: { needsAck: boolean; respond: boolean; now: Date }) {
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
-      const { complaint } = await this.handler(tx, id, userId);
+      const { complaint, scope } = await this.handler(tx, id, userId);
+      if (opts.respond && !this.canDecide(scope, complaint)) throw new ForbiddenException(OWN_COMPLAINT);
       if (opts.needsAck && !complaint.acknowledgedAt) throw new ConflictException('Acknowledge the complaint first.');
       const checked = checkText(body, label);
       if (!checked.ok) throw new BadRequestException(checked.message);
@@ -419,7 +442,8 @@ export class MentoringComplaintService {
   /** Moves the complaint between in progress and the two waiting statuses. The parent is told only when it passes from started to ongoing. */
   async setStatus(id: string, body: unknown, userId: string) {
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
-      const { complaint } = await this.handler(tx, id, userId);
+      const { complaint, scope } = await this.handler(tx, id, userId);
+      if (!this.canDecide(scope, complaint)) throw new ForbiddenException(OWN_COMPLAINT);
       if (complaint.status === 'RESOLVED') throw new ConflictException('This complaint is resolved. Reopen it first.');
       if (!complaint.acknowledgedAt) throw new ConflictException('Acknowledge the complaint first.');
       const checked = checkStatus(body);
@@ -438,7 +462,8 @@ export class MentoringComplaintService {
   /** Resolves the complaint. It needs the explanation, the date and whether the parent was told. It stops the clock if nothing did before. */
   async resolve(id: string, body: unknown, userId: string, now: Date = new Date()) {
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
-      const { complaint } = await this.handler(tx, id, userId);
+      const { complaint, scope } = await this.handler(tx, id, userId);
+      if (!this.canDecide(scope, complaint)) throw new ForbiddenException(OWN_COMPLAINT);
       if (complaint.status === 'RESOLVED') throw new ConflictException('This complaint is already resolved.');
       if (!complaint.acknowledgedAt) throw new ConflictException('Acknowledge the complaint first.');
       const tz = await this.tz(tx, now);
