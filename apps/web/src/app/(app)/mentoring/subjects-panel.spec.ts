@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { scheduleLine, subjectLines, subjectProblem, subjectState, subjectsSummary } from './subjects-panel-view';
+import { cardDetail, scheduleLine, subjectLines, subjectProblem, subjectState, subjectsSummary } from './subjects-panel-view';
 import { SubjectsPanel } from './students/[id]/SubjectsPanel';
 
 const lines = [
@@ -52,6 +52,41 @@ describe('the Subjects panel', () => {
     const html = render({ lines: [] });
     expect(html).toContain('Sales did not collect any subjects');
     expect(html).toContain('Subjects (0)');
+  });
+});
+
+describe('choosing a tutor from the subject card', () => {
+  const schedule = { version: 2, subjects: [
+    { subjectId: 's-math', subjectName: 'Mathematics', frequency: 'WEEKLY', totalMinutes: 120, sessions: [{ day: 'SATURDAY', start: '19:00', end: '21:00', durationMinutes: 120 }] },
+    { subjectId: 's-eng', subjectName: 'English', frequency: 'WEEKLY', totalMinutes: 120, sessions: [{ day: 'TUESDAY', start: '20:00', end: '22:00', durationMinutes: 120 }] },
+  ] };
+  const tools = (canAssign: boolean): any => ({ canAssign, assignments: [], candidates: async () => ({}), assign: async () => undefined, remove: async () => undefined });
+  const assignments: any[] = [{ id: 'a1', subjectId: 's-math', subjectName: 'Mathematics', status: 'ACTIVE', tutorName: 'Priya Nair' }];
+  const render = (over: Partial<React.ComponentProps<typeof SubjectsPanel>> = {}) => renderToStaticMarkup(React.createElement(SubjectsPanel, { lines, assignments, schedule, options: [], canAdd: true, onAdd: async () => undefined, tutorTools: tools(true), ...over }));
+
+  it('offers Select tutor on a scheduled subject with no tutor, and Change tutor where one is chosen', () => {
+    const html = render();
+    expect(html).toContain('Select tutor');
+    expect(html).toContain('Change tutor');
+    expect(html).toContain('Edit schedule');
+  });
+
+  it('keeps Set schedule and tutor for a subject with no schedule yet, since tutors are matched against it', () => {
+    const html = render({ schedule: null });
+    expect(html).not.toContain('Select tutor');
+    expect(html).toContain('Set schedule and tutor');
+  });
+
+  it('offers no tutor button to someone who cannot assign tutors', () => {
+    expect(render({ tutorTools: tools(false) })).not.toContain('Select tutor');
+    expect(render({ canAdd: false })).not.toContain('Select tutor');
+  });
+
+  it('does not say Hours not set once a schedule is saved: the schedule line gives the hours', () => {
+    expect(cardDetail({ grade: 'Grade 6', hours: 0, hoursText: 'Hours not set' }, true)).toBe('Grade 6');
+    expect(cardDetail({ grade: 'Grade 6', hours: 0, hoursText: 'Hours not set' }, false)).toBe('Grade 6, Hours not set');
+    expect(cardDetail({ grade: 'Grade 6', hours: 8, hoursText: '8 h a month' }, true)).toBe('Grade 6, 8 h a month');
+    expect(render()).toContain('Weekly, 2 hours a week');
   });
 });
 

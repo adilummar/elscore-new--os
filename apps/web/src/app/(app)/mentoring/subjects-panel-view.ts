@@ -58,6 +58,11 @@ export function subjectProblem(subjectId: string, hours: string): string | null 
   return null;
 }
 
+/** The grade and hours under a subject's name. "Hours not set" is left out once a schedule is saved: the schedule line shows its hours. */
+export function cardDetail(line: Pick<SubjectLine, 'grade' | 'hours' | 'hoursText'>, hasSchedule: boolean): string {
+  return [line.grade, line.hours > 0 || !hasSchedule ? line.hoursText : ''].filter(Boolean).join(', ');
+}
+
 export type SubjectState = 'ready' | 'needs-tutor' | 'needs-schedule' | 'needs-both';
 
 /** Where a subject stands: it needs a schedule before a tutor can be chosen, and both before classes can start. */

@@ -456,6 +456,7 @@ export function InformationWorkspace({ handover, canEdit = false, onSave, onVeri
                 options={allRows.find((r) => r.fieldKey === 'timetable.schedule')?.editor?.schedule?.subjects ?? []}
                 canAdd={canManageSubjects && !!onAddSubject}
                 canApproveOverCapacity={canApproveOverCapacity}
+                tutorTools={tutorTools}
                 onAdd={onAddSubject ? async (subjectId, hours, reason) => { await onAddSubject(subjectId, hours, reason); await refresh(); } : undefined}
               />
             )}

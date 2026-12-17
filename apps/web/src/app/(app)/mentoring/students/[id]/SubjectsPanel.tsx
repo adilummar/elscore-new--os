@@ -5,9 +5,10 @@ import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
-import { AssignmentView } from '../../tutor-types';
+import { AssignmentView, TutorTools } from '../../tutor-types';
+import { TutorSelectionModal } from './TutorPanel';
 import { isScheduleValue } from '../../subject-schedule';
-import { scheduleLine, subjectLines, subjectProblem, subjectsSummary, subjectState, SubjectLine } from '../../subjects-panel-view';
+import { cardDetail, scheduleLine, subjectLines, subjectProblem, subjectsSummary, subjectState, SubjectLine } from '../../subjects-panel-view';
 
 /** Opens the subject's card in the timetable below (adding it first when it is not there), where frequency, days, times and the tutor are set. */
 const openSchedule = (subjectId: string | null) => {
@@ -30,6 +31,8 @@ interface Props {
   onAdd?: (subjectId: string, monthlyHours: number, overCapacityReason?: string) => Promise<void>;
   /** The Mentoring Head can approve hours that go over the Mentor's limit, with a reason that is recorded. */
   canApproveOverCapacity?: boolean;
+  /** Choosing a tutor straight from a subject's card. Offered once the subject has a saved schedule, since tutors are matched against it. */
+  tutorTools?: TutorTools;
 }
 
 /**
@@ -37,7 +40,8 @@ interface Props {
  * hours, its tutor and its schedule. The Mentor can add a subject the parent asked for later; its hours count toward the Mentor's
  * monthly capacity, and the API refuses it when they would not fit.
  */
-export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, onAdd, canApproveOverCapacity = false }: Props) {
+export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, onAdd, canApproveOverCapacity = false, tutorTools }: Props) {
+  const [picking, setPicking] = React.useState<{ subjectId: string; subject: string } | null>(null);
   const list: SubjectLine[] = subjectLines(lines);
   const taken = new Set(list.map((l) => l.subjectId).filter(Boolean));
   const choices = options.filter((o) => !taken.has(o.id));
@@ -102,21 +106,32 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
                     <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${state.key === 'ready' ? 'bg-emerald-600' : 'bg-amber-600'}`} />{state.label}
                   </span>
                 </div>
-                <p className="text-slate-800">{[l.grade, l.hoursText].filter(Boolean).join(', ')}</p>
+                <p className="text-slate-800">{cardDetail(l, !!plan)}</p>
                 {l.addedByMentor && <p className="text-xs text-sky-900">{l.origin}</p>}
                 <dl className="mt-2 space-y-1">
                   <div className="flex gap-2"><dt className="w-16 shrink-0 text-slate-600">Tutor</dt><dd className="min-w-0 text-slate-900">{tutor ? tutor.tutorName : <span className="text-slate-600">None yet</span>}</dd></div>
                   <div className="flex gap-2"><dt className="w-16 shrink-0 text-slate-600">Schedule</dt><dd className="min-w-0 text-slate-900">{plan ? scheduleLine(plan) : <span className="text-slate-600">Not set yet</span>}</dd></div>
                 </dl>
                 {canAdd && (
-                  <div className="mt-3">
-                    <Button type="button" size="sm" variant={state.key === 'ready' ? 'outline' : 'primary'} onClick={() => openSchedule(l.subjectId)}>{plan ? 'Edit schedule and tutor' : 'Set schedule and tutor'}</Button>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {plan && tutorTools?.canAssign && l.subjectId ? (
+                      <>
+                        <Button type="button" size="sm" variant={tutor ? 'outline' : 'primary'} onClick={() => setPicking({ subjectId: l.subjectId!, subject: l.subject })}>{tutor ? 'Change tutor' : 'Select tutor'}</Button>
+                        <Button type="button" size="sm" variant="outline" onClick={() => openSchedule(l.subjectId)}>Edit schedule</Button>
+                      </>
+                    ) : (
+                      <Button type="button" size="sm" variant={state.key === 'ready' ? 'outline' : 'primary'} onClick={() => openSchedule(l.subjectId)}>{plan ? 'Edit schedule and tutor' : 'Set schedule and tutor'}</Button>
+                    )}
                   </div>
                 )}
               </li>
             );
           })}
         </ul>
+      )}
+
+      {tutorTools && picking && (
+        <TutorSelectionModal subjectId={picking.subjectId} subjectName={picking.subject} tools={tutorTools} open onClose={() => setPicking(null)} onChanged={() => undefined} />
       )}
 
       {open && (
