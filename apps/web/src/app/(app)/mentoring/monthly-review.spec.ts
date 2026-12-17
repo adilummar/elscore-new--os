@@ -306,3 +306,12 @@ describe('the words', () => {
     expect(percentLabel(70)).toBe('70%');
   });
 });
+
+describe('the review meeting needs only a date and a start time', () => {
+  it('shows a meeting with no end time as starting at its time', () => {
+    const { timeLabel } = require('./review-view');
+    expect(timeLabel(1020, null)).toBe('starts 5:00 PM');
+    expect(timeLabel(1020, 1080)).toBe('5:00 PM to 6:00 PM');
+    expect(timeLabel(null, null)).toBe('No time set');
+  });
+});

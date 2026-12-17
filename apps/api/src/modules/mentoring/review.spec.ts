@@ -4,12 +4,13 @@ import {
 } from './review';
 
 describe('scheduling and moving the meeting', () => {
-  it('needs a real date, and a time only as a start with an end after it', () => {
+  it('needs a real date; a start time alone is enough, and an end time, if sent, must follow it', () => {
     expect(checkSchedule({ date: '2026-12-10' })).toEqual({ ok: true, value: { date: '2026-12-10', startMinute: null, endMinute: null } });
     expect(checkSchedule({ date: '2026-12-10', start: '16:30', end: '17:30' })).toEqual({ ok: true, value: { date: '2026-12-10', startMinute: 990, endMinute: 1050 } });
     expect(checkSchedule({ date: 'soon' })).toMatchObject({ ok: false, message: expect.stringContaining('real meeting date') });
     expect(checkSchedule({ date: '2026-02-30' })).toMatchObject({ ok: false });
-    expect(checkSchedule({ date: '2026-12-10', start: '16:30' })).toMatchObject({ ok: false, message: expect.stringContaining('both') });
+    expect(checkSchedule({ date: '2026-12-10', start: '16:30' })).toEqual({ ok: true, value: { date: '2026-12-10', startMinute: 990, endMinute: null } });
+    expect(checkSchedule({ date: '2026-12-10', end: '16:30' })).toMatchObject({ ok: false, message: 'Enter the start time.' });
     expect(checkSchedule({ date: '2026-12-10', start: '17:30', end: '16:30' })).toMatchObject({ ok: false, message: expect.stringContaining('end after it starts') });
     expect(checkSchedule({ date: '2026-12-10', start: 'late', end: '17:00' })).toMatchObject({ ok: false, message: expect.stringContaining('like 16:30') });
     expect(checkSchedule(null)).toMatchObject({ ok: false });

@@ -57,40 +57,38 @@ export function ReviewDashboard({ d }: { d: ReviewData }) {
 }
 
 // ─── Scheduling and moving ──────────────────────────────────────────────────────────────────────────────────────
-export function ScheduleForm({ busy = false, error = null, onSubmit }: { busy?: boolean; error?: string | null; onSubmit: (v: { date: string; start: string; end: string }) => void }) {
-  const [v, setV] = React.useState({ date: '', start: '', end: '' });
+export function ScheduleForm({ busy = false, error = null, onSubmit }: { busy?: boolean; error?: string | null; onSubmit: (v: { date: string; start: string }) => void }) {
+  const [v, setV] = React.useState({ date: '', start: '' });
   return (
     <section aria-label="Schedule the review meeting" className="rounded-md border border-slate-200 bg-slate-50 p-3" data-testid="schedule-form">
       <h4 className="mb-2 text-sm font-semibold text-slate-900">Schedule the monthly review meeting</h4>
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid gap-2 sm:grid-cols-2">
         <label className="block text-sm"><span className="mb-1 block text-slate-700">Meeting date</span><Input type="date" value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} /></label>
-        <label className="block text-sm"><span className="mb-1 block text-slate-700">Start</span><Input type="time" value={v.start} onChange={(e) => setV({ ...v, start: e.target.value })} /></label>
-        <label className="block text-sm"><span className="mb-1 block text-slate-700">End</span><Input type="time" value={v.end} onChange={(e) => setV({ ...v, end: e.target.value })} /></label>
+        <label className="block text-sm"><span className="mb-1 block text-slate-700">Start time</span><Input type="time" value={v.start} onChange={(e) => setV({ ...v, start: e.target.value })} /></label>
       </div>
       <p className="mt-1 text-xs text-slate-600">The meeting date is the end date of the current learning plan for every subject.</p>
-      <div className="mt-2"><Button type="button" size="sm" isLoading={busy} disabled={busy || !v.date || (!!v.start !== !!v.end)} onClick={() => onSubmit(v)}>Schedule the meeting</Button></div>
+      <div className="mt-2"><Button type="button" size="sm" isLoading={busy} disabled={busy || !v.date || !v.start} onClick={() => onSubmit(v)}>Schedule the meeting</Button></div>
       {error && <p role="alert" className="mt-2 text-xs font-medium text-red-600">{error}</p>}
     </section>
   );
 }
 
-export function ReviewMoveForm({ d, busy = false, error = null, onSubmit, onCancel }: { d: ReviewData; busy?: boolean; error?: string | null; onSubmit: (v: { newDate: string; newStart: string; newEnd: string; reason: string }) => void; onCancel: () => void }) {
+export function ReviewMoveForm({ d, busy = false, error = null, onSubmit, onCancel }: { d: ReviewData; busy?: boolean; error?: string | null; onSubmit: (v: { newDate: string; newStart: string; reason: string }) => void; onCancel: () => void }) {
   const m = d.meeting as NonNullable<ReviewData['meeting']>;
   const clock = (x: number | null) => (x === null ? '' : `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`);
-  const [v, setV] = React.useState({ newDate: m.date, newStart: clock(m.startMinute), newEnd: clock(m.endMinute), reason: '' });
-  const same = v.newDate === m.date && v.newStart === clock(m.startMinute) && v.newEnd === clock(m.endMinute);
+  const [v, setV] = React.useState({ newDate: m.date, newStart: clock(m.startMinute), reason: '' });
+  const same = v.newDate === m.date && v.newStart === clock(m.startMinute);
   return (
     <section aria-label="Reschedule the review meeting" className="rounded-md border border-slate-200 bg-slate-50 p-3" data-testid="review-move">
       <h4 className="mb-2 text-sm font-semibold text-slate-900">Reschedule the meeting now on {longDayLabel(m.date)}</h4>
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid gap-2 sm:grid-cols-2">
         <label className="block text-sm"><span className="mb-1 block text-slate-700">New date</span><Input type="date" value={v.newDate} onChange={(e) => setV({ ...v, newDate: e.target.value })} /></label>
-        <label className="block text-sm"><span className="mb-1 block text-slate-700">New start</span><Input type="time" value={v.newStart} onChange={(e) => setV({ ...v, newStart: e.target.value })} /></label>
-        <label className="block text-sm"><span className="mb-1 block text-slate-700">New end</span><Input type="time" value={v.newEnd} onChange={(e) => setV({ ...v, newEnd: e.target.value })} /></label>
+        <label className="block text-sm"><span className="mb-1 block text-slate-700">New start time</span><Input type="time" value={v.newStart} onChange={(e) => setV({ ...v, newStart: e.target.value })} /></label>
       </div>
       <label className="mt-2 block text-sm"><span className="mb-1 block text-slate-700">Reason <span className="text-red-600">required</span></span><textarea className={AREA} rows={2} value={v.reason} onChange={(e) => setV({ ...v, reason: e.target.value })} /></label>
       <p className="mt-1 text-xs text-slate-600">The first date is kept in the history, the end date of the learning plan moves with the meeting, and the tutors are told in the app. You tell the parent.</p>
       <div className="mt-2 flex gap-2">
-        <Button type="button" size="sm" isLoading={busy} disabled={busy || same || !v.reason.trim()} onClick={() => onSubmit(v)}>Move the meeting</Button>
+        <Button type="button" size="sm" isLoading={busy} disabled={busy || same || !v.newStart || !v.reason.trim()} onClick={() => onSubmit(v)}>Move the meeting</Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
       {error && <p role="alert" className="mt-2 text-xs font-medium text-red-600">{error}</p>}
@@ -411,7 +409,7 @@ export function MonthlyReviewPanel({ activationId }: { activationId: string }) {
       {actionError && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</p>}
       {!data && !error && <p className="text-sm text-slate-500">Loading the review</p>}
       {data && <ReviewDashboard d={data} />}
-      {data && !m && (data.canSchedule ?? data.canWork) && <ScheduleForm busy={busy !== null} error={null} onSubmit={(v) => call('schedule', `${base}/schedule`, 'POST', { date: v.date, ...(v.start ? { start: v.start, end: v.end } : {}) }, 'The meeting is scheduled and is now the end date of the learning plan.')} />}
+      {data && !m && (data.canSchedule ?? data.canWork) && <ScheduleForm busy={busy !== null} error={null} onSubmit={(v) => call('schedule', `${base}/schedule`, 'POST', { date: v.date, start: v.start }, 'The meeting is scheduled and is now the end date of the learning plan.')} />}
       {data && m && data.canWork && m.conducted !== true && !moving && (
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => setMoving(true)}>Reschedule the meeting</Button>

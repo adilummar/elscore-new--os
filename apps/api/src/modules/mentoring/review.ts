@@ -32,7 +32,7 @@ const text = (v: unknown): string | undefined => (v === undefined || v === null 
 const tooLong = (v: string, n = TEXT_LIMIT) => v.length > n;
 
 export interface CheckedSchedule { date: string; startMinute: number | null; endMinute: number | null }
-/** A meeting date, and optionally the start and end time. A time needs both ends, and the end after the start. */
+/** A meeting date, and optionally its start time. An end time is optional too; it needs a start time and must come after it. */
 export function checkSchedule(raw: unknown): Checked<CheckedSchedule> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, message: 'Send the meeting date.' };
   const r = raw as Record<string, unknown>;
@@ -40,7 +40,7 @@ export function checkSchedule(raw: unknown): Checked<CheckedSchedule> {
   const start = typeof r.start === 'string' && r.start ? clockMinutes(r.start) : null;
   const end = typeof r.end === 'string' && r.end ? clockMinutes(r.end) : null;
   if ((typeof r.start === 'string' && r.start && start === null) || (typeof r.end === 'string' && r.end && end === null)) return { ok: false, message: 'Enter the times like 16:30.' };
-  if ((start === null) !== (end === null)) return { ok: false, message: 'Enter both the start time and the end time, or neither.' };
+  if (start === null && end !== null) return { ok: false, message: 'Enter the start time.' };
   if (start !== null && end !== null && end <= start) return { ok: false, message: 'The meeting must end after it starts, on the same day.' };
   return { ok: true, value: { date: r.date, startMinute: start, endMinute: end } };
 }

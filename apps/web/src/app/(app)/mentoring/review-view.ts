@@ -2,7 +2,7 @@
  * What the monthly review screens show and how what is typed is turned into a request. The API decides every state, date, result
  * and completion rule; this file only arranges what it sent and checks the obvious before asking. Dates stay plain text.
  */
-import { formatRange } from './tutor-availability';
+import { formatClock, formatRange } from './tutor-availability';
 
 export type MeetingState = 'NOT_SCHEDULED' | 'SCHEDULED' | 'RESCHEDULED' | 'NOT_CONDUCTED' | 'REVIEW_IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
 export type GoalResult = 'YES' | 'PARTIALLY' | 'NO';
@@ -71,7 +71,8 @@ export const POST_MEETING_FIELDS: Array<[string, string]> = [
   ['additionalSupport', 'Additional support required'], ['parentCommitments', 'Parent commitments'], ['followUp', 'Follow-up requirements'],
 ];
 
-export const timeLabel = (start: number | null, end: number | null) => (start === null || end === null ? 'No time set' : formatRange(start, end));
+/** "5:00 PM to 6:00 PM", or "starts 5:00 PM" when only a start time was set. */
+export const timeLabel = (start: number | null, end: number | null) => (start === null ? 'No time set' : end === null ? `starts ${formatClock(start)}` : formatRange(start, end));
 export const percentLabel = (p: number | null) => (p === null ? 'Not available' : `${p}%`);
 
 /** How a subject is going, in words, from its separate goals. Nothing is said for a goal that has not been evaluated. */
