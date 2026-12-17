@@ -396,6 +396,15 @@ export class MentoringAllocationService {
       },
     });
 
+    // Exams the Mentor was to conduct pass to the new Mentor, with the reminders that have not gone out.
+    for (const exam of await tx.mentoringExam.findMany({ where: { activationId: p.activationId, responsibleType: 'MENTOR', conducted: null } })) {
+      if (exam.responsibleUserId === p.mentorUserId) continue;
+      await tx.mentoringExam.update({ where: { id: exam.id }, data: { responsibleUserId: p.mentorUserId } });
+      for (const r of await tx.mentoringReminder.findMany({ where: { entityType: 'Exam', entityId: exam.id, status: 'PREPARED' } })) {
+        await tx.mentoringReminder.update({ where: { id: r.id }, data: { recipientUserId: p.mentorUserId, currentKey: `${r.kind}:${r.entityType}:${r.entityId}:${p.mentorUserId}` } });
+      }
+    }
+
     // Stage 1 is ready for the Mentor as soon as a Mentor owns the student.
     if (wasAwaiting) await openStage(tx, p.activationId, activation.currentStage || 1);
 

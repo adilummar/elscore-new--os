@@ -34,7 +34,7 @@ describe('the exam form', () => {
     expect(examProblems(emptyExamDraft())).toEqual(['a title', 'the subject', 'at least one chapter', 'the date', 'the start and end times']);
     expect(examProblems(full)).toEqual([]);
     expect(examProblems({ ...full, end: '09:00' })).toEqual(['an end time after the start time']);
-    expect(examProblems({ ...full, responsibleType: 'PARENT' })).toEqual(['the name of the person responsible']);
+    expect(examProblems({ ...full, responsibleType: 'PARENT' })).toEqual(['the name of the person who conducts it']);
     expect(examProblems({ ...full, responsibleType: 'PARENT', responsibleName: 'Parent A' })).toEqual([]);
   });
 

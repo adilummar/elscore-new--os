@@ -8,6 +8,7 @@ import { EXAM_DUE_MINUTES, examDue } from './exam-due';
 import { EligibilityReason, ineligibleMessage, studentEligibility } from './class-eligibility';
 import {
   CheckedExam, EXAM_STATE_LABELS, ExamFacts, ExamState, ReminderState, checkExam, checkItem, checkMarks, checkRemarks, checkReschedule, completionProblems, dateKey, examState, POST_EXAM_ITEMS, RE_EXAM_ITEMS,
+  conductsInApp, ResponsibleType,
 } from './exam';
 import { MentoringAccessService, MentoringScope } from './mentoring-access.service';
 import { MentoringAllocationService } from './mentoring-allocation.service';
@@ -22,6 +23,10 @@ const ENTITY = 'Exam';
 const dayOf = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
 const asDate = (d: string) => new Date(`${d}T00:00:00Z`);
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+/** "12 November 2026", as a person would write it. */
+const dayText = (d: string) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(asDate(d));
+/** The account of whoever conducts the exam. A parent or another person has none. */
+const conductorId = (type: ResponsibleType, tutor: { userId: string } | null, mentorUserId: string) => (type === 'TUTOR' ? tutor?.userId ?? null : type === 'MENTOR' ? mentorUserId : null);
 const reminderKind = (date: string, start: number) => `EXAM_REMINDER:${date}:${start}`;
 
 type ExamRow = NonNullable<Awaited<ReturnType<PrismaTxClient['mentoringExam']['findUnique']>>>;
@@ -105,9 +110,52 @@ export class MentoringExamService {
     return (await tx.mentoringExamEvent.findMany({ where: { examId } })).length;
   }
 
-  private async notify(tx: PrismaTxClient, recipient: string | null, type: string, exam: ExamRow, message: string) {
+  private async notify(tx: PrismaTxClient, recipient: string | null, type: string, exam: ExamRow, message: string, action = '/tutor-portal') {
     if (!recipient) return null;
-    return tx.notification.create({ data: { recipientUserId: recipient, type, entityType: ENTITY, entityId: exam.id, action: '/tutor-portal', message, dedupeKey: `exam:${exam.id}:${await this.seq(tx, exam.id)}:${type}` } });
+    return tx.notification.create({ data: { recipientUserId: recipient, type, entityType: ENTITY, entityId: exam.id, action, message, dedupeKey: `exam:${exam.id}:${await this.seq(tx, exam.id)}:${type}:${recipient}` } });
+  }
+
+  private async personName(tx: PrismaTxClient, userId: string | null): Promise<string | null> {
+    const e = userId ? await tx.employee.findUnique({ where: { userId } }) : null;
+    return e ? `${e.firstName} ${e.lastName}`.trim() : null;
+  }
+
+  /** Which exam, for whom and when, in words. */
+  private async describe(tx: PrismaTxClient, exam: ExamRow) {
+    const subject = await tx.subject.findUnique({ where: { id: exam.subjectId } });
+    const activation = await tx.mentoringActivation.findUnique({ where: { id: exam.activationId } });
+    const student = activation ? await tx.student.findUnique({ where: { id: activation.studentId } }) : null;
+    const { formatRange } = await import('../tutor/tutor-availability');
+    return `${exam.title} (${subject?.name ?? 'exam'}) for ${student ? `${student.firstName} ${student.lastName ?? ''}`.trim() : 'the student'} on ${dayText(dayOf(exam.date) as string)}, ${formatRange(exam.startMinute, exam.endMinute)}`;
+  }
+
+  /**
+   * Tells the tutor and the Mentor about an exam. Whoever of them conducts it is told that they have to; the other is told who will
+   * (owner decision 2026-12-17). A parent or another person has no account, so the Mentor is asked to tell them.
+   */
+  private async announce(tx: PrismaTxClient, exam: ExamRow, mentorUserId: string, type?: string, lead = ''): Promise<string[]> {
+    const what = await this.describe(tx, exam);
+    const conductor = exam.responsibleName ?? (await this.personName(tx, exam.responsibleUserId)) ?? (exam.responsibleType === 'MENTOR' ? 'The Mentor' : 'The tutor');
+    const told = [...new Set([exam.responsibleUserId, exam.tutorUserId, mentorUserId].filter((x): x is string => !!x))];
+    for (const userId of told) {
+      const mine = userId === exam.responsibleUserId;
+      const tellThem = userId === mentorUserId && !exam.responsibleUserId ? ' Please tell them.' : '';
+      const message = mine ? `You have to conduct this exam: ${what}.` : `${conductor} will conduct this exam: ${what}.${tellThem}`;
+      await this.notify(tx, userId, type ?? (mine ? 'MENTORING_EXAM_TO_CONDUCT' : 'MENTORING_EXAM_SCHEDULED'), exam, `${lead}${message}`, this.pageFor(userId, exam, mentorUserId));
+    }
+    return told;
+  }
+
+  private pageFor(userId: string, exam: { activationId: string }, mentorUserId: string) {
+    return userId === mentorUserId ? `/mentoring/students/${exam.activationId}` : '/tutor-portal';
+  }
+
+  /** Withdraws reminders that have not gone out and prepares one for the morning of the exam, for the person who conducts it. */
+  private async renewReminder(tx: PrismaTxClient, exam: ExamRow, userId: string, now: Date) {
+    for (const r of await tx.mentoringReminder.findMany({ where: { entityType: ENTITY, entityId: exam.id, status: 'PREPARED' } })) await this.reminders.cancel(tx, r.id);
+    if (!exam.responsibleUserId) return;
+    const date = dayOf(exam.date) as string;
+    await this.reminders.prepare(tx, { kind: reminderKind(date, exam.startMinute), entityType: ENTITY, entityId: exam.id, activationId: exam.activationId, recipientUserId: exam.responsibleUserId, message: await this.reminderText(tx, exam), scheduledFor: zonedInstant(date, 7 * 60, (await this.sla.workingNow(tx, now)).timeZone) }, userId);
   }
 
   private async enrolledSubjects(tx: PrismaTxClient, handoverId: string | null) {
@@ -147,7 +195,7 @@ export class MentoringExamService {
       withHistory ? db.mentoringExamEvent.findMany({ where: { examId: { in: ids } } }) : [],
     ]);
     const students = await db.student.findMany({ where: { id: { in: activations.map((a) => a.studentId) } } });
-    const userIds = [...new Set(rows.flatMap((r) => [r.tutorUserId, r.evaluatingTutorUserId]).filter((u): u is string => !!u))];
+    const userIds = [...new Set(rows.flatMap((r) => [r.tutorUserId, r.evaluatingTutorUserId, r.responsibleUserId]).filter((u): u is string => !!u))];
     const people = userIds.length ? await db.employee.findMany({ where: { userId: { in: userIds } } }) : [];
     const personName = (id: string | null) => {
       const e = people.find((p) => p.userId === id);
@@ -164,7 +212,7 @@ export class MentoringExamService {
     const stateOf = (e: ExamRow) => {
       const mine = items.filter((i) => i.examId === e.id);
       const status = Object.fromEntries(mine.map((i) => [i.kind, i.status]));
-      const rem = reminders.find((r) => r.entityId === e.id && r.kind === reminderKind(dayOf(e.date) as string, e.startMinute));
+      const rem = reminders.find((r) => r.entityId === e.id && r.recipientUserId === e.responsibleUserId && r.kind === reminderKind(dayOf(e.date) as string, e.startMinute));
       const f = { ...factsOf(e), hasReExam: all.some((x) => x.originalExamId === e.id) };
       return { f, status, rem, state: examState(f, status, (rem?.status as ReminderState) ?? null, today), problems: completionProblems(f, status) };
     };
@@ -180,7 +228,7 @@ export class MentoringExamService {
       return {
         id: e.id, activationId: e.activationId, studentName: student ? `${student.firstName} ${student.lastName ?? ''}`.trim() : 'Student', subjectId: e.subjectId, subjectName: subjects.find((s) => s.id === e.subjectId)?.name ?? 'Subject',
         kind: e.kind, originalExamId: e.originalExamId, title: e.title, chapters: e.chapters, portion: e.portion, date: dayOf(e.date) as string, originalDate: dayOf(e.originalDate) as string, startMinute: e.startMinute, endMinute: e.endMinute,
-        responsible: { type: e.responsibleType, name: e.responsibleType === 'TUTOR' ? personName(e.responsibleUserId) : forTutor ? null : e.responsibleName }, tutorName: personName(e.tutorUserId), instructions: e.instructions,
+        responsible: { type: e.responsibleType, name: conductsInApp(e.responsibleType) ? personName(e.responsibleUserId) : forTutor ? null : e.responsibleName }, tutorName: personName(e.tutorUserId), instructions: e.instructions,
         state, stateLabel: EXAM_STATE_LABELS[state], conducted: e.conducted, notConductedReason: e.notConductedReason,
         reminder: rem ? { status: rem.status as ReminderState, sentAt: rem.sentAt?.toISOString() ?? null, acknowledgedAt: rem.acknowledgedAt?.toISOString() ?? null, deliveryEvidence: rem.notificationId } : null,
         informed: e.informedAt ? { at: e.informedAt.toISOString(), note: forTutor ? null : e.informedNote } : null,
@@ -314,25 +362,21 @@ export class MentoringExamService {
     const exam = (await tx.mentoringExam.create({
       data: {
         activationId: o.activationId, subjectId: v.subjectId, kind: o.kind, originalExamId: o.originalExamId, title: v.title, chapters: v.chapters, portion: v.portion, date: asDate(v.date), originalDate: asDate(v.date),
-        startMinute: v.startMinute, endMinute: v.endMinute, responsibleType: v.responsibleType, responsibleUserId: v.responsibleType === 'TUTOR' ? o.tutor?.userId ?? null : null, responsibleName: v.responsibleName,
+        startMinute: v.startMinute, endMinute: v.endMinute, responsibleType: v.responsibleType, responsibleUserId: conductorId(v.responsibleType, o.tutor, o.userId), responsibleName: v.responsibleName,
         tutorUserId: o.tutor?.userId ?? null, instructions: v.instructions, dateKey: dateKey(o.activationId, v.date), createdByUserId: o.userId,
       },
     }));
     for (const d of POST_EXAM_ITEMS) await tx.mentoringExamItem.create({ data: { examId: exam.id, list: 'POST_EXAM', kind: d.kind, status: 'PENDING' } });
     await this.logEvent(tx, exam.id, o.kind === 'RE_EXAM' ? 'RE_EXAM_SCHEDULED' : 'SCHEDULED', o.userId, null, { date: v.date, startMinute: v.startMinute, endMinute: v.endMinute, responsibleType: v.responsibleType, subjectId: v.subjectId });
-    // The reminder is prepared at once for a tutor, who is in the app. A parent or another person is told by the Mentor.
-    if (exam.responsibleUserId) {
-      await this.reminders.prepare(tx, { kind: reminderKind(v.date, v.startMinute), entityType: ENTITY, entityId: exam.id, activationId: o.activationId, recipientUserId: exam.responsibleUserId, message: await this.reminderText(tx, exam), scheduledFor: zonedInstant(v.date, 7 * 60, (await this.sla.workingNow(tx, o.now)).timeZone) }, o.userId);
-    }
-    if (o.tutor && o.tutor.userId !== exam.responsibleUserId) await this.notify(tx, o.tutor.userId, 'MENTORING_EXAM_SCHEDULED', exam, `An exam was scheduled for your student: ${v.title} on ${v.date}.`);
+    // Only the assigned Mentor schedules, so o.userId is the Mentor.
+    await this.renewReminder(tx, exam, o.userId, o.now);
+    await this.announce(tx, exam, o.userId);
     await this.history.record(tx, { activationId: o.activationId, type: 'MENTORING_EXAM_SCHEDULED', actorUserId: o.userId, payload: { examId: exam.id, date: v.date, kind: o.kind } });
     return { examId: exam.id, date: v.date };
   }
 
   private async reminderText(tx: PrismaTxClient, exam: ExamRow) {
-    const subject = await tx.subject.findUnique({ where: { id: exam.subjectId } });
-    const { formatRange } = await import('../tutor/tutor-availability');
-    return `Exam reminder: ${exam.title} (${subject?.name ?? 'exam'}) on ${dayOf(exam.date)}, ${formatRange(exam.startMinute, exam.endMinute)}.`;
+    return `Exam reminder. You have to conduct this exam: ${await this.describe(tx, exam)}.`;
   }
 
   private async examForMentor(tx: PrismaTxClient, examId: string, userId: string) {
@@ -355,10 +399,16 @@ export class MentoringExamService {
       if (v.responsibleType === 'TUTOR' && !tutor) throw new ConflictException('This subject has no assigned tutor yet, so the tutor cannot be made responsible.');
       await tx.mentoringExam.update({
         where: { id: examId },
-        data: { title: v.title, chapters: v.chapters, portion: v.portion, startMinute: v.startMinute, endMinute: v.endMinute, responsibleType: v.responsibleType, responsibleUserId: v.responsibleType === 'TUTOR' ? tutor?.userId ?? null : null, responsibleName: v.responsibleName, instructions: v.instructions },
+        data: { title: v.title, chapters: v.chapters, portion: v.portion, startMinute: v.startMinute, endMinute: v.endMinute, responsibleType: v.responsibleType, responsibleUserId: conductorId(v.responsibleType, tutor, userId), responsibleName: v.responsibleName, instructions: v.instructions },
       });
       await this.logEvent(tx, examId, 'DETAILS_CHANGED', userId, null, { title: v.title, chapters: v.chapters, startMinute: v.startMinute, endMinute: v.endMinute, responsibleType: v.responsibleType });
-      void now;
+      const changed = (await tx.mentoringExam.findUnique({ where: { id: examId } })) as ExamRow;
+      await this.renewReminder(tx, changed, userId, now);
+      const newConductor = changed.responsibleUserId !== exam.responsibleUserId || changed.responsibleName !== exam.responsibleName;
+      if (newConductor || changed.startMinute !== exam.startMinute || changed.endMinute !== exam.endMinute) {
+        if (newConductor && exam.responsibleUserId) await this.notify(tx, exam.responsibleUserId, 'MENTORING_EXAM_NOT_YOURS', changed, `You no longer have to conduct this exam: ${await this.describe(tx, changed)}.`, this.pageFor(exam.responsibleUserId, changed, userId));
+        await this.announce(tx, changed, userId);
+      }
       return { examId };
     });
   }
@@ -377,20 +427,13 @@ export class MentoringExamService {
       if (m.date < today) throw new ConflictException('Choose today or a later date.');
       await this.conflictOn(tx, exam.activationId, m.date, exam.id, exam.subjectId);
       await tx.mentoringExam.update({ where: { id: examId }, data: { date: asDate(m.date), dateKey: dateKey(exam.activationId, m.date), startMinute: m.startMinute, endMinute: m.endMinute, informedAt: null, informedByUserId: null, informedNote: null } });
-      // A reminder not yet sent for the old time is withdrawn, and the new time gets its own.
-      for (const r of await tx.mentoringReminder.findMany({ where: { entityType: ENTITY, entityId: examId, status: 'PREPARED' } })) await this.reminders.cancel(tx, r.id);
       const moved = (await tx.mentoringExam.findUnique({ where: { id: examId } })) as ExamRow;
-      if (moved.responsibleUserId) {
-        await this.reminders.prepare(tx, { kind: reminderKind(m.date, m.startMinute), entityType: ENTITY, entityId: examId, activationId: exam.activationId, recipientUserId: moved.responsibleUserId, message: await this.reminderText(tx, moved), scheduledFor: zonedInstant(m.date, 7 * 60, (await this.sla.workingNow(tx, now)).timeZone) }, userId);
-      }
-      const told: string[] = [];
-      for (const r of new Set([exam.responsibleUserId, exam.tutorUserId].filter((x): x is string => !!x))) {
-        await this.notify(tx, r, 'MENTORING_EXAM_RESCHEDULED', moved, `The exam ${exam.title} was moved from ${before.date} to ${m.date}. Reason: ${m.reason}`);
-        told.push(r);
-      }
+      // A reminder not yet sent for the old time is withdrawn, and the new time gets its own.
+      await this.renewReminder(tx, moved, userId, now);
+      const told = await this.announce(tx, moved, userId, 'MENTORING_EXAM_RESCHEDULED', `An exam was moved from ${dayText(before.date)}. Reason: ${m.reason.replace(/[.\s]+$/, '')}. `);
       await this.logEvent(tx, examId, 'RESCHEDULED', userId, m.reason, {
         from: before, to: { date: m.date, startMinute: m.startMinute, endMinute: m.endMinute }, requestedByUserId: userId, approvedByUserId: null,
-        notified: { inApp: told, parentOrOther: exam.responsibleType === 'TUTOR' ? null : 'The Mentor tells them. Not delivered by the app.' },
+        notified: { inApp: told, parentOrOther: conductsInApp(exam.responsibleType) ? null : 'The Mentor tells them. Not delivered by the app.' },
       });
       await this.history.record(tx, { activationId: exam.activationId, type: 'MENTORING_EXAM_RESCHEDULED', actorUserId: userId, reason: m.reason, payload: { examId, from: before.date, to: m.date } });
       return { examId, from: before, to: { date: m.date, startMinute: m.startMinute, endMinute: m.endMinute }, notified: told.length };
@@ -398,14 +441,14 @@ export class MentoringExamService {
   }
 
   // ─── Reminders ─────────────────────────────────────────────────────────────────────────────────────────────────
-  /** Sends the exam reminder to the responsible tutor, as an in-app notification. It counts as sent only once that notification exists. */
+  /** Sends the exam reminder to the tutor or Mentor who conducts it, as an in-app notification. It counts as sent only once that notification exists. */
   async sendReminder(examId: string, userId: string, now: Date = new Date()) {
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const exam = await this.examForMentor(tx, examId, userId);
       if (!exam.responsibleUserId) throw new ConflictException("This exam's responsible person is not in the app. Record that you informed them instead.");
       if (exam.conducted !== null) throw new ConflictException('This exam has already been sat.');
       const prepared = await this.reminders.prepare(tx, { kind: reminderKind(dayOf(exam.date) as string, exam.startMinute), entityType: ENTITY, entityId: examId, activationId: exam.activationId, recipientUserId: exam.responsibleUserId, message: await this.reminderText(tx, exam) }, userId);
-      const sent = await this.reminders.send(tx, prepared.id, userId, '/tutor-portal', now);
+      const sent = await this.reminders.send(tx, prepared.id, userId, this.pageFor(exam.responsibleUserId, exam, userId), now);
       await this.logEvent(tx, examId, 'REMINDER_SENT', userId, null, { reminderId: sent.id, notificationId: sent.notificationId });
       return { examId, reminderId: sent.id, status: sent.status, deliveryEvidence: sent.notificationId };
     });

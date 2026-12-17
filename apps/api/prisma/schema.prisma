@@ -5567,7 +5567,7 @@ model MentoringExam {
   originalDate      DateTime @map("original_date") @db.Date
   startMinute       Int      @map("start_minute")
   endMinute         Int      @map("end_minute")
-  /// Who is responsible for the exam being sat: TUTOR, PARENT or OTHER.
+  /// Who conducts the exam: TUTOR, MENTOR, PARENT or OTHER. The first two are in the app, so responsibleUserId is set.
   responsibleType   String   @map("responsible_type")
   responsibleUserId String?  @map("responsible_user_id")
   responsibleName   String?  @map("responsible_name")

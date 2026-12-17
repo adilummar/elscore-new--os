@@ -57,6 +57,11 @@ export function MyExamCard({ e, busy = false, onReceipt, onEvaluate }: { e: Exam
         {e.kind === 'RE_EXAM' && <Badge variant="info">Re-exam</Badge>}
         <Badge variant={EXAM_TONE[e.state]}>{e.stateLabel}</Badge>
       </div>
+      {e.conducted === null && (
+        <p className={`mt-1 text-sm font-medium ${e.responsible.type === 'TUTOR' ? 'text-brand-800' : 'text-slate-700'}`} data-testid="who-conducts">
+          {e.responsible.type === 'TUTOR' ? 'You have to conduct this exam.' : e.responsible.type === 'MENTOR' ? 'The Mentor will conduct this exam.' : e.responsible.type === 'PARENT' ? 'The parent will conduct this exam.' : 'Another person will conduct this exam.'}
+        </p>
+      )}
       <p className="mt-1 text-sm text-slate-700">{e.studentName}. Chapters: {e.chapters.join(', ')}.{e.portion ? ` Portion: ${e.portion}.` : ''}</p>
       {e.instructions && <p className="text-sm text-slate-700">Instructions: {e.instructions}</p>}
       {e.marks && <p className="mt-1 text-sm text-slate-900" data-testid="my-exam-marks">Marks: {e.marks.obtained} of {e.marks.max}, {e.marks.percentage}%</p>}

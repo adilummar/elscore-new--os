@@ -155,6 +155,58 @@ describe('scheduling an exam', () => {
   });
 });
 
+describe('who conducts the exam, and who is told', () => {
+  const told = (w: ReturnType<typeof world>) => Object.fromEntries(w.db.rows('notification').map((n) => [n.recipientUserId, { type: n.type, message: n.message, action: n.action }]));
+  const withMentor = () => { const w = world(); w.db.seed('user', { id: 'mentor-1', status: 'ACTIVE' }); w.db.seed('employee', { id: 'e-mentor-1', userId: 'mentor-1', firstName: 'Mira', lastName: 'Mentor', employmentStatus: 'ACTIVE' }); return w; };
+
+  it('tells the tutor that they have to conduct it, and tells the Mentor who will', async () => {
+    const w = withMentor();
+    await w.make();
+    const t = told(w);
+    expect(t['u-meera']).toEqual({ type: 'MENTORING_EXAM_TO_CONDUCT', action: '/tutor-portal', message: 'You have to conduct this exam: Unit test 1 (English) for Synthetic Student A on 12 November 2026, 10:00 AM to 11:00 AM.' });
+    expect(t['mentor-1'].message).toContain('Meera Thomas will conduct this exam');
+  });
+
+  it('tells the Mentor that they have to conduct it, reminds them, and tells the tutor who will', async () => {
+    const w = withMentor();
+    const id = await w.make({ responsibleType: 'MENTOR' });
+    const t = told(w);
+    expect(t['mentor-1']).toMatchObject({ type: 'MENTORING_EXAM_TO_CONDUCT', action: '/mentoring/students/act-A' });
+    expect(t['mentor-1'].message).toContain('You have to conduct this exam');
+    expect(t['u-meera'].message).toContain('Mira Mentor will conduct this exam');
+    expect(w.db.rows('mentoringReminder')).toEqual([expect.objectContaining({ recipientUserId: 'mentor-1', status: 'PREPARED' })]);
+    expect((await w.view(id)).responsible).toEqual({ type: 'MENTOR', name: 'Mira Mentor' });
+  });
+
+  it('tells both the tutor and the Mentor when a parent conducts it, and asks the Mentor to tell the parent', async () => {
+    const w = withMentor();
+    await w.make({ responsibleType: 'PARENT', responsibleName: 'Parent A' });
+    const t = told(w);
+    expect(t['u-meera'].message).toMatch(/^Parent A will conduct this exam/);
+    expect(t['u-meera'].message).not.toContain('Please tell them');
+    expect(t['mentor-1'].message).toContain('Please tell them.');
+  });
+
+  it('when the conductor changes, tells the old one and the new one, and moves the reminder', async () => {
+    const w = withMentor();
+    const id = await w.make();
+    w.db.rows('notification').length = 0;
+    await w.service.update(id, exam({ responsibleType: 'MENTOR' }), 'mentor-1', NOW);
+    const all = w.db.rows('notification').map((n) => [n.recipientUserId, n.type]);
+    expect(all).toEqual(expect.arrayContaining([['u-meera', 'MENTORING_EXAM_NOT_YOURS'], ['mentor-1', 'MENTORING_EXAM_TO_CONDUCT'], ['u-meera', 'MENTORING_EXAM_SCHEDULED']]));
+    expect(w.db.rows('mentoringReminder').filter((r) => r.status === 'PREPARED').map((r) => r.recipientUserId)).toEqual(['mentor-1']);
+  });
+
+  it('does not notify anyone again when only the title changes', async () => {
+    const w = withMentor();
+    const id = await w.make();
+    const before = w.db.rows('notification').length;
+    await w.service.update(id, exam({ title: 'Unit test 1 (revised)' }), 'mentor-1', NOW);
+    expect(w.db.rows('notification')).toHaveLength(before);
+    expect(w.db.rows('mentoringReminder').find((r) => r.status === 'PREPARED')!.message).toContain('(revised)');
+  });
+});
+
 describe('rescheduling an exam', () => {
   const move = (w: ReturnType<typeof world>, id: string, over: object = {}, user = 'mentor-1') => w.service.reschedule(id, { newDate: FRI, reason: 'Student unwell', ...over }, user, NOW);
 
@@ -176,7 +228,7 @@ describe('rescheduling an exam', () => {
     await move(w, id);
     expect(w.db.rows('notification').find((n) => n.type === 'MENTORING_EXAM_RESCHEDULED')).toMatchObject({ recipientUserId: 'u-meera' });
     expect(w.db.rows('mentoringReminder').map((r) => r.status)).toEqual(['CANCELLED', 'PREPARED']);
-    expect(w.db.rows('mentoringReminder')[1].message).toContain('2026-11-13');
+    expect(w.db.rows('mentoringReminder')[1].message).toContain('You have to conduct this exam: Unit test 1 (English) for Synthetic Student A on 13 November 2026');
   });
 
   it('checks the one-exam-a-day rule again for the new date', async () => {
@@ -241,7 +293,8 @@ describe('exam day reminders', () => {
     expect(v.state).toBe('READY_FOR_EXAM');
     expect(v.informed).toMatchObject({ note: 'Phoned the parent on Monday at 5 PM' });
     expect(v.reminder).toBeNull();
-    expect(w.db.rows('notification')).toHaveLength(0);
+    // Nothing is claimed to have reached the parent: the only notification asks the Mentor to tell them.
+    expect(w.db.rows('notification')).toEqual([expect.objectContaining({ recipientUserId: 'mentor-1', message: expect.stringMatching(/^Parent A will conduct this exam: .* Please tell them\.$/) })]);
     expect(w.events(id)).toContain('MENTOR_INFORMED_RESPONSIBLE');
   });
 

@@ -9,8 +9,10 @@ import { isDateString } from '../tutor/tutor-calendar';
 
 import { clockMinutes } from './mentoring-sla';
 
-export const RESPONSIBLE_TYPES = ['TUTOR', 'PARENT', 'OTHER'] as const;
+export const RESPONSIBLE_TYPES = ['TUTOR', 'MENTOR', 'PARENT', 'OTHER'] as const;
 export type ResponsibleType = (typeof RESPONSIBLE_TYPES)[number];
+/** The assigned tutor and the Mentor are known to the app, so they need no typed name and can be notified. */
+export const conductsInApp = (type: string) => type === 'TUTOR' || type === 'MENTOR';
 export const TEXT_LIMIT = 2000;
 export const MAX_EXAM_MINUTES = 8 * 60;
 
@@ -96,11 +98,11 @@ export function checkExam(raw: unknown): Checked<CheckedExam> {
   if (typeof end === 'string') return { ok: false, message: end };
   if (end <= start) return { ok: false, message: 'The exam must end after it starts, on the same day.' };
   if (end > 24 * 60 || end - start > MAX_EXAM_MINUTES) return { ok: false, message: `An exam can last at most ${MAX_EXAM_MINUTES / 60} hours and must finish by midnight.` };
-  if (!(RESPONSIBLE_TYPES as readonly string[]).includes(r.responsibleType as string)) return { ok: false, message: 'Choose who is responsible: the assigned tutor, the parent or another person.' };
+  if (!(RESPONSIBLE_TYPES as readonly string[]).includes(r.responsibleType as string)) return { ok: false, message: 'Choose who conducts the exam: the assigned tutor, the Mentor, the parent or another person.' };
   const type = r.responsibleType as ResponsibleType;
-  if (type !== 'TUTOR' && !name) return { ok: false, message: type === 'PARENT' ? 'Write the name of the parent who is responsible.' : 'Write the name of the person who is responsible.' };
+  if (!conductsInApp(type) && !name) return { ok: false, message: type === 'PARENT' ? 'Write the name of the parent who is responsible.' : 'Write the name of the person who is responsible.' };
   if ((name ?? '').length > 100) return { ok: false, message: 'The name must be 100 characters or fewer.' };
-  return { ok: true, value: { title, subjectId: r.subjectId, chapters, portion: portion || null, date: r.date, startMinute: start, endMinute: end, responsibleType: type, responsibleName: type === 'TUTOR' ? null : name ?? null, instructions: instructions || null } };
+  return { ok: true, value: { title, subjectId: r.subjectId, chapters, portion: portion || null, date: r.date, startMinute: start, endMinute: end, responsibleType: type, responsibleName: conductsInApp(type) ? null : name ?? null, instructions: instructions || null } };
 }
 
 export interface CheckedMove { date: string; startMinute: number; endMinute: number; reason: string }

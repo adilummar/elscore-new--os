@@ -56,8 +56,10 @@ export const EXAM_STATE_CHOICES: Array<[ExamState, string]> = [
   ['SCHEDULED', 'Scheduled'], ['REMINDER_PENDING', 'Reminder pending'], ['READY_FOR_EXAM', 'Ready for exam'], ['RESCHEDULED', 'Rescheduled'], ['EXAM_COMPLETED', 'Exam completed'], ['AWAITING_PAPER_COLLECTION', 'Awaiting paper collection'],
   ['AWAITING_EVALUATION', 'Awaiting evaluation'], ['MARKS_PENDING', 'Marks pending'], ['AWAITING_PARENT_SHARING', 'Awaiting parent sharing'], ['RE_EXAM_REQUIRED', 'Re-exam required'], ['COMPLETED', 'Completed'],
 ];
-export const RESPONSIBLE_CHOICES: Array<[string, string]> = [['TUTOR', 'Assigned tutor'], ['PARENT', 'Parent'], ['OTHER', 'Another person']];
-export const responsibleLabel = (r: ExamItem['responsible']) => (r.type === 'TUTOR' ? `Assigned tutor${r.name ? `, ${r.name}` : ''}` : r.type === 'PARENT' ? `Parent${r.name ? `, ${r.name}` : ''}` : r.name ?? 'Another person');
+export const RESPONSIBLE_CHOICES: Array<[string, string]> = [['TUTOR', 'Assigned tutor'], ['MENTOR', 'Mentor'], ['PARENT', 'Parent'], ['OTHER', 'Another person']];
+/** The assigned tutor and the Mentor are in the app: no name to type, and they can be notified. */
+export const conductsInApp = (type: string) => type === 'TUTOR' || type === 'MENTOR';
+export const responsibleLabel = (r: ExamItem['responsible']) => (r.type === 'TUTOR' ? `Assigned tutor${r.name ? `, ${r.name}` : ''}` : r.type === 'MENTOR' ? `Mentor${r.name ? `, ${r.name}` : ''}` : r.type === 'PARENT' ? `Parent${r.name ? `, ${r.name}` : ''}` : r.name ?? 'Another person');
 export const ITEM_STATUS_LABELS: Record<string, string> = { PENDING: 'Pending', DONE: 'Done', NOT_APPLICABLE: 'Not applicable' };
 export const examTime = (e: Pick<ExamItem, 'startMinute' | 'endMinute'>) => formatRange(e.startMinute, e.endMinute);
 
@@ -105,7 +107,7 @@ export function draftOfExam(e: ExamItem): ExamDraft {
     end: clock(e.endMinute),
     durationMinutes: duration > 0 ? duration : 60,
     responsibleType: e.responsible.type,
-    responsibleName: e.responsible.type === 'TUTOR' ? '' : e.responsible.name ?? '',
+    responsibleName: conductsInApp(e.responsible.type) ? '' : e.responsible.name ?? '',
     instructions: e.instructions ?? '',
   };
 }
@@ -119,7 +121,7 @@ export function examProblems(d: ExamDraft): string[] {
   if (!d.date) out.push('the date');
   if (!d.start || (!d.end && !d.durationMinutes)) out.push('the start and end times');
   else if (d.end && d.end <= d.start) out.push('an end time after the start time');
-  if (d.responsibleType !== 'TUTOR' && !d.responsibleName.trim()) out.push('the name of the person responsible');
+  if (!conductsInApp(d.responsibleType) && !d.responsibleName.trim()) out.push('the name of the person who conducts it');
   return out;
 }
 
@@ -140,7 +142,7 @@ export function payloadOfExam(d: ExamDraft): Record<string, unknown> {
     end,
     durationMinutes: d.durationMinutes || undefined,
     responsibleType: d.responsibleType,
-    responsibleName: d.responsibleType === 'TUTOR' ? undefined : d.responsibleName,
+    responsibleName: conductsInApp(d.responsibleType) ? undefined : d.responsibleName,
     instructions: d.instructions || undefined,
   };
 }

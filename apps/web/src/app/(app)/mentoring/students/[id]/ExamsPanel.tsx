@@ -23,6 +23,7 @@ import {
   payloadOfExam,
   remarksDraftOf,
   responsibleLabel,
+  conductsInApp,
 } from '../../exam-view';
 import { ExamDetailDrawer } from '../../ExamDetailDrawer';
 import { mentoringApi } from '../../mentoring-client';
@@ -165,17 +166,17 @@ export function ExamForm({
           </label>
         </div>
         <label className="block text-sm">
-          <span className="mb-1 block font-medium text-slate-700">Person responsible</span>
+          <span className="mb-1 block font-medium text-slate-700">Who conducts the exam</span>
           <Select value={draft.responsibleType} onChange={(e) => set('responsibleType', e.target.value)}>
             {RESPONSIBLE_CHOICES.map(([v, l]) => (
               <option key={v} value={v}>{l}</option>
             ))}
           </Select>
         </label>
-        {draft.responsibleType !== 'TUTOR' && (
+        {!conductsInApp(draft.responsibleType) && (
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-slate-700">Their name <span className="text-red-600">required</span></span>
-            <Input placeholder="Parent or responsible person's name" value={draft.responsibleName} onChange={(e) => set('responsibleName', e.target.value)} />
+            <Input placeholder="Name of the parent or person" value={draft.responsibleName} onChange={(e) => set('responsibleName', e.target.value)} />
           </label>
         )}
         <label className="block text-sm sm:col-span-2">
@@ -186,16 +187,14 @@ export function ExamForm({
 
       {/* Reminder & Notification Information */}
       <div className="mt-3 rounded-lg border border-brand-100 bg-brand-50/50 p-3 text-xs text-brand-900">
-        <p className="font-semibold text-brand-950 mb-0.5">Notification Information</p>
-        {draft.responsibleType === 'TUTOR' ? (
-          <p className="text-brand-800">
-            A reminder notification will be automatically prepared in-app for the assigned tutor upon scheduling.
-          </p>
-        ) : (
-          <p className="text-brand-800">
-            The assigned Mentor informs the parent or person directly. You can record confirmation in the app once informed.
-          </p>
-        )}
+        <p className="font-semibold text-brand-950 mb-0.5">Who is told</p>
+        <p className="text-brand-800">
+          {draft.responsibleType === 'TUTOR'
+            ? 'The tutor is told that they have to conduct this exam, and is reminded at 7:00 AM on the day. The Mentor is told too.'
+            : draft.responsibleType === 'MENTOR'
+              ? 'The Mentor is told that they have to conduct this exam, and is reminded at 7:00 AM on the day. The tutor is told too.'
+              : 'The tutor and the Mentor are told who conducts it. This person has no account, so the Mentor tells them and records it here.'}
+        </p>
       </div>
 
       <p className="mt-2 text-xs text-slate-500">
@@ -314,7 +313,7 @@ export function ExamCard({ e, canWork, busy = false, onOpen, onSend, onReschedul
         {([
           ['Date', `${longDayLabel(e.date)}, ${examTime(e)}`],
           ['Chapters', e.chapters.join(', ')],
-          ['Person responsible', responsibleLabel(e.responsible)],
+          ['Conducted by', responsibleLabel(e.responsible)],
           [
             'Reminder',
             e.reminder
@@ -322,7 +321,7 @@ export function ExamCard({ e, canWork, busy = false, onOpen, onSend, onReschedul
                 ? 'Prepared, not sent'
                 : e.reminder.status === 'ACKNOWLEDGED'
                 ? 'Sent and acknowledged'
-                : 'Sent to the tutor'
+                : `Sent to the ${e.responsible.type === 'MENTOR' ? 'Mentor' : 'tutor'}`
               : e.informed
               ? 'Mentor told them'
               : 'Not sent',
@@ -354,7 +353,7 @@ export function ExamCard({ e, canWork, busy = false, onOpen, onSend, onReschedul
         <Button type="button" size="sm" variant="outline" onClick={onOpen}>
           Open
         </Button>
-        {canWork && notSat && e.responsible.type === 'TUTOR' && (
+        {canWork && notSat && conductsInApp(e.responsible.type) && (
           <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onSend}>
             Send reminder
           </Button>
@@ -509,7 +508,7 @@ export function ExamDetail({ e, canWork, busy = false, error = null, subjects, c
       {canWork && notSat && (
         <div className="space-y-3 rounded-lg bg-slate-50 p-3.5 border border-slate-200">
           <h4 className="text-sm font-semibold text-slate-900">Conduct Exam</h4>
-          {e.responsible.type !== 'TUTOR' && !e.informed && (
+          {!conductsInApp(e.responsible.type) && !e.informed && (
             <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
               <label className="block text-sm">
                 <span className="mb-1 block font-medium text-slate-700">How and when you told {e.responsible.name ?? 'them'} about the exam</span>
