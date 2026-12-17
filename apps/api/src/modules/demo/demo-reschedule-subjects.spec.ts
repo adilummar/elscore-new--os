@@ -8,9 +8,13 @@ import { DemoService } from './demo.service';
  * (DMO-0017 and DMO-0005 on staging). They now move together, each keeping its own length and place.
  */
 describe('DemoService.rescheduleDemo and the subjects of a booking', () => {
+  // The demo times below are fixed dates; keep "now" before them so the past-time rule does not trip.
+  beforeAll(() => jest.useFakeTimers({ now: new Date('2026-12-01T00:00:00.000Z'), doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] }));
+  afterAll(() => jest.useRealTimers());
+
   const at = (hhmm: string, day = '2026-12-20') => new Date(`${day}T${hhmm}:00.000Z`);
   const session = (id: string, order: number, from: string, to: string, minutes: number) => ({
-    id, sessionOrder: order, scheduledStart: at(from), scheduledEnd: at(to), durationMinutes: minutes, tutorAssignments: [],
+    id, sessionOrder: order, scheduledStart: at(from), scheduledEnd: at(to), durationMinutes: minutes, tutorAssignments: [] as unknown[],
   });
 
   const build = (sessions: ReturnType<typeof session>[]) => {
@@ -70,5 +74,26 @@ describe('DemoService.rescheduleDemo and the subjects of a booking', () => {
     await service.rescheduleDemo('demo-1', { scheduledAt: at('16:00').toISOString(), durationMinutes: 60, reason: 'Only maths', sessionId: 's2' } as any, { id: 'sales-1' } as any);
     expect(Object.keys(moved())).toEqual(['s2']);
     expect(moved().s2).toMatchObject({ scheduledStart: at('16:00'), scheduledEnd: at('17:00') });
+  });
+
+  it('refuses a time that has already passed, even for company-wide staff', async () => {
+    const { service, tx } = build([session('s1', 1, '10:00', '11:00', 60)]);
+    await expect(
+      service.rescheduleDemo('demo-1', { scheduledAt: at('09:00', '2026-11-30').toISOString(), durationMinutes: 60, reason: 'Late' } as any, { id: 'admin-1' } as any),
+    ).rejects.toThrow('already passed');
+    expect(tx.demo.update).not.toHaveBeenCalled();
+  });
+
+  it('keeps the booking Assigned when every subject still has a tutor', async () => {
+    const withTutor = { ...session('s1', 1, '10:00', '11:00', 60), tutorAssignments: [{ id: 'ta-1' }] };
+    const { service, tx } = build([withTutor]);
+    await service.rescheduleDemo('demo-1', { scheduledAt: at('14:00').toISOString(), durationMinutes: 60, reason: 'Moved' } as any, { id: 'sales-1' } as any);
+    expect(tx.demoBooking.updateMany.mock.calls[0][0].data).toMatchObject({ status: 'ASSIGNED', operationalStage: 'RESCHEDULED' });
+  });
+
+  it('puts the booking back to Scheduled when a subject has no tutor', async () => {
+    const { service, tx } = build([session('s1', 1, '10:00', '11:00', 60)]);
+    await service.rescheduleDemo('demo-1', { scheduledAt: at('14:00').toISOString(), durationMinutes: 60, reason: 'Moved' } as any, { id: 'sales-1' } as any);
+    expect(tx.demoBooking.updateMany.mock.calls[0][0].data).toMatchObject({ status: 'SCHEDULED' });
   });
 });

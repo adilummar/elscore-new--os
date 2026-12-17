@@ -1473,8 +1473,10 @@ export class DemoService {
     const start = new Date(dto.scheduledAt);
     const end = new Date(start.getTime() + dto.durationMinutes * 60000);
 
-    if (start < new Date() && !actor.isCompanyWide && !actor.isSalesHead) {
-      throw new BadRequestException('Cannot book demo in the past');
+    // Nobody moves a demo to a time that has already passed: it would be overdue the moment it is saved (DMO-0011 on staging,
+    // 2026-12-14). Owner decision 2026-12-17; before this, company-wide staff and the Sales Head could.
+    if (Number.isNaN(start.getTime()) || start < new Date()) {
+      throw new BadRequestException('A demo cannot be moved to a time that has already passed. Choose a later time.');
     }
 
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
@@ -1523,8 +1525,19 @@ export class DemoService {
       // An older booking can hold several subjects, one session each, back to back. Moving it moves every subject by the same
       // amount, keeping each one's order and length; setting them all to the one new start put both subjects on top of each other.
       // Bookings made since 2026-12-10 have one subject each, so moving one never touches another.
-      const bookingSessions: Array<{ id: string; scheduledStart: Date; scheduledEnd: Date; durationMinutes: number }> =
-        tx.demoSession?.findMany ? await tx.demoSession.findMany({ where: { bookingId: effectiveBookingId }, orderBy: { sessionOrder: 'asc' } }) : [];
+      const bookingSessions: Array<{ id: string; scheduledStart: Date; scheduledEnd: Date; durationMinutes: number; tutorAssignments?: unknown[] }> =
+        tx.demoSession?.findMany
+          ? await tx.demoSession.findMany({
+              where: { bookingId: effectiveBookingId },
+              include: { tutorAssignments: { where: { status: TutorAssignmentStatus.ACTIVE } } },
+              orderBy: { sessionOrder: 'asc' },
+            })
+          : [];
+      // A new time keeps the tutors, so a booking whose subjects all have a tutor stays Assigned instead of falling back to
+      // Scheduled (which put it in the No tutor queue).
+      const keepsTutors = bookingSessions.length > 0
+        ? bookingSessions.every((s) => (s.tutorAssignments?.length ?? 0) > 0)
+        : Boolean(demo.tutorId);
       const combined = !dto.sessionId && bookingSessions.length > 1;
       const firstStart = combined ? new Date(Math.min(...bookingSessions.map((x) => new Date(x.scheduledStart).getTime()))) : null;
       const shiftMs = firstStart ? start.getTime() - firstStart.getTime() : 0;
@@ -1558,7 +1571,7 @@ export class DemoService {
             confirmationChannel: null,
             linkSharedAt: null,
             linkSharedByUserId: null,
-            status: DemoBookingStatus.SCHEDULED,
+            status: keepsTutors ? DemoBookingStatus.ASSIGNED : DemoBookingStatus.SCHEDULED,
           },
         });
 
