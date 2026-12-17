@@ -120,6 +120,14 @@ export class MentoringWorkflowController {
     return this.workflow.addSubject(id, user.id, dto ?? {}, scope.perms);
   }
 
+  /** Remove a subject the student no longer takes, with a reason (assigned Mentor or Mentoring Head). Its history is kept. */
+  @Post(':activationId/subjects/:subjectId/remove')
+  @RequirePermissions() // The service decides: the assigned Mentor (stage work) or the Mentoring Head.
+  async removeSubject(@Param('activationId') id: string, @Param('subjectId') subjectId: string, @Body() dto: { reason?: unknown }, @CurrentUser() user: RequestUser) {
+    const scope = await this.access.scopeFor(user.id);
+    return this.workflow.removeSubject(id, subjectId, user.id, dto ?? {}, scope.perms);
+  }
+
   /** Verify one of the four activation sections, or withdraw the verification (assigned Mentor). One action per section. */
   @Put(':activationId/verification/sections/:sectionId')
   @RequirePermissions('mentoring.stage.work')

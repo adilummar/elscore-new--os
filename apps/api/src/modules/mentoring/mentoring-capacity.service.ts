@@ -58,7 +58,7 @@ export class MentoringCapacityService {
       }),
     ]);
     const requirements = activations.length
-      ? await client.requirement.findMany({ where: { studentId: { in: activations.map((a) => a.studentId) } }, select: { studentId: true, monthlyHours: true } })
+      ? await client.requirement.findMany({ where: { studentId: { in: activations.map((a) => a.studentId) }, removedAt: null }, select: { studentId: true, monthlyHours: true } })
       : [];
     const byStudent = new Map<string, Array<{ monthlyHours: unknown }>>();
     for (const r of requirements) byStudent.set(r.studentId, [...(byStudent.get(r.studentId) ?? []), r]);
@@ -89,7 +89,7 @@ export class MentoringCapacityService {
 
   /** The student's full monthly hours (all subjects), the amount charged to their Mentor. */
   async studentHours(client: PrismaTxClient | PrismaService, studentId: string): Promise<number> {
-    const requirements = await client.requirement.findMany({ where: { studentId }, select: { monthlyHours: true } });
+    const requirements = await client.requirement.findMany({ where: { studentId, removedAt: null }, select: { monthlyHours: true } });
     return studentMonthlyHours(requirements);
   }
 
@@ -108,7 +108,7 @@ export class MentoringCapacityService {
   ): Promise<CapacityCheck> {
     const activation = await tx.mentoringActivation.findUnique({ where: { id: p.activationId }, select: { studentId: true } });
     if (!activation) throw new NotFoundException('Activation not found');
-    const requirements = await tx.requirement.findMany({ where: { studentId: activation.studentId }, select: { monthlyHours: true } });
+    const requirements = await tx.requirement.findMany({ where: { studentId: activation.studentId, removedAt: null }, select: { monthlyHours: true } });
     const studentHours = studentMonthlyHours(requirements);
     const current = await this.capacityOf(tx, p.mentorUserId);
     // A student the Mentor already holds is already in the allocated figure.

@@ -25,7 +25,7 @@ import { MentoringCapacityService } from './mentoring-capacity.service';
 import { wouldExceed } from './mentor-capacity';
 import { LEGACY_STAGE1_ITEMS, TOTAL_STAGES, getChecklistDefinition, getStageDefinition, STAGES } from './mentoring.constants';
 import { isSectionId, reconcileSectionVerifications, sectionStates, setSectionVerification as setSectionVerificationInTx } from './section-verification';
-import { DEFAULT_SESSION_MINUTES, Reference, ScheduleReferences, isScheduleValue } from './subject-schedule';
+import { DEFAULT_SESSION_MINUTES, Reference, ScheduleReferences, ScheduleValue, isScheduleValue } from './subject-schedule';
 
 export interface HoldInput {
   reason: string;
@@ -364,7 +364,7 @@ export class MentoringWorkflowService {
       if (!student) throw new NotFoundException('Student not found');
       const subject = await tx.subject.findUnique({ where: { id: subjectId } });
       if (!subject) throw new BadRequestException('That subject is not in the subject list.');
-      const existing = await tx.requirement.findMany({ where: { studentId: student.id }, select: { subjectId: true, gradeId: true, curriculumId: true } });
+      const existing = await tx.requirement.findMany({ where: { studentId: student.id, removedAt: null }, select: { subjectId: true, gradeId: true, curriculumId: true } });
       if (existing.some((r) => r.subjectId === subjectId)) throw new ConflictException(`${subject.name} is already one of this student's subjects.`);
       const gradeId = student.gradeId ?? existing[0]?.gradeId;
       const curriculumId = student.curriculumId ?? existing[0]?.curriculumId;
@@ -408,6 +408,51 @@ export class MentoringWorkflowService {
       } as never);
       const reset = await reconcileSectionVerifications(tx, activationId, userId);
       return { requirementId: requirement.id, subjectName: subject.name, monthlyHours, sectionsReset: reset };
+    });
+  }
+
+  /**
+   * The assigned Mentor (or the Mentoring Head) removes a subject the student no longer takes, from Sales or added later, with a reason.
+   * The requirement is marked removed, not deleted, so its demos, quotations and history keep their subject. The subject leaves the
+   * schedule, its tutor booking ends (kept in the history), its hours stop counting toward the Mentor's capacity, and a verified
+   * Subjects section returns to Not verified.
+   */
+  async removeSubject(activationId: string, subjectId: string, userId: string, dto: { reason?: unknown }, perms?: ReadonlySet<string>) {
+    const reason = typeof dto.reason === 'string' ? dto.reason.trim() : '';
+    if (!reason) throw new BadRequestException('Say why this subject is being removed.');
+    if (reason.length > 500) throw new BadRequestException('Keep the reason under 500 characters.');
+
+    return this.prisma.$transaction(async (tx: PrismaTxClient) => {
+      const activation = await this.loadLocked(tx, activationId);
+      MentoringAllocationService.assertCanManageSubjects(activation, userId, perms);
+      this.assertWorkable(activation);
+      this.assertMeetingStarted(activation);
+
+      const requirement = await tx.requirement.findFirst({ where: { studentId: activation.studentId, subjectId, removedAt: null }, include: { subject: { select: { name: true } } } });
+      if (!requirement) throw new NotFoundException('This subject is not one of the student\'s subjects.');
+      await tx.requirement.update({ where: { id: requirement.id }, data: { removedAt: new Date(), removedByUserId: userId, removedReason: reason } });
+
+      // The subject leaves the saved schedule. The rest of the schedule is unchanged, so it is written as it is, without re-validation.
+      let schedule: ScheduleValue | null = null;
+      if (activation.handoverId) {
+        const row = await tx.enrollmentHandoverField.findUnique({ where: { handoverId_fieldKey: { handoverId: activation.handoverId, fieldKey: 'timetable.schedule' } } });
+        if (row && isScheduleValue(row.value)) {
+          schedule = row.value;
+          if (schedule.subjects.some((s) => s.subjectId === subjectId)) {
+            schedule = { ...schedule, subjects: schedule.subjects.filter((s) => s.subjectId !== subjectId) };
+            await tx.enrollmentHandoverField.update({ where: { id: row.id }, data: { value: schedule as unknown as Prisma.InputJsonValue, updatedByUserId: userId } });
+          }
+        }
+      }
+      // A tutor booked for the subject is released: the subject is no longer in the schedule.
+      await this.tutors.revalidateForSchedule(tx, activation, schedule, userId);
+
+      await this.history.record(tx, {
+        activationId, type: 'MENTORING_SUBJECT_REMOVED', actorUserId: userId, reason,
+        payload: { requirementId: requirement.id, subjectId, subjectName: requirement.subject?.name ?? null, monthlyHours: requirement.monthlyHours?.toString() ?? null },
+      } as never);
+      const reset = await reconcileSectionVerifications(tx, activationId, userId);
+      return { requirementId: requirement.id, subjectName: requirement.subject?.name ?? '', sectionsReset: reset };
     });
   }
 
@@ -1126,7 +1171,7 @@ export class MentoringWorkflowService {
       Array.isArray(fields) ? fields.filter((f) => !(f && typeof f === 'object' && PARENT_CONTACT_FIELDS.has((f as { field: string }).field))) : fields;
 
     // The subject list is the student's requirements as they are now: what Sales entered, plus what the Mentor added since.
-    const currentRequirements = await this.prisma.requirement.findMany({ where: { studentId: activation.studentId }, include: { subject: true, curriculum: true, grade: true }, orderBy: { createdAt: 'asc' } });
+    const currentRequirements = await this.prisma.requirement.findMany({ where: { studentId: activation.studentId, removedAt: null }, include: { subject: true, curriculum: true, grade: true }, orderBy: { createdAt: 'asc' } });
     const addedEvents = await this.prisma.mentoringEvent.findMany({ where: { activationId, type: 'MENTORING_SUBJECT_ADDED' } });
     const addedBy = new Map<string, { at: Date; by: string | null }>();
     for (const ev of addedEvents) {

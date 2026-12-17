@@ -47,7 +47,7 @@ export class QuotationService {
     if (!subjectHours || subjectHours.length === 0) return { handedOver: true };
 
     const stored = await client.requirement.findMany({
-      where: { studentId },
+      where: { studentId, removedAt: null },
       select: { subjectId: true, monthlyHours: true },
     });
     const storedBySubject = new Map(stored.map((r) => [r.subjectId, r.monthlyHours]));
@@ -198,7 +198,7 @@ export class QuotationService {
       include: {
         curriculum: true,
         grade: true,
-        requirements: { include: { subject: true, curriculum: true, grade: true } },
+        requirements: { where: { removedAt: null }, include: { subject: true, curriculum: true, grade: true } },
         lead: { select: { id: true, businessId: true, status: true, firstName: true, lastName: true, primaryPhone: true, assignedToUserId: true } },
       },
     });
@@ -310,6 +310,7 @@ export class QuotationService {
       include: {
         lead: true,
         requirements: {
+          where: { removedAt: null },
           include: { subject: true, curriculum: true, grade: true },
         },
       },

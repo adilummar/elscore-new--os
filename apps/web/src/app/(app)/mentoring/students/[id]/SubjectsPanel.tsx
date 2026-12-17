@@ -31,6 +31,8 @@ interface Props {
   onAdd?: (subjectId: string, monthlyHours: number, overCapacityReason?: string) => Promise<void>;
   /** The Mentoring Head can approve hours that go over the Mentor's limit, with a reason that is recorded. */
   canApproveOverCapacity?: boolean;
+  /** Removes a subject the student no longer takes. A reason is required; the subject's history is kept. */
+  onRemove?: (subjectId: string, reason: string) => Promise<void>;
   /** Choosing a tutor straight from a subject's card. Offered once the subject has a saved schedule, since tutors are matched against it. */
   tutorTools?: TutorTools;
 }
@@ -40,7 +42,8 @@ interface Props {
  * hours, its tutor and its schedule. The Mentor can add a subject the parent asked for later; its hours count toward the Mentor's
  * monthly capacity, and the API refuses it when they would not fit.
  */
-export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, onAdd, canApproveOverCapacity = false, tutorTools }: Props) {
+export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, onAdd, canApproveOverCapacity = false, tutorTools, onRemove }: Props) {
+  const [removing, setRemoving] = React.useState<string | null>(null);
   const [picking, setPicking] = React.useState<{ subjectId: string; subject: string } | null>(null);
   const list: SubjectLine[] = subjectLines(lines);
   const taken = new Set(list.map((l) => l.subjectId).filter(Boolean));
@@ -122,7 +125,13 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
                     ) : (
                       <Button type="button" size="sm" variant={state.key === 'ready' ? 'outline' : 'primary'} onClick={() => openSchedule(l.subjectId)}>{plan ? 'Edit schedule and tutor' : 'Set schedule and tutor'}</Button>
                     )}
+                    {onRemove && l.subjectId && removing !== l.subjectId && (
+                      <Button type="button" size="sm" variant="ghost" className="text-red-700 hover:bg-red-50" onClick={() => setRemoving(l.subjectId)}>Remove subject</Button>
+                    )}
                   </div>
+                )}
+                {onRemove && l.subjectId && removing === l.subjectId && (
+                  <RemoveSubjectForm subject={l.subject} onCancel={() => setRemoving(null)} onRemove={async (why) => { await onRemove(l.subjectId!, why); setRemoving(null); }} />
                 )}
               </li>
             );
@@ -159,5 +168,39 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
         </form>
       )}
     </div>
+  );
+}
+
+/** Asks why a subject is being removed. The subject's demos, quotations and history are kept; its schedule and tutor booking are released. */
+function RemoveSubjectForm({ subject, onRemove, onCancel }: { subject: string; onRemove: (reason: string) => Promise<void>; onCancel: () => void }) {
+  const [reason, setReason] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reason.trim() || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await onRemove(reason.trim());
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : 'The subject could not be removed.');
+      setBusy(false);
+    }
+  };
+  return (
+    <form onSubmit={submit} className="mt-3 rounded-lg border border-red-200 bg-red-50/60 p-3" aria-label={`Remove ${subject}`} data-testid="remove-subject-form">
+      <p className="text-sm font-medium text-red-900">Remove {subject}?</p>
+      <p className="mt-0.5 text-xs text-red-900">Its schedule and tutor booking are released. Demos, quotations and history are kept.</p>
+      <label className="mt-2 block text-sm">
+        <span className="mb-1 block font-medium text-slate-800">Reason</span>
+        <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} placeholder="e.g. Parent dropped this subject" autoFocus />
+      </label>
+      {error && <p role="alert" className="mt-1 text-xs font-medium text-red-700">{error}</p>}
+      <div className="mt-2 flex gap-2">
+        <Button type="submit" size="sm" variant="danger" disabled={!reason.trim()} isLoading={busy}>Remove subject</Button>
+        <Button type="button" size="sm" variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>
+      </div>
+    </form>
   );
 }

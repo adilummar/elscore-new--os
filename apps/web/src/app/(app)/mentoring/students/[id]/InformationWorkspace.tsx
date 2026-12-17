@@ -212,6 +212,8 @@ interface Props {
   canApproveOverCapacity?: boolean;
   /** Adds a subject the parent asked for. The API counts its hours toward the Mentor's capacity and refuses it when they would not fit. */
   onAddSubject?: (subjectId: string, monthlyHours: number, overCapacityReason?: string) => Promise<void>;
+  /** Removes a subject the student no longer takes, with a reason. Its history is kept. */
+  onRemoveSubject?: (subjectId: string, reason: string) => Promise<void>;
 }
 
 /** The `academic.subjects` list as the API sent it: Sales lines plus the ones the Mentor added. */
@@ -298,7 +300,7 @@ function rowsOfSection(sections: SectionView[], rows: InventoryRow[]): Map<strin
  * its own fields, which are edited in place with no save button of their own; one button at the bottom of the section saves every edited
  * field and then verifies the section. Editing a verified section returns that section, and only that one, to Not Verified (the API does this).
  */
-export function InformationWorkspace({ handover, canEdit = false, onSave, onVerifySection, onRefresh, onDirtyChange, onCreateSubject, tutorTools, onAddSubject, canManageSubjects = canEdit, canApproveOverCapacity = false }: Props) {
+export function InformationWorkspace({ handover, canEdit = false, onSave, onVerifySection, onRefresh, onDirtyChange, onCreateSubject, tutorTools, onAddSubject, onRemoveSubject, canManageSubjects = canEdit, canApproveOverCapacity = false }: Props) {
   const inventory = buildInventory(handover);
   // A response without the four sections (an older API) still shows every field, in one group with nothing to verify.
   const fromApi = sectionsOf(handover);
@@ -458,6 +460,7 @@ export function InformationWorkspace({ handover, canEdit = false, onSave, onVeri
                 canApproveOverCapacity={canApproveOverCapacity}
                 tutorTools={tutorTools}
                 onAdd={onAddSubject ? async (subjectId, hours, reason) => { await onAddSubject(subjectId, hours, reason); await refresh(); } : undefined}
+                onRemove={onRemoveSubject ? async (subjectId, reason) => { await onRemoveSubject(subjectId, reason); await refresh(); } : undefined}
               />
             )}
             {groupRows(s.sectionId, rows).map((part, partIndex) => (

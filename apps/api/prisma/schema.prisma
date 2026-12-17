@@ -1457,6 +1457,10 @@ model Requirement {
   monthlyHours Decimal? @map("monthly_hours") @db.Decimal(10, 2)
   syllabus     String?
   notes        String?  @db.Text
+  /// Set when the Mentor removes the subject after handover. The row stays so its demos, quotations and history keep their subject.
+  removedAt       DateTime? @map("removed_at")
+  removedByUserId String?   @map("removed_by_user_id")
+  removedReason   String?   @map("removed_reason") @db.Text
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 

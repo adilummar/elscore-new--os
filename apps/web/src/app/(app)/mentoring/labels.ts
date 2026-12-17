@@ -91,6 +91,7 @@ export const EVENT_TYPE_LABELS: Record<string, string> = {
   MENTORING_TUTOR_ASSIGNED: 'Tutor assigned',
   MENTORING_TUTOR_REASSIGNED: 'Tutor changed',
   MENTORING_TUTOR_REMOVED: 'Tutor removed',
+  MENTORING_SUBJECT_REMOVED: 'Subject removed',
   MENTORING_TUTOR_NEEDS_REVIEW: 'Tutor needs review',
   MENTORING_TUTOR_CONFIRMED: 'Tutor confirmed again',
   MENTORING_TUTOR_SCHEDULE_UPDATED: 'Tutor booking updated',

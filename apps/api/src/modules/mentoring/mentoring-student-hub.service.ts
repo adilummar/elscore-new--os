@@ -174,7 +174,7 @@ export class MentoringStudentHubService {
     const studentIds = rows.map((r) => r.studentId);
     const horizon = addDays(today, LOOKAHEAD_DAYS);
     const [requirements, month, ahead, awaiting, complaints, tasks, exams, meetings] = await Promise.all([
-      this.db.requirement.findMany({ where: { studentId: { in: studentIds } }, select: { studentId: true, monthlyHours: true } }),
+      this.db.requirement.findMany({ where: { studentId: { in: studentIds }, removedAt: null }, select: { studentId: true, monthlyHours: true } }),
       this.classes.range(scope, period.from, period.to, ids, {}, now),
       this.classes.range(scope, today, horizon, ids, {}, now),
       this.db.mentoringClassSession.groupBy({ by: ['activationId'], where: { activationId: { in: ids }, status: 'AWAITING_MENTOR_VERIFICATION' }, _count: { _all: true } }),

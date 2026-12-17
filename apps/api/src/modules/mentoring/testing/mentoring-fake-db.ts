@@ -85,7 +85,9 @@ function matches(db: FakeDb, table: string, row: Row, where?: Row): boolean {
     if (cond === undefined) return true;
     // Dates are compared by value, as the database does.
     if (cond instanceof Date) return row[key] instanceof Date ? row[key].getTime() === cond.getTime() : row[key] === cond;
-    if (cond === null || typeof cond !== 'object') return row[key] === cond;
+    // A column a seeded row leaves out is NULL in the database, so it matches `null`.
+    if (cond === null) return row[key] === null || row[key] === undefined;
+    if (typeof cond !== 'object') return row[key] === cond;
 
     const c = cond as Row;
     if ('in' in c) return (c.in as unknown[]).includes(row[key]);

@@ -115,7 +115,7 @@ export async function currentFingerprints(db: Db, activation: { id: string; hand
     }
     if (section.includesTutorsAndSubjects) {
       const [requirements, tutors] = await Promise.all([
-        db.requirement.findMany({ where: { studentId: activation.studentId }, select: { subjectId: true, monthlyHours: true } }),
+        db.requirement.findMany({ where: { studentId: activation.studentId, removedAt: null }, select: { subjectId: true, monthlyHours: true } }),
         db.mentoringTutorAssignment.findMany({
           where: { activationId: activation.id, status: { in: ['ACTIVE', 'NEEDS_REVIEW'] } },
           select: { subjectId: true, tutorProfileId: true, status: true, scheduleSnapshot: true },

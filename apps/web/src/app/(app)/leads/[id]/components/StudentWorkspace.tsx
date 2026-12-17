@@ -162,7 +162,7 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
                 {student.requirements?.length > 0 ? (
                   <div className="space-y-3">
                     {student.requirements.map((req: any) => (
-                      <div key={req.id} className="flex justify-between items-center p-3 border border-slate-100 bg-white rounded-md hover:border-brand-200 transition-colors">
+                      <div key={req.id} className={`flex justify-between items-center p-3 border rounded-md transition-colors ${req.removedAt ? 'border-slate-200 bg-slate-50 opacity-80' : 'border-slate-100 bg-white hover:border-brand-200'}`} data-removed={req.removedAt ? 'true' : undefined}>
                         <div className="flex items-center gap-3">
                           <Badge variant="info" className="bg-brand-50 text-brand-700 hover:bg-brand-100">{req.subject?.name}</Badge>
                           <Badge variant="default">{req.curriculum?.name}</Badge>
@@ -173,9 +173,14 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
                             <Badge variant="warning" className="text-amber-700 bg-amber-50 border border-amber-200">Hours not set</Badge>
                           )}
                           {req.notes && <span className="text-sm text-slate-500 italic ml-2 truncate max-w-xs">{req.notes}</span>}
+                          {req.removedAt && (
+                            <span className="text-xs text-rose-700" title={req.removedReason ?? undefined}>
+                              Removed by the Mentor{req.removedReason ? `: ${req.removedReason}` : ''}
+                            </span>
+                          )}
                         </div>
                         <div className="flex items-center gap-1">
-                          {hasPermission('requirement.update') && (
+                          {!req.removedAt && hasPermission('requirement.update') && (
                             <Button variant="ghost" size="sm" onClick={() => openEditRequirement(student.id, req)}>Edit</Button>
                           )}
                           {hasPermission('requirement.delete') && (
