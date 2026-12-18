@@ -142,7 +142,7 @@ describeDb('Income (real database)', () => {
       await expect(bills.create({ ...base, billingMonth: '2026-11', hoursPurchased: '8' }, seller)).resolves.toBeDefined();
     });
 
-    it('can be corrected with a reason; the revision changes and cannot drop below what is paid', async () => {
+    it('can be corrected with a reason until a payment is verified, then only the due date and notes can change', async () => {
       const bill = await bills.create(billDto(), seller);
       const edited = await bills.update(bill.id, { reason: 'Wrong discount', discountAmount: '200.00' }, seller);
       expect(edited.total.toFixed(2)).toBe('1000.00');
@@ -150,8 +150,27 @@ describeDb('Income (real database)', () => {
       await expect(bills.update(bill.id, { reason: 'x', discountAmount: '0.00' }, outsider)).rejects.toBeInstanceOf(ForbiddenException);
 
       const sub = await submit(bill.id, '600.00');
-      await income.verify(sub.id, { accountId: aed, confirmBillChange: true }, exec);
-      await expect(bills.update(bill.id, { reason: 'Too low', lineItems: [{ type: 'TUITION', description: 'x', quantity: 1, unitAmount: '500.00' }], discountAmount: '0.00' }, seller)).rejects.toThrow(/already has 600.00 paid/);
+      const { collection } = await income.verify(sub.id, { accountId: aed, confirmBillChange: true }, exec);
+
+      // Paid: the amounts are locked for everyone, up or down, the department head included.
+      const lowered = { reason: 'Too low', lineItems: [{ type: 'TUITION' as const, description: 'x', quantity: 1, unitAmount: '500.00' }], discountAmount: '0.00' };
+      await expect(bills.update(bill.id, lowered, seller)).rejects.toThrow(/verified payment/);
+      await expect(bills.update(bill.id, { reason: 'More discount', discountAmount: '300.00' }, seller)).rejects.toThrow(/verified payment/);
+      const head = await newUser('sales-head', ['finance.bill.read.sales', 'finance.bill.update']);
+      await expect(bills.update(bill.id, { reason: 'Raise it', discountAmount: '0.00' }, head)).rejects.toThrow(/verified payment/);
+      await expect(bills.update(bill.id, { reason: 'More hours', hoursPurchased: '99' }, seller)).rejects.toThrow(/verified payment/);
+      await expect(bills.update(bill.id, { reason: 'Other month', billingMonth: '2027-01' }, seller)).rejects.toThrow(/verified payment/);
+
+      // Sending the same amounts back (as the form does) with a new due date and notes is fine.
+      const same = (await bills.get(bill.id, seller)).lineItems.map((l) => ({ type: l.type, description: l.description, quantity: l.quantity, unitAmount: l.unitAmount.toFixed(2) }));
+      const dated = await bills.update(bill.id, { reason: 'Parent asked for more time', dueDate: '2099-03-01', notes: 'Second part after salary', discountAmount: '200.00', lineItems: same }, seller);
+      expect(dated.total.toFixed(2)).toBe('1000.00');
+      expect(dated.notes).toBe('Second part after salary');
+
+      // Once Finance reverses the payment, the bill can be corrected again.
+      await income.reverseCollection(collection.id, { reason: 'Wrong amount agreed' }, manager);
+      const fixed = await bills.update(bill.id, { reason: 'Agreed price', discountAmount: '300.00' }, seller);
+      expect(fixed.total.toFixed(2)).toBe('900.00');
     });
 
     it('keep notes and optional hours on a new sale, and filter by date, model, product, creator and parent', async () => {

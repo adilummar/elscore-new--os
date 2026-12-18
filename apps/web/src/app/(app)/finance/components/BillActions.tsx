@@ -245,10 +245,26 @@ function EditDialog({ bill, onClose }: { bill: BillDetail; onClose: () => void }
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const setRow = (i: number, patch: Partial<(typeof rows)[number]>) => setRows((rs) => rs.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
+  // A verified payment locks what the bill charges; only the due date and notes can change.
+  const locked = billAmountsLocked(bill);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!reason.trim()) return setError('Say why you are correcting this bill');
+    if (locked) {
+      setBusy(true);
+      setError(null);
+      const result = await updateBillAction(bill.id, {
+        reason: reason.trim(),
+        dueDate: dueDate || undefined,
+        notes: notes.trim() === (bill.notes ?? '') ? undefined : notes.trim(),
+      });
+      setBusy(false);
+      if (!result.ok) return setError(result.error);
+      onClose();
+      router.refresh();
+      return;
+    }
     const lines: Array<{ type: string; description: string; quantity: number; unitAmount: string }> = [];
     for (const r of rows) {
       const cents = toCents(r.unitAmount);
@@ -285,6 +301,21 @@ function EditDialog({ bill, onClose }: { bill: BillDetail; onClose: () => void }
           <h2 className="text-lg font-semibold text-slate-900">Correct {bill.businessId}</h2>
           <p className="mt-1 text-sm text-slate-500">It stays the same bill, and every change is kept in its history. Payments already waiting will be flagged for Finance to re-check.</p>
         </div>
+        {locked ? (
+          <>
+            <div role="note" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              <p className="font-medium">The amounts on this bill are locked</p>
+              <p className="mt-1">
+                {formatMoney(bill.amountPaid, bill.currency)} has been paid and verified, so the fees, discount and hours can&apos;t change. You can still change the due date and notes.
+                To change the amounts, ask Finance to reverse the payment first. For extra classes, make a new bill.
+              </p>
+            </div>
+            <Field label="Due date">
+              <input type="date" className={inputClass} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            </Field>
+          </>
+        ) : (
+        <>
         <div className="grid grid-cols-2 gap-4">
           <Field label="Due date">
             <input type="date" className={inputClass} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
@@ -326,6 +357,8 @@ function EditDialog({ bill, onClose }: { bill: BillDetail; onClose: () => void }
         <Field label="Hours purchased" hint={bill.billType === 'RECURRING_TUITION' ? undefined : 'Optional for a new sale.'}>
           <input className={inputClass} inputMode="decimal" value={hours} onChange={(e) => setHours(e.target.value)} />
         </Field>
+        </>
+        )}
         <Field label="Notes" hint="Optional. Clear the box to remove them.">
           <textarea className={`${inputClass} h-auto min-h-[80px] py-2`} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </Field>
@@ -340,6 +373,11 @@ function EditDialog({ bill, onClose }: { bill: BillDetail; onClose: () => void }
       </form>
     </Modal>
   );
+}
+
+/** True once any payment on the bill is verified: from then on what it charges cannot change (the API refuses it too). */
+export function billAmountsLocked(bill: Pick<BillDetail, 'amountPaid'>): boolean {
+  return Number(bill.amountPaid) > 0;
 }
 
 /** Bank or cash: a required two-way choice, as large buttons that say what they are (not colour alone). */

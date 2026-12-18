@@ -17,6 +17,12 @@ import { quotationPrice } from '../../mentoring/student-payment';
 export const ACADEMICS_REGISTRATION_FEE_MESSAGE =
   'Bills from the Mentoring team (Academics) cannot include a registration fee. Sales collects it once with the first payment.';
 
+/** Once a payment on a bill is verified, the parent holds a receipt for it, so what the bill charges is locked.
+ *  Only the due date and notes can change. To change the amounts, Finance reverses the payment first;
+ *  extra classes go on a new bill (owner decision 2026-12-18). */
+export const PAID_BILL_LOCKED_MESSAGE =
+  'This bill has a verified payment, so its fees, discount, hours, month and product are locked. Only the due date and notes can change. To change the amounts, Finance has to reverse the payment first. For extra classes, make a new bill.';
+
 export function assertNoRegistrationFeeFromAcademics(department: BillSourceDepartment | null | undefined, lines: Array<{ type: string }>) {
   if (department === BillSourceDepartment.ACADEMICS && lines.some((l) => l.type === 'REGISTRATION_FEE')) {
     throw new BadRequestException(ACADEMICS_REGISTRATION_FEE_MESSAGE);
@@ -263,13 +269,26 @@ export class BillService {
       if (dto.lineItems) assertNoRegistrationFeeFromAcademics(bill.sourceDepartment, dto.lineItems);
       const discountText = dto.discountAmount ?? bill.discountAmount.toFixed(2);
       const { subtotal, discount, total } = this.figures(lineItems, discountText);
+
+      const billingMonth = dto.billingMonth ? firstOfMonth(dto.billingMonth) : bill.billingMonth;
+      if (bill.amountPaid.gt(0)) {
+        const charges = (lines: typeof lineItems, d: Prisma.Decimal, month: Date | null, product: string | null, hours: Prisma.Decimal | null) =>
+          JSON.stringify([
+            this.lineItemRows(lines).map((l) => [l.type, l.description, l.quantity, new Prisma.Decimal(l.unitAmount).toFixed(2)]),
+            d.toFixed(2),
+            day(month),
+            (product ?? '').trim(),
+            hours?.toFixed(2) ?? null,
+          ]);
+        const was = charges(bill.lineItems.map((l) => ({ type: l.type, description: l.description, quantity: l.quantity, unitAmount: l.unitAmount.toFixed(2) })), bill.discountAmount, bill.billingMonth, bill.productName, bill.hoursPurchased);
+        const now = charges(lineItems, discount, billingMonth, dto.productName ?? bill.productName, dto.hoursPurchased ? new Prisma.Decimal(dto.hoursPurchased) : bill.hoursPurchased);
+        if (was !== now) throw new BadRequestException(PAID_BILL_LOCKED_MESSAGE);
+      }
       if (total.lt(bill.amountPaid)) {
         throw new BadRequestException(
           `This bill already has ${bill.amountPaid.toFixed(2)} paid. It cannot be lowered below that; reverse a payment first.`,
         );
       }
-
-      const billingMonth = dto.billingMonth ? firstOfMonth(dto.billingMonth) : bill.billingMonth;
       if (bill.billType === BillType.RECURRING_TUITION && billingMonth) {
         const clash = await tx.invoice.findFirst({
           where: {
