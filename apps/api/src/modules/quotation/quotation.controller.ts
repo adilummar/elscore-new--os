@@ -4,7 +4,8 @@ import { QuotationService } from './quotation.service';
 import { PdfService } from './pdf.service';
 import { RequirePermissions } from '../../common/rbac/require-permissions.decorator';
 import { CurrentUser } from '../../common/auth/decorators/current-user.decorator';
-import { AcceptQuotationDto, FinanceQuotationListQueryDto, GenerateQuotationDto, SendQuotationToFinanceDto } from './dto/quotation.dto';
+import { SendQuotationPaymentDto } from '../finance/income/dto/income.dto';
+import { FinanceQuotationListQueryDto, GenerateQuotationDto, WithdrawQuotationDto } from './dto/quotation.dto';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuthorizationService } from '../../common/rbac/authorization.service';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
@@ -21,14 +22,8 @@ export class QuotationController {
   @Get('finance')
   @RequirePermissions('quotation.finance.read')
   listForFinance(@Query() query: FinanceQuotationListQueryDto) {
-    const state = query.state === 'accepted' || query.state === 'all' ? query.state : 'waiting';
+    const state = query.state && ['returned', 'accepted', 'all'].includes(query.state) ? query.state : 'waiting';
     return this.quotationService.listForFinance(state);
-  }
-
-  @Post(':id/finance-accept')
-  @RequirePermissions('quotation.finance.accept')
-  acceptByFinance(@Param('id') id: string, @Body() dto: AcceptQuotationDto, @CurrentUser() user: any) {
-    return this.quotationService.acceptByFinance(id, dto, user);
   }
 
   @Get('student/:studentId/builder')
@@ -57,8 +52,14 @@ export class QuotationController {
 
   @Post(':id/send-to-finance')
   @RequirePermissions('quotation.create')
-  sendToFinance(@Param('id') id: string, @Body() dto: SendQuotationToFinanceDto, @CurrentUser() user: any) {
+  sendToFinance(@Param('id') id: string, @Body() dto: SendQuotationPaymentDto, @CurrentUser() user: any) {
     return this.quotationService.sendToFinance(id, dto, user);
+  }
+
+  @Post(':id/withdraw')
+  @RequirePermissions('quotation.create')
+  withdraw(@Param('id') id: string, @Body() dto: WithdrawQuotationDto, @CurrentUser() user: any) {
+    return this.quotationService.withdraw(id, dto.reason, user);
   }
 
   @Get(':id/pdf')

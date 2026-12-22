@@ -10,6 +10,7 @@ import { businessToday } from '../business-day';
 
 import { BillLineItemDto, CancelBillDto, CreateBillDto, ListBillsQueryDto, UpdateBillDto } from './dto/income.dto';
 import { firstOfMonth, lockBill, paymentStatusOf, recomputeBill } from './income.util';
+import { releaseQuotation } from './quotation-flow.util';
 import { quotationPrice } from '../../mentoring/student-payment';
 
 /** Sales collects the registration fee once, with the first payment. Bills from the Mentoring team (Academics)
@@ -48,6 +49,7 @@ const BILL_INCLUDE = {
   lineItems: true,
   student: { select: { id: true, businessId: true, firstName: true, lastName: true, leadId: true } },
   creator: { select: { id: true, email: true } },
+  quotation: { select: { id: true, quotationNumber: true } },
 } satisfies Prisma.InvoiceInclude;
 
 type BillRow = Prisma.InvoiceGetPayload<{ include: typeof BILL_INCLUDE }>;
@@ -81,6 +83,24 @@ export class BillService {
     );
   }
 
+  /**
+   * Whoever collects a quotation's bill now can open it, even when someone before them made it: the lead's
+   * counsellor for the first sale, the student's Mentor after that.
+   */
+  private collects(a: BillAccess): Prisma.InvoiceWhereInput {
+    return {
+      quotationId: { not: null },
+      OR: [
+        { sourceDepartment: BillSourceDepartment.SALES, student: { lead: { assignedToUserId: a.userId } } },
+        { sourceDepartment: BillSourceDepartment.ACADEMICS, student: { mentoringActivation: { currentMentorUserId: a.userId, status: { not: 'CANCELLED' } } } },
+      ],
+    };
+  }
+
+  async canOpen(bill: { id: string; createdBy: string; sourceDepartment: BillSourceDepartment | null }, a: BillAccess): Promise<boolean> {
+    return this.canSee(bill, a) || (await this.prisma.invoice.count({ where: { id: bill.id, ...this.collects(a) } })) > 0;
+  }
+
   /** Heads and Finance bill any student; a counsellor bills students of their own leads, and a Mentor the
    *  students assigned to them (owner decision 2026-12-15). */
   private studentScope(a: BillAccess): Prisma.StudentWhereInput {
@@ -112,9 +132,9 @@ export class BillService {
   }
 
   /**
-   * The monthly price for a student per the latest quotation sent to Finance (offers included, no registration
-   * fee), so the Mentoring team bills from it from the second payment on. Students whose quotations predate
-   * Send to Finance fall back to their latest generated one.
+   * The monthly price for a student per the latest quotation Finance accepted (offers included, no registration
+   * fee), so the Mentoring team bills from it from the second payment on. Students with no accepted quotation
+   * fall back to their latest generated one.
    */
   async quotationPriceFor(studentId: string, userId: string) {
     const access = await this.accessFor(userId);
@@ -123,7 +143,7 @@ export class BillService {
     if (!student) throw new NotFoundException('Student not found');
     const include = { lineItems: true } as const;
     const quotation =
-      (await this.prisma.quotation.findFirst({ where: { studentId, status: 'GENERATED', sentToFinanceAt: { not: null } }, orderBy: { sentToFinanceAt: 'desc' }, include })) ??
+      (await this.prisma.quotation.findFirst({ where: { studentId, status: 'GENERATED', financeAcceptedAt: { not: null } }, orderBy: { financeAcceptedAt: 'desc' }, include })) ??
       (await this.prisma.quotation.findFirst({ where: { studentId, status: 'GENERATED' }, orderBy: { createdAt: 'desc' }, include }));
     return quotationPrice(quotation);
   }
@@ -381,6 +401,8 @@ export class BillService {
         where: { id },
         data: { status: InvoiceStatus.VOIDED, voidedAt: new Date(), cancelReason: dto.reason, revision: { increment: 1 } },
       });
+      // The quotation it came from can be sent again.
+      if (bill.quotationId) await releaseQuotation(tx, bill.quotationId, 'REJECTED', `Bill cancelled: ${dto.reason}`);
       await this.audit.recordInTx(tx, {
         entityType: 'BILL',
         entityId: id,
@@ -461,7 +483,7 @@ export class BillService {
   scopeOf(access: BillAccess): Prisma.InvoiceWhereInput {
     return access.readAll
       ? {}
-      : { OR: [{ createdBy: access.userId }, ...(access.readDepartments.length ? [{ sourceDepartment: { in: access.readDepartments } }] : [])] };
+      : { OR: [{ createdBy: access.userId }, this.collects(access), ...(access.readDepartments.length ? [{ sourceDepartment: { in: access.readDepartments } }] : [])] };
   }
 
   /** Choices for the bill and payment filters, limited to the bills this person may see. */
@@ -508,7 +530,7 @@ export class BillService {
         paymentSubmissions: { orderBy: { submittedAt: 'desc' } },
       },
     });
-    if (!bill || !this.canSee(bill, access)) throw new NotFoundException('Bill not found');
+    if (!bill || !(await this.canOpen(bill, access))) throw new NotFoundException('Bill not found');
     const [lead, events] = await Promise.all([
       bill.student.leadId ? this.prisma.lead.findUnique({ where: { id: bill.student.leadId }, select: { firstName: true, lastName: true } }) : null,
       // The bill's own events, plus what happened to the payments made against it.
@@ -567,6 +589,7 @@ export class BillService {
       notes: b.notes,
       createdAt: b.createdAt,
       createdBy: b.createdBy,
+      quotation: b.quotation,
       student: { id: b.student.id, businessId: b.student.businessId, name: [b.student.firstName, b.student.lastName].filter(Boolean).join(' ') },
       lineItems: b.lineItems,
     };

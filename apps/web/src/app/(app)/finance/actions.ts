@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 
 import { fetchApi } from '@/lib/api/client';
-import type { BillDetail, StudentOption, Submission } from '@/lib/finance/money-in';
+import type { EnrolmentOutcome, BillDetail, StudentOption, Submission } from '@/lib/finance/money-in';
 import type { QuotationPrice } from '@/app/(app)/mentoring/payment-view';
 import type { Expense, ExpenseDetail } from '@/lib/finance/expenses';
 import type { AdvanceRow, PayrollRunDetail } from '@/lib/finance/payroll';
@@ -131,23 +131,11 @@ export async function quotationPriceAction(studentId: string) {
   return run(() => fetchApi<QuotationPrice | null>(`/finance/students/${encodeURIComponent(studentId)}/quotation-price`));
 }
 
-export type FinanceQuotationState = "waiting" | "accepted" | "all";
+export type FinanceQuotationState = "waiting" | "returned" | "accepted" | "all";
 
 /** Quotations Sales or a Mentor sent to Finance. Finance never sees the others. */
 export async function financeQuotationsAction(state: FinanceQuotationState) {
   return run(() => fetchApi<{ rows: any[]; waiting: number }>(`/quotations/finance?state=${state}`));
-}
-
-/** Finance accepts a sent quotation after checking the payment screenshot. Cannot be undone. */
-export async function acceptQuotationAction(id: string, paymentScreenshotChecked: boolean) {
-  const result = await run(() =>
-    fetchApi<any>(`/quotations/${encodeURIComponent(id)}/finance-accept`, {
-      method: "POST",
-      body: JSON.stringify({ paymentScreenshotChecked }),
-    }),
-  );
-  revalidatePath("/finance/quotations");
-  return result;
 }
 
 export async function searchStudentsAction(q: string) {
@@ -208,7 +196,7 @@ export async function resubmitPaymentAction(
 }
 
 export async function verifyPaymentAction(id: string, input: { accountId: string; confirmBillChange?: boolean; note?: string }) {
-  const result = await run(() => post<{ collection: { id: string; businessId: string }; receipt: { businessId: string } }>(`/finance/submissions/${id}/verify`, input));
+  const result = await run(() => post<{ collection: { id: string; businessId: string }; receipt: { businessId: string }; enrolment: EnrolmentOutcome }>(`/finance/submissions/${id}/verify`, input));
   if (result.ok) refreshMoneyIn();
   return result;
 }

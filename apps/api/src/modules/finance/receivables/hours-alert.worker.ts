@@ -5,6 +5,7 @@ import { Job, Queue } from 'bullmq';
 
 import { BaseJobProcessor } from '../../../common/queue/base-job-processor';
 import { JOBS, QUEUES } from '../../../common/queue/queue.constants';
+import { PaymentAlertsProcessor } from '../income/payment-alerts.processor';
 
 import { HoursAlertProcessor } from './hours-alert.processor';
 
@@ -15,12 +16,17 @@ import { HoursAlertProcessor } from './hours-alert.processor';
 @Processor(QUEUES.FINANCE)
 @Injectable()
 export class FinanceHoursAlertWorker extends BaseJobProcessor {
-  constructor(private readonly hours: HoursAlertProcessor) {
+  constructor(
+    private readonly hours: HoursAlertProcessor,
+    private readonly payments: PaymentAlertsProcessor,
+  ) {
     super(FinanceHoursAlertWorker.name);
   }
 
   protected async processJob(job: Job): Promise<void> {
+    // Each processor ignores jobs that are not its own.
     await this.hours.process(job);
+    await this.payments.process(job);
   }
 }
 
@@ -45,6 +51,16 @@ export class FinanceHoursAlertScheduler implements OnApplicationBootstrap {
       this.logger.log(`Finance hours alerts scheduled daily at 06:00 ${tz}.`);
     } catch (err) {
       this.logger.error(`Could not schedule the Finance hours alerts: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    try {
+      await this.queue.upsertJobScheduler(
+        'finance-payment-alerts',
+        { pattern: '15 * * * *', tz },
+        { name: JOBS.FINANCE_PAYMENT_ALERTS, data: { idempotencyKey: 'finance-payment-alerts' }, opts: { attempts: 3, backoff: { type: 'fixed', delay: 60_000 } } },
+      );
+      this.logger.log('Finance payment reminders scheduled hourly.');
+    } catch (err) {
+      this.logger.error(`Could not schedule the Finance payment reminders: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 }

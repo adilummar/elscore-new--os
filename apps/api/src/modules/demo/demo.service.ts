@@ -1,6 +1,6 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import { BUSINESS_TIMEZONE, formatDualDateTime, formatDualTime } from '../../common/time/business-time';
-import { Injectable, ForbiddenException, BadRequestException, ConflictException, NotFoundException, Logger } from '@nestjs/common';
+import { Injectable, ForbiddenException, BadRequestException, ConflictException, NotFoundException, Logger, Optional } from '@nestjs/common';
 import {
   DemoStatus,
   DemoBookingStatus,
@@ -25,6 +25,7 @@ import { DEMO_LEAD_WORK_PERMISSION } from '../../common/lead-access/demo-lead-ac
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 import { QUEUES } from '../../common/queue/queue.constants';
 import { RbacService } from '../../common/rbac/rbac.service';
+import { PaymentAlertsService } from '../finance/income/payment-alerts.service';
 import { DEMO_BACKFILL_NAMESPACE } from './backfill/demo-backfill.service';
 import { DemoMultiSessionService } from './demo-multisession.service';
 
@@ -71,6 +72,7 @@ export class DemoService {
     private readonly rbac: RbacService,
     @InjectQueue(QUEUES.NOTIFICATIONS) private readonly notificationsQueue: Queue,
     private readonly multiSessionService: DemoMultiSessionService = new DemoMultiSessionService(prisma),
+    @Optional() private readonly paymentAlerts?: PaymentAlertsService,
   ) {}
 
   private async checkOverlap(tx: any, studentId: string, tutorId: string | null, start: Date, end: Date, excludeDemoId?: string, excludeBookingId?: string) {
@@ -1906,6 +1908,13 @@ export class DemoService {
   }
 
   async completeDemo(id: string, dto: CompleteDemoDto, user: ValidatedUser) {
+    const updated = await this.completeDemoInTx(id, dto, user);
+    // A family that paid before the demo is enrolled as soon as the demo is completed (owner decision 2026-12-22).
+    if (updated?.studentId) await this.paymentAlerts?.demoCompleted(updated.studentId, user.id);
+    return updated;
+  }
+
+  private async completeDemoInTx(id: string, dto: CompleteDemoDto, user: ValidatedUser) {
     const actor = await this.getDemoActorContext(user.id);
 
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {

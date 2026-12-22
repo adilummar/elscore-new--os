@@ -1,33 +1,34 @@
 "use client";
 
 import * as React from 'react';
-import { BadgeCheck, CheckCircle2, Download } from 'lucide-react';
+import Link from 'next/link';
+import { Download } from 'lucide-react';
 
 import { Button } from '@/components/ui/Button';
-import { Modal } from '@/components/ui/Modal';
-import { amountDueLabel, canFinanceAccept, senderName } from '@/lib/leads/quotation-rules';
+import { QuotationStateChip } from '@/components/quotations/QuotationStateChip';
+import { amountDueLabel, quotationState, senderName } from '@/lib/leads/quotation-rules';
 import { fmtDate } from '@/lib/time';
 import { cn } from '@/lib/utils';
 
-import { acceptQuotationAction, financeQuotationsAction, type FinanceQuotationState } from '../actions';
+import { financeQuotationsAction, type FinanceQuotationState } from '../actions';
 
 const money = (currency: string, value: unknown) =>
   `${currency} ${Number(value ?? 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
 const personName = (p: any) => [p?.firstName, p?.lastName].filter(Boolean).join(' ').trim();
 
 const TABS: Array<{ key: FinanceQuotationState; label: string }> = [
-  { key: 'waiting', label: 'Waiting to accept' },
+  { key: 'waiting', label: 'With Finance' },
+  { key: 'returned', label: 'Returned' },
   { key: 'accepted', label: 'Accepted' },
   { key: 'all', label: 'All sent' },
 ];
 
-/** Finance's list of sent quotations, with Accept after the payment screenshot is checked. */
-export function FinanceQuotations({ canAccept }: { canAccept: boolean }) {
+/** Finance's view of sent quotations. Read only: verifying the payment is what accepts one. */
+export function FinanceQuotations({ canVerify }: { canVerify: boolean }) {
   const [state, setState] = React.useState<FinanceQuotationState>('waiting');
   const [rows, setRows] = React.useState<any[] | null>(null);
   const [waiting, setWaiting] = React.useState(0);
   const [error, setError] = React.useState<string | null>(null);
-  const [accepting, setAccepting] = React.useState<any>(null);
 
   const load = React.useCallback(async (s: FinanceQuotationState) => {
     setRows(null);
@@ -79,7 +80,7 @@ export function FinanceQuotations({ canAccept }: { canAccept: boolean }) {
           </div>
         ) : rows.length === 0 ? (
           <p className="px-4 py-10 text-center text-sm text-slate-600">
-            {state === 'waiting' ? 'Nothing is waiting. Every sent quotation has been accepted.' : 'No quotations here yet.'}
+            {state === 'waiting' ? 'Nothing is waiting to be checked.' : 'No quotations here yet.'}
           </p>
         ) : (
           <ul className="divide-y divide-slate-100" aria-label="Quotations sent to Finance">
@@ -110,30 +111,23 @@ export function FinanceQuotations({ canAccept }: { canAccept: boolean }) {
                     </p>
                   </div>
                   <div className="min-w-0 text-xs text-slate-600">
-                    <p className="truncate">Sent {fmtDate(q.sentToFinanceAt)} by {senderName(q.sentToFinanceBy)}</p>
-                    {q.paymentScreenshotShared && (
-                      <p className="mt-0.5 inline-flex items-center gap-1 text-slate-700">
-                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" /> Payment screenshot shared
-                      </p>
-                    )}
-                    {q.financeAcceptedAt ? (
-                      <p className="mt-1">
-                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-medium text-emerald-800">
-                          <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" /> Accepted
-                        </span>
-                        <span className="ml-1">{fmtDate(q.financeAcceptedAt)} by {senderName(q.financeAcceptedBy)}</span>
-                      </p>
-                    ) : (
-                      <p className="mt-1">
-                        <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 font-medium text-amber-800">Waiting to accept</span>
-                      </p>
-                    )}
+                    <p className="break-words">Sent {fmtDate(q.sentToFinanceAt)} by {senderName(q.sentToFinanceBy)}</p>
+                    <p className="mt-1">
+                      <QuotationStateChip state={quotationState(q)} />
+                      {q.financeAcceptedAt && <span className="ml-1">{fmtDate(q.financeAcceptedAt)} by {senderName(q.financeAcceptedBy)}</span>}
+                    </p>
+                    {quotationState(q) === 'RETURNED' && q.financeDecisionReason && <p className="mt-1 text-slate-700">{q.financeDecisionReason}</p>}
                   </div>
                   <div className="flex flex-wrap items-center gap-2 md:justify-end">
-                    {canFinanceAccept(q, canAccept) && (
-                      <Button size="sm" className="gap-1.5" onClick={() => setAccepting(q)}>
-                        <BadgeCheck className="h-4 w-4" aria-hidden="true" /> Accept
-                      </Button>
+                    {quotationState(q) === 'WAITING' && canVerify && (
+                      <Link href="/finance/money-in/verify" className="inline-flex h-9 items-center rounded-md bg-brand-600 px-3 text-sm font-medium text-white hover:bg-brand-700">
+                        Check payment
+                      </Link>
+                    )}
+                    {q.invoices?.[0] && (
+                      <Link href={`/finance/money-in/bills/${q.invoices[0].id}`} className="text-sm font-medium text-brand-700 hover:underline">
+                        {q.invoices[0].businessId}
+                      </Link>
                     )}
                     <Button
                       size="sm"
@@ -152,85 +146,6 @@ export function FinanceQuotations({ canAccept }: { canAccept: boolean }) {
         )}
       </div>
 
-      {accepting && (
-        <AcceptDialog
-          quotation={accepting}
-          onClose={() => setAccepting(null)}
-          onAccepted={() => {
-            setAccepting(null);
-            load(state);
-          }}
-        />
-      )}
     </div>
-  );
-}
-
-function AcceptDialog({ quotation, onClose, onAccepted }: { quotation: any; onClose: () => void; onAccepted: () => void }) {
-  const [checked, setChecked] = React.useState(false);
-  const [loading, setLoading] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-  const hasOffer = quotation.offerMonthlyTotal != null;
-
-  const accept = async () => {
-    if (!checked || loading) return;
-    setLoading(true);
-    setError(null);
-    const res = await acceptQuotationAction(quotation.id, true);
-    setLoading(false);
-    if (!res.ok) {
-      setError(res.error);
-      return;
-    }
-    onAccepted();
-  };
-
-  return (
-    <Modal isOpen onClose={loading ? () => undefined : onClose} size="md">
-      <h2 className="text-lg font-bold text-slate-900">Accept {quotation.quotationNumber}</h2>
-      <p className="mt-1 text-sm text-slate-600">Check the payment screenshot against this quotation before you accept it.</p>
-
-      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
-        <div>
-          <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">Student</dt>
-          <dd className="mt-0.5 font-medium text-slate-900">{personName(quotation.student) || quotation.studentName}</dd>
-        </div>
-        <div>
-          <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{amountDueLabel(quotation.registrationFee)}</dt>
-          <dd className="mt-0.5 font-semibold tabular-nums text-slate-900">{money(quotation.currency, quotation.totalAmountDue)}</dd>
-        </div>
-        <div className="col-span-2">
-          <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">Monthly fee</dt>
-          <dd className="mt-0.5 tabular-nums text-slate-900">
-            {money(quotation.currency, hasOffer ? quotation.offerMonthlyTotal : quotation.normalMonthlyTotal)}
-            {hasOffer && <s className="ml-2 text-slate-500">{money(quotation.currency, quotation.normalMonthlyTotal)}</s>}
-          </dd>
-        </div>
-      </dl>
-
-      <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 hover:bg-slate-50">
-        <input
-          type="checkbox"
-          className="mt-0.5 h-5 w-5 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
-          checked={checked}
-          onChange={(e) => setChecked(e.target.checked)}
-        />
-        <span className="text-sm">
-          <span className="font-medium text-slate-900">I checked the payment screenshot</span>
-          <span className="block text-slate-600">The amount paid matches this quotation.</span>
-        </span>
-      </label>
-
-      <p className="mt-3 text-xs text-slate-500">Accepting cannot be undone.</p>
-      {error && <p role="alert" className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
-
-      <div className="mt-5 flex justify-end gap-2">
-        <Button variant="outline" onClick={onClose} disabled={loading}>Cancel</Button>
-        <Button onClick={accept} disabled={!checked || loading} aria-busy={loading} className="gap-1.5">
-          <BadgeCheck className="h-4 w-4" aria-hidden="true" />
-          {loading ? 'Accepting…' : 'Accept quotation'}
-        </Button>
-      </div>
-    </Modal>
   );
 }

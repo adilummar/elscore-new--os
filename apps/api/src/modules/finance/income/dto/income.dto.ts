@@ -103,6 +103,20 @@ export class SubmitPaymentDto {
   @IsString() @IsNotEmpty() @MaxLength(120) idempotencyKey: string;
 }
 
+/** Sending a quotation to Finance: what the parent paid for it. The bill's amounts come from the quotation. */
+export class SendQuotationPaymentDto {
+  @ApiProperty({ example: '600.00', description: 'What the parent paid. More than the quotation is allowed: the extra is noted for Finance.' })
+  @Matches(MONEY, { message: 'amountReceived must be an amount with at most 2 decimals' }) amountReceived: string;
+  @ApiProperty({ example: '2026-12-22' }) @IsDateString() paymentDate: string;
+  @ApiProperty({ enum: PAYMENT_METHODS }) @IsIn(PAYMENT_METHODS, { message: `paymentMethod ${PAYMENT_METHOD_MESSAGE}` }) paymentMethod: string;
+  @ApiProperty({ enum: FinanceAccountType }) @IsEnum(FinanceAccountType, { message: 'receivedInto must be BANK or CASH' }) receivedInto: FinanceAccountType;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) transactionReference?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) evidenceUrl?: string;
+  @ApiPropertyOptional({ description: 'Required when the parent paid only part: when the rest is due' }) @IsOptional() @IsDateString() restDueDate?: string;
+  @ApiPropertyOptional({ example: '2027-01', description: 'After enrolment: the month this payment covers. Leave out for the current month.' })
+  @IsOptional() @Matches(/^\d{4}-(0[1-9]|1[0-2])$/, { message: 'billingMonth must look like 2027-01' }) billingMonth?: string;
+}
+
 export class ResubmitPaymentDto {
   @ApiProperty() @Matches(MONEY, { message: 'amountReceived must be an amount with at most 2 decimals' }) amountReceived: string;
   @ApiProperty() @IsDateString() paymentDate: string;

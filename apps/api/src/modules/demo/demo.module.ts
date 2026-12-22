@@ -2,6 +2,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 
 import { QUEUES } from '../../common/queue/queue.constants';
+import { FinanceModule } from '../finance/finance.module';
 
 import { DemoBackfillService } from './backfill/demo-backfill.service';
 import { DemoController } from './demo.controller';
@@ -12,6 +13,7 @@ import { DemoService } from './demo.service';
 
 @Module({
   imports: [
+    FinanceModule,
     BullModule.registerQueue({
       name: QUEUES.NOTIFICATIONS,
     }),

@@ -52,6 +52,7 @@ export default async function BillPage({ params }: { params: { id: string } }) {
               {bill.parentName && ` · Parent: ${bill.parentName}`}
             </p>
             <p className="text-sm text-slate-500">
+              {bill.quotation && `${bill.quotation.quotationNumber} · `}
               {bill.productName}
               {bill.billType && ` · ${BILL_TYPE_LABELS[bill.billType]}`}
               {bill.billingMonth && ` · ${formatMonth(bill.billingMonth)}`}
@@ -161,6 +162,7 @@ export default async function BillPage({ params }: { params: { id: string } }) {
                     </>
                   )}
                 </p>
+                {s.extraReceived && <p className="mt-1 text-sm text-slate-700">The parent paid {formatMoney(s.extraReceived, s.currency)} more than the bill.</p>}
                 {s.verificationNote && <p className="mt-1 text-sm text-slate-700">Finance: {s.verificationNote}</p>}
                 {s.verification === 'RETURNED' && bill.paymentStatus !== 'CANCELLED' && (
                   <div className="mt-2">

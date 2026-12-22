@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
-import { EnrollmentState, LeadStatus, Prisma } from '@prisma/client';
+import { DemoStatus, EnrollmentState, LeadStatus, Prisma } from '@prisma/client';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
@@ -51,10 +51,21 @@ interface MissingField {
   reason: 'NOT_COLLECTED_IN_SALES' | 'NOT_PROVIDED';
 }
 
+/** Enrolled means paid (owner decision 2026-12-22). */
+export const NOT_PAID_MESSAGE =
+  'A lead can be enrolled only after Finance has verified a payment. Send the agreed quotation to Finance with the payment details; the student is enrolled automatically when it is verified.';
+
+export interface EnrolResult {
+  state: 'ENROLLED' | 'NOTHING_TO_DO' | 'NO_DEMO' | 'NO_SUBJECTS';
+  studentIds: string[];
+}
+
 export interface HandoverResult {
   created: Array<{ studentId: string; handoverId: string; activationId: string }>;
   alreadyHandedOver: string[];
   skippedWithoutRequirements: string[];
+  /** Brothers and sisters whose own payment is not verified yet stay with Sales. */
+  skippedUnpaid: string[];
 }
 
 function text(value: string | null | undefined): string | null {
@@ -88,8 +99,72 @@ export class MentoringHandoverService {
   }
 
   /**
+   * Students of this lead whose payment Finance has verified. Money given back in full does not count.
+   * A quotation accepted before payments were linked to quotations counts as paid: it has no bill to look at.
+   */
+  async paidStudentIds(client: Pick<PrismaTxClient, 'invoice' | 'quotation'>, leadId: string): Promise<Set<string>> {
+    const [bills, accepted] = await Promise.all([
+      client.invoice.findMany({
+        where: { student: { leadId }, status: { not: 'VOIDED' } },
+        select: {
+          studentId: true,
+          collections: { where: { status: 'POSTED' }, select: { amount: true, refunds: { where: { status: 'APPROVED' }, select: { amount: true } } } },
+          payments: { where: { status: 'SUCCESS' }, select: { amount: true, refunds: { where: { status: 'EXECUTED' }, select: { amount: true } } } },
+        },
+      }),
+      client.quotation.findMany({ where: { leadId, financeAcceptedAt: { not: null }, invoices: { none: {} } }, select: { studentId: true } }),
+    ]);
+    const kept = new Map<string, Prisma.Decimal>();
+    for (const b of bills) {
+      for (const p of [...b.collections, ...b.payments]) {
+        const net = p.refunds.reduce((left, r) => left.sub(r.amount), new Prisma.Decimal(p.amount));
+        kept.set(b.studentId, (kept.get(b.studentId) ?? new Prisma.Decimal(0)).add(net));
+      }
+    }
+    return new Set([...[...kept].filter(([, net]) => net.gt(0)).map(([id]) => id), ...accepted.map((q) => q.studentId)]);
+  }
+
+  /**
+   * Enrols a lead by itself once a payment is verified and the family has a completed demo, and hands the
+   * paid students to Mentoring. Safe to call again: it does nothing when there is nothing new.
+   */
+  async enrolPaidLead(leadId: string, actorUserId: string, reason: string): Promise<EnrolResult> {
+    return this.prisma.$transaction(async (tx: PrismaTxClient): Promise<EnrolResult> => {
+      await tx.$executeRaw`SELECT 1 FROM leads WHERE id = ${leadId} FOR UPDATE`;
+      const paid = await this.paidStudentIds(tx, leadId);
+      const waiting = await tx.student.findMany({
+        where: { leadId, id: { in: [...paid] }, enrollmentHandover: null },
+        select: { id: true, _count: { select: { requirements: true } } },
+      });
+      if (waiting.length === 0) return { state: 'NOTHING_TO_DO', studentIds: [] };
+      if (waiting.every((s) => s._count.requirements === 0)) return { state: 'NO_SUBJECTS', studentIds: [] };
+      const demos = await tx.demo.count({ where: { student: { leadId }, status: DemoStatus.COMPLETED } });
+      if (demos === 0) return { state: 'NO_DEMO', studentIds: [] };
+
+      if (!(await this.hasBeenEnrolled(tx, leadId))) {
+        const lead = await tx.lead.findUniqueOrThrow({ where: { id: leadId }, select: { status: true } });
+        await tx.lead.update({ where: { id: leadId }, data: { status: LeadStatus.ENROLLED } });
+        await tx.leadStatusHistory.create({
+          data: { leadId, oldStatus: lead.status, newStatus: LeadStatus.ENROLLED, reason, changedByUserId: actorUserId },
+        });
+        await this.audit.recordInTx(tx, {
+          entityType: 'Lead',
+          entityId: leadId,
+          action: 'STATUS_CHANGE',
+          actorUserId,
+          reason,
+          oldValue: { status: lead.status },
+          newValue: { status: LeadStatus.ENROLLED },
+        });
+      }
+      const result = await this.ensureHandoverInTx(tx, leadId, actorUserId, { strict: false });
+      return { state: result.created.length > 0 ? 'ENROLLED' : 'NOTHING_TO_DO', studentIds: result.created.map((c) => c.studentId) };
+    });
+  }
+
+  /**
    * Idempotent: creates the handover, activation and Stage 1 for every student of the lead that
-   * has at least one requirement and no handover yet. Safe to call repeatedly and concurrently.
+   * has a verified payment, at least one requirement and no handover yet. Safe to call repeatedly and concurrently.
    * Runs inside the caller's transaction so the lead status and the handover commit together.
    */
   async ensureHandoverInTx(
@@ -125,7 +200,8 @@ export class MentoringHandoverService {
     });
     if (!lead) throw new BadRequestException('Lead not found');
 
-    const result: HandoverResult = { created: [], alreadyHandedOver: [], skippedWithoutRequirements: [] };
+    const result: HandoverResult = { created: [], alreadyHandedOver: [], skippedWithoutRequirements: [], skippedUnpaid: [] };
+    const paid = await this.paidStudentIds(tx, leadId);
 
     const eligible = lead.students.filter((s) => s.requirements.length > 0);
     const hasAnyHandover = lead.students.some((s) => s.enrollmentHandover);
@@ -135,9 +211,15 @@ export class MentoringHandoverService {
       );
     }
 
+    if (strict && !hasAnyHandover && !eligible.some((s) => paid.has(s.id))) throw new BadRequestException(NOT_PAID_MESSAGE);
+
     for (const student of lead.students) {
       if (student.enrollmentHandover) {
         result.alreadyHandedOver.push(student.id);
+        continue;
+      }
+      if (!paid.has(student.id)) {
+        result.skippedUnpaid.push(student.id);
         continue;
       }
       if (student.requirements.length === 0) {

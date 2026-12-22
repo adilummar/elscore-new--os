@@ -1,4 +1,4 @@
-import { canGenerateQuotation, canSendToFinance, senderName, canFinanceAccept, amountDueLabel } from './quotation-rules';
+import { canGenerateQuotation, canSendToFinance, senderName, quotationState, amountDueLabel } from './quotation-rules';
 
 describe('canGenerateQuotation', () => {
   it('allows Demo Completed, Negotiation and Enrolled', () => {
@@ -24,6 +24,15 @@ describe('canSendToFinance', () => {
     expect(canSendToFinance({ sentToFinanceAt: null }, false)).toBe(false);
     expect(canSendToFinance(null, true)).toBe(false);
   });
+
+  it('before enrolment only one quotation per student is with Finance or accepted; a Mentor sends one per payment', () => {
+    const fresh = { id: 'b', sentToFinanceAt: null };
+    const sent = { id: 'a', sentToFinanceAt: '2026-12-14T08:00:00.000Z' };
+    expect(canSendToFinance(fresh, true, [sent, fresh])).toBe(false);
+    expect(canSendToFinance(fresh, true, [fresh])).toBe(true);
+    expect(canSendToFinance(fresh, true, [sent, fresh], true)).toBe(true);
+    expect(canSendToFinance({ ...fresh, registrationFee: '200' }, true, [sent], true)).toBe(false);
+  });
 });
 
 describe('senderName', () => {
@@ -34,12 +43,15 @@ describe('senderName', () => {
   });
 });
 
-describe("Finance accept (owner decision 2026-12-15)", () => {
-  it("only sent, not yet accepted quotations, and only with the permission", () => {
-    expect(canFinanceAccept({ sentToFinanceAt: "2026-12-14", financeAcceptedAt: null }, true)).toBe(true);
-    expect(canFinanceAccept({ sentToFinanceAt: null }, true)).toBe(false);
-    expect(canFinanceAccept({ sentToFinanceAt: "2026-12-14", financeAcceptedAt: "2026-12-15" }, true)).toBe(false);
-    expect(canFinanceAccept({ sentToFinanceAt: "2026-12-14" }, false)).toBe(false);
+describe("quotation state (owner decision 2026-12-22)", () => {
+  it("follows the payment that was sent with it", () => {
+    const sentToFinanceAt = "2026-12-22";
+    expect(quotationState({})).toBe("NOT_SENT");
+    expect(quotationState({ sentToFinanceAt })).toBe("WAITING");
+    expect(quotationState({ sentToFinanceAt, financeDecision: "RETURNED" })).toBe("RETURNED");
+    expect(quotationState({ sentToFinanceAt, financeAcceptedAt: "2026-12-23" })).toBe("ACCEPTED");
+    expect(quotationState({ sentToFinanceAt: null, financeDecision: "REJECTED" })).toBe("REJECTED");
+    expect(quotationState({ sentToFinanceAt: null, financeDecision: "RESEND" })).toBe("RESEND");
   });
 
   it("names the amount by whether it carries the registration fee", () => {

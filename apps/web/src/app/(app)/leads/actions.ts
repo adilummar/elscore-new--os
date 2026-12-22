@@ -303,14 +303,40 @@ export async function getStudentQuotationsAction(studentId: string) {
   return fetchApi<any[]>(`/quotations/student/${studentId}`);
 }
 
-/** Send one quotation to Finance. Sales must confirm the payment screenshot was shared. Cannot be undone. */
-export async function sendQuotationToFinanceAction(quotationId: string, paymentScreenshotShared: boolean, leadId: string) {
-  const result = await fetchApi<any>(`/quotations/${quotationId}/send-to-finance`, {
-    method: 'POST',
-    body: JSON.stringify({ paymentScreenshotShared }),
-  });
-  revalidatePath(`/leads/${leadId}`);
-  return result;
+export interface QuotationPaymentInput {
+  amountReceived: string;
+  paymentDate: string;
+  paymentMethod: string;
+  receivedInto: 'BANK' | 'CASH';
+  transactionReference?: string;
+  evidenceUrl?: string;
+  /** When the parent paid only part. */
+  restDueDate?: string;
+  /** After enrolment: the month this payment covers. */
+  billingMonth?: string;
+}
+
+/** The parent paid: makes the bill from the quotation and sends the payment to Finance to check. */
+export async function sendQuotationToFinanceAction(quotationId: string, payment: QuotationPaymentInput, leadId: string) {
+  return quotationStep(`/quotations/${quotationId}/send-to-finance`, payment, leadId);
+}
+
+/** Take back a quotation Finance returned, so another one can be sent. */
+export async function withdrawQuotationAction(quotationId: string, reason: string, leadId: string) {
+  return quotationStep(`/quotations/${quotationId}/withdraw`, { reason }, leadId);
+}
+
+// Returns the message instead of throwing: production hides the text of errors thrown by server actions.
+async function quotationStep(path: string, body: unknown, leadId: string): Promise<{ ok: true; data: any } | { ok: false; error: string }> {
+  try {
+    const data = await fetchApi<any>(path, { method: 'POST', body: JSON.stringify(body) });
+    if (leadId) revalidatePath(`/leads/${leadId}`);
+    revalidatePath('/finance/money-in');
+    return { ok: true, data };
+  } catch (e) {
+    if (e instanceof Error && e.message === 'UNAUTHORIZED') throw e;
+    return { ok: false, error: e instanceof Error && e.message ? e.message : 'Something went wrong. Try again.' };
+  }
 }
 
 export async function deleteRequirementAction(id: string, leadId: string) {

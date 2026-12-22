@@ -138,7 +138,7 @@ function ReasonDialog({
 function PayDialog({ bill, submission, onClose }: { bill: BillDetail; submission?: Submission; onClose: () => void }) {
   const router = useRouter();
   // Only the fixed list is accepted now; a payment sent with an older free-text method starts on Other.
-  const [amount, setAmount] = React.useState(submission ? Number(submission.amountReceived).toFixed(2) : bill.outstanding);
+  const [amount, setAmount] = React.useState(submission ? (Number(submission.amountReceived) + Number(submission.extraReceived ?? 0)).toFixed(2) : bill.outstanding);
   const [date, setDate] = React.useState(submission ? submission.paymentDate.slice(0, 10) : todayISO());
   const [method, setMethod] = React.useState(submission ? (METHODS.includes(submission.paymentMethod) ? submission.paymentMethod : 'Other') : METHODS[0]);
   const [into, setInto] = React.useState<ReceivedInto | null>(submission?.receivedInto ?? null);
@@ -155,7 +155,8 @@ function PayDialog({ bill, submission, onClose }: { bill: BillDetail; submission
     const errors: Record<string, string> = {};
     const normalised = normaliseAmount(amount);
     if (!normalised) errors.amount = 'Enter an amount like 600.00';
-    else if (Number(normalised) > Number(bill.outstanding)) errors.amount = `That's more than the ${formatMoney(bill.outstanding, bill.currency)} still owed`;
+    // On a quotation's bill the parent may pay more: the API records the bill amount and notes the extra.
+    else if (!bill.quotation && Number(normalised) > Number(bill.outstanding)) errors.amount = `That's more than the ${formatMoney(bill.outstanding, bill.currency)} still owed`;
     if (!reference.trim() && !proof.trim()) errors.reference = 'Add a transaction reference or a link to the proof';
     if (!into) errors.into = 'Choose bank or cash';
     setFieldErrors(errors);
@@ -195,6 +196,9 @@ function PayDialog({ bill, submission, onClose }: { bill: BillDetail; submission
         <div className="grid grid-cols-2 gap-4">
           <Field label={`Amount received (${bill.currency})`} error={fieldErrors.amount}>
             <input className={inputClass} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
+            {bill.quotation && Number(normaliseAmount(amount) ?? 0) > Number(bill.outstanding) && (
+              <span className="block text-xs text-amber-800">More than is owed. Finance notes the extra {formatMoney((Number(normaliseAmount(amount)) - Number(bill.outstanding)).toFixed(2), bill.currency)}.</span>
+            )}
           </Field>
           <Field label="Paid on">
             <input type="date" className={inputClass} value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} />

@@ -71,7 +71,7 @@ describeDb('Refunds (real database)', () => {
     const ledger = new LedgerService(prisma, ids, audit);
     accounts = new AccountService(prisma, ids, audit, ledger, new ExchangeRateService(prisma, audit));
     bills = new BillService(prisma, ids, audit, rbac);
-    income = new PaymentVerificationService(prisma, ids, audit, ledger, bills);
+    income = new PaymentVerificationService(prisma, ids, audit, ledger, bills, { submitted: jest.fn(), verified: jest.fn().mockResolvedValue({ enrolment: null }), sentBack: jest.fn(), reversed: jest.fn() } as never);
     expenses = new ExpenseService(prisma, ids, audit, ledger, rbac);
     refunds = new RefundsService(prisma, ids, audit, expenses);
 

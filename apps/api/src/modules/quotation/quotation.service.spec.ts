@@ -6,6 +6,7 @@ import { IdGeneratorService } from '../../common/id-generator/id-generator.servi
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuthorizationService } from '../../common/rbac/authorization.service';
 import { MentoringHandoverService } from '../mentoring/mentoring-handover.service';
+import { QuotationPaymentService } from '../finance/income/quotation-payment.service';
 import { PricingService } from '../pricing/pricing.service';
 
 import { QuotationService } from './quotation.service';
@@ -41,6 +42,9 @@ describe('QuotationService', () => {
     isHandedOver: jest.fn().mockResolvedValue(false),
   };
 
+  const mockPayments = { send: jest.fn(), withdraw: jest.fn() };
+  const payment = { amountReceived: '600.00', paymentDate: '2026-12-22', paymentMethod: 'UPI', receivedInto: 'BANK' as const, transactionReference: 'TX-1' };
+
   const mockPricingService = {
     resolveHourlyRate: jest.fn(),
   };
@@ -70,6 +74,7 @@ describe('QuotationService', () => {
         { provide: PricingService, useValue: mockPricingService },
         { provide: AuthorizationService, useValue: mockAuthzService },
         { provide: MentoringHandoverService, useValue: mockHandover },
+        { provide: QuotationPaymentService, useValue: mockPayments },
       ],
     }).compile();
 
@@ -673,34 +678,20 @@ describe('QuotationService', () => {
       expect(mockPrisma.quotation.findMany.mock.calls[0][0].where).toEqual({ studentId: 's1', sentToFinanceAt: { not: null } });
     });
 
-    it('needs the payment screenshot tick', async () => {
-      await expect(service.sendToFinance('q1', { paymentScreenshotShared: false }, testUser('u1'))).rejects.toThrow(
-        /payment screenshot/,
-      );
-      expect(mockPrisma.quotation.updateMany).not.toHaveBeenCalled();
+    it('hands the payment to Finance for the counsellor who owns the lead', async () => {
+      perms(['quotation.create']);
+      mockPrisma.quotation.findUnique.mockResolvedValue({ id: 'q1', studentId: 's1', lead: { assignedToUserId: 'u1' } });
+      await service.sendToFinance('q1', payment, testUser('u1'));
+      expect(mockPayments.send).toHaveBeenCalledWith('q1', payment, 'u1');
     });
 
-    it('marks the quotation as sent, once', async () => {
+    it('another counsellor cannot send or withdraw it', async () => {
       perms(['quotation.create']);
-      mockPrisma.quotation.findUnique
-        .mockResolvedValueOnce({ id: 'q1', quotationNumber: 'QUO-0001', sentToFinanceAt: null, lead: { assignedToUserId: 'u1' } })
-        .mockResolvedValueOnce({ id: 'q1', sentToFinanceAt: new Date() });
-      await service.sendToFinance('q1', { paymentScreenshotShared: true }, testUser('u1'));
-      const call = mockPrisma.quotation.updateMany.mock.calls[0][0];
-      expect(call.where).toEqual({ id: 'q1', sentToFinanceAt: null });
-      expect(call.data).toEqual(expect.objectContaining({ sentToFinanceById: 'u1', paymentScreenshotShared: true }));
-    });
-
-    it('refuses a quotation already sent (cannot be undone or repeated)', async () => {
-      perms(['quotation.create']);
-      mockPrisma.quotation.findUnique.mockResolvedValue({ id: 'q1', sentToFinanceAt: new Date(), lead: { assignedToUserId: 'u1' } });
-      await expect(service.sendToFinance('q1', { paymentScreenshotShared: true }, testUser('u1'))).rejects.toThrow(/already sent/);
-    });
-
-    it('another counsellor cannot send it', async () => {
-      perms(['quotation.create']);
-      mockPrisma.quotation.findUnique.mockResolvedValue({ id: 'q1', sentToFinanceAt: null, lead: { assignedToUserId: 'u1' } });
-      await expect(service.sendToFinance('q1', { paymentScreenshotShared: true }, testUser('u2'))).rejects.toThrow(ForbiddenException);
+      mockPrisma.quotation.findUnique.mockResolvedValue({ id: 'q1', studentId: 's1', lead: { assignedToUserId: 'u1' } });
+      await expect(service.sendToFinance('q1', payment, testUser('u2'))).rejects.toThrow(ForbiddenException);
+      await expect(service.withdraw('q1', 'Other subjects', testUser('u2'))).rejects.toThrow(ForbiddenException);
+      expect(mockPayments.send).not.toHaveBeenCalled();
+      expect(mockPayments.withdraw).not.toHaveBeenCalled();
     });
   });
 
@@ -740,42 +731,17 @@ describe('QuotationService', () => {
     });
   });
 
-  describe("Finance accepts sent quotations (owner decision 2026-12-15)", () => {
-    beforeEach(() => {
-      mockPrisma.quotation.findUnique = jest.fn();
-      mockPrisma.quotation.updateMany = jest.fn().mockResolvedValue({ count: 1 });
+  describe("Finance's list of sent quotations", () => {
+    it.each([
+      [undefined, { sentToFinanceAt: { not: null }, financeAcceptedAt: null, financeDecision: null }],
+      ["returned" as const, { sentToFinanceAt: { not: null }, financeAcceptedAt: null, financeDecision: "RETURNED" }],
+      ["accepted" as const, { sentToFinanceAt: { not: null }, financeAcceptedAt: { not: null } }],
+      ["all" as const, { sentToFinanceAt: { not: null } }],
+    ])("%s shows only quotations that were sent", async (state, where) => {
       mockPrisma.quotation.count = jest.fn().mockResolvedValue(0);
-    });
-
-    it("lists only quotations sent to Finance, waiting ones by default", async () => {
       mockPrisma.quotation.findMany.mockResolvedValue([]);
-      await service.listForFinance();
-      expect(mockPrisma.quotation.findMany.mock.calls[0][0].where).toEqual({ sentToFinanceAt: { not: null }, financeAcceptedAt: null });
-    });
-
-    it("needs the screenshot check", async () => {
-      await expect(service.acceptByFinance("q1", { paymentScreenshotChecked: false }, testUser("fin-1"))).rejects.toThrow(/payment screenshot/);
-      expect(mockPrisma.quotation.updateMany).not.toHaveBeenCalled();
-    });
-
-    it("refuses a quotation that was not sent to Finance", async () => {
-      mockPrisma.quotation.findUnique.mockResolvedValue({ id: "q1", sentToFinanceAt: null });
-      await expect(service.acceptByFinance("q1", { paymentScreenshotChecked: true }, testUser("fin-1"))).rejects.toThrow(/not found/);
-    });
-
-    it("accepts once and records who accepted", async () => {
-      mockPrisma.quotation.findUnique
-        .mockResolvedValueOnce({ id: "q1", quotationNumber: "QUO-0001", sentToFinanceAt: new Date(), financeAcceptedAt: null })
-        .mockResolvedValueOnce({ id: "q1" });
-      await service.acceptByFinance("q1", { paymentScreenshotChecked: true }, testUser("fin-1"));
-      const call = mockPrisma.quotation.updateMany.mock.calls[0][0];
-      expect(call.where).toEqual({ id: "q1", sentToFinanceAt: { not: null }, financeAcceptedAt: null });
-      expect(call.data).toEqual(expect.objectContaining({ financeAcceptedById: "fin-1" }));
-    });
-
-    it("refuses a second accept", async () => {
-      mockPrisma.quotation.findUnique.mockResolvedValue({ id: "q1", sentToFinanceAt: new Date(), financeAcceptedAt: new Date() });
-      await expect(service.acceptByFinance("q1", { paymentScreenshotChecked: true }, testUser("fin-1"))).rejects.toThrow(/already accepted/);
+      await service.listForFinance(state);
+      expect(mockPrisma.quotation.findMany.mock.calls[0][0].where).toEqual(where);
     });
   });
 });

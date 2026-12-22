@@ -51,8 +51,12 @@ function makeLead(students: unknown[]) {
   };
 }
 
-function makeTx(lead: unknown) {
+/** Every student of the lead has an accepted quotation unless `paid` names the ones who do. */
+function makeTx(lead: unknown, paid?: string[]) {
+  const studentIds = paid ?? ((lead as { students?: Array<{ id: string }> } | null)?.students ?? []).map((s) => s.id);
   return {
+    invoice: { findMany: jest.fn().mockResolvedValue([]) },
+    quotation: { findMany: jest.fn().mockResolvedValue(studentIds.map((studentId) => ({ studentId }))) },
     $executeRaw: jest.fn().mockResolvedValue(1),
     lead: { findUnique: jest.fn().mockResolvedValue(lead) },
     enrollmentHandover: { create: jest.fn().mockResolvedValue({ id: 'ho-1' }) },
@@ -77,6 +81,19 @@ describe('MentoringHandoverService', () => {
   });
 
   describe('ensureHandoverInTx', () => {
+    it('refuses to enrol a family before Finance has verified a payment', async () => {
+      const tx = makeTx(makeLead([makeStudent()]), []);
+      await expect(service.ensureHandoverInTx(tx as any, 'lead-1', 'user-1')).rejects.toThrow(/verified a payment/);
+      expect(tx.enrollmentHandover.create).not.toHaveBeenCalled();
+    });
+
+    it('hands over only the paid child', async () => {
+      const tx = makeTx(makeLead([makeStudent(), makeStudent({ id: 'stu-2' })]), ['stu-2']);
+      const result = await service.ensureHandoverInTx(tx as any, 'lead-1', 'user-1');
+      expect(result.created.map((c) => c.studentId)).toEqual(['stu-2']);
+      expect(result.skippedUnpaid).toEqual(['stu-1']);
+    });
+
     it('creates the handover, activation, Stage 1 and marks the student ENROLLED', async () => {
       const tx = makeTx(makeLead([makeStudent()]));
 
