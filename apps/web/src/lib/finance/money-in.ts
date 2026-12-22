@@ -52,6 +52,8 @@ export interface Bill {
   status: string;
   paymentStatus: PaymentStatus;
   revision: number;
+  /** The quotation this bill was made from, if any. */
+  quotation: { id: string; quotationNumber: string } | null;
   cancelReason: string | null;
   notes: string | null;
   createdAt: string;
@@ -84,6 +86,8 @@ export interface Submission {
   id: string;
   businessId: string;
   amountReceived: string;
+  /** Paid above the bill. Not recorded as income: refund it or use it for the next bill. */
+  extraReceived: string | null;
   currency: Currency;
   paymentDate: string;
   paymentMethod: string;
@@ -119,6 +123,8 @@ export interface BillDetail extends Bill {
 export interface QueueItem extends Submission {
   submittedByName: string;
   verifiedByName: string | null;
+  /** Bills whose payments carry the same bank reference. A warning only: one transfer can cover two children. */
+  sameReference: string[];
   invoice: {
     id: string;
     businessId: string;
@@ -128,9 +134,13 @@ export interface QueueItem extends Submission {
     dueDate: string | null;
     productName: string | null;
     sourceDepartment: Department | null;
+    quotation: { id: string; quotationNumber: string } | null;
     student: { id: string; businessId: string; firstName: string | null; lastName: string | null };
   };
 }
+
+/** What verifying a payment did for the student. */
+export type EnrolmentOutcome = { state: 'ENROLLED' | 'NOTHING_TO_DO' | 'NO_DEMO' | 'NO_SUBJECTS'; studentIds: string[] } | null;
 
 export interface StudentOption {
   id: string;

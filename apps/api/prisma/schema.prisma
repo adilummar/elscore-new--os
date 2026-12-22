@@ -2286,6 +2286,8 @@ model Invoice {
   cancelReason     String?               @map("cancel_reason")
   /// Supporting details from the person who made the bill (what was agreed, approvals, references).
   notes            String?               @db.Text
+  /// The quotation this bill was made from, when it was sent to Finance.
+  quotationId      String?               @map("quotation_id")
 
   paymentSubmissions  PaymentSubmission[]
   collections         Collection[]
@@ -2295,6 +2297,7 @@ model Invoice {
   lead    Lead?   @relation(fields: [leadId], references: [id])
   creator User    @relation("InvoiceCreator", fields: [createdBy], references: [id])
   issuer  User?   @relation("InvoiceIssuer", fields: [issuedBy], references: [id])
+  quotation Quotation? @relation(fields: [quotationId], references: [id], onDelete: Restrict)
 
   lineItems    InvoiceLineItem[]
   installments Installment[]
@@ -3602,13 +3605,19 @@ model Quotation {
   totalAmountDue     Decimal  @map("total_amount_due") @db.Decimal(10, 2)
 
   // Send to Finance (owner decision 2026-12-14): Finance sees only quotations Sales has sent.
-  // Several per student may be sent; sending cannot be undone.
+  // Before enrolment only one per student may be with Finance or accepted, because each carries the registration fee.
   sentToFinanceAt         DateTime? @map("sent_to_finance_at")
   sentToFinanceById       String?   @map("sent_to_finance_by")
   paymentScreenshotShared Boolean   @default(false) @map("payment_screenshot_shared")
-  // Finance accepts a sent quotation after checking the payment screenshot (owner decision 2026-12-15). Cannot be undone.
+  // Set when Finance verifies the first payment on it.
   financeAcceptedAt       DateTime? @map("finance_accepted_at")
   financeAcceptedById     String?   @map("finance_accepted_by")
+  // Since 2026-12-22 sending creates the bill and the payment, and verifying that payment accepts the quotation.
+  // What Finance (or the sender) last decided when it was not accepted: RETURNED (still sent, fix the payment),
+  // REJECTED, WITHDRAWN or RESEND (no longer sent, can be sent again).
+  financeDecision         String?   @map("finance_decision") @db.VarChar(20)
+  financeDecisionReason   String?   @map("finance_decision_reason") @db.Text
+  financeDecisionAt       DateTime? @map("finance_decision_at")
 
   accountHolderName String? @map("account_holder_name")
   bankName          String? @map("bank_name")
@@ -3626,6 +3635,8 @@ model Quotation {
   financeAcceptedBy User? @relation("QuotationFinanceAcceptedBy", fields: [financeAcceptedById], references: [id], onDelete: Restrict)
 
   lineItems QuotationLineItem[]
+  /// Bills made by sending this quotation. At most one is not cancelled (partial unique index in the database).
+  invoices  Invoice[]
 
   @@index([studentId])
   @@index([leadId])
@@ -6845,6 +6856,10 @@ model PaymentSubmission {
   verifiedAt           DateTime?           @map("verified_at")
   verificationNote     String?             @map("verification_note") @db.Text
   idempotencyKey       String              @unique @map("idempotency_key")
+  /// What the parent paid above the bill. It is not part of the bill: Finance refunds it or uses it for the next one.
+  extraReceived        Decimal?            @map("extra_received") @db.Decimal(14, 2)
+  /// When Finance was last asked to check it (submitted, or sent again after a return).
+  pendingSince         DateTime            @default(now()) @map("pending_since")
 
   invoice    Invoice     @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
   collection Collection?

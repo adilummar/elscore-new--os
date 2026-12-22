@@ -17,7 +17,6 @@ export const FINANCE_TEAM_GROUPS: Array<{ group: string; codes: string[] }> = [
       'finance.collection.read',
       'finance.collection.reverse',
       'quotation.finance.read',
-      'quotation.finance.accept',
     ],
   },
   {

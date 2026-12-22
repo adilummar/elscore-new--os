@@ -4,12 +4,14 @@ import * as React from 'react';
 import { Button } from '@/components/ui/Button';
 import { usePermissions } from '@/components/providers/AuthProvider';
 import { fmtDate } from '@/lib/time';
-import { amountDueLabel, canGenerateQuotation, canSendToFinance, senderName } from '@/lib/leads/quotation-rules';
-import { BadgeCheck, CheckCircle2, Download, FileText, Send } from 'lucide-react';
+import { QuotationStateChip } from '@/components/quotations/QuotationStateChip';
+import { amountDueLabel, canGenerateQuotation, canSendToFinance, quotationState, senderName } from '@/lib/leads/quotation-rules';
+import Link from 'next/link';
+import { Download, FileText, Send } from 'lucide-react';
 import { getStudentQuotationsAction } from '../../actions';
 import { GenerateQuotationDialog } from './GenerateQuotationDialog';
 import { AddEditRequirementDialog } from './AddEditRequirementDialog';
-import { SendToFinanceDialog } from './SendToFinanceDialog';
+import { SendToFinanceDialog, WithdrawQuotationDialog } from './SendToFinanceDialog';
 
 const money = (currency: string, value: unknown) =>
   `${currency} ${Number(value ?? 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
@@ -40,7 +42,7 @@ export function LeadQuotations({ lead, onUpdate }: { lead: any; onUpdate: () => 
         <h2 id="quotations-heading" className="text-base font-semibold text-slate-900">Quotations</h2>
         <p className="mt-0.5 text-sm text-slate-600">
           {canCreate
-            ? 'Generate a quotation, then send the one agreed with the family to Finance. Finance sees only the quotations you send.'
+            ? 'When the parent has paid, press Parent paid on the agreed quotation. The bill is made from it, and the student is enrolled once Finance verifies the payment and a demo is completed.'
             : 'Quotations Sales has sent to Finance.'}
         </p>
       </div>
@@ -116,17 +118,21 @@ export function StudentQuotationList({
   student,
   leadId,
   canCreate,
+  mentoring = false,
   refreshKey,
 }: {
   student: any;
   leadId: string;
   canCreate: boolean;
+  /** After enrolment: the Mentor sends one quotation per payment, each for a month. */
+  mentoring?: boolean;
   refreshKey: number;
 }) {
   const [quotations, setQuotations] = React.useState<any[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [sending, setSending] = React.useState<any>(null);
+  const [withdrawing, setWithdrawing] = React.useState<any>(null);
 
   const load = React.useCallback(async () => {
     try {
@@ -145,6 +151,11 @@ export function StudentQuotationList({
   React.useEffect(() => {
     load();
   }, [load, refreshKey]);
+
+  const replace = (updated: any) => {
+    if (updated?.id) setQuotations((list) => list.map((q) => (q.id === updated.id ? updated : q)));
+    else load();
+  };
 
   if (loading) {
     return (
@@ -168,6 +179,11 @@ export function StudentQuotationList({
       <ul className="divide-y divide-slate-100" aria-label={`Quotations for ${studentNameOf(student) || 'this student'}`}>
         {quotations.map((q) => {
           const sent = !!q.sentToFinanceAt;
+          const state = quotationState(q);
+          const bill = q.invoices?.[0];
+          // Sales works the first sale's bill to the end; the Mentor works the ones after it.
+          const mine = canCreate && !!bill && bill.sourceDepartment === (mentoring ? 'ACADEMICS' : 'SALES');
+          const owed = state === 'ACCEPTED' ? Number(bill?.outstanding ?? 0) : 0;
           const hasOffer = q.offerMonthlyTotal != null;
           return (
             <li key={q.id} className="grid grid-cols-1 gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.3fr)_auto] sm:items-center" data-testid="quotation-row" data-sent={sent}>
@@ -185,39 +201,36 @@ export function StudentQuotationList({
               </div>
 
               <div className="min-w-0">
-                {sent ? (
-                  <>
-                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
-                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      Sent to Finance
-                    </span>
-                    <p className="mt-1 truncate text-xs text-slate-600">
-                      {fmtDate(q.sentToFinanceAt)} by {senderName(q.sentToFinanceBy)}
-                      {q.paymentScreenshotShared ? ' · screenshot shared' : ''}
-                    </p>
-                    {q.financeAcceptedAt ? (
-                      <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-emerald-800" data-testid="finance-accepted">
-                        <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                        Accepted by Finance {fmtDate(q.financeAcceptedAt)}
-                      </p>
-                    ) : (
-                      <p className="mt-1 text-xs text-amber-700">Waiting for Finance to accept</p>
-                    )}
-                  </>
-                ) : (
-                  <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700">
-                    Not sent to Finance
-                  </span>
+                <QuotationStateChip state={state} />
+                {sent && (
+                  <p className="mt-1 truncate text-xs text-slate-600">
+                    {q.financeAcceptedAt ? `Accepted ${fmtDate(q.financeAcceptedAt)}` : `Sent ${fmtDate(q.sentToFinanceAt)}`} · by {senderName(q.sentToFinanceBy)}
+                  </p>
+                )}
+                {owed > 0 && (
+                  <p className="mt-1 text-xs font-medium text-amber-800">
+                    {money(q.currency, owed)} {mine ? 'still to collect' : mentoring ? 'for Sales to collect' : 'still owed'}{bill.dueDate ? `, due ${fmtDate(bill.dueDate)}` : ''}
+                  </p>
+                )}
+                {['RETURNED', 'REJECTED', 'WITHDRAWN', 'RESEND'].includes(state) && q.financeDecisionReason && (
+                  <p className="mt-1 text-xs text-slate-700">{q.financeDecisionReason}</p>
                 )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                {canSendToFinance(q, canCreate) && (
+                {canSendToFinance(q, canCreate, quotations, mentoring) && (
                   <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setSending(q)}>
                     <Send className="h-4 w-4" aria-hidden="true" />
-                    Send to Finance
+                    Parent paid
                   </Button>
                 )}
+                {mine && state === 'RETURNED' && (
+                  <>
+                    <BillLink id={bill.id}>Correct payment</BillLink>
+                    <Button size="sm" variant="ghost" onClick={() => setWithdrawing(q)}>Withdraw</Button>
+                  </>
+                )}
+                {mine && state !== 'RETURNED' && <BillLink id={bill.id}>{owed > 0 ? 'Collect the rest' : bill.businessId}</BillLink>}
                 <Button
                   size="sm"
                   variant="ghost"
@@ -238,14 +251,22 @@ export function StudentQuotationList({
           quotation={sending}
           leadId={leadId}
           studentName={studentNameOf(student)}
-          isOpen={!!sending}
+          mentoring={mentoring}
           onClose={() => setSending(null)}
-          onSent={(updated) => {
-            if (updated?.id) setQuotations((list) => list.map((q) => (q.id === updated.id ? updated : q)));
-            else load();
-          }}
+          onSent={replace}
         />
       )}
+      {withdrawing && (
+        <WithdrawQuotationDialog quotation={withdrawing} leadId={leadId} onClose={() => setWithdrawing(null)} onDone={replace} />
+      )}
     </>
+  );
+}
+
+function BillLink({ id, children }: { id: string; children: React.ReactNode }) {
+  return (
+    <Link href={`/finance/money-in/bills/${id}`} className="text-sm font-medium text-brand-700 hover:underline">
+      {children}
+    </Link>
   );
 }

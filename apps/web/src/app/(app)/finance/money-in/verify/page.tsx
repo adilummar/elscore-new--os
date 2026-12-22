@@ -33,15 +33,15 @@ export default async function VerifyPaymentsPage() {
 
       <MoneyInTabs active="verify" canReadPayments={access.canReadPayments} canVerify={access.canVerify} waiting={queue.data.length} />
 
-      <p className="text-sm text-slate-600">Check each payment against its proof, then pick the account that received the money. Nothing counts until you verify it.</p>
+      <p className="text-sm text-slate-600">Check each payment against its proof, then pick the account that received the money. Nothing counts until you verify it. Verifying a quotation&apos;s first payment also accepts the quotation and enrols the student.</p>
 
-      {queue.data.length === 0 ? (
+      {/* Always mounted, so what the last check did stays on screen when the queue empties. */}
+      <VerifyQueue items={queue.data} accounts={accounts} currentUserId={user?.id ?? ''} />
+      {queue.data.length === 0 && (
         <Card className="flex items-center gap-3 p-6 text-sm text-slate-600">
           <CheckCircle2 className="h-5 w-5 text-brand-600" aria-hidden="true" />
           No payments are waiting. You&apos;re all caught up.
         </Card>
-      ) : (
-        <VerifyQueue items={queue.data} accounts={accounts} currentUserId={user?.id ?? ''} />
       )}
     </div>
   );

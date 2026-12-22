@@ -89,9 +89,9 @@ export class MentoringPaymentService {
 
     for (const row of rows) {
       const own = quotations.filter((q) => q.studentId === row.studentId);
-      // The latest quotation sent to Finance sets the price per hour; students whose quotations predate Send to Finance use their latest one.
-      const sent = own.filter((q) => q.sentToFinanceAt).sort((a, b) => (b.sentToFinanceAt as Date).getTime() - (a.sentToFinanceAt as Date).getTime());
-      const quotation = sent[0] ?? own[0] ?? null;
+      // The latest quotation Finance accepted sets the price per hour; students with none use their latest one.
+      const accepted = own.filter((q) => q.financeAcceptedAt).sort((a, b) => (b.financeAcceptedAt as Date).getTime() - (a.financeAcceptedAt as Date).getTime());
+      const quotation = accepted[0] ?? own[0] ?? null;
       const rate = rateFromQuotation(quotation);
 
       const expected: PaymentFacts['expected'] = [];

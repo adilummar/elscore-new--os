@@ -17,7 +17,7 @@ export function financeAccess(permissions: string[]) {
   const canReadExpenses = has('finance.expense.read');
   const canRecordExpense = has('finance.expense.create') || has('finance.expense.submit');
 
-  // Quotations Sales or a Mentor sent to Finance, and accepting them (owner decision 2026-12-15).
+  // Quotations Sales or a Mentor sent to Finance. Read only: verifying the payment accepts them (owner decision 2026-12-22).
   const canQuotations = has('quotation.finance.read');
 
   return {
@@ -26,7 +26,6 @@ export function financeAccess(permissions: string[]) {
     // Department Heads approve their department's variable pay on payroll (owner decision 2026-12-22).
     canApproveVariablePay: has('finance.payroll.variable.approve'),
     canQuotations,
-    canAcceptQuotation: canQuotations && has('quotation.finance.accept'),
     canExpenses: canReadExpenses || canRecordExpense,
     canPayroll: has('finance.payroll.read') || has('finance.payroll.prepare') || has('finance.advance.read'),
     canReadPayroll: has('finance.payroll.read'),

@@ -91,6 +91,8 @@ export const JOBS = {
   TUTOR_EVALUATION_OVERDUE_SCAN: 'tutor-evaluation-overdue-scan',
   // ── FINANCE (dedicated; see QUEUES.FINANCE) ───────────────────────────────────────────
   FINANCE_HOURS_ALERTS: 'finance-hours-alerts',
+  /** Hourly: payments waiting too long, the rest of part payments, and paid students to enrol. */
+  FINANCE_PAYMENT_ALERTS: 'finance-payment-alerts',
 } as const;
 
 export type JobName = (typeof JOBS)[keyof typeof JOBS];

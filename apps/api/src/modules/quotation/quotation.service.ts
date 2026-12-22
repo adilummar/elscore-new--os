@@ -6,11 +6,13 @@ import { RequestUser } from '../../common/auth/decorators/current-user.decorator
 import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 import { AuthorizationService } from '../../common/rbac/authorization.service';
+import { SendQuotationPaymentDto } from '../finance/income/dto/income.dto';
+import { QuotationPaymentService } from '../finance/income/quotation-payment.service';
 import { assertMentorHoursFit, HoursChange, saveMentorHours } from '../mentoring/mentor-quotation-hours';
 import { MentoringHandoverService, MONTHLY_HOURS_LOCKED_MESSAGE } from '../mentoring/mentoring-handover.service';
 import { PricingService } from '../pricing/pricing.service';
 
-import { AcceptQuotationDto, GenerateQuotationDto, SendQuotationToFinanceDto } from './dto/quotation.dto';
+import { GenerateQuotationDto } from './dto/quotation.dto';
 
 
 const MIXED_CURRICULUM_GRADE_MESSAGE =
@@ -31,6 +33,7 @@ export class QuotationService {
     private readonly pricingService: PricingService,
     private readonly authzService: AuthorizationService,
     private readonly mentoringHandover: MentoringHandoverService,
+    private readonly payments: QuotationPaymentService,
   ) {}
 
   /**
@@ -119,41 +122,27 @@ export class QuotationService {
     return this.authzService.hasPermissions(userId, ['quotation.create']);
   }
 
-  /** Mark a quotation as sent to Finance. Several per student may be sent; it cannot be undone. */
-  async sendToFinance(quotationId: string, dto: SendQuotationToFinanceDto, currentUser: RequestUser) {
-    if (dto.paymentScreenshotShared !== true) {
-      throw new BadRequestException('Confirm the payment screenshot was shared with Finance before sending.');
-    }
+  /**
+   * "Parent paid": creates the bill from the quotation and hands the payment to Finance to check (owner decision
+   * 2026-12-22). Finance verifying that payment accepts the quotation and enrols the student.
+   */
+  async sendToFinance(quotationId: string, dto: SendQuotationPaymentDto, currentUser: RequestUser) {
+    await this.assertMayHandle(quotationId, currentUser, 'You do not have permission to send this quotation to Finance');
+    await this.payments.send(quotationId, dto, currentUser.id);
+    return this.prisma.quotation.findUnique({ where: { id: quotationId }, include: QuotationService.LIST_INCLUDE });
+  }
+
+  /** Take back a quotation Finance returned, so a different one can be sent. */
+  async withdraw(quotationId: string, reason: string, currentUser: RequestUser) {
+    await this.assertMayHandle(quotationId, currentUser, 'You do not have permission to withdraw this quotation');
+    await this.payments.withdraw(quotationId, reason.trim(), currentUser.id);
+    return this.prisma.quotation.findUnique({ where: { id: quotationId }, include: QuotationService.LIST_INCLUDE });
+  }
+
+  private async assertMayHandle(quotationId: string, currentUser: RequestUser, message: string) {
     const quotation = await this.prisma.quotation.findUnique({ where: { id: quotationId }, include: { lead: true } });
     if (!quotation) throw new NotFoundException('Quotation not found');
-
-    await this.assertCanWorkOnStudent(
-      this.prisma,
-      { id: quotation.studentId, lead: quotation.lead },
-      currentUser,
-      'You do not have permission to send this quotation to Finance',
-    );
-    if (quotation.sentToFinanceAt) throw new BadRequestException('This quotation was already sent to Finance.');
-
-    return this.prisma.$transaction(async (tx) => {
-      // Only the first send counts, even if two people press Send at once.
-      const { count } = await tx.quotation.updateMany({
-        where: { id: quotationId, sentToFinanceAt: null },
-        data: { sentToFinanceAt: new Date(), sentToFinanceById: currentUser.id, paymentScreenshotShared: true },
-      });
-      if (count === 0) throw new BadRequestException('This quotation was already sent to Finance.');
-      await this.audit.recordInTx(tx, {
-        entityType: 'Quotation',
-        entityId: quotationId,
-        action: 'QUOTATION_SENT_TO_FINANCE',
-        actorUserId: currentUser.id,
-        newValue: { quotationNumber: quotation.quotationNumber, paymentScreenshotShared: true },
-      });
-      return tx.quotation.findUnique({
-        where: { id: quotationId },
-        include: QuotationService.LIST_INCLUDE,
-      });
-    });
+    await this.assertCanWorkOnStudent(this.prisma, { id: quotation.studentId, lead: quotation.lead }, currentUser, message);
   }
 
   private static readonly LIST_INCLUDE = {
@@ -161,13 +150,22 @@ export class QuotationService {
     creator: { select: { id: true, email: true } },
     sentToFinanceBy: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } },
     financeAcceptedBy: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } },
-  } as const;
+    // The live bill made when it was sent: at most one.
+    invoices: {
+      where: { status: { not: 'VOIDED' } },
+      select: { id: true, businessId: true, currency: true, total: true, amountPaid: true, outstanding: true, dueDate: true, status: true, sourceDepartment: true },
+    },
+  } satisfies Prisma.QuotationInclude;
 
-  /** Quotations Sales sent to Finance, waiting first. Finance sees nothing else (owner decision 2026-12-14). */
-  async listForFinance(state: 'waiting' | 'accepted' | 'all' = 'waiting') {
-    const where: Prisma.QuotationWhereInput = { sentToFinanceAt: { not: null } };
-    if (state === 'waiting') where.financeAcceptedAt = null;
-    if (state === 'accepted') where.financeAcceptedAt = { not: null };
+  /** Quotations sent to Finance. Finance sees nothing else (owner decision 2026-12-14). Read only: the payment is what Finance checks. */
+  async listForFinance(state: 'waiting' | 'returned' | 'accepted' | 'all' = 'waiting') {
+    const open = { sentToFinanceAt: { not: null }, financeAcceptedAt: null } satisfies Prisma.QuotationWhereInput;
+    const waitingWhere: Prisma.QuotationWhereInput = { ...open, financeDecision: null };
+    const where: Prisma.QuotationWhereInput =
+      state === 'waiting' ? waitingWhere
+      : state === 'returned' ? { ...open, financeDecision: 'RETURNED' }
+      : state === 'accepted' ? { sentToFinanceAt: { not: null }, financeAcceptedAt: { not: null } }
+      : { sentToFinanceAt: { not: null } };
     const [rows, waiting] = await Promise.all([
       this.prisma.quotation.findMany({
         where,
@@ -179,35 +177,9 @@ export class QuotationService {
         orderBy: { sentToFinanceAt: 'desc' },
         take: 200,
       }),
-      this.prisma.quotation.count({ where: { sentToFinanceAt: { not: null }, financeAcceptedAt: null } }),
+      this.prisma.quotation.count({ where: waitingWhere }),
     ]);
     return { rows, waiting };
-  }
-
-  /** Finance accepts a sent quotation after checking the payment screenshot. Cannot be undone. */
-  async acceptByFinance(quotationId: string, dto: AcceptQuotationDto, currentUser: RequestUser) {
-    if (dto.paymentScreenshotChecked !== true) {
-      throw new BadRequestException('Confirm you checked the payment screenshot before accepting.');
-    }
-    const quotation = await this.prisma.quotation.findUnique({ where: { id: quotationId } });
-    if (!quotation || !quotation.sentToFinanceAt) throw new NotFoundException('Quotation not found');
-    if (quotation.financeAcceptedAt) throw new BadRequestException('This quotation was already accepted.');
-
-    return this.prisma.$transaction(async (tx) => {
-      const { count } = await tx.quotation.updateMany({
-        where: { id: quotationId, sentToFinanceAt: { not: null }, financeAcceptedAt: null },
-        data: { financeAcceptedAt: new Date(), financeAcceptedById: currentUser.id },
-      });
-      if (count === 0) throw new BadRequestException('This quotation was already accepted.');
-      await this.audit.recordInTx(tx, {
-        entityType: 'Quotation',
-        entityId: quotationId,
-        action: 'QUOTATION_ACCEPTED_BY_FINANCE',
-        actorUserId: currentUser.id,
-        newValue: { quotationNumber: quotation.quotationNumber, paymentScreenshotChecked: true },
-      });
-      return tx.quotation.findUnique({ where: { id: quotationId }, include: QuotationService.LIST_INCLUDE });
-    });
   }
 
   /** What the Quotation Builder needs for one student, for people who cannot open the lead page (Mentors). */

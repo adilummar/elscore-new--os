@@ -7,15 +7,32 @@ import { AlertTriangle, ExternalLink } from 'lucide-react';
 
 import { Button } from '@/components/ui/Button';
 import { formatDate, formatMoney, safeUrl } from '@/lib/finance/format';
-import { RECEIVED_INTO_LABELS, type QueueItem } from '@/lib/finance/money-in';
+import { RECEIVED_INTO_LABELS, type EnrolmentOutcome, type QueueItem } from '@/lib/finance/money-in';
 import type { FinanceAccount } from '@/lib/finance/types';
 
 import { reviewSubmissionAction, verifyPaymentAction } from '../actions';
 import { Field, FormError, inputClass } from './FormBits';
 
+/** One plain line about what verifying did, so Finance does not have to look it up. */
+export function verifiedMessage(student: string, receipt: string, enrolment: EnrolmentOutcome): string {
+  const done = `Payment verified for ${student}. Receipt ${receipt}.`;
+  if (enrolment?.state === 'ENROLLED') return `${done} The student is enrolled and with Mentoring.`;
+  if (enrolment?.state === 'NO_DEMO') return `${done} Not enrolled yet: no demo is completed. It happens automatically once one is.`;
+  if (enrolment?.state === 'NO_SUBJECTS') return `${done} Not enrolled yet: the student has no subject. Sales has been told.`;
+  return done;
+}
+
 export function VerifyQueue({ items, accounts, currentUserId }: { items: QueueItem[]; accounts: FinanceAccount[]; currentUserId: string }) {
   const [openId, setOpenId] = React.useState<string | null>(items[0]?.id ?? null);
+  const [done, setDone] = React.useState<string | null>(null);
+  const doneRef = React.useRef<HTMLParagraphElement>(null);
+  // The payment just checked may be far down a long queue: bring the result into view.
+  React.useEffect(() => {
+    if (done) doneRef.current?.scrollIntoView({ block: 'center' });
+  }, [done]);
   return (
+    <>
+    {done && <p ref={doneRef} role="status" className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{done}</p>}
     <ul className="space-y-3">
       {items.map((item) => (
         <li key={item.id}>
@@ -25,10 +42,12 @@ export function VerifyQueue({ items, accounts, currentUserId }: { items: QueueIt
             mine={item.submittedBy === currentUserId}
             open={openId === item.id}
             onToggle={() => setOpenId(openId === item.id ? null : item.id)}
+            onDone={setDone}
           />
         </li>
       ))}
     </ul>
+    </>
   );
 }
 
@@ -38,12 +57,14 @@ function ReviewCard({
   mine,
   open,
   onToggle,
+  onDone,
 }: {
   item: QueueItem;
   accounts: FinanceAccount[];
   mine: boolean;
   open: boolean;
   onToggle: () => void;
+  onDone: (message: string | null) => void;
 }) {
   const router = useRouter();
   // Accounts of the kind the submitter named (bank or cash) come first, and the first of them is picked.
@@ -60,23 +81,26 @@ function ReviewCard({
   const proof = safeUrl(item.evidenceUrl);
   const exceeds = Number(item.amountReceived) > Number(item.invoice.outstanding);
 
-  async function finish(action: Promise<{ ok: boolean; error?: string }>) {
-    setBusy(true);
-    setError(null);
-    const result = await action;
-    setBusy(false);
-    if (!result.ok) return setError(result.error ?? 'Something went wrong. Try again.');
-    router.refresh();
-  }
-
-  const verify = () => {
+  const verify = async () => {
     if (!accountId) return setError(`Add a ${item.currency} account first, so the money has somewhere to go`);
     if (item.billChanged && !confirmChange) return setError('Tick the box to confirm you re-checked the amount');
-    void finish(verifyPaymentAction(item.id, { accountId, confirmBillChange: item.billChanged ? true : undefined }));
+    setBusy(true);
+    setError(null);
+    const result = await verifyPaymentAction(item.id, { accountId, confirmBillChange: item.billChanged ? true : undefined });
+    setBusy(false);
+    if (!result.ok) return setError(result.error);
+    onDone(verifiedMessage(student, result.data.receipt.businessId, result.data.enrolment));
+    router.refresh();
   };
-  const review = (action: 'return' | 'reject') => {
+  const review = async (action: 'return' | 'reject') => {
     if (!note.trim()) return setError('Write a short reason so the submitter knows what to do');
-    void finish(reviewSubmissionAction(item.id, action, note.trim()));
+    setBusy(true);
+    setError(null);
+    const result = await reviewSubmissionAction(item.id, action, note.trim());
+    setBusy(false);
+    if (!result.ok) return setError(result.error);
+    onDone(null);
+    router.refresh();
   };
 
   return (
@@ -84,7 +108,7 @@ function ReviewCard({
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left hover:bg-slate-50">
         <div className="min-w-0">
           <p className="truncate text-sm font-medium text-slate-900">{student} · {item.invoice.businessId}</p>
-          <p className="truncate text-sm text-slate-500">{item.paymentMethod} · paid {formatDate(item.paymentDate)}</p>
+          <p className="truncate text-sm text-slate-500">{item.invoice.quotation && `${item.invoice.quotation.quotationNumber} · `}{item.paymentMethod} · paid {formatDate(item.paymentDate)}</p>
         </div>
         <div className="flex shrink-0 items-center gap-3">
           {item.billChanged && <AlertTriangle className="h-4 w-4 text-amber-600" aria-label="Bill was edited" />}
@@ -113,6 +137,16 @@ function ReviewCard({
             </Detail>
           </dl>
 
+          {item.sameReference.length > 0 && (
+            <div role="status" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              The same reference was used for {item.sameReference.join(', ')}. That is fine if one transfer covers both. If not, reject this one.
+            </div>
+          )}
+          {item.extraReceived && (
+            <div role="status" className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+              The parent paid {formatMoney(item.extraReceived, item.currency)} more than the bill. Only {formatMoney(item.amountReceived, item.currency)} is recorded here. Refund the extra or use it for their next bill.
+            </div>
+          )}
           {item.billChanged && (
             <div role="status" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
               The bill was edited after this payment was submitted. Check the amount against the current bill.
@@ -175,6 +209,9 @@ function ReviewCard({
                   <Field label={mode === 'return' ? 'What should they fix?' : 'Why is it rejected?'}>
                     <input className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} autoFocus />
                   </Field>
+                  {mode === 'reject' && item.invoice.quotation && Number(item.invoice.outstanding) === Number(item.invoice.total) && (
+                    <p className="text-sm text-slate-600">Rejecting also cancels {item.invoice.businessId}, so the quotation can be sent again.</p>
+                  )}
                   <FormError message={error} />
                   <Button variant={mode === 'reject' ? 'danger' : 'primary'} isLoading={busy} onClick={() => review(mode)}>
                     {mode === 'return' ? 'Send back' : 'Reject payment'}

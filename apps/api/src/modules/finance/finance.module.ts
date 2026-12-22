@@ -6,6 +6,7 @@ import { IdGeneratorModule } from '../../common/id-generator/id-generator.module
 import { PrismaModule } from '../../common/prisma/prisma.module';
 import { QUEUES } from '../../common/queue/queue.constants';
 import { AttendanceModule } from '../attendance/attendance.module';
+import { MentoringModule } from '../mentoring/mentoring.module';
 
 import { BorrowingController } from './borrowing/borrowing.controller';
 import { BorrowingService } from './borrowing/borrowing.service';
@@ -22,7 +23,10 @@ import { ExpenseController } from './expenses/expense.controller';
 import { ExpenseService } from './expenses/expense.service';
 import { BillService } from './income/bill.service';
 import { IncomeController } from './income/income.controller';
+import { PaymentAlertsProcessor } from './income/payment-alerts.processor';
+import { PaymentAlertsService } from './income/payment-alerts.service';
 import { PaymentVerificationService } from './income/payment-verification.service';
+import { QuotationPaymentService } from './income/quotation-payment.service';
 import { ReceiptService } from './income/receipt.service';
 import { ReceiptsController } from './income/receipts.controller';
 import { InvoiceController } from './invoice.controller';
@@ -46,7 +50,7 @@ import { TutorPaymentsController } from './tutor-payments/tutor-payments.control
 import { TutorPaymentsService } from './tutor-payments/tutor-payments.service';
 
 @Module({
-  imports: [PrismaModule, IdGeneratorModule, AuditModule, AttendanceModule, BullModule.registerQueue({ name: QUEUES.FINANCE })],
+  imports: [PrismaModule, IdGeneratorModule, AuditModule, AttendanceModule, MentoringModule, BullModule.registerQueue({ name: QUEUES.FINANCE })],
   controllers: [InvoiceController, CashBankController, ReconciliationController, IncomeController, ReceiptsController, ReceivablesController, ExpenseController, TutorPaymentsController, PayrollController, ReportsController, RefundsController, FinanceDocumentsController, BorrowingController, FinanceTeamController],
   providers: [
     FinanceTeamService,
@@ -59,6 +63,9 @@ import { TutorPaymentsService } from './tutor-payments/tutor-payments.service';
     BillService,
     ReceiptService,
     PaymentVerificationService,
+    PaymentAlertsService,
+    PaymentAlertsProcessor,
+    QuotationPaymentService,
     DirectoryService,
     ReceivablesService,
     StudentAccountsService,
@@ -75,6 +82,6 @@ import { TutorPaymentsService } from './tutor-payments/tutor-payments.service';
     BorrowingService,
   ],
   // LedgerService is exported so Income, Expense, Payroll and Tutor Payment modules post through it.
-  exports: [InvoiceService, LedgerService, ExchangeRateService, ExpenseService, HoursAlertProcessor],
+  exports: [InvoiceService, LedgerService, ExchangeRateService, ExpenseService, HoursAlertProcessor, QuotationPaymentService, PaymentAlertsService],
 })
 export class FinanceModule {}

@@ -1,0 +1,61 @@
+# From quotation to enrolment
+
+Owner decision, 2026-12-22. This replaces the "payment screenshot shared" tick and the separate Finance Accept step.
+
+## Normal case
+
+1. The parent pays. Sales presses **Parent paid** on the agreed quotation and enters the amount, date, method and a reference or proof. From the second payment on, the student's Mentor does this and also picks the month.
+2. The system makes the bill from the quotation, links the two, sends the payment to Finance and notifies the people who can verify. Nobody retypes a price.
+3. Finance checks the payment and presses **Verify**. That is the only Finance step.
+4. The system records the money, makes the receipt, accepts the quotation, enrols the lead and hands the paid student to Mentoring. The sender and the Mentoring Head are told.
+
+## Other cases
+
+| Case | What happens |
+| --- | --- |
+| Finance returns it | The sender sees the reason and corrects the payment on the same bill. |
+| Finance rejects it | The unpaid bill is cancelled, the head is told, and the quotation can be sent again. |
+| Parent changes subjects | Finance returns or rejects it. A returned quotation can be withdrawn. Sales then sends the new quotation. |
+| Part payment | The student is enrolled. Sales enters when the rest is due and collects it on the same bill, even after enrolment. |
+| Parent pays too much | Only the bill amount is recorded. The extra is shown to Finance, who refunds it or uses it for the next bill. |
+| No completed demo | The money counts. The student is enrolled automatically when a demo is completed. |
+| Brothers and sisters | Only the paid child goes to Mentoring. |
+| Same bank reference twice | Finance sees a warning. It is not blocked, because one transfer can cover two children. |
+| Payment reversed | The bill is owed again and the student stays enrolled. Sales and the Mentor are told. |
+
+## Rules
+
+- Enrolled needs a completed demo and a verified payment. A part payment is enough.
+- Before enrolment, only one quotation per student can be with Finance or accepted, because each one carries the registration fee.
+- After enrolment, a student has one monthly bill per month from a quotation, without a registration fee.
+- The sender can never verify their own payment.
+- The Mentor's price comes from the latest accepted quotation.
+- A student is never removed from Mentoring automatically.
+
+## Reminders (checked every hour)
+
+| When | Who |
+| --- | --- |
+| A payment waits 24 hours for Finance | Finance Manager |
+| A returned payment is not corrected after 24 hours | The sender |
+| The same, after 48 hours | Sales Head, or Academic Head for a Mentor's payment |
+| The rest of a part payment is due, then every 3 days | Whoever collects it |
+| The rest is 7 days late | Sales Head or Academic Head |
+
+The hourly check also enrols any paid student who was missed.
+
+## Releasing it
+
+1. Back up the database.
+2. Run migration `20261222130000_quotation_payment_flow`. Quotations that were waiting for Accept go back to the sender, who adds the payment details. Accepted quotations and enrolled students do not change.
+3. The seed does not change permissions on a database that already has users, so run:
+
+```sql
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r, permissions p
+WHERE r.code = 'MENTOR' AND p.code = 'finance.submission.create'
+ON CONFLICT DO NOTHING;
+
+DELETE FROM role_permissions WHERE permission_id IN (SELECT id FROM permissions WHERE code = 'quotation.finance.accept');
+DELETE FROM permissions WHERE code = 'quotation.finance.accept';
+```

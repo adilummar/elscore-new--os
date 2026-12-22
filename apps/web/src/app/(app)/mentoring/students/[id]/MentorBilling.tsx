@@ -12,8 +12,8 @@ import { PANEL, MUTED, Section } from '../../mentoring-ui';
 
 /**
  * From the second payment on, the Mentor quotes and bills their own students (owner decision 2026-12-15):
- * a new quotation when the price or hours change, sent to Finance with the payment screenshot, and the
- * monthly bill from the quotation price. No registration fee: Sales collected it with the first payment.
+ * sending a quotation with the payment details makes the month's bill and hands the payment to Finance.
+ * "Create monthly bill" stays for billing before the parent has paid. No registration fee: Sales collected it with the first payment.
  * The API checks that this person is the student's Mentor (or a head); this only lays it out.
  */
 export function MentorBilling({ studentId, activationId }: { studentId: string; activationId: string }) {
@@ -49,7 +49,7 @@ export function MentorBilling({ studentId, activationId }: { studentId: string; 
       <div className={`${PANEL} overflow-hidden`} data-testid="mentor-billing">
         <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <p className={`text-sm ${MUTED}`}>
-            From the second payment on, quote and bill this student here. No registration fee: Sales collected it with the first payment. If the hours change, enter them in the quotation: they become the student&apos;s agreed hours.
+            From the second payment on, quote this student here. When the parent pays, send the quotation to Finance: the monthly bill is made from it. No registration fee: Sales collected it with the first payment. If the hours change, enter them in the quotation: they become the student&apos;s agreed hours.
           </p>
           <div className="flex flex-wrap gap-2">
             {canQuote && (
@@ -70,7 +70,7 @@ export function MentorBilling({ studentId, activationId }: { studentId: string; 
           </div>
         </div>
         {error && <p role="alert" className="px-4 pt-3 text-sm text-red-700">{error}</p>}
-        <StudentQuotationList student={{ id: studentId }} leadId={leadId} canCreate={canQuote} refreshKey={refreshKey} />
+        <StudentQuotationList student={{ id: studentId }} leadId={leadId} canCreate={canQuote} mentoring refreshKey={refreshKey} />
       </div>
 
       {builder && (

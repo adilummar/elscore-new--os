@@ -404,9 +404,8 @@ const PERMISSIONS: Array<{
   { code: 'quotation.create', resource: 'quotation', action: 'create', description: 'Generate quotations', isDelegatable: false },
   { code: 'quotation.read', resource: 'quotation', action: 'read', description: 'Read quotations', isDelegatable: false },
   { code: 'quotation.update', resource: 'quotation', action: 'update', description: 'Update quotations', isDelegatable: false },
-  // Finance sees quotations Sales sent and accepts them after checking the payment screenshot (owner decision 2026-12-15).
+  // Finance sees quotations Sales or a Mentor sent. Verifying the payment accepts them (owner decision 2026-12-22).
   { code: 'quotation.finance.read', resource: 'quotation', action: 'finance.read', description: 'See quotations sent to Finance', isDelegatable: false },
-  { code: 'quotation.finance.accept', resource: 'quotation', action: 'finance.accept', description: 'Accept quotations sent to Finance', isDelegatable: false },
   { code: 'pricing.manage', resource: 'pricing', action: 'manage', description: 'Manage pricing slabs and exceptional rates', isDelegatable: false },
 
   // ---------------------------------------------------------------------------
@@ -2132,6 +2131,8 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'quotation.read',
     'quotation.create',
     'finance.bill.create.academics',
+    // Payments on their own students' bills only (owner decision 2026-12-22).
+    'finance.submission.create',
     'employee.read', // scoped to Tutor-role employees at service layer
     'department.read',
     'tutor.profile.read', // scoped: no rate, no recruitment details
@@ -2487,7 +2488,6 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   ],
   FINANCE_MANAGER: [
     'quotation.finance.read',
-    'quotation.finance.accept',
     'finance.payroll.read',
     'finance.payroll.prepare',
     'finance.payroll.finalize',
@@ -2557,7 +2557,6 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   ],
   FINANCE_EXECUTIVE: [
     'quotation.finance.read',
-    'quotation.finance.accept',
     'finance.payroll.read',
     'finance.payroll.prepare',
     'finance.advance.pay',
