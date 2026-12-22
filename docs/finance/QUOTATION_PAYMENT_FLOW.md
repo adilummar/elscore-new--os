@@ -57,5 +57,8 @@ WHERE r.code = 'MENTOR' AND p.code = 'finance.submission.create'
 ON CONFLICT DO NOTHING;
 
 DELETE FROM role_permissions WHERE permission_id IN (SELECT id FROM permissions WHERE code = 'quotation.finance.accept');
-DELETE FROM permissions WHERE code = 'quotation.finance.accept';
 ```
+
+Keep the unused `quotation.finance.accept` row in `permissions`: past changes on the Team screen can point to it.
+
+Released to staging on 2026-12-22.
