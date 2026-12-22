@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { usePermissions } from '@/components/providers/AuthProvider';
+import { FINANCE_STAGE } from '../../tutor-hr/payables/constants';
 import {
   Calculator,
   Calendar,
@@ -66,6 +67,7 @@ export default function PayrollManagementPage() {
   const canManagePayment = hasPermission('payroll.payment.manage');
   const canManageTutorPayable = hasPermission('tutor.payable.manage');
   const canFinalizeTutorPayable = hasPermission('tutor.payable.finalize');
+  const canOpenExpense = hasPermission('finance.expense.read');
 
   const loadData = React.useCallback(async () => {
     setLoading(true);
@@ -711,9 +713,18 @@ export default function PayrollManagementPage() {
                             </>
                           )}
                           <td className="py-3 px-4">
-                            <Badge variant={item.paymentStatus === 'PAID' ? 'success' : 'default'}>
-                              {item.paymentStatus}
-                            </Badge>
+                            {item.finance ? (
+                              <>
+                                <Badge variant={FINANCE_STAGE[item.finance.stage]?.variant ?? 'default'}>
+                                  {FINANCE_STAGE[item.finance.stage]?.label ?? item.finance.stage}
+                                </Badge>
+                                <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono">{item.finance.expenseNumber}</div>
+                              </>
+                            ) : (
+                              <Badge variant={item.paymentStatus === 'PAID' ? 'success' : 'default'}>
+                                {item.paymentStatus}
+                              </Badge>
+                            )}
                             {item.paymentReference && (
                               <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono">
                                 Ref: {item.paymentReference}
@@ -721,7 +732,16 @@ export default function PayrollManagementPage() {
                             )}
                           </td>
                           <td className="py-3 px-4 text-right">
-                            {selectedRun.status === 'FINALIZED' &&
+                            {item.finance && canOpenExpense && (
+                              <Link
+                                href={`/finance/money-out/${item.finance.expenseId}`}
+                                className="text-xs font-medium text-indigo-600 underline dark:text-indigo-400"
+                              >
+                                {item.finance.stage === 'TO_PAY' || item.finance.stage === 'PARTIALLY_PAID' ? 'Pay in Finance' : 'Open in Finance'}
+                              </Link>
+                            )}
+                            {!item.finance &&
+                              selectedRun.status === 'FINALIZED' &&
                               item.paymentStatus === 'UNPAID' &&
                               canManagePayment && (
                                 <Button

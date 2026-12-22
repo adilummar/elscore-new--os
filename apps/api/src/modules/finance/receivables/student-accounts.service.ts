@@ -1,8 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { BillType, Currency, HoursBalanceState, InvoiceStatus, Prisma, UnbilledStatus } from '@prisma/client';
 
 import { AuditService } from '../../../common/audit/audit.service';
 import { PrismaService, PrismaTxClient } from '../../../common/prisma/prisma.service';
+import { RbacService } from '../../../common/rbac/rbac.service';
 import { paymentStatusOf } from '../income/income.util';
 
 import { DirectoryService } from './directory.service';
@@ -47,6 +48,14 @@ export function summariseHours(purchased: Prisma.Decimal, consumed: Prisma.Decim
 }
 
 const ALERT_RECEIVE = 'finance.hours-alert.receive';
+const READ_ALL = 'finance.student-account.read';
+/** A Mentor sees the accounts of the students assigned to them (client document Module 5). */
+const READ_OWN = 'finance.student-account.read.own';
+
+/** The student's current Mentor, while the activation is live. */
+const MENTOR_OF = (userId: string): Prisma.StudentWhereInput => ({
+  mentoringActivation: { currentMentorUserId: userId, status: { not: 'CANCELLED' } },
+});
 
 /**
  * Student Accounts: one student's bills, verified payments, and hours. It creates nothing of its own
@@ -59,7 +68,16 @@ export class StudentAccountsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly directory: DirectoryService,
+    private readonly rbac: RbacService,
   ) {}
+
+  /** Finance and Academics see every student; a Mentor only the students assigned to them. */
+  private async scopeFor(userId: string): Promise<Prisma.StudentWhereInput> {
+    const perms = await this.rbac.getPermissionsForUser(userId);
+    if (perms.has(READ_ALL)) return {};
+    if (perms.has(READ_OWN)) return MENTOR_OF(userId);
+    throw new ForbiddenException('You cannot see student accounts');
+  }
 
   // ── Hours ───────────────────────────────────────────────────────────────────
 
@@ -121,12 +139,14 @@ export class StudentAccountsService {
 
   // ── List ────────────────────────────────────────────────────────────────────
 
-  async list(query: ListStudentAccountsQueryDto) {
+  async list(query: ListStudentAccountsQueryDto, userId: string) {
+    const scope = await this.scopeFor(userId);
     const LIVE_BILL = { billType: { not: null }, status: { not: InvoiceStatus.VOIDED } } as const;
     // Every word must match somewhere, so "Sara Nair" or a parent's full name finds the student.
     const words = query.search?.trim() ? query.search.trim().split(/\s+/).slice(0, 5) : [];
     const students = await this.prisma.student.findMany({
       where: {
+        ...scope,
         invoices: { some: LIVE_BILL },
         ...(words.length
           ? {
@@ -223,7 +243,8 @@ export class StudentAccountsService {
   }
 
   /** Choices for the Student Accounts filters: every course or subject that has a live bill. */
-  async filterOptions() {
+  async filterOptions(userId: string) {
+    await this.scopeFor(userId);
     const rows = await this.prisma.invoice.findMany({
       where: { billType: { not: null }, status: { not: InvoiceStatus.VOIDED }, productName: { not: null } },
       distinct: ['productName'],
@@ -236,9 +257,10 @@ export class StudentAccountsService {
 
   // ── One student ─────────────────────────────────────────────────────────────
 
-  async get(studentId: string) {
-    const student = await this.prisma.student.findUnique({
-      where: { id: studentId },
+  async get(studentId: string, userId: string) {
+    const scope = await this.scopeFor(userId);
+    const student = await this.prisma.student.findFirst({
+      where: { id: studentId, ...scope },
       select: {
         id: true,
         businessId: true,
@@ -377,7 +399,13 @@ export class StudentAccountsService {
     });
 
     if (messages.length === 0) return { sent: 0 };
-    const recipients = await this.directory.usersWithPermission(ALERT_RECEIVE);
+    // Finance and Academics roles as configured, plus the student's own Mentor (client document Module 5).
+    const configured = await this.directory.usersWithPermission(ALERT_RECEIVE);
+    const activation = await this.prisma.mentoringActivation.findFirst({
+      where: { studentId, status: { not: 'CANCELLED' }, currentMentorUserId: { not: null } },
+      select: { currentMentorUserId: true },
+    });
+    const recipients = [...new Set([...configured, ...(activation?.currentMentorUserId ? [activation.currentMentorUserId] : [])])];
     if (recipients.length === 0) return { sent: 0 };
     await this.prisma.notification.createMany({
       data: messages.flatMap((m) =>

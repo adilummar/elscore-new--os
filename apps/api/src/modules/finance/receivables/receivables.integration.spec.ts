@@ -104,10 +104,10 @@ describeDb('Receivables and Student Accounts (real database)', () => {
     const ids = new IdGeneratorService(prisma);
     const directory = new DirectoryService(prisma);
     recv = new ReceivablesService(prisma, ids, audit, rbac, directory);
-    accounts = new StudentAccountsService(prisma, audit, directory);
+    accounts = new StudentAccountsService(prisma, audit, directory, rbac);
 
     admin = await newUser('admin', []);
-    finance = await newUser('finance', ['finance.receivable.read', 'finance.receivable.assign', 'finance.receivable.unbilled']);
+    finance = await newUser('finance', ['finance.receivable.read', 'finance.receivable.assign', 'finance.receivable.unbilled', 'finance.student-account.read']);
     worker = await newUser('worker', ['finance.receivable.work']);
     outsider = await newUser('outsider', ['finance.receivable.work']);
     nobody = await newUser('nobody', []);
@@ -267,7 +267,7 @@ describeDb('Receivables and Student Accounts (real database)', () => {
       await classWith(student.id, 60, { attendance: 'ABSENT' }); // not counted
       await classWith(student.id, 60, { status: 'SUBMITTED' }); // not verified, not counted
 
-      const account = await accounts.get(student.id);
+      const account = await accounts.get(student.id, finance);
       expect(account.hours).toMatchObject({ purchased: '10.00', consumed: '3.00', remaining: '7.00', state: 'POSITIVE', additionalBill: 'NOT_REQUIRED' });
       expect(await alertsFor(student.id)).toHaveLength(0);
     });
@@ -315,26 +315,49 @@ describeDb('Receivables and Student Accounts (real database)', () => {
       await prisma.studentAttendance.create({ data: { businessId: `STA-${run}-${++seq}`, sessionId: both.id, studentId: student.id, tutorClassRecId: bothRecord.id, status: 'PRESENT', markedByUserId: admin } });
 
       // 1h regular + 1.5h + 1h Mentoring. Before the fix this showed 2h (the Mentoring classes were missed).
-      const account = await accounts.get(student.id);
+      const account = await accounts.get(student.id, finance);
       expect(account.hours).toMatchObject({ purchased: '10.00', consumed: '3.50', remaining: '6.50' });
+    });
+
+    it('shows a Mentor only their own students and sends them their students\' hour alerts', async () => {
+      const mentor = await newUser('own-mentor', ['finance.student-account.read.own']);
+      const otherMentor = await newUser('other-mentor', ['finance.student-account.read.own']);
+      const nobody = await newUser('no-accounts', []);
+      const student = await newStudent('OwnMentor');
+      await newBill(student.id, { hoursPurchased: 1 });
+      const handover = await prisma.enrollmentHandover.create({
+        data: { leadId: student.leadId, studentId: student.id, sourceSnapshot: {}, transferredFields: [], missingFields: [], triggeredByUserId: admin },
+      });
+      await prisma.mentoringActivation.create({ data: { leadId: student.leadId, studentId: student.id, handoverId: handover.id, currentMentorUserId: mentor } });
+
+      expect((await accounts.list({ search: student.businessId }, mentor)).data.map((r) => r.id)).toEqual([student.id]);
+      expect((await accounts.list({ search: student.businessId }, otherMentor)).data).toHaveLength(0);
+      await expect(accounts.get(student.id, otherMentor)).rejects.toThrow(/not found/i);
+      await expect(accounts.list({}, nobody)).rejects.toThrow(/cannot see student accounts/);
+
+      await classWith(student.id, 60); // all hours used
+      await accounts.get(student.id, mentor);
+      const mentorAlerts = await prisma.notification.findMany({ where: { recipientUserId: mentor, entityId: student.id } });
+      expect(mentorAlerts.map((n) => n.type)).toEqual(['STUDENT_HOURS_ZERO']);
+      expect(await prisma.notification.count({ where: { recipientUserId: otherMentor, entityId: student.id } })).toBe(0);
     });
 
     it('alerts once when hours hit zero, then again for negative and missing bill, never repeatedly', async () => {
       const student = await newStudent('Alerts');
       await newBill(student.id, { hoursPurchased: 4 });
       await classWith(student.id, 120);
-      await accounts.get(student.id);
+      await accounts.get(student.id, finance);
       expect((await alertsFor(student.id)).map((n) => n.type)).toEqual([]);
 
       await classWith(student.id, 120); // exactly 4h used
-      await accounts.get(student.id);
-      await accounts.get(student.id); // opening it again must not alert again
+      await accounts.get(student.id, finance);
+      await accounts.get(student.id, finance); // opening it again must not alert again
       expect((await alertsFor(student.id)).map((n) => n.type)).toEqual(['STUDENT_HOURS_ZERO']);
 
       await classWith(student.id, 90); // 5.5h used, 1.5h over
-      const over = await accounts.get(student.id);
+      const over = await accounts.get(student.id, finance);
       expect(over.hours).toMatchObject({ remaining: '-1.50', state: 'NEGATIVE', uncovered: '1.50', additionalBill: 'BILL_MISSING' });
-      await accounts.get(student.id);
+      await accounts.get(student.id, finance);
       expect((await alertsFor(student.id)).map((n) => n.type).sort()).toEqual(['STUDENT_HOURS_MISSING_BILL', 'STUDENT_HOURS_NEGATIVE', 'STUDENT_HOURS_ZERO']);
     });
 
@@ -347,7 +370,7 @@ describeDb('Receivables and Student Accounts (real database)', () => {
       await expect(accounts.createException(student.id, { hours: '2', reason: 'Too many' }, finance)).rejects.toThrow(/Only 1.00 hours are uncovered/);
       await accounts.createException(student.id, { hours: '1', reason: 'Goodwill again' }, finance);
 
-      const account = await accounts.get(student.id);
+      const account = await accounts.get(student.id, finance);
       expect(account.hours).toMatchObject({ uncovered: '0.00', exceptionHours: '2.00', additionalBill: 'EXCEPTION_APPROVED', state: 'NEGATIVE' });
       await expect(accounts.createException(student.id, { hours: '1', reason: 'None left' }, finance)).rejects.toThrow(/no excess hours/);
       const row = await prisma.hourException.findFirstOrThrow({ where: { studentId: student.id } });
@@ -358,25 +381,25 @@ describeDb('Receivables and Student Accounts (real database)', () => {
       const student = await newStudent('Listed');
       await newBill(student.id, { hoursPurchased: 1 });
       await classWith(student.id, 180);
-      const negative = await accounts.list({ search: student.businessId, hours: 'NEGATIVE' });
+      const negative = await accounts.list({ search: student.businessId, hours: 'NEGATIVE' }, finance);
       expect(negative.data.map((r) => r.id)).toEqual([student.id]);
       expect(negative.data[0].hours.state).toBe('NEGATIVE');
-      expect((await accounts.list({ search: student.businessId, hours: 'POSITIVE' })).data).toHaveLength(0);
-      expect((await accounts.list({ search: student.businessId, additionalBill: 'BILL_MISSING' })).data).toHaveLength(1);
+      expect((await accounts.list({ search: student.businessId, hours: 'POSITIVE' }, finance)).data).toHaveLength(0);
+      expect((await accounts.list({ search: student.businessId, additionalBill: 'BILL_MISSING' }, finance)).data).toHaveLength(1);
     });
 
     it('shows "Bill created" once an extra-hours bill covers the excess', async () => {
       const student = await newStudent('ExtraBill');
       await newBill(student.id, { hoursPurchased: 2 });
       await classWith(student.id, 180); // 1h over
-      expect((await accounts.get(student.id)).hours.additionalBill).toBe('BILL_MISSING');
+      expect((await accounts.get(student.id, finance)).hours.additionalBill).toBe('BILL_MISSING');
 
       await newBill(student.id, { billType: 'ADDITIONAL_HOURS', hoursPurchased: 1, productName: 'Extra hours' });
-      const account = await accounts.get(student.id);
+      const account = await accounts.get(student.id, finance);
       expect(account.hours).toMatchObject({ remaining: '0.00', uncovered: '0.00', additionalBill: 'BILL_CREATED' });
       expect(account.bills.find((b) => b.billType === 'ADDITIONAL_HOURS')?.billDate).toBeInstanceOf(Date);
-      expect((await accounts.list({ search: student.businessId, additionalBill: 'BILL_CREATED' })).data).toHaveLength(1);
-      expect((await accounts.list({ search: student.businessId, additionalBill: 'NOT_REQUIRED' })).data).toHaveLength(0);
+      expect((await accounts.list({ search: student.businessId, additionalBill: 'BILL_CREATED' }, finance)).data).toHaveLength(1);
+      expect((await accounts.list({ search: student.businessId, additionalBill: 'NOT_REQUIRED' }, finance)).data).toHaveLength(0);
     });
 
     it('filters by parent name, course, payment status and billing period, and totals billed and collected', async () => {
@@ -387,24 +410,24 @@ describeDb('Receivables and Student Accounts (real database)', () => {
       await newBill(student.id, { productName: course, billType: 'RECURRING_TUITION', billingMonth: new Date('2026-10-01'), hoursPurchased: 8, amountPaid: 1000, outstanding: 0, status: 'PAID' });
       await newBill(student.id, { productName: 'Package', createdAt: new Date('2026-11-15T08:00:00Z'), amountPaid: 400, outstanding: 600, status: 'PARTIALLY_PAID' });
 
-      const byParent = await accounts.list({ search: `parent ${parent}` });
+      const byParent = await accounts.list({ search: `parent ${parent}` }, finance);
       expect(byParent.data.map((r) => r.id)).toEqual([student.id]);
       expect(byParent.data[0].totals).toEqual([{ currency: 'AED', billed: '2000.00', collected: '1400.00', outstanding: '600.00' }]);
       expect(byParent.data[0].enrollmentState).toBe('PENDING');
 
       const q = { search: student.businessId };
-      expect((await accounts.list({ ...q, course })).data).toHaveLength(1);
-      expect((await accounts.list({ ...q, course: 'Chemistry' })).data).toHaveLength(0);
-      expect((await accounts.list({ ...q, paymentStatus: 'PAID' })).data).toHaveLength(1);
-      expect((await accounts.list({ ...q, paymentStatus: 'OVERDUE' })).data).toHaveLength(0);
+      expect((await accounts.list({ ...q, course }, finance)).data).toHaveLength(1);
+      expect((await accounts.list({ ...q, course: 'Chemistry' }, finance)).data).toHaveLength(0);
+      expect((await accounts.list({ ...q, paymentStatus: 'PAID' }, finance)).data).toHaveLength(1);
+      expect((await accounts.list({ ...q, paymentStatus: 'OVERDUE' }, finance)).data).toHaveLength(0);
       // A monthly bill counts in its billing month; any other bill on the day it was made.
-      expect((await accounts.list({ ...q, periodFrom: '2026-10-01', periodTo: '2026-10-31' })).data).toHaveLength(1);
-      expect((await accounts.list({ ...q, periodFrom: '2026-11-01', periodTo: '2026-11-30' })).data).toHaveLength(1);
-      expect((await accounts.list({ ...q, periodFrom: '2026-09-01', periodTo: '2026-09-30' })).data).toHaveLength(0);
+      expect((await accounts.list({ ...q, periodFrom: '2026-10-01', periodTo: '2026-10-31' }, finance)).data).toHaveLength(1);
+      expect((await accounts.list({ ...q, periodFrom: '2026-11-01', periodTo: '2026-11-30' }, finance)).data).toHaveLength(1);
+      expect((await accounts.list({ ...q, periodFrom: '2026-09-01', periodTo: '2026-09-30' }, finance)).data).toHaveLength(0);
       // Bill filters apply to the same bill: the October bill is paid, the November one is not.
-      expect((await accounts.list({ ...q, periodFrom: '2026-10-01', periodTo: '2026-10-31', paymentStatus: 'PARTIALLY_PAID' })).data).toHaveLength(0);
+      expect((await accounts.list({ ...q, periodFrom: '2026-10-01', periodTo: '2026-10-31', paymentStatus: 'PARTIALLY_PAID' }, finance)).data).toHaveLength(0);
 
-      expect((await accounts.filterOptions()).courses).toContain(course);
+      expect((await accounts.filterOptions(finance)).courses).toContain(course);
     });
   });
 });

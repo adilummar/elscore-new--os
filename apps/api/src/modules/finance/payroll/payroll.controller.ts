@@ -9,6 +9,7 @@ import { RequirePermissions } from '../../../common/rbac/require-permissions.dec
 import {
   AddItemDto,
   DecideAdvanceDto,
+  DecideItemDto,
   ListAdvancesQueryDto,
   ListEmployeesQueryDto,
   ListPayrollRecordsQueryDto,
@@ -133,6 +134,20 @@ export class PayrollController {
   @ApiOperation({ summary: 'Add a one-off addition (incentive, overtime) or deduction with its reason' })
   addItem(@Param('entryId') entryId: string, @Body() dto: AddItemDto, @CurrentUser() user: RequestUser) {
     return this.payroll.addItem(entryId, dto, user.id);
+  }
+
+  @Get('approvals')
+  @RequirePermissions('finance.payroll.variable.approve')
+  @ApiOperation({ summary: "Variable pay waiting for your approval as the employee's Department Head" })
+  approvals(@CurrentUser() user: RequestUser) {
+    return this.payroll.pendingApprovals(user.id);
+  }
+
+  @Post('items/:itemId/decide')
+  @RequirePermissions('finance.payroll.variable.approve')
+  @ApiOperation({ summary: 'Approve variable pay, or turn it down with a reason (takes it off the pay)' })
+  decideItem(@Param('itemId') itemId: string, @Body() dto: DecideItemDto, @CurrentUser() user: RequestUser) {
+    return this.payroll.decideItem(itemId, dto.approve, dto.reason, user.id);
   }
 
   @Post('items/:itemId/remove')

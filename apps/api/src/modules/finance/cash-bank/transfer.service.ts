@@ -7,6 +7,7 @@ import { paginate } from '../../../common/pagination/paginate.util';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 
 import { CreateTransferDto, ListTransfersQueryDto } from './dto/cash-bank.dto';
+import { ExchangeRateService } from './exchange-rate.service';
 import { LedgerService } from './ledger.service';
 
 /**
@@ -39,6 +40,7 @@ export class TransferService {
     private readonly idGenerator: IdGeneratorService,
     private readonly audit: AuditService,
     private readonly ledger: LedgerService,
+    private readonly rates: ExchangeRateService,
   ) {}
 
   async create(dto: CreateTransferDto, actorUserId: string) {
@@ -81,6 +83,20 @@ export class TransferService {
       }
     }
 
+    // Realised exchange gain or loss: what arrived, against what the recorded rate for that day says should
+    // have arrived. Fees are already separate (charges). Kept out of income and expenses (client document Module 9).
+    let referenceRate: Prisma.Decimal | null = null;
+    let referenceRateDate: Date | null = null;
+    let exchangeDifference: Prisma.Decimal | null = null;
+    if (exchangeRate) {
+      const ref = await this.rates.resolve(source.currency, destination.currency, new Date(dto.transferDate));
+      if (ref) {
+        referenceRate = ref.rate;
+        referenceRateDate = ref.rateDate;
+        exchangeDifference = amountReceived.sub(amountSent.mul(ref.rate)).toDecimalPlaces(2);
+      }
+    }
+
     return this.prisma.$transaction(async (tx) => {
       const businessId = await this.idGenerator.nextIdInTx(tx, 'TRF');
       const transfer = await tx.fundTransfer.create({
@@ -91,6 +107,9 @@ export class TransferService {
           amountSent,
           amountReceived,
           exchangeRate,
+          referenceRate,
+          referenceRateDate,
+          exchangeDifference,
           chargesAmount: charges,
           reference: dto.reference,
           transferDate: new Date(dto.transferDate),

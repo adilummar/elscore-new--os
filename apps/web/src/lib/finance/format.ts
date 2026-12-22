@@ -51,7 +51,8 @@ export const RECONCILIATION_LABELS: Record<string, string> = {
 };
 
 export const PAYMENT_STATUS_LABELS: Record<string, string> = {
-  UNPAID: 'Unpaid',
+  // A new bill nobody has paid yet reads "Submitted", as in the client documents (owner decision 2026-12-22).
+  UNPAID: 'Submitted',
   PARTIALLY_PAID: 'Part paid',
   PAID: 'Paid',
   OVERDUE: 'Overdue',
@@ -125,6 +126,9 @@ export const EXPENSE_SOURCE_LABELS: Record<string, string> = {
   MARKETING: 'From Marketing',
   ADMINISTRATION: 'From Administration',
 };
+
+/** Client document Module 7: a class with no rate yet is Under Review (Tutor HR fixes it); the others are Not eligible. */
+export const lineEligibilityLabel = (issue: string) => (issue === 'NONE' ? 'Eligible' : issue === 'NO_RATE' ? 'Under review' : 'Not eligible');
 
 export const LINE_ISSUE_LABELS: Record<string, string> = {
   NONE: 'Eligible',

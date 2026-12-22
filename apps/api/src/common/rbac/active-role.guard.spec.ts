@@ -91,6 +91,7 @@ describe('RbacService with an active role', () => {
       ]),
     },
     userPermission: { findMany: jest.fn().mockResolvedValue([]) },
+    financePermissionOverride: { findMany: jest.fn().mockResolvedValue([]) },
   };
 
   it('checks a write against the active role only', async () => {

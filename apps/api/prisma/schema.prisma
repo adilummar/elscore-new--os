@@ -201,6 +201,7 @@ model Permission {
 
   rolePermissions RolePermission[]
   userPermissions UserPermission[]
+  financeOverrides FinancePermissionOverride[]
 
   @@unique([resource, action])
   @@map("permissions")
@@ -254,6 +255,9 @@ model User {
   createdCustomRoles   Role[]           @relation("CustomRoleCreator")
   receivedPermissions  UserPermission[] @relation("PermissionRecipient")
   delegatedPermissions UserPermission[] @relation("PermissionDelegator")
+  financeOverrides     FinancePermissionOverride[] @relation("FinanceOverrideUser")
+  financeOverridesSet  FinancePermissionOverride[] @relation("FinanceOverrideSetBy")
+  financeOverridesEnded FinancePermissionOverride[] @relation("FinanceOverrideEndedBy")
 
   attendanceCorrections        EmployeeAttendanceCorrection[]
   leaveReviews                 EmployeeLeaveRequest[]              @relation("LeaveRequestReviewer")
@@ -741,9 +745,12 @@ model EmployeePayrollItem {
   paymentReference String?              @map("payment_reference")
   paymentNotes     String?              @map("payment_notes")
   notes            String?
+  /// The Finance expense this salary was sent to when the run was finalized. Finance pays it there.
+  expenseId        String?              @unique @map("expense_id")
   createdAt        DateTime             @default(now()) @map("created_at")
   updatedAt        DateTime             @updatedAt @map("updated_at")
 
+  expense      Expense?              @relation(fields: [expenseId], references: [id], onDelete: Restrict)
   payrollRun   EmployeePayrollRun    @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
   employee     Employee              @relation(fields: [employeeId], references: [id], onDelete: Restrict)
   compensation EmployeeCompensation? @relation(fields: [compensationId], references: [id], onDelete: SetNull)
@@ -801,9 +808,12 @@ model TutorPayableItem {
   paymentReference String?              @map("payment_reference")
   paymentNotes     String?              @map("payment_notes")
   notes            String?
+  /// The Finance expense this tutor's share of the run was sent to when HR finalized it. Finance pays it there.
+  expenseId        String?              @map("expense_id")
   createdAt        DateTime             @default(now()) @map("created_at")
   updatedAt        DateTime             @updatedAt @map("updated_at")
 
+  expense      Expense?         @relation(fields: [expenseId], references: [id], onDelete: Restrict)
   payableRun   TutorPayableRun  @relation(fields: [payableRunId], references: [id], onDelete: Cascade)
   tutor        User             @relation("TutorPayableItems", fields: [tutorId], references: [id], onDelete: Restrict)
   tutorProfile TutorProfile     @relation(fields: [tutorProfileId], references: [id], onDelete: Restrict)
@@ -814,6 +824,7 @@ model TutorPayableItem {
   @@unique([payableRunId, classRecordId])
   @@index([tutorId, paymentStatus])
   @@index([classRecordId])
+  @@index([expenseId])
   @@map("tutor_payable_items")
 }
 
@@ -855,6 +866,36 @@ model UserPermission {
   @@index([userId, revokedAt])
   @@index([delegatedByUserId])
   @@map("user_permissions")
+}
+
+/// What the Finance Head changed about one Finance Manager or Executive's permissions (owner decision 2026-12-22).
+/// GRANT gives a Finance permission the person's role does not have; REMOVE takes away one the role gives.
+/// Kept apart from UserPermission on purpose: HR delegations are revoked when the delegator is suspended, and a
+/// REMOVE must never come undone that way. Rows are never deleted; ending one sets endedAt. One live row per
+/// person and permission (partial unique index in the migration).
+model FinancePermissionOverride {
+  id            String                  @id @default(uuid())
+  userId        String                  @map("user_id")
+  permissionId  String                  @map("permission_id")
+  effect        FinancePermissionEffect
+  reason        String?                 @db.Text
+  setByUserId   String                  @map("set_by_user_id")
+  setAt         DateTime                @default(now()) @map("set_at")
+  endedAt       DateTime?               @map("ended_at")
+  endedByUserId String?                 @map("ended_by_user_id")
+
+  user       User       @relation("FinanceOverrideUser", fields: [userId], references: [id], onDelete: Restrict)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+  setBy      User       @relation("FinanceOverrideSetBy", fields: [setByUserId], references: [id], onDelete: Restrict)
+  endedBy    User?      @relation("FinanceOverrideEndedBy", fields: [endedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([userId, endedAt])
+  @@map("finance_permission_overrides")
+}
+
+enum FinancePermissionEffect {
+  GRANT
+  REMOVE
 }
 
 // =============================================================================
@@ -6516,15 +6557,22 @@ model PayrollEntry {
 }
 
 /// A one-off addition (incentive, overtime) or deduction on an entry, with the reason. Switched off, never deleted.
+/// An addition is variable pay: the employee's Department Head approves it before the run can be finalized
+/// (client document Module 8, owner decision 2026-12-22). Turning it down switches it off with the reason.
 model PayrollEntryItem {
-  id        String          @id @default(uuid())
-  entryId   String          @map("entry_id")
-  kind      PayrollItemKind
-  label     String
-  amount    Decimal         @db.Decimal(14, 2)
-  active    Boolean         @default(true)
-  createdBy String          @map("created_by")
-  createdAt DateTime        @default(now()) @map("created_at")
+  id           String          @id @default(uuid())
+  entryId      String          @map("entry_id")
+  kind         PayrollItemKind
+  label        String
+  amount       Decimal         @db.Decimal(14, 2)
+  active       Boolean         @default(true)
+  createdBy    String          @map("created_by")
+  createdAt    DateTime        @default(now()) @map("created_at")
+  approvedBy   String?         @map("approved_by")
+  approvedAt   DateTime?       @map("approved_at")
+  rejectedBy   String?         @map("rejected_by")
+  rejectedAt   DateTime?       @map("rejected_at")
+  rejectReason String?         @map("reject_reason")
 
   entry PayrollEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
 
@@ -6561,8 +6609,10 @@ model Expense {
   createdAt        DateTime           @default(now()) @map("created_at")
   updatedAt        DateTime           @updatedAt @map("updated_at")
 
-  payments ExpensePayment[]
-  refund   CollectionRefund?
+  payments          ExpensePayment[]
+  refund            CollectionRefund?
+  tutorPayableItems TutorPayableItem[]
+  employeePayItem   EmployeePayrollItem?
 
   @@unique([sourceModule, sourceReference])
   @@index([verification, expenseDate])
@@ -6734,6 +6784,12 @@ model FundTransfer {
   amountReceived       Decimal        @map("amount_received") @db.Decimal(14, 2)
   exchangeRate         Decimal?       @map("exchange_rate") @db.Decimal(18, 8)
   chargesAmount        Decimal        @default(0) @map("charges_amount") @db.Decimal(14, 2)
+  /// Cross-currency only: the recorded rate on file for the transfer date, and the realised exchange
+  /// gain (+) or loss (-) in the destination currency: amount received minus amount sent at that rate.
+  /// Reported apart from income and expenses (client document Module 9). Null when no rate was on file.
+  referenceRate        Decimal?       @map("reference_rate") @db.Decimal(18, 8)
+  referenceRateDate    DateTime?      @map("reference_rate_date") @db.Date
+  exchangeDifference   Decimal?       @map("exchange_difference") @db.Decimal(14, 2)
   reference            String?
   status               TransferStatus @default(PENDING_CONFIRMATION)
   transferDate         DateTime       @map("transfer_date") @db.Date

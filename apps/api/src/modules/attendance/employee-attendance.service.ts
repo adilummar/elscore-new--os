@@ -1139,6 +1139,8 @@ export class EmployeeAttendanceService {
       month?: string; // YYYY-MM
       departmentId?: string;
     },
+    /** Payroll reads every department's attendance for the month, whoever runs it. */
+    opts: { allDepartments?: boolean } = {},
   ) {
     const todayStr = this.getTodayStr();
     let startDate: string;
@@ -1196,7 +1198,7 @@ export class EmployeeAttendanceService {
       cur.setUTCDate(cur.getUTCDate() + 1);
     }
 
-    const requestor = await this.prisma.user.findUnique({
+    const requestor = opts.allDepartments ? null : await this.prisma.user.findUnique({
       where: { id: userId },
       include: {
         userRoles: { include: { role: true } },
@@ -1204,7 +1206,7 @@ export class EmployeeAttendanceService {
       },
     });
 
-    const isGlobalViewer = Boolean(
+    const isGlobalViewer = Boolean(opts.allDepartments) || Boolean(
       requestor?.userRoles.some((ur) =>
         ['CEO', 'HR_MANAGER', 'HR_EXECUTIVE', 'ADMIN'].includes(ur.role.code),
       ),

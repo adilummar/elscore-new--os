@@ -224,7 +224,6 @@ const ROLES: Array<{
     isProtected: false,
     isCustom: false,
   },
-  { code: 'ACCOUNTANT', name: 'Accountant', isSystem: true, isProtected: false, isCustom: false },
   // HR
   {
     code: 'HR_MANAGER',
@@ -363,6 +362,8 @@ const PERMISSIONS: Array<{
   { code: 'finance.receivable.assign', resource: 'finance_receivable', action: 'assign', description: 'Assign a receivable to an employee or department', isDelegatable: false },
   { code: 'finance.receivable.unbilled', resource: 'finance_receivable', action: 'unbilled', description: 'Record and close unbilled outstanding amounts', isDelegatable: false },
   { code: 'finance.student-account.read', resource: 'finance_student_account', action: 'read', description: 'View student accounts (bills, payments, hours)', isDelegatable: false },
+  { code: 'finance.payroll.variable.approve', resource: 'finance_payroll', action: 'variable.approve', description: "Approve variable pay (incentives, commissions, overtime) for your department's employees", isDelegatable: false },
+  { code: 'finance.student-account.read.own', resource: 'finance_student_account', action: 'read.own', description: 'View the accounts of students assigned to you as Mentor', isDelegatable: false },
   { code: 'finance.hours-exception.create', resource: 'finance_hours_exception', action: 'create', description: 'Record excess hours as not chargeable', isDelegatable: false },
   { code: 'finance.hours-alert.receive', resource: 'finance_hours_alert', action: 'receive', description: 'Receive zero-hour, negative-hour and missing-bill alerts', isDelegatable: false },
   { code: 'finance.hours-alert.run', resource: 'finance_hours_alert', action: 'run', description: 'Check every student for hour alerts', isDelegatable: false },
@@ -395,6 +396,7 @@ const PERMISSIONS: Array<{
   { code: 'finance.submission.verify', resource: 'finance_submission', action: 'verify', description: 'Verify, return or reject payment submissions', isDelegatable: false },
   { code: 'finance.collection.read', resource: 'finance_collection', action: 'read', description: 'View verified collections', isDelegatable: false },
   { code: 'finance.collection.reverse', resource: 'finance_collection', action: 'reverse', description: 'Reverse a verified collection', isDelegatable: false },
+  { code: 'finance.team.permissions.manage', resource: 'finance_team', action: 'permissions.manage', description: 'Give or take away Finance permissions for Finance Managers and Executives', isDelegatable: false },
 
   // ---------------------------------------------------------------------------
   // Quotations (Slice 4)
@@ -1859,6 +1861,8 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   ],
 
   HR_MANAGER: [
+    // Department Head approves their department's variable pay on payroll (client document Module 8, owner decision 2026-12-22).
+    'finance.payroll.variable.approve',
     'finance.payroll.read',
     'finance.payroll.terms',
     'finance.payroll.prepare',
@@ -2035,6 +2039,8 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   HR_ASSISTANT: [],
 
   MENTORING_HEAD: [
+    // Department Head approves their department's variable pay on payroll (client document Module 8, owner decision 2026-12-22).
+    'finance.payroll.variable.approve',
     'attendance.action.own',
     'attendance.read.own',
     'employee.read',
@@ -2119,6 +2125,8 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'mentoring.workflow.pause',
     'mentoring.complaint.handle',
     'finance.receivable.work',
+    // Own students' payments and hours, and their hour alerts (client document Module 5).
+    'finance.student-account.read.own',
     // Own students only, checked in QuotationService and BillService (owner decision 2026-12-15):
     // quotations from the 2nd month on, and the monthly tuition bill (never a registration fee).
     'quotation.read',
@@ -2252,6 +2260,8 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   // The following roles will receive domain-specific permissions in later phases.
   // Seeded with minimal read access for now.
   ACADEMIC_HEAD: [
+    // Department Head approves their department's variable pay on payroll (client document Module 8, owner decision 2026-12-22).
+    'finance.payroll.variable.approve',
     'finance.receivable.work',
     'finance.receivable.assign',
     'finance.receivable.unbilled',
@@ -2283,6 +2293,8 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'performance.pip.manage',
   ],
   MARKETING_HEAD: [
+    // Department Head approves their department's variable pay on payroll (client document Module 8, owner decision 2026-12-22).
+    'finance.payroll.variable.approve',
     'finance.expense.submit',
     'attendance.action.own',
     'attendance.read.own',
@@ -2314,6 +2326,8 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'performance.review.acknowledge',
   ],
   SALES_HEAD: [
+    // Department Head approves their department's variable pay on payroll (client document Module 8, owner decision 2026-12-22).
+    'finance.payroll.variable.approve',
     'finance.receivable.work',
     'finance.receivable.assign',
     'finance.receivable.unbilled',
@@ -2427,24 +2441,49 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'performance.read.own',
     'performance.review.acknowledge',
   ],
+  // Finance Head = oversight only (owner decision 2026-12-22): sees everything in Finance, gives the final approvals and
+  // decides which Finance permissions each Finance Manager and Executive has. Day-to-day entry (verify, record, pay,
+  // post, prepare, match, accept) stays with the Manager and Executives, so the Head only ever checks other people's work.
   FINANCE_HEAD: [
-    'quotation.finance.read',
-    'quotation.finance.accept',
+    // Department Head approves their department's variable pay on payroll (client document Module 8, owner decision 2026-12-22).
+    'finance.payroll.variable.approve',
     'attendance.action.own',
     'attendance.read.own',
     'leave.request.own',
     'employee.read',
     'department.read',
-    'payroll.run.read',
-    'payroll.run.manage',
-    'payroll.run.finalize',
-    'payroll.payment.manage',
-    'tutor.payable.read',
-    'tutor.payable.manage',
-    // tutor.payable.finalize is HR Manager only (owner decision 2026-12-14).
     'performance.read.own',
     'performance.read.team',
     'performance.review.acknowledge',
+    // See everything
+    'finance.dashboard.read',
+    'finance.report.read',
+    'finance.account.read',
+    'finance.bill.read.all',
+    'finance.submission.read',
+    'finance.collection.read',
+    'finance.receivable.read',
+    'finance.student-account.read',
+    'finance.expense.read',
+    'finance.refund.read',
+    'finance.tutor-payment.read',
+    'finance.payroll.read',
+    'finance.advance.read',
+    'finance.borrowing.read',
+    'quotation.finance.read',
+    'payroll.run.read',
+    'tutor.payable.read',
+    // Final approvals
+    'finance.account.close',
+    'finance.ledger.reverse',
+    'finance.reconciliation.approve',
+    'finance.transfer.approve',
+    'finance.refund.decide',
+    'finance.collection.reverse',
+    'finance.exchange-rate.manage',
+    'finance.bill.cancel',
+    // The Finance team's permissions
+    'finance.team.permissions.manage',
   ],
   FINANCE_MANAGER: [
     'quotation.finance.read',
@@ -2563,17 +2602,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'finance.submission.verify',
     'finance.collection.read',
   ],
-  ACCOUNTANT: [
-    'department.read',
-    'performance.read.own',
-    'performance.review.acknowledge',
-  ],
 };
-
-// The Finance Head runs the Finance module, so it holds every finance permission the Finance Manager holds.
-ROLE_PERMISSIONS.FINANCE_HEAD = [
-  ...new Set([...ROLE_PERMISSIONS.FINANCE_HEAD, ...ROLE_PERMISSIONS.FINANCE_MANAGER.filter((p) => p.startsWith('finance.'))]),
-];
 
 // =============================================================================
 // ID SEQUENCES

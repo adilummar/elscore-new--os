@@ -5,13 +5,15 @@ import { EmploymentStatus, PayrollPaymentStatus, PayrollRunStatus, Prisma } from
 import { AuditService } from '../../common/audit/audit.service';
 import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { EmployeePayrollService } from './employee-payroll.service';
+import { ExpenseService } from '../finance/expenses/expense.service';
+import { EmployeePayrollService, SALARY_IN_FINANCE_MESSAGE } from './employee-payroll.service';
 
 describe('EmployeePayrollService (HR Phase 3)', () => {
   let service: EmployeePayrollService;
   let prisma: any;
   let audit: any;
   let idGenerator: any;
+  let expenses: any;
 
   const mockEmployee1 = {
     id: 'emp-101',
@@ -69,6 +71,13 @@ describe('EmployeePayrollService (HR Phase 3)', () => {
         findUnique: jest.fn(),
         update: jest.fn(),
       },
+      payrollEntry: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+    };
+
+    expenses = {
+      receiveFromModule: jest.fn((input: any) => Promise.resolve({ id: `exp-${input.payeeName}`, businessId: 'EXP-0001' })),
     };
 
     audit = {
@@ -85,6 +94,7 @@ describe('EmployeePayrollService (HR Phase 3)', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: AuditService, useValue: audit },
         { provide: IdGeneratorService, useValue: idGenerator },
+        { provide: ExpenseService, useValue: expenses },
       ],
     }).compile();
 
@@ -125,6 +135,26 @@ describe('EmployeePayrollService (HR Phase 3)', () => {
           entityType: 'employee_payroll_run',
         }),
       );
+    });
+
+    it('leaves out employees already on a Finance payroll run for a month in the period', async () => {
+      prisma.employeePayrollRun.findFirst.mockResolvedValue(null);
+      prisma.employee.findMany.mockResolvedValue([mockEmployee1, mockEmployee2]);
+      prisma.payrollEntry.findMany.mockResolvedValue([{ employeeId: 'emp-102', run: { businessId: 'PRN-0001', period: '2026-10' }, employee: mockEmployee2 }]);
+      prisma.employeePayrollRun.create.mockImplementation(({ data }: any) => ({ id: 'run-1', ...data, items: data.items.create }));
+
+      const result = await service.createDraftRun({ periodStart: '2026-10-01', periodEnd: '2026-10-31' }, 'hr-1');
+
+      expect(result.employeeCount).toBe(1);
+      expect(result.items.map((i: any) => i.employeeId)).toEqual(['emp-101']);
+    });
+
+    it('refuses when every eligible employee is already on Finance payroll', async () => {
+      prisma.employeePayrollRun.findFirst.mockResolvedValue(null);
+      prisma.employee.findMany.mockResolvedValue([mockEmployee1]);
+      prisma.payrollEntry.findMany.mockResolvedValue([{ employeeId: 'emp-101', run: { businessId: 'PRN-0001', period: '2026-10' }, employee: mockEmployee1 }]);
+
+      await expect(service.createDraftRun({ periodStart: '2026-10-01', periodEnd: '2026-10-31' }, 'hr-1')).rejects.toThrow(/Finance payroll run/);
     });
 
     it('rejects when an eligible employee is missing active compensation', async () => {
@@ -287,6 +317,11 @@ describe('EmployeePayrollService (HR Phase 3)', () => {
         totalGross: new Prisma.Decimal('125000.00'),
         totalNet: new Prisma.Decimal('125000.00'),
         employeeCount: 2,
+        items: [
+          { id: 'item-1', employeeId: 'emp-101', currency: 'INR', netAmount: new Prisma.Decimal('75000.00'), employee: { businessId: 'EMP-0001', firstName: 'Alice', lastName: 'Sharma' } },
+          { id: 'item-2', employeeId: 'emp-102', currency: 'INR', netAmount: new Prisma.Decimal('50000.00'), employee: { businessId: 'EMP-0002', firstName: 'Bob', lastName: 'Verma' } },
+          { id: 'item-3', employeeId: 'emp-103', currency: 'INR', netAmount: new Prisma.Decimal('0.00'), employee: { businessId: 'EMP-0003', firstName: 'Zero', lastName: 'Pay' } },
+        ],
       });
       prisma.employeePayrollRun.findFirst.mockResolvedValue(null);
 
@@ -304,6 +339,22 @@ describe('EmployeePayrollService (HR Phase 3)', () => {
       const result = await service.finalizeRun('run-1', 'finance-head-1');
 
       expect(result.status).toBe(PayrollRunStatus.FINALIZED);
+      // One Salaries expense per employee with net pay, waiting for Finance to check it, linked back to the item.
+      expect(expenses.receiveFromModule).toHaveBeenCalledTimes(2);
+      const [input, , options] = expenses.receiveFromModule.mock.calls[0];
+      expect(input).toEqual(expect.objectContaining({
+        sourceModule: 'HR',
+        sourceReference: 'EMPPAYROLL-run-1-emp-101',
+        category: 'SALARIES',
+        department: 'HR',
+        currency: 'INR',
+        payeeName: 'Alice Sharma',
+        actorUserId: 'finance-head-1',
+      }));
+      expect(input.amount.toFixed(2)).toBe('75000.00');
+      expect(options).toBeUndefined();
+      expect(prisma.employeePayrollItem.update).toHaveBeenCalledWith({ where: { id: 'item-1' }, data: { expenseId: 'exp-Alice Sharma' } });
+      expect(prisma.employeePayrollItem.update).not.toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'item-3' } }));
       expect(audit.recordInTx).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({
@@ -311,6 +362,24 @@ describe('EmployeePayrollService (HR Phase 3)', () => {
           entityId: 'run-1',
         }),
       );
+    });
+
+    it('refuses to finalize when an employee was put on a Finance payroll run for the same month', async () => {
+      prisma.employeePayrollRun.findUnique.mockResolvedValue({
+        id: 'run-1', businessId: 'PR-0001', periodStart: '2026-10-01', periodEnd: '2026-10-31', status: PayrollRunStatus.DRAFT,
+        items: [{ id: 'item-1', employeeId: 'emp-101', currency: 'INR', netAmount: new Prisma.Decimal('75000.00'), employee: { businessId: 'EMP-0001', firstName: 'Alice', lastName: 'Sharma' } }],
+      });
+      prisma.employeePayrollRun.findFirst.mockResolvedValue(null);
+      prisma.payrollEntry.findMany.mockResolvedValue([
+        { employeeId: 'emp-101', run: { businessId: 'PRN-0004', period: '2026-10' }, employee: { businessId: 'EMP-0001', firstName: 'Alice', lastName: 'Sharma' } },
+      ]);
+
+      await expect(service.finalizeRun('run-1', 'hr-1')).rejects.toThrow(/PRN-0004/);
+      expect(prisma.employeePayrollRun.update).not.toHaveBeenCalled();
+      expect(expenses.receiveFromModule).not.toHaveBeenCalled();
+      expect(prisma.payrollEntry.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ run: { period: { in: ['2026-10'] }, status: { not: 'CANCELLED' } }, employeeId: { in: ['emp-101'] } }),
+      }));
     });
 
     it('rejects finalization if an overlapping payroll run is already finalized', async () => {
@@ -394,6 +463,19 @@ describe('EmployeePayrollService (HR Phase 3)', () => {
           entityId: 'item-1',
         }),
       );
+    });
+
+    it('refuses to mark a salary paid when it was sent to Finance', async () => {
+      prisma.employeePayrollItem.findUnique.mockResolvedValue({
+        id: 'item-1',
+        expenseId: 'exp-1',
+        paymentStatus: PayrollPaymentStatus.UNPAID,
+        payrollRun: { id: 'run-1', status: PayrollRunStatus.FINALIZED },
+        employee: { businessId: 'EMP-0001' },
+      });
+
+      await expect(service.recordItemPayment('item-1', { paymentReference: 'REF1' }, 'finance-head-1')).rejects.toThrow(SALARY_IN_FINANCE_MESSAGE);
+      expect(prisma.employeePayrollItem.update).not.toHaveBeenCalled();
     });
 
     it('rejects recording payment if payroll run is still in DRAFT', async () => {

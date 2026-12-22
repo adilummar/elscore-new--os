@@ -129,6 +129,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
         <div className="space-y-6">
           <Cash report={report} canSetRates={permissions.includes('finance.exchange-rate.manage')} rates={await financeApi.exchangeRates().catch(() => [] as ExchangeRate[])} />
           <BorrowingFigures report={report} />
+          <ExchangeFigures report={report} />
         </div>
       )}
       {tab === 'people' && <People report={report} drill={drill} canPayroll={access.canReadPayroll} />}
@@ -605,6 +606,26 @@ function BorrowingFigures({ report }: { report: ReportOverview }) {
         <Figure label="Lent (money out)" amounts={b.lent.paidOut} hint="Given in this period" />
         <Figure label="Received back (money in)" amounts={b.lent.repaid} hint="Returned in this period" />
         <Figure label={`Owed to us now (${b.lent.openCount})`} amounts={b.lent.owedNow} tone="result" hint="Money others still have to return" />
+      </div>
+    </Section>
+  );
+}
+
+// ── Exchange gains & losses ─────────────────────────────────────────────────
+
+/** Realised exchange gains and losses on currency transfers: not income or an expense, so not in the result. */
+function ExchangeFigures({ report }: { report: ReportOverview }) {
+  const x = report.exchange;
+  if (!x || x.measured + x.unmeasured === 0) return null;
+  return (
+    <Section
+      title="Exchange gains & losses"
+      description="Currency transfers measured against the exchange rate on file for the transfer day, in the currency received. Bank fees are expenses; this difference is kept out of income, expenses and the result."
+    >
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Figure label="Gains" amounts={x.gain} tone="result" hint={`${x.measured} transfer${x.measured === 1 ? '' : 's'} measured`} />
+        <Figure label="Losses" amounts={x.loss} tone="alert" hint="Received less than the rate on file" />
+        <Figure label="Net" amounts={x.net} hint={x.unmeasured ? `${x.unmeasured} with no rate on file, not measured` : 'Gains less losses'} />
       </div>
     </Section>
   );

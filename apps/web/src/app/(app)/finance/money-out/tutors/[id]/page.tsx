@@ -6,7 +6,7 @@ import { ArrowLeft } from 'lucide-react';
 import { getSession } from '@/lib/api/auth';
 import { financeAccess } from '@/lib/finance/access';
 import { financeApi } from '@/lib/finance/api';
-import { LINE_ISSUE_LABELS, formatDate, formatMoney, formatPeriod } from '@/lib/finance/format';
+import { LINE_ISSUE_LABELS, formatDate, formatMoney, formatPeriod, lineEligibilityLabel } from '@/lib/finance/format';
 import type { StatementLine } from '@/lib/finance/tutor-payments';
 import { cn } from '@/lib/utils';
 
@@ -108,7 +108,7 @@ function LinesTable({ lines, currency }: { lines: StatementLine[]; currency: 'AE
                 <span className="block text-xs tabular-nums text-slate-500">{l.classNumber}</span>
                 {l.issue !== 'NONE' && (
                   <span className="mt-1 inline-flex whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/20">
-                    Not eligible: {LINE_ISSUE_LABELS[l.issue]}
+                    {lineEligibilityLabel(l.issue)}: {LINE_ISSUE_LABELS[l.issue]}
                   </span>
                 )}
               </td>

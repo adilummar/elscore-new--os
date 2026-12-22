@@ -4,15 +4,30 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { EmploymentStatus, PayrollPaymentStatus, PayrollRunStatus, Prisma } from '@prisma/client';
+import {
+  Currency,
+  EmploymentStatus,
+  ExpenseCategory,
+  ExpenseDepartment,
+  ExpenseSource,
+  FinancePayrollRunStatus,
+  PayrollPaymentStatus,
+  PayrollRunStatus,
+  Prisma,
+} from '@prisma/client';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 import { isValidCalendarDate } from '../../common/utils/calendar-date.util';
+import { ExpenseService } from '../finance/expenses/expense.service';
 
 import { CreatePayrollRunDto } from './dto/create-payroll-run.dto';
 import { RecordPaymentDto } from './dto/record-payment.dto';
+import { EXPENSE_SELECT, employeePayrollExpenseReference, financeExpenseStatus, monthsCovered } from './payroll-finance';
+
+export const SALARY_IN_FINANCE_MESSAGE =
+  'This salary was sent to Finance as an expense when the run was finalized. Finance checks it and pays it from a cash or bank account in Finance → Money out, so the money reaches the books.';
 
 @Injectable()
 export class EmployeePayrollService {
@@ -20,7 +35,23 @@ export class EmployeePayrollService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly idGenerator: IdGeneratorService,
+    private readonly expenses: ExpenseService,
   ) {}
+
+  /**
+   * Employees already on a live Finance payroll run (Finance → Money out → Payroll) for a month this period touches.
+   * Their salary for that month is paid there, so this module must never pay it as well.
+   */
+  private async onFinancePayroll(tx: PrismaTxClient, periodStart: string, periodEnd: string, employeeIds?: string[]) {
+    const entries = await tx.payrollEntry.findMany({
+      where: {
+        run: { period: { in: monthsCovered(periodStart, periodEnd) }, status: { not: FinancePayrollRunStatus.CANCELLED } },
+        ...(employeeIds ? { employeeId: { in: employeeIds } } : {}),
+      },
+      select: { employeeId: true, run: { select: { businessId: true, period: true } }, employee: { select: { businessId: true, firstName: true, lastName: true } } },
+    });
+    return entries;
+  }
 
   /**
    * Create a new draft employee payroll run for a specified period.
@@ -67,7 +98,7 @@ export class EmployeePayrollService {
         EmploymentStatus.ON_LEAVE,
       ];
 
-      const employees = await tx.employee.findMany({
+      const allEmployees = await tx.employee.findMany({
         where: {
           employmentStatus: { in: eligibleStatuses },
         },
@@ -87,8 +118,16 @@ export class EmployeePayrollService {
         },
       });
 
+      // Leave out anyone whose salary for a month in this period is already on a Finance payroll run.
+      const onFinance = new Set((await this.onFinancePayroll(tx, dto.periodStart, dto.periodEnd)).map((e) => e.employeeId));
+      const employees = allEmployees.filter((e) => !onFinance.has(e.id));
+
       if (employees.length === 0) {
-        throw new BadRequestException('No eligible employees found for payroll generation');
+        throw new BadRequestException(
+          onFinance.size > 0
+            ? 'Every eligible employee is already on a Finance payroll run for this period. Pay them there.'
+            : 'No eligible employees found for payroll generation',
+        );
       }
 
       // 4. Validate that EVERY eligible employee has an active approved compensation row
@@ -255,6 +294,7 @@ export class EmployeePayrollService {
               },
             },
             paidBy: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } },
+            expense: { select: EXPENSE_SELECT },
           },
         },
       },
@@ -264,7 +304,15 @@ export class EmployeePayrollService {
       throw new NotFoundException(`Employee payroll run with ID ${id} not found`);
     }
 
-    return run;
+    // For salaries sent to Finance, the payment status comes from the Finance expense (what was actually paid), never typed here.
+    return {
+      ...run,
+      items: run.items.map((item) => {
+        if (!item.expense) return { ...item, finance: null };
+        const finance = financeExpenseStatus(item.expense);
+        return { ...item, paymentStatus: finance.paymentStatus, finance };
+      }),
+    };
   }
 
   /**
@@ -278,6 +326,17 @@ export class EmployeePayrollService {
 
       const run = await tx.employeePayrollRun.findUnique({
         where: { id },
+        include: {
+          items: {
+            select: {
+              id: true,
+              employeeId: true,
+              currency: true,
+              netAmount: true,
+              employee: { select: { businessId: true, firstName: true, lastName: true } },
+            },
+          },
+        },
       });
 
       if (!run) {
@@ -308,6 +367,14 @@ export class EmployeePayrollService {
         );
       }
 
+      // 3. A Finance payroll run may have taken one of these employees for the same month after this draft was made.
+      const clash = (await this.onFinancePayroll(tx, run.periodStart, run.periodEnd, run.items.map((i) => i.employeeId)))[0];
+      if (clash) {
+        throw new ConflictException(
+          `Cannot finalize run: ${clash.employee.firstName} ${clash.employee.lastName} (${clash.employee.businessId}) is already on Finance payroll run ${clash.run.businessId} for ${clash.run.period}. Cancel this run and create it again to leave them out.`,
+        );
+      }
+
       const finalized = await tx.employeePayrollRun.update({
         where: { id },
         data: {
@@ -320,6 +387,8 @@ export class EmployeePayrollService {
         },
       });
 
+      const expenseNumbers = await this.sendToFinance(tx, run, actorUserId);
+
       await this.audit.recordInTx(tx, {
         action: 'payroll.run.finalize',
         entityType: 'employee_payroll_run',
@@ -330,11 +399,62 @@ export class EmployeePayrollService {
           totalGross: finalized.totalGross.toString(),
           totalNet: finalized.totalNet.toString(),
           employeeCount: finalized.employeeCount,
+          expenses: expenseNumbers,
         },
       });
 
       return finalized;
     });
+  }
+
+  /**
+   * One Finance expense (Salaries) per employee with net pay for a finalized run. It arrives waiting for Finance to
+   * check it (client document Module 8: Finance checks payroll); Finance then pays it from a cash or bank account,
+   * which posts to the ledger. Finalizing the same run again can never create a second expense.
+   */
+  private async sendToFinance(
+    tx: PrismaTxClient,
+    run: {
+      id: string;
+      businessId: string;
+      periodStart: string;
+      periodEnd: string;
+      items: Array<{
+        id: string;
+        employeeId: string;
+        currency: string;
+        netAmount: Prisma.Decimal;
+        employee: { businessId: string; firstName: string; lastName: string };
+      }>;
+    },
+    actorUserId: string,
+  ): Promise<string[]> {
+    const numbers: string[] = [];
+    for (const item of run.items) {
+      if (item.netAmount.lte(0)) continue;
+      if (item.currency !== Currency.AED && item.currency !== Currency.INR) {
+        throw new BadRequestException(`Finance pays in AED or INR only; ${item.employee.businessId} is paid in ${item.currency}.`);
+      }
+      const name = `${item.employee.firstName} ${item.employee.lastName}`.trim();
+      const expense = await this.expenses.receiveFromModule(
+        {
+          sourceModule: ExpenseSource.HR,
+          sourceReference: employeePayrollExpenseReference(run.id, item.employeeId),
+          expenseDate: new Date(),
+          department: ExpenseDepartment.HR,
+          category: ExpenseCategory.SALARIES,
+          description: `Salary ${run.periodStart} to ${run.periodEnd}: ${name} (${run.businessId})`,
+          payeeName: name,
+          amount: item.netAmount,
+          currency: item.currency,
+          actorUserId,
+        },
+        tx,
+      );
+      await tx.employeePayrollItem.update({ where: { id: item.id }, data: { expenseId: expense.id } });
+      numbers.push(expense.businessId);
+    }
+    return numbers;
   }
 
   /**
@@ -383,6 +503,7 @@ export class EmployeePayrollService {
   /**
    * Record payment for a specific employee payroll item.
    * Can ONLY be performed on items belonging to a FINALIZED payroll run.
+   * Only for runs finalized before salaries went to Finance: an item with a Finance expense is paid in Finance.
    */
   async recordItemPayment(itemId: string, dto: RecordPaymentDto, actorUserId: string) {
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
@@ -401,6 +522,10 @@ export class EmployeePayrollService {
         throw new BadRequestException(
           'Cannot record payment for an unfinalized payroll run. The run must be finalized first.',
         );
+      }
+
+      if (item.expenseId) {
+        throw new BadRequestException(SALARY_IN_FINANCE_MESSAGE);
       }
 
       if (item.paymentStatus === PayrollPaymentStatus.PAID) {

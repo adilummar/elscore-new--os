@@ -9,7 +9,7 @@ import { expensePaymentStatus, needsApproval } from '../expenses/expense.util';
 import { DirectoryService } from '../receivables/directory.service';
 
 import { AdjustStatementDto, ListStatementsQuery, PrepareTutorPaymentsDto, StatementScopeQuery } from './dto/tutor-payments.dto';
-import { classHours, lineAmount, lineIssue, monthRange } from './tutor-payments.util';
+import { NOT_ELIGIBLE_ISSUES, UNDER_REVIEW_ISSUES, classHours, lineAmount, lineIssue, monthRange } from './tutor-payments.util';
 
 type ClassRow = Prisma.TutorClassRecordGetPayload<object>;
 
@@ -329,7 +329,8 @@ export class TutorPaymentsService {
     if (query.subject) and.push({ lines: { some: { active: true, classRecord: { rateSubject: { equals: query.subject, mode: 'insensitive' } } } } });
     if (query.grade) and.push({ lines: { some: { active: true, classRecord: { rateGrade: { equals: query.grade, mode: 'insensitive' } } } } });
     if (query.eligibility === 'ELIGIBLE') and.push({ lines: { some: { active: true, issue: TutorLineIssue.NONE } } });
-    if (query.eligibility === 'NOT_ELIGIBLE') and.push({ lines: { some: { active: true, issue: { not: TutorLineIssue.NONE } } } });
+    if (query.eligibility === 'NOT_ELIGIBLE') and.push({ lines: { some: { active: true, issue: { in: NOT_ELIGIBLE_ISSUES } } } });
+    if (query.eligibility === 'UNDER_REVIEW') and.push({ lines: { some: { active: true, issue: { in: UNDER_REVIEW_ISSUES } } } });
 
     const where: Prisma.TutorPaymentStatementWhereInput = { AND: and };
     const pageSize = query.pageSize ?? 25;

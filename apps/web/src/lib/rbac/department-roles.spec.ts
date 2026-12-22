@@ -56,7 +56,7 @@ describe('Create User form: roles offered per department', () => {
     expect(optionsFor('ADMIN')).toEqual(['CEO', 'CO_FOUNDER', 'OPERATIONS_MANAGER']);
     expect(optionsFor('MARKETING')).toEqual(['DESIGNER', 'MARKETING_HEAD', 'PERFORMANCE_MARKETER']);
     expect(optionsFor('SALES')).toEqual(['SALES_COUNSELLOR', 'SALES_HEAD']);
-    expect(optionsFor('FINANCE')).toEqual(['ACCOUNTANT', 'FINANCE_EXECUTIVE', 'FINANCE_HEAD', 'FINANCE_MANAGER']);
+    expect(optionsFor('FINANCE')).toEqual(['FINANCE_EXECUTIVE', 'FINANCE_HEAD', 'FINANCE_MANAGER']);
     expect(optionsFor('HR')).toEqual(['HR_ASSISTANT', 'HR_EXECUTIVE', 'HR_MANAGER', 'TUTOR_COORDINATOR', 'TUTOR_HEAD']);
     expect(optionsFor('ACADEMICS')).toEqual(
       ['ACADEMIC_HEAD', 'DEMO_ADMIN', 'DEMO_COORDINATOR', 'DEMO_COUNSELOR', 'DEMO_HEAD', 'MENTOR', 'TUTOR'],

@@ -12,6 +12,7 @@ import type { RefundRow } from '@/lib/finance/refunds';
 import type { PrepareResult, PreviewRow, TutorStatementDetail } from '@/lib/finance/tutor-payments';
 import type { Assignee, ContactOutcome, ReceivableDetail } from '@/lib/finance/receivables';
 import type { FinanceAccount, LedgerEntry, Paginated, ParsedCsv, Result, Statement, Transfer } from '@/lib/finance/types';
+import type { TeamMember, TeamPermissionState } from '@/lib/finance/team';
 
 /**
  * Server actions return a result instead of throwing: in production Next.js hides the
@@ -597,5 +598,22 @@ export async function reverseBorrowingMovementAction(id: string, movementId: str
 export async function updateBorrowingAction(id: string, input: { expectedReturnDate?: string | null; partyContact?: string; notes?: string }) {
   const result = await run(() => fetchApi<BorrowingRow>(`/finance/borrowings/${id}`, { method: 'PATCH', body: JSON.stringify(input) }));
   if (result.ok) refreshBorrowing(id);
+  return result;
+}
+
+/** Finance Head: give, take away, or put back to the role one Finance permission for one team member. */
+export async function setTeamPermissionAction(userId: string, input: { code: string; state: TeamPermissionState; reason?: string }) {
+  const result = await run(() => fetchApi<TeamMember | null>(`/finance/team/${userId}/permissions`, { method: 'PUT', body: JSON.stringify(input) }));
+  if (result.ok) revalidatePath('/finance/team');
+  return result;
+}
+
+/** Department Head: approve variable pay, or turn it down with a reason (it comes off the pay). */
+export async function decideVariablePayAction(itemId: string, approve: boolean, reason?: string) {
+  const result = await run(() => post<{ id: string }>(`/finance/payroll/items/${itemId}/decide`, { approve, ...(reason ? { reason } : {}) }));
+  if (result.ok) {
+    revalidatePath('/finance/approvals');
+    revalidatePath('/finance/money-out/payroll', 'layout');
+  }
   return result;
 }

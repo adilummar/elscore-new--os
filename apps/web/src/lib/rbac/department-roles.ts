@@ -17,7 +17,7 @@ export const DEPARTMENT_ROLE_CODES: Readonly<Record<string, readonly string[]>> 
   MARKETING: ['MARKETING_HEAD', 'PERFORMANCE_MARKETER', 'DESIGNER'],
   SALES: ['SALES_HEAD', 'SALES_COUNSELLOR'],
   ACADEMICS: ['ACADEMIC_HEAD', 'DEMO_HEAD', 'DEMO_ADMIN', 'MENTOR', 'DEMO_COORDINATOR', 'DEMO_COUNSELOR', 'TUTOR'],
-  FINANCE: ['FINANCE_HEAD', 'FINANCE_MANAGER', 'FINANCE_EXECUTIVE', 'ACCOUNTANT'],
+  FINANCE: ['FINANCE_HEAD', 'FINANCE_MANAGER', 'FINANCE_EXECUTIVE'],
   // Tutor Management (Hiring, Training, Tutors, Coordination) sits in the HR menu, and there is no separate
   // department for it, so its two roles are offered here. They were offered nowhere before, so they could not
   // be assigned through this form.

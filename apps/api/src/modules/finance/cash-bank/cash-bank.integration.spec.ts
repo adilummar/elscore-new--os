@@ -52,7 +52,7 @@ describeDb('Cash & Bank (real database)', () => {
     ledger = new LedgerService(prisma, ids, audit);
     rates = new ExchangeRateService(prisma, audit);
     accounts = new AccountService(prisma, ids, audit, ledger, rates);
-    transfers = new TransferService(prisma, ids, audit, ledger);
+    transfers = new TransferService(prisma, ids, audit, ledger, rates);
   });
 
   afterAll(async () => {
@@ -186,6 +186,27 @@ describeDb('Cash & Bank (real database)', () => {
       await transfers.confirm(t.id, maker);
       expect((await accounts.get(aed.id)).balance).toBe('900.00');
       expect((await accounts.get(inr.id)).balance).toBe('2265.00');
+    });
+
+    it('records the realised exchange gain or loss against the rate on file, apart from income and expenses', async () => {
+      await rates.set({ fromCurrency: 'AED', toCurrency: 'INR', rate: '22.50', rateDate: TODAY }, checker);
+      const aed = await newAccount('fx-aed', 'AED', '1000.00');
+      const inr = await newAccount('fx-inr', 'INR', '0.00');
+      const gain = await transfers.create(
+        { sourceAccountId: aed.id, destinationAccountId: inr.id, amountSent: '100.00', amountReceived: '2265.00', exchangeRate: '22.65', chargesAmount: '5.00', transferDate: TODAY },
+        maker,
+      );
+      const row = await prisma.fundTransfer.findUniqueOrThrow({ where: { id: gain.id } });
+      // 2265 received; 100 x 22.50 on file = 2250, so a 15.00 INR gain. The fee stays in charges.
+      expect(row.referenceRate?.toFixed(2)).toBe('22.50');
+      expect(row.exchangeDifference?.toFixed(2)).toBe('15.00');
+      expect(row.chargesAmount.toFixed(2)).toBe('5.00');
+
+      const same = await transfers.create(
+        { sourceAccountId: aed.id, destinationAccountId: (await newAccount('fx-aed2', 'AED', '0.00')).id, amountSent: '10.00', amountReceived: '10.00', transferDate: TODAY },
+        maker,
+      );
+      expect((await prisma.fundTransfer.findUniqueOrThrow({ where: { id: same.id } })).exchangeDifference).toBeNull();
     });
 
     it('large transfers need approval from a different person', async () => {

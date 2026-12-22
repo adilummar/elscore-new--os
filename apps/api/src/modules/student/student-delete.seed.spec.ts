@@ -38,7 +38,6 @@ describe('student.delete seed assignment', () => {
       'FINANCE_HEAD',
       'FINANCE_MANAGER',
       'FINANCE_EXECUTIVE',
-      'ACCOUNTANT',
       'TUTOR',
       'HR_MANAGER',
     ]) {

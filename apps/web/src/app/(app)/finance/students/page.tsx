@@ -42,7 +42,7 @@ function billingPeriod(period?: string, from?: string, to?: string): { from?: st
 }
 
 const PAYMENT_OPTIONS = [
-  { value: 'UNPAID', label: 'Unpaid' },
+  { value: 'UNPAID', label: 'Submitted' },
   { value: 'PARTIALLY_PAID', label: 'Partially paid' },
   { value: 'PAID', label: 'Paid' },
   { value: 'OVERDUE', label: 'Overdue' },

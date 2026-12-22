@@ -6,7 +6,7 @@ import { Upload } from 'lucide-react';
 
 import { Button } from '@/components/ui/Button';
 import { formatDate, formatMoney } from '@/lib/finance/format';
-import type { Currency, ParsedCsv } from '@/lib/finance/types';
+import type { Currency, ParsedCsv, ParsedCsvLine } from '@/lib/finance/types';
 
 import { importStatementAction, parseCsvAction } from '../actions';
 import { Field, FormError, fromCents, inputClass, toCents } from './FormBits';
@@ -33,7 +33,20 @@ export function ImportStatementForm({ accountId, currency }: { accountId: string
   const [closing, setClosing] = React.useState('');
   const [closingTouched, setClosingTouched] = React.useState(false);
 
+  // Statements with no CSV export (a paper or PDF statement) are typed in line by line (client document Module 9: "import or enter").
+  const [mode, setMode] = React.useState<'file' | 'manual'>('file');
   const lines = parsed?.lines ?? [];
+
+  function addManualLine(line: Omit<ParsedCsvLine, 'rowNumber'>) {
+    setError(null);
+    setParsed((prev) => {
+      const current = prev?.lines ?? [];
+      return { lines: [...current, { ...line, rowNumber: current.length + 1 }], errors: [] };
+    });
+  }
+  function removeLine(rowNumber: number) {
+    setParsed((prev) => (prev ? { ...prev, lines: prev.lines.filter((l) => l.rowNumber !== rowNumber) } : prev));
+  }
   const netCents = lines.reduce((sum, l) => sum + (l.direction === 'MONEY_IN' ? 1 : -1) * (toCents(l.amount) ?? 0), 0);
   const openingCents = toCents(opening);
   const closingCents = toCents(closing);
@@ -69,7 +82,7 @@ export function ImportStatementForm({ accountId, currency }: { accountId: string
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (lines.length === 0) return setError('Choose a statement file first');
+    if (lines.length === 0) return setError(mode === 'file' ? 'Choose a statement file first' : 'Add at least one statement line');
     if (!periodStart || !periodEnd) return setError('Set the statement period');
     if (openingCents === null) return setError('Enter the opening balance shown on the statement');
     if (closingCents === null) return setError('Enter the closing balance shown on the statement');
@@ -91,7 +104,24 @@ export function ImportStatementForm({ accountId, currency }: { accountId: string
 
   return (
     <form onSubmit={submit} className="space-y-6" noValidate>
-      <div>
+      <div className="flex gap-4 text-sm" role="tablist" aria-label="How to bring in the statement">
+        {(['file', 'manual'] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            role="tab"
+            aria-selected={mode === m}
+            onClick={() => { setMode(m); setParsed(null); setFileName(null); setError(null); }}
+            className={mode === m ? 'border-b-2 border-brand-600 pb-1 font-medium text-brand-700' : 'pb-1 text-slate-500 hover:text-slate-700'}
+          >
+            {m === 'file' ? 'Import a CSV file' : 'Enter lines by hand'}
+          </button>
+        ))}
+      </div>
+
+      {mode === 'manual' && <ManualLineForm currency={currency} onAdd={addManualLine} />}
+
+      <div className={mode === 'file' ? '' : 'hidden'}>
         <input ref={fileRef} type="file" accept=".csv,text/csv" className="sr-only" onChange={onFile} aria-label="Bank statement CSV file" />
         <button
           type="button"
@@ -130,13 +160,18 @@ export function ImportStatementForm({ accountId, currency }: { accountId: string
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {lines.slice(0, PREVIEW_ROWS).map((l) => (
+                {(mode === 'manual' ? lines : lines.slice(0, PREVIEW_ROWS)).map((l) => (
                   <tr key={l.rowNumber}>
                     <td className="whitespace-nowrap px-4 py-2.5 text-slate-600">{formatDate(l.lineDate)}</td>
                     <td className="px-4 py-2.5 text-slate-900">{l.description}</td>
                     <td className="whitespace-nowrap px-4 py-2.5 text-right font-medium">
                       {l.direction === 'MONEY_IN' ? '+' : '−'}
                       {formatMoney(l.amount, currency)}
+                      {mode === 'manual' && (
+                        <button type="button" onClick={() => removeLine(l.rowNumber)} className="ml-3 text-xs font-medium text-slate-500 hover:text-red-700" aria-label={`Remove ${l.description}`}>
+                          Remove
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -188,5 +223,55 @@ export function ImportStatementForm({ accountId, currency }: { accountId: string
         <Button type="submit" isLoading={busy} disabled={lines.length === 0}>Import statement</Button>
       </div>
     </form>
+  );
+}
+
+/** One statement line typed in from a paper or PDF statement. */
+function ManualLineForm({ currency, onAdd }: { currency: Currency; onAdd: (line: Omit<ParsedCsvLine, 'rowNumber'>) => void }) {
+  const [lineDate, setLineDate] = React.useState('');
+  const [description, setDescription] = React.useState('');
+  const [reference, setReference] = React.useState('');
+  const [direction, setDirection] = React.useState<'MONEY_IN' | 'MONEY_OUT'>('MONEY_IN');
+  const [amount, setAmount] = React.useState('');
+  const [error, setError] = React.useState<string | null>(null);
+
+  function add() {
+    const cents = toCents(amount);
+    if (!lineDate) return setError('Enter the date on the statement line');
+    if (!description.trim()) return setError('Enter the description on the statement line');
+    if (cents === null || cents <= 0) return setError(`Enter the amount in ${currency}, more than zero`);
+    onAdd({ lineDate, description: description.trim(), ...(reference.trim() ? { reference: reference.trim() } : {}), direction, amount: fromCents(cents) });
+    setError(null);
+    setDescription('');
+    setReference('');
+    setAmount('');
+  }
+
+  return (
+    <div className="space-y-3 rounded-lg border border-slate-200 bg-surface p-4">
+      <p className="text-sm text-slate-600">Type each line exactly as it appears on the statement, then set the period and balances below.</p>
+      <div className="grid gap-3 sm:grid-cols-6">
+        <div className="sm:col-span-1"><Field label="Date">
+          <input id="ml-date" type="date" value={lineDate} onChange={(e) => setLineDate(e.target.value)} className={inputClass} />
+        </Field></div>
+        <div className="sm:col-span-2"><Field label="Description">
+          <input id="ml-desc" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={300} className={inputClass} />
+        </Field></div>
+        <div className="sm:col-span-1"><Field label="Reference (optional)">
+          <input id="ml-ref" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={120} className={inputClass} />
+        </Field></div>
+        <div className="sm:col-span-1"><Field label="In or out">
+          <select id="ml-dir" value={direction} onChange={(e) => setDirection(e.target.value as 'MONEY_IN' | 'MONEY_OUT')} className={inputClass}>
+            <option value="MONEY_IN">Money in</option>
+            <option value="MONEY_OUT">Money out</option>
+          </select>
+        </Field></div>
+        <div className="sm:col-span-1"><Field label={`Amount (${currency})`}>
+          <input id="ml-amt" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className={inputClass} />
+        </Field></div>
+      </div>
+      <FormError message={error} />
+      <Button type="button" variant="outline" size="sm" onClick={add}>Add line</Button>
+    </div>
   );
 }

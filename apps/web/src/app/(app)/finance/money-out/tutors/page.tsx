@@ -43,6 +43,7 @@ const STATUS_FILTERS: Array<{ value: string; label: string; query: Record<string
 const ELIGIBILITY = [
   { value: 'ELIGIBLE', label: 'Has eligible classes' },
   { value: 'NOT_ELIGIBLE', label: 'Has classes not eligible' },
+  { value: 'UNDER_REVIEW', label: 'Has classes under review (no rate yet)' },
 ];
 
 /** The payment-period months a filter covers. */

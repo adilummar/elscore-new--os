@@ -33,6 +33,8 @@ export function PayrollEntryEditor({ runId, entry, editable }: { runId: string; 
             <li key={i.id} className="flex items-center justify-between gap-3">
               <span className="text-slate-700">
                 {i.kind === 'ADDITION' ? '+' : '−'} {i.label}
+                {i.approval === 'WAITING' && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Waiting for Department Head</span>}
+                {i.approval === 'APPROVED' && <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">Approved by Department Head</span>}
               </span>
               <span className="flex items-center gap-2">
                 <span className="font-medium text-slate-900">{formatMoney(i.amount, entry.currency)}</span>
@@ -45,6 +47,16 @@ export function PayrollEntryEditor({ runId, entry, editable }: { runId: string; 
             </li>
           ))}
         </ul>
+      )}
+      {entry.attendance && (
+        <p className="text-xs text-slate-600">
+          Attendance this month: {entry.attendance.presentDays} of {entry.attendance.workingDays} working days present
+          {entry.attendance.lateDays > 0 && ` (${entry.attendance.lateDays} late)`}
+          {entry.attendance.leaveDays > 0 && ` · ${entry.attendance.leaveDays} on leave${entry.attendance.unpaidLeaveDays > 0 ? `, ${entry.attendance.unpaidLeaveDays} unpaid` : ''}`}
+          {entry.attendance.absentDays > 0 && ` · ${entry.attendance.absentDays} absent`}
+          {entry.attendance.unmarkedDays > 0 && ` · ${entry.attendance.unmarkedDays} not marked yet`}
+          . Shown for checking only: it does not change the pay. Add a deduction if one applies.
+        </p>
       )}
       {Number(entry.advanceOpen) > 0 && (
         <p className="text-slate-600">

@@ -52,10 +52,13 @@ export class ListStatementsQuery extends StatementScopeQuery {
   paymentStatus?: (typeof STATEMENT_PAYMENT_FILTERS)[number];
   @ApiPropertyOptional({ description: 'Statements with a class in this subject' }) @IsOptional() @IsString() @MaxLength(120) subject?: string;
   @ApiPropertyOptional({ description: 'Statements with a class in this grade' }) @IsOptional() @IsString() @MaxLength(120) grade?: string;
-  @ApiPropertyOptional({ enum: ['ELIGIBLE', 'NOT_ELIGIBLE'], description: 'Statements with at least one eligible / not eligible class' })
+  @ApiPropertyOptional({
+    enum: ['ELIGIBLE', 'NOT_ELIGIBLE', 'UNDER_REVIEW'],
+    description: 'Statements with at least one eligible / not eligible / under review class. Under review: held only until Tutor HR fixes the rate.',
+  })
   @IsOptional()
-  @IsIn(['ELIGIBLE', 'NOT_ELIGIBLE'])
-  eligibility?: 'ELIGIBLE' | 'NOT_ELIGIBLE';
+  @IsIn(['ELIGIBLE', 'NOT_ELIGIBLE', 'UNDER_REVIEW'])
+  eligibility?: 'ELIGIBLE' | 'NOT_ELIGIBLE' | 'UNDER_REVIEW';
   @ApiPropertyOptional({ default: 1 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
   @ApiPropertyOptional({ default: 25 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize?: number;
 }
