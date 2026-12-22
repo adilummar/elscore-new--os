@@ -7,7 +7,19 @@ export const RUN_STATUS_VARIANT: Record<string, 'default' | 'success' | 'warning
 
 export const PAYMENT_VARIANT: Record<string, 'default' | 'success' | 'warning' | 'danger' | 'info'> = {
   UNPAID: 'warning',
+  PARTIALLY_PAID: 'info',
   PAID: 'success',
+};
+
+/** Where a tutor's pay stands in Finance once HR finalizes the run (API: item.finance.stage). */
+export const FINANCE_STAGE: Record<string, { label: string; variant: 'default' | 'success' | 'warning' | 'danger' | 'info' }> = {
+  WAITING_FOR_FINANCE: { label: 'Waiting for Finance check', variant: 'warning' },
+  SENT_BACK: { label: 'Sent back by Finance', variant: 'danger' },
+  REJECTED: { label: 'Rejected by Finance', variant: 'danger' },
+  CANCELLED: { label: 'Cancelled in Finance', variant: 'default' },
+  TO_PAY: { label: 'Checked, to pay', variant: 'info' },
+  PARTIALLY_PAID: { label: 'Partially paid', variant: 'info' },
+  PAID: { label: 'Paid', variant: 'success' },
 };
 
 export const fmtMoney = (v: unknown, currency = 'AED') => `${currency} ${Number(v ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

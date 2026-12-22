@@ -21,7 +21,7 @@ export interface BillPdfData {
 }
 
 const STATUS_LABEL: Record<string, string> = {
-  UNPAID: 'Unpaid',
+  UNPAID: 'Submitted', // client documents, owner decision 2026-12-22
   PARTIALLY_PAID: 'Partially paid',
   PAID: 'Paid',
   OVERDUE: 'Overdue',

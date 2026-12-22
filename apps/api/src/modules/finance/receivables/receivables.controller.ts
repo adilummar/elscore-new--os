@@ -96,16 +96,15 @@ export class ReceivablesController {
   // ── Student accounts ────────────────────────────────────────────────────────
 
   @Get('student-accounts')
-  @RequirePermissions('finance.student-account.read')
-  studentAccounts(@Query() query: ListStudentAccountsQueryDto) {
-    return this.accounts.list(query);
+  @ApiOperation({ summary: 'Student accounts: every student for Finance and Academics, own students for a Mentor' })
+  studentAccounts(@Query() query: ListStudentAccountsQueryDto, @CurrentUser() user: RequestUser) {
+    return this.accounts.list(query, user.id);
   }
 
   @Get('student-accounts/filter-options')
-  @RequirePermissions('finance.student-account.read')
   @ApiOperation({ summary: 'Courses and subjects to filter Student Accounts by' })
-  studentAccountFilterOptions() {
-    return this.accounts.filterOptions();
+  studentAccountFilterOptions(@CurrentUser() user: RequestUser) {
+    return this.accounts.filterOptions(user.id);
   }
 
   @Post('student-accounts/alerts/run')
@@ -116,9 +115,9 @@ export class ReceivablesController {
   }
 
   @Get('student-accounts/:studentId')
-  @RequirePermissions('finance.student-account.read')
-  studentAccount(@Param('studentId') studentId: string) {
-    return this.accounts.get(studentId);
+  @ApiOperation({ summary: 'One student account, if it is in your scope' })
+  studentAccount(@Param('studentId') studentId: string, @CurrentUser() user: RequestUser) {
+    return this.accounts.get(studentId, user.id);
   }
 
   @Post('student-accounts/:studentId/exceptions')

@@ -12,6 +12,8 @@ const RBAC_CACHE_KEY = (userId: string) => `rbac:perms:${userId}`;
 export interface PermissionBreakdown {
   byRole: Record<string, string[]>;
   direct: string[];
+  /** Finance permissions the Finance Head took away from this person. They win over every role and grant. */
+  removed?: string[];
 }
 
 /**
@@ -23,11 +25,15 @@ export function activeRoleFor(userId: string): string | undefined {
   return active && active.userId === userId ? active.role : undefined;
 }
 
-/** The permissions that count: those of the active role, or of every role, with the person's direct grants either way. */
+/**
+ * The permissions that count: those of the active role, or of every role, with the person's direct grants either way,
+ * less anything the Finance Head took away from them.
+ */
 export function permissionsOf(breakdown: PermissionBreakdown, activeRole?: string): Set<string> {
   const out = new Set<string>(breakdown.direct);
   const roles = activeRole && breakdown.byRole[activeRole] ? [activeRole] : Object.keys(breakdown.byRole);
   for (const role of roles) for (const p of breakdown.byRole[role]) out.add(p);
+  for (const p of breakdown.removed ?? []) out.delete(p);
   return out;
 }
 
@@ -164,7 +170,15 @@ export class RbacService {
       include: { permission: true },
     });
 
-    return { byRole, direct: directGrants.map((dg) => dg.permission.code) };
+    // Source 3: what the Finance Head gave or took away for this person (Finance team permissions).
+    const overrides = await this.prisma.financePermissionOverride.findMany({
+      where: { userId, endedAt: null },
+      select: { effect: true, permission: { select: { code: true } } },
+    });
+    const granted = overrides.filter((o) => o.effect === 'GRANT').map((o) => o.permission.code);
+    const removed = overrides.filter((o) => o.effect === 'REMOVE').map((o) => o.permission.code);
+
+    return { byRole, direct: [...directGrants.map((dg) => dg.permission.code), ...granted], removed };
   }
 
   /**

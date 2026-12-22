@@ -6,6 +6,10 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  Currency,
+  ExpenseCategory,
+  ExpenseDepartment,
+  ExpenseSource,
   PayrollPaymentStatus,
   PayrollRunStatus,
   Prisma,
@@ -18,9 +22,14 @@ import { AuditService } from '../../common/audit/audit.service';
 import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 import { isValidCalendarDate } from '../../common/utils/calendar-date.util';
+import { ExpenseService } from '../finance/expenses/expense.service';
 
 import { CreateTutorPayableRunDto } from './dto/create-tutor-payable-run.dto';
 import { RecordPaymentDto } from './dto/record-payment.dto';
+import { EXPENSE_SELECT, financeExpenseStatus, payableExpenseReference } from './payroll-finance';
+
+export const PAY_IN_FINANCE_MESSAGE =
+  'This tutor pay was sent to Finance as an expense when the run was finalized. Finance checks it and pays it from a cash or bank account in Finance → Money out, so the money reaches the books.';
 
 @Injectable()
 export class TutorPayableService {
@@ -31,6 +40,7 @@ export class TutorPayableService {
     private readonly audit: AuditService,
     private readonly idGenerator: IdGeneratorService,
     private readonly configService: ConfigService,
+    private readonly expenses: ExpenseService,
   ) {
     this.timezone = this.configService.get<string>('crm.businessTimezone') || 'Asia/Dubai';
   }
@@ -335,6 +345,7 @@ export class TutorPayableService {
               },
             },
             paidBy: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } },
+            expense: { select: EXPENSE_SELECT },
           },
         },
       },
@@ -344,7 +355,15 @@ export class TutorPayableService {
       throw new NotFoundException(`Tutor payable run with ID ${id} not found`);
     }
 
-    return run;
+    // For items sent to Finance, the payment status comes from the Finance expense (what was actually paid), never typed here.
+    return {
+      ...run,
+      items: run.items.map((item) => {
+        if (!item.expense) return { ...item, finance: null };
+        const finance = financeExpenseStatus(item.expense);
+        return { ...item, paymentStatus: finance.paymentStatus, finance };
+      }),
+    };
   }
 
   /**
@@ -363,6 +382,10 @@ export class TutorPayableService {
             select: {
               id: true,
               classRecordId: true,
+              tutorId: true,
+              currency: true,
+              amount: true,
+              tutor: { select: { email: true, employee: { select: { firstName: true, lastName: true } } } },
             },
           },
         },
@@ -447,6 +470,8 @@ export class TutorPayableService {
         },
       });
 
+      const expenseNumbers = await this.sendToFinance(tx, run, actorUserId);
+
       await this.audit.recordInTx(tx, {
         action: 'tutor.payable.finalize',
         entityType: 'tutor_payable_run',
@@ -458,11 +483,71 @@ export class TutorPayableService {
           totalHours: finalized.totalHours.toString(),
           classCount: finalized.classCount,
           tutorCount: finalized.tutorCount,
+          expenses: expenseNumbers,
         },
       });
 
       return finalized;
     });
+  }
+
+  /**
+   * One Finance expense per tutor and currency for a finalized run. It arrives waiting for Finance to check it
+   * (Finance reviews tutor pay, client document Module 7); Finance then pays it from a cash or bank account, which
+   * posts to the ledger. The same run and tutor never create a second expense (idempotent source reference).
+   */
+  private async sendToFinance(
+    tx: PrismaTxClient,
+    run: {
+      id: string;
+      businessId: string;
+      periodStart: string;
+      periodEnd: string;
+      items: Array<{
+        id: string;
+        tutorId: string;
+        currency: string;
+        amount: Prisma.Decimal;
+        tutor: { email: string; employee: { firstName: string; lastName: string } | null } | null;
+      }>;
+    },
+    actorUserId: string,
+  ): Promise<string[]> {
+    const groups = new Map<string, { tutorId: string; currency: Currency; name: string; amount: Prisma.Decimal; itemIds: string[] }>();
+    for (const item of run.items) {
+      if (item.currency !== Currency.AED && item.currency !== Currency.INR) {
+        throw new BadRequestException(`Finance pays in AED or INR only; a class in this run is in ${item.currency}. Fix the tutor's rate, then make the run again.`);
+      }
+      const key = `${item.tutorId}|${item.currency}`;
+      const name = [item.tutor?.employee?.firstName, item.tutor?.employee?.lastName].filter(Boolean).join(' ') || item.tutor?.email || 'Tutor';
+      const group = groups.get(key) ?? { tutorId: item.tutorId, currency: item.currency, name, amount: new Prisma.Decimal(0), itemIds: [] };
+      group.amount = group.amount.add(item.amount);
+      group.itemIds.push(item.id);
+      groups.set(key, group);
+    }
+
+    const numbers: string[] = [];
+    for (const group of groups.values()) {
+      if (group.amount.lte(0)) continue;
+      const expense = await this.expenses.receiveFromModule(
+        {
+          sourceModule: ExpenseSource.HR,
+          sourceReference: payableExpenseReference(run.id, group.tutorId, group.currency),
+          expenseDate: new Date(),
+          department: ExpenseDepartment.ACADEMICS,
+          category: ExpenseCategory.TUTOR_PAYMENTS,
+          description: `Tutor pay ${run.periodStart} to ${run.periodEnd}: ${group.name} (${run.businessId}, ${group.itemIds.length} class${group.itemIds.length === 1 ? '' : 'es'})`,
+          payeeName: group.name,
+          amount: group.amount,
+          currency: group.currency,
+          actorUserId,
+        },
+        tx,
+      );
+      await tx.tutorPayableItem.updateMany({ where: { id: { in: group.itemIds } }, data: { expenseId: expense.id } });
+      numbers.push(expense.businessId);
+    }
+    return numbers;
   }
 
   /**
@@ -510,6 +595,7 @@ export class TutorPayableService {
   /**
    * Record payment confirmation for a specific tutor payable item.
    * Can ONLY be performed on items belonging to a FINALIZED payable run.
+   * Only for runs finalized before tutor pay went to Finance: an item with a Finance expense is paid in Finance.
    */
   async recordItemPayment(itemId: string, dto: RecordPaymentDto, actorUserId: string) {
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
@@ -537,6 +623,10 @@ export class TutorPayableService {
         throw new BadRequestException(
           'Cannot record payment for an unfinalized tutor payable run. The run must be finalized first.',
         );
+      }
+
+      if (item.expenseId) {
+        throw new BadRequestException(PAY_IN_FINANCE_MESSAGE);
       }
 
       if (item.paymentStatus === PayrollPaymentStatus.PAID) {

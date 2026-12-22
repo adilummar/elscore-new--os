@@ -28,6 +28,8 @@ export default async function FinanceLayout({ children }: { children: React.Reac
     ...(access.canReadBorrowing ? [{ name: 'Borrowing & lending', href: '/finance/borrowing', exact: false }] : []),
     ...(access.canReports ? [{ name: 'Reports', href: '/finance/reports', exact: false }] : []),
     ...(access.canAccounts ? [{ name: 'Accounts', href: '/finance/accounts', exact: false }] : []),
+    ...(access.canApproveVariablePay ? [{ name: 'Pay approvals', href: '/finance/approvals', exact: false }] : []),
+    ...(access.canManageTeam ? [{ name: 'Team', href: '/finance/team', exact: false }] : []),
   ];
 
   return (

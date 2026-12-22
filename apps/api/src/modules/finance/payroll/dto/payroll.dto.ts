@@ -92,3 +92,8 @@ export class ListRunsQueryDto {
   @ApiPropertyOptional({ example: '2026-12' }) @IsOptional() @Matches(PERIOD, { message: 'period must look like 2026-12' }) period?: string;
   @ApiPropertyOptional({ default: 25 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize?: number;
 }
+
+export class DecideItemDto {
+  @ApiProperty({ description: 'true approves the variable pay; false turns it down and takes it off the pay' }) @IsBoolean() approve: boolean;
+  @ApiPropertyOptional({ description: 'Required when turning it down' }) @IsOptional() @IsString() @MaxLength(500) reason?: string;
+}

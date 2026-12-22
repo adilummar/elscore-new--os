@@ -84,6 +84,8 @@ export interface ReportOverview {
     borrowed: BorrowingReportSide;
     lent: BorrowingReportSide;
   } | null;
+  /** Realised exchange gains/losses on cross-currency transfers, in the currency received. Not income or expense. Null with a department filter. */
+  exchange: { gain: MoneyByCurrency; loss: MoneyByCurrency; net: MoneyByCurrency; measured: number; unmeasured: number } | null;
   cash: {
     asOf: string;
     totals: Array<{ currency: Currency; total: string }>;

@@ -1,6 +1,6 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, TutorLineIssue } from '@prisma/client';
 
-import { ClassFacts, classHours, lineAmount, lineIssue, monthRange } from './tutor-payments.util';
+import { ClassFacts, classHours, eligibilityOf, lineAmount, lineIssue, monthRange } from './tutor-payments.util';
 
 const d = (v: string) => new Prisma.Decimal(v);
 const at = (iso: string) => new Date(iso);
@@ -57,5 +57,14 @@ describe('lineAmount', () => {
     expect(lineAmount(d('0.33'), d('50'), 'NONE').toFixed(2)).toBe('16.50');
     expect(lineAmount(d('1'), d('50'), 'LATE_UPDATE').toFixed(2)).toBe('0.00');
     expect(lineAmount(d('1'), null, 'NONE').toFixed(2)).toBe('0.00');
+  });
+});
+
+describe('eligibilityOf (client document Module 7: Eligible, Not Eligible, Under Review)', () => {
+  it('holds a class with no rate as Under Review; late or cancelled classes are Not Eligible', () => {
+    expect(eligibilityOf(TutorLineIssue.NONE)).toBe('ELIGIBLE');
+    expect(eligibilityOf(TutorLineIssue.NO_RATE)).toBe('UNDER_REVIEW');
+    expect(eligibilityOf(TutorLineIssue.LATE_UPDATE)).toBe('NOT_ELIGIBLE');
+    expect(eligibilityOf(TutorLineIssue.CANCELLED_SESSION)).toBe('NOT_ELIGIBLE');
   });
 });

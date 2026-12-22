@@ -11,6 +11,9 @@ const mockPrisma = {
   userPermission: {
     findMany: jest.fn(),
   },
+  financePermissionOverride: {
+    findMany: jest.fn().mockResolvedValue([]),
+  },
 };
 
 const mockCache = {

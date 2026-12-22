@@ -5,6 +5,7 @@ import { AuditModule } from '../../common/audit/audit.module';
 import { IdGeneratorModule } from '../../common/id-generator/id-generator.module';
 import { PrismaModule } from '../../common/prisma/prisma.module';
 import { QUEUES } from '../../common/queue/queue.constants';
+import { AttendanceModule } from '../attendance/attendance.module';
 
 import { BorrowingController } from './borrowing/borrowing.controller';
 import { BorrowingService } from './borrowing/borrowing.service';
@@ -39,13 +40,16 @@ import { RefundsService } from './refunds/refunds.service';
 import { ReportsController } from './reports/reports.controller';
 import { ReportsService } from './reports/reports.service';
 import { TransactionsService } from './reports/transactions.service';
+import { FinanceTeamController } from './team/team.controller';
+import { FinanceTeamService } from './team/team.service';
 import { TutorPaymentsController } from './tutor-payments/tutor-payments.controller';
 import { TutorPaymentsService } from './tutor-payments/tutor-payments.service';
 
 @Module({
-  imports: [PrismaModule, IdGeneratorModule, AuditModule, BullModule.registerQueue({ name: QUEUES.FINANCE })],
-  controllers: [InvoiceController, CashBankController, ReconciliationController, IncomeController, ReceiptsController, ReceivablesController, ExpenseController, TutorPaymentsController, PayrollController, ReportsController, RefundsController, FinanceDocumentsController, BorrowingController],
+  imports: [PrismaModule, IdGeneratorModule, AuditModule, AttendanceModule, BullModule.registerQueue({ name: QUEUES.FINANCE })],
+  controllers: [InvoiceController, CashBankController, ReconciliationController, IncomeController, ReceiptsController, ReceivablesController, ExpenseController, TutorPaymentsController, PayrollController, ReportsController, RefundsController, FinanceDocumentsController, BorrowingController, FinanceTeamController],
   providers: [
+    FinanceTeamService,
     InvoiceService,
     LedgerService,
     AccountService,

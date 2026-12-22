@@ -10,17 +10,18 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { usePermissions } from '@/components/providers/AuthProvider';
 import { ActionDialog, Empty, ErrorNote, Field, NoAccess, PageHeader, SkeletonRows, runAction } from '../hiring/_components/kit';
 import { cancelPayableRun, createPayableRun, finalizePayableRun, getPayableRun, listPayableRuns } from './actions';
-import { fmtHours, fmtMoney, PAYMENT_VARIANT, RUN_STATUS_VARIANT } from './constants';
+import { FINANCE_STAGE, fmtHours, fmtMoney, PAYMENT_VARIANT, RUN_STATUS_VARIANT } from './constants';
 
 const tutorName = (t: any) => [t?.employee?.firstName, t?.employee?.lastName].filter(Boolean).join(' ') || t?.email || '—';
 const day = (v: string) => (v ? String(v).slice(0, 10) : '—');
 
-/** Tutor payables: run list and run detail. Payment recording stays with Finance (Settings → Payroll & Payables). */
+/** Tutor payables: run list and run detail. Finalizing sends each tutor's pay to Finance as an expense; Finance checks and pays it there. */
 export default function PayablesPage() {
   const { hasPermission } = usePermissions();
   const canRead = hasPermission('tutor.payable.read');
   const canManage = hasPermission('tutor.payable.manage');
   const canFinalize = hasPermission('tutor.payable.finalize');
+  const canOpenExpense = hasPermission('finance.expense.read');
   const [runs, setRuns] = useState<any[] | null>(null);
   const [detail, setDetail] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
@@ -69,7 +70,7 @@ export default function PayablesPage() {
     <div className="space-y-5">
       <PageHeader
         title="Tutor Payables"
-        subtitle="Teaching payables built from verified class records. Finance records the payments."
+        subtitle="Teaching payables built from verified class records. Finalizing sends each tutor's pay to Finance, which checks it and pays it from a bank or cash account."
         actions={canManage && <Button onClick={() => { setDialogError(null); setDialog('create'); }}>Generate payables</Button>}
       />
       <ErrorNote message={error} />
@@ -128,14 +129,28 @@ export default function PayablesPage() {
                     <TableCell>{fmtHours(i.workedMinutes)}</TableCell>
                     <TableCell>{fmtMoney(i.hourlyRate, i.currency)}/h</TableCell>
                     <TableCell>{fmtMoney(i.amount, i.currency)}</TableCell>
-                    <TableCell><Badge variant={PAYMENT_VARIANT[i.paymentStatus] ?? 'default'}>{i.paymentStatus}</Badge></TableCell>
+                    <TableCell>
+                      {i.finance ? (
+                        <div className="space-y-0.5">
+                          <Badge variant={FINANCE_STAGE[i.finance.stage]?.variant ?? 'default'}>{FINANCE_STAGE[i.finance.stage]?.label ?? i.finance.stage}</Badge>
+                          <div className="text-xs text-slate-500">
+                            {canOpenExpense ? <Link className="underline" href={`/finance/money-out/${i.finance.expenseId}`}>{i.finance.expenseNumber}</Link> : i.finance.expenseNumber}
+                          </div>
+                        </div>
+                      ) : (
+                        <Badge variant={PAYMENT_VARIANT[i.paymentStatus] ?? 'default'}>{i.paymentStatus}</Badge>
+                      )}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           )}
-          {hasPermission('payroll.payment.manage') && (
-            <p className="text-sm text-slate-500">Record payments in <Link className="underline" href="/settings/payroll">Payroll &amp; Payables</Link>.</p>
+          {detail.status === 'FINALIZED' && (
+            <p className="text-sm text-slate-500">
+              Each tutor&apos;s pay is one expense in Finance. The amount shown as paid comes from the payments Finance made from its accounts.
+              {canOpenExpense && <> Open them in <Link className="underline" href="/finance/money-out?category=TUTOR_PAYMENTS">Finance → Money out</Link>.</>}
+            </p>
           )}
         </Card>
       )}
@@ -153,7 +168,7 @@ export default function PayablesPage() {
       </ActionDialog>
       <ActionDialog
         isOpen={dialog === 'finalize'} onClose={closeDialog} title="Finalize this run?"
-        description="Finalizing locks the run and its class records. It cannot be undone."
+        description="Finalizing locks the run and its class records and sends each tutor's pay to Finance as an expense for Finance to check and pay. It cannot be undone."
         submitLabel="Finalize" onSubmit={submit} busy={busy} error={dialogError}
       />
       <ActionDialog

@@ -11,7 +11,8 @@ export function financeAccess(permissions: string[]) {
     has('finance.submission.create');
 
   const canReceivables = has('finance.receivable.read') || has('finance.receivable.work');
-  const canStudentAccounts = has('finance.student-account.read');
+  // Finance and Academics see every student account; a Mentor sees the students assigned to them.
+  const canStudentAccounts = has('finance.student-account.read') || has('finance.student-account.read.own');
 
   const canReadExpenses = has('finance.expense.read');
   const canRecordExpense = has('finance.expense.create') || has('finance.expense.submit');
@@ -20,6 +21,10 @@ export function financeAccess(permissions: string[]) {
   const canQuotations = has('quotation.finance.read');
 
   return {
+    // Finance Head: give or take away Finance permissions for Finance Managers and Executives (owner decision 2026-12-22).
+    canManageTeam: has('finance.team.permissions.manage'),
+    // Department Heads approve their department's variable pay on payroll (owner decision 2026-12-22).
+    canApproveVariablePay: has('finance.payroll.variable.approve'),
     canQuotations,
     canAcceptQuotation: canQuotations && has('quotation.finance.accept'),
     canExpenses: canReadExpenses || canRecordExpense,
@@ -48,6 +53,7 @@ export function financeAccess(permissions: string[]) {
     canAssign: has('finance.receivable.assign'),
     canRecordUnbilled: has('finance.receivable.unbilled'),
     canStudentAccounts,
+    canSeeAllStudentAccounts: has('finance.student-account.read'),
     canRecordException: has('finance.hours-exception.create'),
     canRunAlerts: has('finance.hours-alert.run'),
     canAccounts: has('finance.account.read'),
@@ -68,7 +74,7 @@ export function financeAccess(permissions: string[]) {
     canCancelBill: has('finance.bill.cancel'),
     canReverseCollection: has('finance.collection.reverse'),
     /** Anyone with a finance role or a bill permission gets the Finance area. */
-    canEnter: canQuotations || has('finance.dashboard.read') || has('finance.account.read') || canSeeBills || canReceivables || canStudentAccounts || canReadExpenses || canRecordExpense || has('finance.tutor-payment.read') || has('finance.tutor-payment.prepare') || has('finance.payroll.read') || has('finance.advance.read') || has('finance.report.read') || has('finance.refund.read') || has('finance.borrowing.read'),
+    canEnter: has('finance.team.permissions.manage') || has('finance.payroll.variable.approve') || canQuotations || has('finance.dashboard.read') || has('finance.account.read') || canSeeBills || canReceivables || canStudentAccounts || canReadExpenses || canRecordExpense || has('finance.tutor-payment.read') || has('finance.tutor-payment.prepare') || has('finance.payroll.read') || has('finance.advance.read') || has('finance.report.read') || has('finance.refund.read') || has('finance.borrowing.read'),
   };
 }
 

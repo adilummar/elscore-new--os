@@ -148,7 +148,7 @@ export interface NavSection {
 const FINANCE_LINK_PERMISSIONS = [
   'finance.dashboard.read', 'finance.account.read', 'finance.bill.read.all', 'finance.bill.read.sales', 'finance.bill.read.academics',
   'finance.bill.create.sales', 'finance.bill.create.academics', 'finance.submission.create', 'finance.receivable.read', 'finance.receivable.work',
-  'finance.student-account.read', 'finance.expense.read', 'finance.expense.create', 'finance.expense.submit', 'finance.tutor-payment.read',
+  'finance.student-account.read', 'finance.student-account.read.own', 'finance.payroll.variable.approve', 'finance.expense.read', 'finance.expense.create', 'finance.expense.submit', 'finance.tutor-payment.read',
   'finance.tutor-payment.prepare', 'finance.payroll.read', 'finance.advance.read', 'finance.report.read', 'finance.refund.read',
 ];
 

@@ -8,6 +8,7 @@ import { BadRequestException, ConflictException, ForbiddenException, NotFoundExc
 
 import { IdGeneratorService } from '../../../common/id-generator/id-generator.service';
 import { PrismaService } from '../../../common/prisma/prisma.service';
+import { EmployeeAttendanceService } from '../../attendance/employee-attendance.service';
 import { AccountService } from '../cash-bank/account.service';
 import { ExchangeRateService } from '../cash-bank/exchange-rate.service';
 import { LedgerService } from '../cash-bank/ledger.service';
@@ -33,6 +34,7 @@ describeDb('Payroll (real database)', () => {
   let approver: string;
   let preparer: string;
   let finalizer: string;
+  let ceo: string;
   let department: string;
   let aed: string;
   let seq = 0;
@@ -65,12 +67,15 @@ describeDb('Payroll (real database)', () => {
     const ledger = new LedgerService(prisma, ids, audit);
     accounts = new AccountService(prisma, ids, audit, ledger, new ExchangeRateService(prisma, audit));
     expenses = new ExpenseService(prisma, ids, audit, ledger, rbac);
-    payroll = new PayrollService(prisma, ids, audit, ledger, expenses);
+    payroll = new PayrollService(prisma, ids, audit, ledger, expenses, new EmployeeAttendanceService(prisma, audit));
 
     hr = await newUser('hr');
     approver = await newUser('approver');
     preparer = await newUser('preparer');
     finalizer = await newUser('finalizer');
+    ceo = await newUser('ceo');
+    const ceoRole = await prisma.role.upsert({ where: { code: 'CEO' }, create: { code: 'CEO', name: 'CEO' }, update: {} });
+    await prisma.userRole.create({ data: { userId: ceo, roleId: ceoRole.id } });
     department = (await prisma.department.upsert({ where: { code: 'PAYROLL_IT' }, create: { code: 'PAYROLL_IT', name: 'Payroll test' }, update: {} })).id;
     aed = (await accounts.create({ name: `PAY ${run} AED`, type: 'BANK', currency: 'AED', openingBalance: '500000.00', openingBalanceDate: '2026-01-01' }, hr)).id;
   });
@@ -158,6 +163,41 @@ describeDb('Payroll (real database)', () => {
       entry = (await payroll.setRecovery(entry.id, '400.00', preparer))!;
       expect(entry).toMatchObject({ advanceRecovery: '400.00', netPay: '9200.00' });
       await expect(payroll.setRecovery(entry.id, '5000.00', preparer)).rejects.toThrow(/still open/);
+    });
+
+    it('needs the Department Head to approve variable pay before the run is finalized; turning it down takes it off', async () => {
+      const e = await newEmployee('Variable', '5000.00', '0.00', '0.00');
+      const period = nextPeriod();
+      const created = await payroll.prepare(period, preparer);
+      let entry = await entryOf(created.id, e.id);
+      expect(entry.attendance).toMatchObject({ presentDays: 0, leaveDays: 0, unpaidLeaveDays: 0 });
+
+      entry = (await payroll.addItem(entry.id, { kind: 'ADDITION', label: 'Overtime', amount: '400.00' }, preparer))!;
+      entry = (await payroll.addItem(entry.id, { kind: 'ADDITION', label: 'Commission', amount: '250.00' }, preparer))!;
+      entry = (await payroll.addItem(entry.id, { kind: 'DEDUCTION', label: 'Damage', amount: '50.00' }, preparer))!;
+      expect(entry.items.map((i) => [i.label, i.approval])).toEqual([['Overtime', 'WAITING'], ['Commission', 'WAITING'], ['Damage', null]]);
+      await payroll.submit(created.id, preparer);
+      await expect(payroll.finalize(created.id, finalizer)).rejects.toThrow(/waiting for their Department Head's approval/);
+
+      const overtime = entry.items.find((i) => i.label === 'Overtime')!.id;
+      const commission = entry.items.find((i) => i.label === 'Commission')!.id;
+      // Not a Head of this department, nor the person who added it
+      await expect(payroll.decideItem(overtime, true, undefined, finalizer)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(payroll.decideItem(overtime, true, undefined, preparer)).rejects.toBeInstanceOf(ForbiddenException);
+      expect((await payroll.pendingApprovals(ceo)).filter((a) => a.employee.number === e.businessId).map((a) => a.label)).toEqual(['Overtime', 'Commission']);
+      expect(await payroll.pendingApprovals(finalizer)).toEqual([]);
+
+      await payroll.decideItem(overtime, true, undefined, ceo);
+      await expect(payroll.decideItem(overtime, true, undefined, ceo)).rejects.toBeInstanceOf(ConflictException);
+      await expect(payroll.decideItem(commission, false, '  ', ceo)).rejects.toThrow(/Say why/);
+      entry = (await payroll.decideItem(commission, false, 'No commission this month', ceo))!;
+      // 5000 + 400 overtime - 50 damage; the commission is off the pay
+      expect(entry).toMatchObject({ additions: '400.00', netPay: '5350.00' });
+      expect(entry.items.map((i) => [i.label, i.approval])).toEqual([['Overtime', 'APPROVED'], ['Damage', null]]);
+      const rejected = await prisma.payrollEntryItem.findUniqueOrThrow({ where: { id: commission } });
+      expect(rejected).toMatchObject({ active: false, rejectedBy: ceo, rejectReason: 'No commission this month' });
+
+      expect((await payroll.finalize(created.id, finalizer)).status).toBe('FINALIZED');
     });
 
     it('is finalized by someone else: one approved expense per employee, advance recovered, then paid through Expenses', async () => {

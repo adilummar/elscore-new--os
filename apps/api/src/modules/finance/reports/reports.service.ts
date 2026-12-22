@@ -412,8 +412,42 @@ export class ReportsService {
       adjustments,
       cash: { ...cash, accounts: accountRows },
       borrowing: dep ? null : await this.borrowingSection(fromDay, toDay, acct, cur),
+      exchange: dep ? null : await this.exchangeSection(fromDay, toDay, acct, cur),
       consolidated,
     };
+  }
+
+  /**
+   * Realised exchange gains and losses on completed cross-currency transfers, in the currency received,
+   * against the recorded rate for the transfer day. Not income or expense (client document Module 9);
+   * bank fees are separate expenses. Transfers made with no rate on file are counted as unmeasured.
+   */
+  private async exchangeSection(fromDay: string, toDay: string, acct: string | null, cur: string | null) {
+    const rows = await this.prisma.$queryRaw<Array<{ currency: Currency; gain: Prisma.Decimal | null; loss: Prisma.Decimal | null; measured: bigint; unmeasured: bigint }>>`
+      SELECT d.currency,
+             SUM(CASE WHEN t.exchange_difference > 0 THEN t.exchange_difference ELSE 0 END) AS gain,
+             SUM(CASE WHEN t.exchange_difference < 0 THEN -t.exchange_difference ELSE 0 END) AS loss,
+             COUNT(t.exchange_difference) AS measured,
+             COUNT(*) - COUNT(t.exchange_difference) AS unmeasured
+      FROM fund_transfers t
+      JOIN finance_accounts s ON s.id = t.source_account_id
+      JOIN finance_accounts d ON d.id = t.destination_account_id
+      WHERE t.status = 'COMPLETED' AND s.currency <> d.currency
+        AND t.transfer_date BETWEEN ${fromDay}::date AND ${toDay}::date
+        AND (${acct}::text IS NULL OR t.source_account_id::text = ${acct} OR t.destination_account_id::text = ${acct})
+        AND (${cur}::text IS NULL OR d.currency::text = ${cur})
+      GROUP BY d.currency`;
+    const result = { gain: none(), loss: none(), net: none(), measured: 0, unmeasured: 0 };
+    for (const r of rows) {
+      const gain = r.gain ?? new Prisma.Decimal(0);
+      const loss = r.loss ?? new Prisma.Decimal(0);
+      add(result.gain, r.currency, gain);
+      add(result.loss, r.currency, loss);
+      add(result.net, r.currency, gain.sub(loss));
+      result.measured += Number(r.measured);
+      result.unmeasured += Number(r.unmeasured);
+    }
+    return result;
   }
 
   /**

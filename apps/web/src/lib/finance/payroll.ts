@@ -33,6 +33,27 @@ export interface PayrollRunRow {
   payment: RunPayment | null;
 }
 
+export interface PayrollAttendance {
+  workingDays: number;
+  presentDays: number;
+  lateDays: number;
+  leaveDays: number;
+  unpaidLeaveDays: number;
+  absentDays: number;
+  unmarkedDays: number;
+}
+
+/** Variable pay waiting for the Department Head (GET /finance/payroll/approvals). */
+export interface VariablePayApproval {
+  id: string;
+  label: string;
+  amount: string;
+  currency: Currency;
+  addedAt: string;
+  run: { id: string; businessId: string; period: string };
+  employee: { name: string; number: string; department: string };
+}
+
 export interface PayrollEntryRow {
   id: string;
   employeeId: string;
@@ -47,7 +68,10 @@ export interface PayrollEntryRow {
   advanceRecovery: string;
   netPay: string;
   advanceOpen: string;
-  items: Array<{ id: string; kind: 'ADDITION' | 'DEDUCTION'; label: string; amount: string }>;
+  /** Attendance for the month, shown only: it changes no amount (owner decision 2026-12-22). */
+  attendance: PayrollAttendance | null;
+  /** approval: variable pay waits for the employee's Department Head; null for deductions. */
+  items: Array<{ id: string; kind: 'ADDITION' | 'DEDUCTION'; label: string; amount: string; approval: 'WAITING' | 'APPROVED' | null }>;
   expense: { id: string; businessId: string; paymentStatus: 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' | 'CANCELLED'; remaining: string; requiresApproval: boolean } | null;
 }
 

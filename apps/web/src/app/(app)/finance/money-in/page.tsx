@@ -17,7 +17,7 @@ import { businessToday } from '@/lib/time';
 
 const STATUS_FILTERS = [
   { value: 'OVERDUE', label: 'Overdue' },
-  { value: 'UNPAID', label: 'Unpaid' },
+  { value: 'UNPAID', label: 'Submitted' },
   { value: 'PARTIALLY_PAID', label: 'Part paid' },
   { value: 'PAID', label: 'Paid' },
   { value: 'CANCELLED', label: 'Cancelled' },

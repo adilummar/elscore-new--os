@@ -10,12 +10,15 @@ import {
   LedgerSourceModule,
   PayrollItemKind,
   FinancePayrollRunStatus,
+  PayrollRunStatus,
   Prisma,
 } from '@prisma/client';
 
 import { AuditService } from '../../../common/audit/audit.service';
 import { IdGeneratorService } from '../../../common/id-generator/id-generator.service';
 import { PrismaService, PrismaTxClient } from '../../../common/prisma/prisma.service';
+import { EmployeeAttendanceService } from '../../attendance/employee-attendance.service';
+import { monthBounds } from '../../payroll/payroll-finance';
 import { businessToday } from '../business-day';
 import { LedgerService } from '../cash-bank/ledger.service';
 import { ExpenseService } from '../expenses/expense.service';
@@ -34,6 +37,32 @@ import {
 
 const ZERO = new Prisma.Decimal(0);
 const OPEN: FinancePayrollRunStatus[] = [FinancePayrollRunStatus.PREPARING, FinancePayrollRunStatus.PENDING_REVIEW, FinancePayrollRunStatus.RETURNED];
+
+/**
+ * Who approves variable pay (additions) for an employee of each department (client document Module 8:
+ * "verified by the Department Head", owner decision 2026-12-22). The CEO approves for any department,
+ * including Admin and a Head's own variable pay. (The Co-Founder role is read-only, so it does not approve.)
+ */
+export const DEPARTMENT_HEAD_ROLES: Record<string, string[]> = {
+  SALES: ['SALES_HEAD'],
+  MARKETING: ['MARKETING_HEAD'],
+  ACADEMICS: ['ACADEMIC_HEAD'],
+  MENTORING: ['MENTORING_HEAD'],
+  FINANCE: ['FINANCE_HEAD'],
+  HR: ['HR_MANAGER'],
+};
+export const ANY_DEPARTMENT_APPROVERS = ['CEO'];
+
+/** Attendance for the payroll month, shown to HR and Finance only: it changes no amount (owner decision 2026-12-22). */
+export interface PayrollAttendance {
+  workingDays: number;
+  presentDays: number;
+  lateDays: number;
+  leaveDays: number;
+  unpaidLeaveDays: number;
+  absentDays: number;
+  unmarkedDays: number;
+}
 const startOfDay = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 
 /** Pure: what an entry comes to. Advance recovery is trimmed first if the month's pay cannot cover it. */
@@ -66,6 +95,7 @@ export class PayrollService {
     private readonly audit: AuditService,
     private readonly ledger: LedgerService,
     private readonly expenses: ExpenseService,
+    private readonly attendance: EmployeeAttendanceService,
   ) {}
 
   // ── Salary terms (HR) ───────────────────────────────────────────────────────
@@ -219,17 +249,36 @@ export class PayrollService {
   // ── Runs ────────────────────────────────────────────────────────────────────
 
   /** Builds the month's entries from each active employee's current salary terms. */
+  /**
+   * Employees whose salary for this month is in a live run of the older employee payroll module (Settings → Payroll).
+   * That module now sends salaries to Finance too, so the same month must never be paid from both.
+   */
+  private async onOlderPayroll(tx: PrismaTxClient, period: string, employeeIds?: string[]) {
+    const { first, last } = monthBounds(period);
+    return tx.employeePayrollItem.findMany({
+      where: {
+        payrollRun: { status: { in: [PayrollRunStatus.DRAFT, PayrollRunStatus.FINALIZED] }, periodStart: { lte: last }, periodEnd: { gte: first } },
+        ...(employeeIds ? { employeeId: { in: employeeIds } } : {}),
+      },
+      select: { employeeId: true, payrollRun: { select: { businessId: true } }, employee: { select: { businessId: true, firstName: true, lastName: true } } },
+    });
+  }
+
   async prepare(period: string, userId: string) {
     const { end } = monthRange(period);
     return this.prisma.$transaction(async (tx) => {
       const live = await tx.payrollRun.findFirst({ where: { period, status: { not: FinancePayrollRunStatus.CANCELLED } } });
       if (live) throw new ConflictException(`A payroll run for ${period} already exists (${live.businessId}). Open it or cancel it first.`);
 
-      const employees = await tx.employee.findMany({
+      const withTerms = await tx.employee.findMany({
         where: { employmentStatus: EmploymentStatus.ACTIVE, salaryTerms: { some: { effectiveFrom: { lt: end } } } },
         include: { salaryTerms: { where: { effectiveFrom: { lt: end } }, orderBy: { effectiveFrom: 'desc' }, take: 1 } },
       });
-      if (employees.length === 0) throw new BadRequestException('No employee has salary terms for this month yet. HR sets them under Salary terms.');
+      if (withTerms.length === 0) throw new BadRequestException('No employee has salary terms for this month yet. HR sets them under Salary terms.');
+      // Anyone already in an older payroll run for this month is paid there, so they are left out here.
+      const elsewhere = new Set((await this.onOlderPayroll(tx, period)).map((i) => i.employeeId));
+      const employees = withTerms.filter((e) => !elsewhere.has(e.id));
+      if (employees.length === 0) throw new BadRequestException('Every employee with salary terms is already in an older payroll run (Settings → Payroll) for this month.');
 
       const run = await tx.payrollRun.create({ data: { businessId: await this.idGenerator.nextIdInTx(tx, 'PRN'), period, preparedBy: userId, status: FinancePayrollRunStatus.PREPARING } });
       for (const e of employees) {
@@ -358,6 +407,104 @@ export class PayrollService {
    * Finalize (not the person who prepared it): one verified, approved expense per employee for the net pay,
    * and the advance recoveries are written. Both happen in one transaction.
    */
+  // ── Variable pay approval (Department Head) ──────────────────────────────────
+
+  /** Departments whose variable pay this person approves; null means every department. */
+  private async approvalScope(userId: string): Promise<string[] | null> {
+    const roles = (await this.prisma.userRole.findMany({ where: { userId }, select: { role: { select: { code: true } } } })).map((r) => r.role.code);
+    if (roles.some((r) => ANY_DEPARTMENT_APPROVERS.includes(r))) return null;
+    return Object.entries(DEPARTMENT_HEAD_ROLES).filter(([, heads]) => heads.some((h) => roles.includes(h))).map(([dept]) => dept);
+  }
+
+  /** Variable pay waiting for this person's approval: their departments, never their own pay or what they added. */
+  async pendingApprovals(userId: string) {
+    const scope = await this.approvalScope(userId);
+    if (scope && scope.length === 0) return [];
+    const items = await this.prisma.payrollEntryItem.findMany({
+      where: {
+        kind: PayrollItemKind.ADDITION,
+        active: true,
+        approvedAt: null,
+        createdBy: { not: userId },
+        entry: {
+          run: { status: { in: OPEN } },
+          employee: { userId: { not: userId }, ...(scope ? { department: { code: { in: scope } } } : {}) },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+      include: { entry: { include: { run: { select: { id: true, businessId: true, period: true } }, employee: { select: { firstName: true, lastName: true, businessId: true, department: { select: { name: true } } } } } } },
+    });
+    return items.map((i) => ({
+      id: i.id,
+      label: i.label,
+      amount: i.amount.toFixed(2),
+      currency: i.entry.currency,
+      addedAt: i.createdAt,
+      run: i.entry.run,
+      employee: { name: `${i.entry.employee.firstName} ${i.entry.employee.lastName}`.trim(), number: i.entry.employee.businessId, department: i.entry.employee.department.name },
+    }));
+  }
+
+  /** The Department Head approves variable pay, or turns it down with a reason (which takes it off the pay). */
+  async decideItem(itemId: string, approve: boolean, reason: string | undefined, userId: string) {
+    const item = await this.prisma.payrollEntryItem.findUnique({
+      where: { id: itemId },
+      include: { entry: { include: { employee: { select: { userId: true, department: { select: { code: true } } } } } } },
+    });
+    if (!item || !item.active) throw new NotFoundException('Item not found');
+    if (item.kind !== PayrollItemKind.ADDITION) throw new BadRequestException('Only variable pay (additions) needs approval');
+    if (item.approvedAt) throw new ConflictException('This was already approved');
+    if (item.entry.employee.userId === userId) throw new ForbiddenException('You cannot approve your own pay');
+    if (item.createdBy === userId) throw new ForbiddenException('You added this, so someone else has to approve it');
+    const scope = await this.approvalScope(userId);
+    if (scope && !scope.includes(item.entry.employee.department.code)) {
+      throw new ForbiddenException("Only the employee's Department Head or the CEO can approve this");
+    }
+    const note = reason?.trim();
+    if (!approve && !note) throw new BadRequestException('Say why you are turning this down');
+
+    await this.prisma.$transaction(async (tx) => {
+      await this.openEntry(tx, item.entryId);
+      const now = new Date();
+      const claimed = await tx.payrollEntryItem.updateMany({
+        where: { id: itemId, active: true, approvedAt: null },
+        data: approve ? { approvedBy: userId, approvedAt: now } : { active: false, rejectedBy: userId, rejectedAt: now, rejectReason: note },
+      });
+      if (claimed.count === 0) throw new ConflictException('Someone else just decided this');
+      if (!approve) await this.recompute(tx, item.entryId);
+      await this.audit.recordInTx(tx, {
+        entityType: 'PAYROLL_ENTRY',
+        entityId: item.entryId,
+        action: approve ? 'PAYROLL_ITEM_APPROVED' : 'PAYROLL_ITEM_REJECTED',
+        actorUserId: userId,
+        newValue: { itemId, label: item.label, amount: item.amount.toFixed(2), ...(note ? { reason: note } : {}) },
+      });
+    });
+    return this.entryRow(item.entryId);
+  }
+
+  /** Each employee's attendance for the payroll month, from the staff attendance report. */
+  private async attendanceFor(period: string, employeeIds: string[]): Promise<Map<string, PayrollAttendance>> {
+    const out = new Map<string, PayrollAttendance>();
+    if (employeeIds.length === 0) return out;
+    const report = await this.attendance.getAttendanceReport('', { month: period }, { allDepartments: true });
+    const wanted = new Set(employeeIds);
+    for (const e of report.employees) {
+      if (!wanted.has(e.id)) continue;
+      const unpaid = e.dailyRecords.filter((d) => d.status === 'ON_LEAVE' && d.leave?.leaveType === 'UNPAID').length;
+      out.set(e.id, {
+        workingDays: e.expectedWorkingDays + e.onLeaveDays,
+        presentDays: e.presentDays,
+        lateDays: e.lateDays,
+        leaveDays: e.onLeaveDays,
+        unpaidLeaveDays: unpaid,
+        absentDays: e.absentDays,
+        unmarkedDays: e.unmarkedDays,
+      });
+    }
+    return out;
+  }
+
   async finalize(id: string, userId: string) {
     await this.prisma.$transaction(async (tx) => {
       const run = await tx.payrollRun.findUnique({ where: { id }, include: { entries: { include: { employee: true } } } });
@@ -365,6 +512,21 @@ export class PayrollService {
       if (run.status !== FinancePayrollRunStatus.PENDING_REVIEW) throw new ConflictException('Only runs waiting for review can be finalized');
       if (run.preparedBy === userId) throw new ForbiddenException('You prepared this run, so someone else has to finalize it');
       if (run.entries.length === 0) throw new BadRequestException('This run has no entries');
+      const waiting = await tx.payrollEntryItem.findFirst({
+        where: { entry: { runId: id }, kind: PayrollItemKind.ADDITION, active: true, approvedAt: null },
+        include: { entry: { include: { employee: { select: { firstName: true, lastName: true } } } } },
+      });
+      if (waiting) {
+        throw new ConflictException(
+          `"${waiting.label}" for ${waiting.entry.employee.firstName} ${waiting.entry.employee.lastName} is waiting for their Department Head's approval. Variable pay must be approved or turned down before the run is finalized.`,
+        );
+      }
+      const clash = (await this.onOlderPayroll(tx, run.period, run.entries.map((e) => e.employeeId)))[0];
+      if (clash) {
+        throw new ConflictException(
+          `${clash.employee.firstName} ${clash.employee.lastName} (${clash.employee.businessId}) is already in older payroll run ${clash.payrollRun.businessId} for ${run.period}. Cancel this run and prepare it again to leave them out.`,
+        );
+      }
 
       for (const entry of run.entries) {
         const name = `${entry.employee.firstName} ${entry.employee.lastName}`.trim();
@@ -696,6 +858,7 @@ export class PayrollService {
     const byId = new Map(expenses.map((e) => [e.id, e]));
     const outstandings = new Map<string, Prisma.Decimal>();
     for (const e of run.entries) outstandings.set(e.id, await this.outstandingAdvance(db, e.employeeId, e.currency));
+    const attendance = await this.attendanceFor(run.period, run.entries.map((e) => e.employeeId));
     return {
       ...this.presentRun(run, run.entries.length, this.totals(run.entries)),
       payment: this.runPayment(run.status, run.entries, byId),
@@ -715,7 +878,16 @@ export class PayrollService {
           advanceRecovery: e.advanceRecovery.toFixed(2),
           netPay: e.netPay.toFixed(2),
           advanceOpen: (outstandings.get(e.id) ?? ZERO).toFixed(2),
-          items: e.items.map((i) => ({ id: i.id, kind: i.kind, label: i.label, amount: i.amount.toFixed(2) })),
+          attendance: attendance.get(e.employeeId) ?? null,
+          items: e.items.map((i) => ({
+            id: i.id,
+            kind: i.kind,
+            label: i.label,
+            amount: i.amount.toFixed(2),
+            // Variable pay waits for the Department Head while the run is open; deductions need no approval.
+            // Runs finalized before this rule (2026-12-22) carry no decision, so they show none.
+            approval: i.kind !== PayrollItemKind.ADDITION ? null : i.approvedAt ? 'APPROVED' : OPEN.includes(run.status) ? 'WAITING' : null,
+          })),
           expense: expense ? { id: expense.id, businessId: expense.businessId, paymentStatus: expensePaymentStatus(expense), remaining: expense.amount.sub(expense.amountPaid).toFixed(2), requiresApproval: !expense.cancelledAt && needsApproval(expense) } : null,
         };
       }),

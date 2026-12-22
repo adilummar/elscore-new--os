@@ -54,6 +54,18 @@ export function lineAmount(hours: Prisma.Decimal, rate: Prisma.Decimal | null, i
   return hours.mul(rate).toDecimalPlaces(2);
 }
 
+/**
+ * The three eligibility states in the client document (Module 7): Eligible; Under Review, when only a fixable
+ * exception holds the class (Tutor HR still has to set the rate); Not Eligible, when the rule rules it out for good
+ * (late update, cancelled session).
+ */
+export const UNDER_REVIEW_ISSUES: TutorLineIssue[] = [TutorLineIssue.NO_RATE];
+export const NOT_ELIGIBLE_ISSUES: TutorLineIssue[] = [TutorLineIssue.LATE_UPDATE, TutorLineIssue.CANCELLED_SESSION];
+export function eligibilityOf(issue: TutorLineIssue): 'ELIGIBLE' | 'UNDER_REVIEW' | 'NOT_ELIGIBLE' {
+  if (issue === TutorLineIssue.NONE) return 'ELIGIBLE';
+  return UNDER_REVIEW_ISSUES.includes(issue) ? 'UNDER_REVIEW' : 'NOT_ELIGIBLE';
+}
+
 export const ISSUE_LABELS: Record<TutorLineIssue, string> = {
   NONE: 'Eligible',
   NO_RATE: 'No rate on record',

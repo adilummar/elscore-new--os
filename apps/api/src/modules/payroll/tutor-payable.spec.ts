@@ -12,7 +12,8 @@ import {
 import { AuditService } from '../../common/audit/audit.service';
 import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { TutorPayableService } from './tutor-payable.service';
+import { ExpenseService } from '../finance/expenses/expense.service';
+import { PAY_IN_FINANCE_MESSAGE, TutorPayableService } from './tutor-payable.service';
 
 describe('TutorPayableService (HR Phase 3)', () => {
   let service: TutorPayableService;
@@ -20,6 +21,7 @@ describe('TutorPayableService (HR Phase 3)', () => {
   let audit: any;
   let idGenerator: any;
   let configService: any;
+  let expenses: any;
 
   const mockTutorRate = {
     id: 'rate-1',
@@ -100,6 +102,7 @@ describe('TutorPayableService (HR Phase 3)', () => {
         findFirst: jest.fn(),
         findUnique: jest.fn(),
         update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       tutorClassRecord: {
         findMany: jest.fn(),
@@ -117,6 +120,10 @@ describe('TutorPayableService (HR Phase 3)', () => {
       nextIdInTx: jest.fn().mockResolvedValue('TPR-0001'),
     };
 
+    expenses = {
+      receiveFromModule: jest.fn((input: any) => Promise.resolve({ id: `exp-${input.currency}`, businessId: 'EXP-0001' })),
+    };
+
     configService = {
       get: jest.fn((key: string) => {
         if (key === 'crm.businessTimezone') return 'Asia/Kolkata';
@@ -131,6 +138,7 @@ describe('TutorPayableService (HR Phase 3)', () => {
         { provide: AuditService, useValue: audit },
         { provide: IdGeneratorService, useValue: idGenerator },
         { provide: ConfigService, useValue: configService },
+        { provide: ExpenseService, useValue: expenses },
       ],
     }).compile();
 
@@ -265,8 +273,8 @@ describe('TutorPayableService (HR Phase 3)', () => {
         classCount: 2,
         tutorCount: 1,
         items: [
-          { id: 'item-1', classRecordId: 'class-rec-1' },
-          { id: 'item-2', classRecordId: 'class-rec-2' },
+          { id: 'item-1', classRecordId: 'class-rec-1', tutorId: 'user-tutor-1', currency: 'AED', amount: new Prisma.Decimal('120.00'), tutor: { email: 't1@x', employee: { firstName: 'Farhan', lastName: 'Akhtar' } } },
+          { id: 'item-2', classRecordId: 'class-rec-2', tutorId: 'user-tutor-1', currency: 'AED', amount: new Prisma.Decimal('180.00'), tutor: { email: 't1@x', employee: { firstName: 'Farhan', lastName: 'Akhtar' } } },
         ],
       });
       prisma.tutorPayableRun.findFirst.mockResolvedValue(null);
@@ -287,6 +295,21 @@ describe('TutorPayableService (HR Phase 3)', () => {
       const result = await service.finalizeRun('payable-run-1', 'finance-head-1');
 
       expect(result.status).toBe(PayrollRunStatus.FINALIZED);
+      // One expense for the tutor, waiting for Finance to check it (no auto-verify), linked to both items.
+      expect(expenses.receiveFromModule).toHaveBeenCalledTimes(1);
+      const [input, , options] = expenses.receiveFromModule.mock.calls[0];
+      expect(input).toEqual(expect.objectContaining({
+        sourceModule: 'HR',
+        sourceReference: 'TUTORPAYABLE-payable-run-1-user-tutor-1-AED',
+        category: 'TUTOR_PAYMENTS',
+        department: 'ACADEMICS',
+        currency: 'AED',
+        payeeName: 'Farhan Akhtar',
+        actorUserId: 'finance-head-1',
+      }));
+      expect(input.amount.toFixed(2)).toBe('300.00');
+      expect(options).toBeUndefined();
+      expect(prisma.tutorPayableItem.updateMany).toHaveBeenCalledWith({ where: { id: { in: ['item-1', 'item-2'] } }, data: { expenseId: 'exp-AED' } });
       expect(audit.recordInTx).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({
@@ -294,6 +317,39 @@ describe('TutorPayableService (HR Phase 3)', () => {
           entityId: 'payable-run-1',
         }),
       );
+    });
+
+    it('sends one expense per tutor and currency', async () => {
+      const t = (id: string, first: string) => ({ email: `${id}@x`, employee: { firstName: first, lastName: 'T' } });
+      prisma.tutorPayableRun.findUnique.mockResolvedValue({
+        id: 'run-2', businessId: 'TPR-0002', periodStart: '2026-11-01', periodEnd: '2026-11-30', status: PayrollRunStatus.DRAFT,
+        items: [
+          { id: 'a1', classRecordId: 'c1', tutorId: 'tA', currency: 'AED', amount: new Prisma.Decimal('100'), tutor: t('tA', 'Ann') },
+          { id: 'a2', classRecordId: 'c2', tutorId: 'tA', currency: 'INR', amount: new Prisma.Decimal('900'), tutor: t('tA', 'Ann') },
+          { id: 'b1', classRecordId: 'c3', tutorId: 'tB', currency: 'AED', amount: new Prisma.Decimal('50'), tutor: t('tB', 'Bob') },
+        ],
+      });
+      prisma.tutorPayableRun.findFirst.mockResolvedValue(null);
+      prisma.tutorPayableItem.findFirst.mockResolvedValue(null);
+      prisma.tutorPayableRun.update.mockResolvedValue({ id: 'run-2', businessId: 'TPR-0002', status: PayrollRunStatus.FINALIZED, totalAmount: new Prisma.Decimal('1050'), totalHours: new Prisma.Decimal('3'), classCount: 3, tutorCount: 2 });
+
+      await service.finalizeRun('run-2', 'hr-1');
+
+      const refs = expenses.receiveFromModule.mock.calls.map((c: any[]) => c[0].sourceReference).sort();
+      expect(refs).toEqual(['TUTORPAYABLE-run-2-tA-AED', 'TUTORPAYABLE-run-2-tA-INR', 'TUTORPAYABLE-run-2-tB-AED']);
+    });
+
+    it('refuses a run with a currency Finance cannot pay', async () => {
+      prisma.tutorPayableRun.findUnique.mockResolvedValue({
+        id: 'run-3', businessId: 'TPR-0003', periodStart: '2026-11-01', periodEnd: '2026-11-30', status: PayrollRunStatus.DRAFT,
+        items: [{ id: 'x1', classRecordId: 'c9', tutorId: 'tA', currency: 'USD', amount: new Prisma.Decimal('10'), tutor: null }],
+      });
+      prisma.tutorPayableRun.findFirst.mockResolvedValue(null);
+      prisma.tutorPayableItem.findFirst.mockResolvedValue(null);
+      prisma.tutorPayableRun.update.mockResolvedValue({ id: 'run-3', status: PayrollRunStatus.FINALIZED });
+
+      await expect(service.finalizeRun('run-3', 'hr-1')).rejects.toThrow(BadRequestException);
+      expect(expenses.receiveFromModule).not.toHaveBeenCalled();
     });
 
     it('rejects finalization if an overlapping tutor payable run is already finalized', async () => {
@@ -425,6 +481,18 @@ describe('TutorPayableService (HR Phase 3)', () => {
           entityId: 'item-1',
         }),
       );
+    });
+
+    it('refuses to mark an item paid when its pay was sent to Finance', async () => {
+      prisma.tutorPayableItem.findUnique.mockResolvedValue({
+        id: 'item-1',
+        expenseId: 'exp-1',
+        paymentStatus: PayrollPaymentStatus.UNPAID,
+        payableRun: { id: 'payable-run-1', status: PayrollRunStatus.FINALIZED },
+      });
+
+      await expect(service.recordItemPayment('item-1', { paymentReference: 'REF1' }, 'finance-head-1')).rejects.toThrow(PAY_IN_FINANCE_MESSAGE);
+      expect(prisma.tutorPayableItem.update).not.toHaveBeenCalled();
     });
 
     it('rejects payment recording if run is in DRAFT', async () => {

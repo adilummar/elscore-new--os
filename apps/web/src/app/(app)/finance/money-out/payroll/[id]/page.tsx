@@ -23,6 +23,7 @@ export default async function PayrollRunPage({ params }: { params: { id: string 
   } catch {
     notFound();
   }
+  const waiting = run.entries.flatMap((e) => e.items).filter((i) => i.approval === 'WAITING').length;
   const editable = access.canPreparePayroll && (run.status === 'PREPARING' || run.status === 'PENDING_REVIEW' || run.status === 'RETURNED');
 
   return (
@@ -51,6 +52,11 @@ export default async function PayrollRunPage({ params }: { params: { id: string 
 
       {run.status === 'RETURNED' && run.reviewNote && <p role="status" className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Sent back: {run.reviewNote}</p>}
       {run.status === 'CANCELLED' && run.cancelReason && <p role="status" className="rounded-md bg-slate-50 px-4 py-3 text-sm text-slate-700">Cancelled: {run.cancelReason}</p>}
+      {waiting > 0 && (
+        <p role="status" className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          {waiting} {waiting === 1 ? 'incentive, commission or overtime is' : 'incentives, commissions or overtime items are'} waiting for the Department Head&apos;s approval. The run cannot be finalized until each one is approved or turned down.
+        </p>
+      )}
       {run.status === 'PREPARING' && (
         <p role="status" className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
           Being prepared. Add incentives, overtime and deductions, check advance recoveries, then send it to Finance for review.

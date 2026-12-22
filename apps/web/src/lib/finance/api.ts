@@ -1,9 +1,10 @@
 import { fetchApi } from '@/lib/api/client';
 
 import type { ExpenseDetail, ExpenseSummaryRow, Expense } from './expenses';
-import type { AdvanceRow, PayrollEmployee, PayrollRecordsPage, PayrollRunDetail, PayrollRunRow, Payslip, SalaryHistory } from './payroll';
+import type { AdvanceRow, PayrollEmployee, PayrollRecordsPage, PayrollRunDetail, PayrollRunRow, Payslip, SalaryHistory, VariablePayApproval } from './payroll';
 import type { BorrowingRow, BorrowingSummary } from './borrowing';
 import type { RefundRow } from './refunds';
+import type { TeamHistoryRow, TeamView } from './team';
 import type { ExceptionsReport, ExchangeRate, FinanceDashboard, RecordKind, ReportOverview, ReportRecord, TransactionRow } from './reports';
 import type { TutorPayFilterOptions, TutorPaySummaryRow, TutorStatementDetail, TutorStatementsPage } from './tutor-payments';
 import type { Bill, BillDetail, BillFilterOptions, QueueItem, ReceiptView } from './money-in';
@@ -101,6 +102,7 @@ export const financeApi = {
   tutorPayFilterOptions: () => fetchApi<TutorPayFilterOptions>('/finance/tutor-payments/filter-options'),
   payrollRuns: () => fetchApi<PayrollRunRow[]>('/finance/payroll/runs'),
   payrollRun: (id: string) => fetchApi<PayrollRunDetail>(`/finance/payroll/runs/${id}`),
+  variablePayApprovals: () => fetchApi<VariablePayApproval[]>('/finance/payroll/approvals'),
   payrollRecords: (params: Record<string, string | undefined>) => {
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) if (v) q.set(k, v);
@@ -154,4 +156,7 @@ export const financeApi = {
   suggestions: (id: string) => fetchApi<Suggestion[]>(`/finance/statements/${id}/suggestions`),
   statements: (status?: string) =>
     fetchApi<StatementSummaryRow[]>(`/finance/statements${status ? `?status=${status}` : ''}`),
+  /** Finance Head: the team's permissions and every change made to them. */
+  team: () => fetchApi<TeamView>('/finance/team'),
+  teamHistory: () => fetchApi<TeamHistoryRow[]>('/finance/team/history'),
 };

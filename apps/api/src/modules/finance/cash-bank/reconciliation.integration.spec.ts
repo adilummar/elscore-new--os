@@ -52,7 +52,7 @@ describeDb('Reconciliation (real database)', () => {
     const ledger = new LedgerService(prisma, ids, audit);
     accounts = new AccountService(prisma, ids, audit, ledger, new ExchangeRateService(prisma, audit));
     rec = new ReconciliationService(prisma, ids, audit, ledger);
-    transfers = new TransferService(prisma, ids, audit, ledger);
+    transfers = new TransferService(prisma, ids, audit, ledger, new ExchangeRateService(prisma, audit));
   });
 
   afterAll(async () => {
