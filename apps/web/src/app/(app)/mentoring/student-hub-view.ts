@@ -3,6 +3,8 @@
  * every class record and who may see what; this file only arranges what it sent. A figure the API could not determine arrives as null
  * and is shown as "Unavailable", never as zero.
  */
+import { formatClock } from './tutor-availability';
+
 export type Tone = 'grey' | 'blue' | 'amber' | 'red' | 'neutral';
 
 export interface Balance {
@@ -109,8 +111,8 @@ export function minutesText(minutes: number | null | undefined): string {
   return h && m ? `${h} h ${m} min` : h ? `${h} h` : `${m} min`;
 }
 
-const pad = (n: number) => String(n).padStart(2, '0');
-export const clock = (minute: number) => `${pad(Math.floor(minute / 60))}:${pad(minute % 60)}`;
+/** A time of day as "3:00 PM". For showing only: time inputs keep HH:MM. */
+export const clock = (minute: number) => formatClock(minute);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** 2026-11-09 as "9 Nov 2026". Plain text, so no time zone moves a class to another day. */
 export function dateText(iso: string | null | undefined): string {

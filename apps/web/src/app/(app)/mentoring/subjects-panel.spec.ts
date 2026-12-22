@@ -100,7 +100,7 @@ describe('the subject cards say where each subject stands', () => {
 
   it('writes the schedule on one short line without repeating the subject or grade', () => {
     const plan: any = { frequency: 'WEEKLY', totalMinutes: 120, sessions: [{ day: 'Monday', durationMinutes: 60, start: '17:00', end: '18:00' }, { day: 'Wednesday', durationMinutes: 60, start: '17:00', end: '18:00' }] };
-    expect(scheduleLine(plan)).toBe('Weekly, 2 hours a week: Monday 17:00 to 18:00, Wednesday 17:00 to 18:00');
+    expect(scheduleLine(plan)).toBe('Weekly, 2 hours a week: Monday 5:00 PM to 6:00 PM, Wednesday 5:00 PM to 6:00 PM');
   });
 
   it('counts the ready subjects and sums the hours, leaving out a total of zero', () => {

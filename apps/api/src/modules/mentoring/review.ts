@@ -39,7 +39,7 @@ export function checkSchedule(raw: unknown): Checked<CheckedSchedule> {
   if (typeof r.date !== 'string' || !isDateString(r.date)) return { ok: false, message: 'Choose a real meeting date, written like 2026-12-10.' };
   const start = typeof r.start === 'string' && r.start ? clockMinutes(r.start) : null;
   const end = typeof r.end === 'string' && r.end ? clockMinutes(r.end) : null;
-  if ((typeof r.start === 'string' && r.start && start === null) || (typeof r.end === 'string' && r.end && end === null)) return { ok: false, message: 'Enter the times like 16:30.' };
+  if ((typeof r.start === 'string' && r.start && start === null) || (typeof r.end === 'string' && r.end && end === null)) return { ok: false, message: 'Enter the times like 4:30 PM.' };
   if (start === null && end !== null) return { ok: false, message: 'Enter the start time.' };
   if (start !== null && end !== null && end <= start) return { ok: false, message: 'The meeting must end after it starts, on the same day.' };
   return { ok: true, value: { date: r.date, startMinute: start, endMinute: end } };
@@ -64,7 +64,7 @@ export function checkActual(raw: unknown, today: string): Checked<CheckedActual>
   if (r.actualDate > today) return { ok: false, message: 'The meeting date cannot be in the future.' };
   const start = typeof r.start === 'string' ? clockMinutes(r.start) : null;
   const end = typeof r.end === 'string' ? clockMinutes(r.end) : null;
-  if (start === null || end === null) return { ok: false, message: 'Enter the actual start and end times like 16:30.' };
+  if (start === null || end === null) return { ok: false, message: 'Enter the actual start and end times like 4:30 PM.' };
   if (end <= start) return { ok: false, message: 'The meeting must end after it starts, on the same day.' };
   const attendees = Array.isArray(r.attendees) ? r.attendees.map((a) => (typeof a === 'string' ? a.trim() : '')).filter(Boolean) : null;
   if (attendees === null || attendees.length === 0) return { ok: false, message: 'Write who attended the meeting.' };

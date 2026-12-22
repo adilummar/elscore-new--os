@@ -96,7 +96,7 @@ function SettingsInner() {
           {sched?.history?.length > 1 && (
             <details className="text-sm text-slate-600">
               <summary className="cursor-pointer">Earlier versions</summary>
-              <ul className="mt-1 space-y-1">{sched.history.map((h: any) => <li key={h.id}>From {fmtDateTime(h.effectiveFrom)}: {h.startTime}–{h.endTime}, {h.timezone}</li>)}</ul>
+              <ul className="mt-1 space-y-1">{sched.history.map((h: any) => <li key={h.id}>From {fmtDateTime(h.effectiveFrom)}: {fmtClock(h.startTime)} to {fmtClock(h.endTime)}, {h.timezone}</li>)}</ul>
             </details>
           )}
         </CardContent>

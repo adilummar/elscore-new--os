@@ -1,6 +1,6 @@
 /** Pure helpers for the Subjects panel of the Student information step. No React, so they are tested directly. */
 import { HoursPeriod, agreedLabel, toMonthly } from '@/lib/agreed-hours';
-import { FREQUENCY_LABELS, formatMinutes, sessionLabel } from './subject-schedule';
+import { FREQUENCY_LABELS, clock12, formatMinutes, sessionLabel } from './subject-schedule';
 import type { SubjectSchedule } from './subject-schedule';
 
 export interface SubjectLine {
@@ -75,11 +75,11 @@ export function subjectState(hasTutor: boolean, hasSchedule: boolean): { key: Su
   return { key: 'needs-both', label: 'To set up' };
 }
 
-/** One short line for a card: "Weekly: Mon 17:00 to 18:00, Wed 17:00 to 18:00". The subject and grade are already on the card, so they are not repeated. */
+/** One short line for a card: "Weekly: Mon 5:00 PM to 6:00 PM, Wed 5:00 PM to 6:00 PM". The subject and grade are already on the card, so they are not repeated. */
 export function scheduleLine(plan: Pick<SubjectSchedule, 'frequency' | 'sessions' | 'totalMinutes'>): string {
   const times = plan.sessions.map((x) => {
     const day = sessionLabel(x, plan.frequency);
-    const range = x.start ? ` ${x.start}${x.end ? ` to ${x.end}` : ''}` : '';
+    const range = x.start ? ` ${clock12(x.start)}${x.end ? ` to ${clock12(x.end)}` : ''}` : '';
     return `${day}${range}`;
   });
   const head = `${FREQUENCY_LABELS[plan.frequency]}, ${formatMinutes(plan.totalMinutes)}${plan.frequency === 'WEEKLY' ? ' a week' : plan.frequency === 'BIWEEKLY' ? ' per two weeks' : ' a month'}`;

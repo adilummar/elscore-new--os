@@ -231,7 +231,7 @@ export function sessionLabel(session: ScheduleSession, frequency: Frequency): st
 export function summariseSubject(subject: SubjectSchedule): string {
   const head = [subject.subjectName, subject.gradeName, FREQUENCY_LABELS[subject.frequency], `${formatMinutes(subject.totalMinutes)} ${PERIOD_LABELS[subject.frequency]}`, subject.startDate ? `from ${subject.startDate}` : ''].filter(Boolean).join(' · ');
   const parts = sortSessions(subject.sessions).map((s) => {
-    const time = s.start ? ` (${s.start}${s.end ? ` to ${s.end}` : ''})` : '';
+    const time = s.start ? ` (${clock12(s.start)}${s.end ? ` to ${clock12(s.end)}` : ''})` : '';
     const times = subject.frequency === 'MONTHLY' && classesIn(s, 'MONTHLY') > 1 ? ` x ${classesIn(s, 'MONTHLY')}` : '';
     return `${sessionLabel(s, subject.frequency)} ${formatMinutes(s.durationMinutes)}${times}${time}`;
   });
@@ -419,11 +419,11 @@ export function subjectProblem(subject: SubjectSchedule, refs?: ScheduleReferenc
     if (s.durationMinutes > MAX_SESSION_MINUTES) return `${label}: a class cannot be longer than ${MAX_SESSION_MINUTES / 60} hours.`;
     if (s.end && !s.start) return `${label}: add a start time or clear the end time.`;
     if (s.start) {
-      if (!isTime(s.start)) return `${label}: the start time must be a time such as 16:30.`;
+      if (!isTime(s.start)) return `${label}: the start time must be a time such as 4:30 PM.`;
       const expected = endTimeFor(s.start, s.durationMinutes);
       if (!expected) return `${label}: the class would run past midnight. Choose an earlier start time.`;
       if (s.end !== undefined) {
-        if (!isTime(s.end)) return `${label}: the end time must be a time such as 17:30.`;
+        if (!isTime(s.end)) return `${label}: the end time must be a time such as 5:30 PM.`;
         if (s.end <= s.start) return `${label}: the end time must be after the start time.`;
         if (s.end !== expected) return `${label}: the end time must match the class length. Change the length to change the end time.`;
       }
