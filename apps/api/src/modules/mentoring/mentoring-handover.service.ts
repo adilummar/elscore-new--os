@@ -55,6 +55,8 @@ interface MissingField {
 export const NOT_PAID_MESSAGE =
   'A lead can be enrolled only after Finance has verified a payment. Send the agreed quotation to Finance with the payment details; the student is enrolled automatically when it is verified.';
 
+export const NO_DEMO_MESSAGE = 'A student can be enrolled only after a demo of their own is completed.';
+
 export interface EnrolResult {
   state: 'ENROLLED' | 'NOTHING_TO_DO' | 'NO_DEMO' | 'NO_SUBJECTS';
   studentIds: string[];
@@ -66,6 +68,15 @@ export interface HandoverResult {
   skippedWithoutRequirements: string[];
   /** Brothers and sisters whose own payment is not verified yet stay with Sales. */
   skippedUnpaid: string[];
+  /** Paid, but without a completed demo of their own, and nobody skipped it (owner decision 2026-12-23). */
+  skippedWithoutDemo: string[];
+}
+
+/** Just enough of a student's demos to know whether one is completed. */
+const DEMO_DONE = { where: { status: DemoStatus.COMPLETED }, take: 1, select: { id: true } } as const;
+
+function demoDone(student: { demoSkippedAt: Date | null; demos: unknown[] }): boolean {
+  return student.demoSkippedAt !== null || student.demos.length > 0;
 }
 
 function text(value: string | null | undefined): string | null {
@@ -125,8 +136,8 @@ export class MentoringHandoverService {
   }
 
   /**
-   * Enrols a lead by itself once a payment is verified and the family has a completed demo, and hands the
-   * paid students to Mentoring. Safe to call again: it does nothing when there is nothing new.
+   * Enrols a lead by itself once a payment is verified and the paid child has a completed demo, and hands the
+   * paid students to Mentoring. A demo of a brother or sister does not count (owner decision 2026-12-23). Safe to call again: it does nothing when there is nothing new.
    */
   async enrolPaidLead(leadId: string, actorUserId: string, reason: string): Promise<EnrolResult> {
     return this.prisma.$transaction(async (tx: PrismaTxClient): Promise<EnrolResult> => {
@@ -134,12 +145,11 @@ export class MentoringHandoverService {
       const paid = await this.paidStudentIds(tx, leadId);
       const waiting = await tx.student.findMany({
         where: { leadId, id: { in: [...paid] }, enrollmentHandover: null },
-        select: { id: true, _count: { select: { requirements: true } } },
+        select: { id: true, demoSkippedAt: true, demos: DEMO_DONE, _count: { select: { requirements: true } } },
       });
       if (waiting.length === 0) return { state: 'NOTHING_TO_DO', studentIds: [] };
       if (waiting.every((s) => s._count.requirements === 0)) return { state: 'NO_SUBJECTS', studentIds: [] };
-      const demos = await tx.demo.count({ where: { student: { leadId }, status: DemoStatus.COMPLETED } });
-      if (demos === 0) return { state: 'NO_DEMO', studentIds: [] };
+      if (!waiting.some((s) => s._count.requirements > 0 && demoDone(s))) return { state: 'NO_DEMO', studentIds: [] };
 
       if (!(await this.hasBeenEnrolled(tx, leadId))) {
         const lead = await tx.lead.findUniqueOrThrow({ where: { id: leadId }, select: { status: true } });
@@ -164,7 +174,7 @@ export class MentoringHandoverService {
 
   /**
    * Idempotent: creates the handover, activation and Stage 1 for every student of the lead that
-   * has a verified payment, at least one requirement and no handover yet. Safe to call repeatedly and concurrently.
+   * has a verified payment, at least one requirement, a completed (or skipped) demo and no handover yet. Safe to call repeatedly and concurrently.
    * Runs inside the caller's transaction so the lead status and the handover commit together.
    */
   async ensureHandoverInTx(
@@ -184,6 +194,7 @@ export class MentoringHandoverService {
           orderBy: { createdAt: 'asc' },
           include: {
             enrollmentHandover: { select: { id: true } },
+            demos: DEMO_DONE,
             curriculum: { select: { code: true, name: true } },
             grade: { select: { code: true, name: true } },
             requirements: {
@@ -200,7 +211,7 @@ export class MentoringHandoverService {
     });
     if (!lead) throw new BadRequestException('Lead not found');
 
-    const result: HandoverResult = { created: [], alreadyHandedOver: [], skippedWithoutRequirements: [], skippedUnpaid: [] };
+    const result: HandoverResult = { created: [], alreadyHandedOver: [], skippedWithoutRequirements: [], skippedUnpaid: [], skippedWithoutDemo: [] };
     const paid = await this.paidStudentIds(tx, leadId);
 
     const eligible = lead.students.filter((s) => s.requirements.length > 0);
@@ -212,6 +223,7 @@ export class MentoringHandoverService {
     }
 
     if (strict && !hasAnyHandover && !eligible.some((s) => paid.has(s.id))) throw new BadRequestException(NOT_PAID_MESSAGE);
+    if (strict && !hasAnyHandover && !eligible.some((s) => paid.has(s.id) && demoDone(s))) throw new BadRequestException(NO_DEMO_MESSAGE);
 
     for (const student of lead.students) {
       if (student.enrollmentHandover) {
@@ -224,6 +236,10 @@ export class MentoringHandoverService {
       }
       if (student.requirements.length === 0) {
         result.skippedWithoutRequirements.push(student.id);
+        continue;
+      }
+      if (!demoDone(student)) {
+        result.skippedWithoutDemo.push(student.id);
         continue;
       }
 

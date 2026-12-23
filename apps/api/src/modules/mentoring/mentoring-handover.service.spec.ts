@@ -20,6 +20,8 @@ function makeStudent(overrides: Record<string, unknown> = {}) {
     curriculum: ref('CBSE'),
     grade: ref('Grade 8'),
     enrollmentHandover: null,
+    demoSkippedAt: null,
+    demos: [{ id: 'demo-1' }],
     requirements: [
       {
         id: 'req-1',
@@ -282,6 +284,15 @@ describe('MentoringHandoverService', () => {
       expect(result?.created.map((c) => c.studentId)).toEqual(['stu-2']);
       expect(result?.alreadyHandedOver).toEqual(['stu-1']);
       expect(tx.enrollmentHandover.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps a paid child without a demo of their own with Sales, unless the demo was skipped', async () => {
+      const tx = makeTx(
+        makeLead([makeStudent({ enrollmentHandover: { id: 'old' } }), makeStudent({ id: 'stu-2', demos: [] }), makeStudent({ id: 'stu-3', demos: [], demoSkippedAt: new Date() })]),
+      );
+      const result = await service.ensureHandoverIfEnrolledInTx(tx as any, 'lead-1', 'user-1');
+      expect(result?.skippedWithoutDemo).toEqual(['stu-2']);
+      expect(result?.created.map((c) => c.studentId)).toEqual(['stu-3']);
     });
 
     it('does not throw when the new student has no requirement yet', async () => {

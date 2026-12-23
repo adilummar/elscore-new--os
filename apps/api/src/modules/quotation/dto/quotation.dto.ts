@@ -1,5 +1,5 @@
 import { HoursPeriod } from '@prisma/client';
-import { IsString, IsNumber, IsOptional, Min, IsArray, ValidateNested, IsUUID, IsEnum, IsNotEmpty, MaxLength } from 'class-validator';
+import { IsBoolean, IsString, IsNumber, IsOptional, Min, IsArray, ValidateNested, IsUUID, IsEnum, IsNotEmpty, MaxLength } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class SubjectHoursDto {
@@ -34,6 +34,17 @@ export class GenerateQuotationDto {
   @IsOptional()
   @IsString()
   quotationNotes?: string;
+
+  /** A second child of the family: leave the registration fee out. Sales Head only. */
+  @IsOptional()
+  @IsBoolean()
+  removeFee?: boolean;
+
+  /** Needed when the quotation is generated without the fee. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  feeRemovedReason?: string;
 
   @IsOptional()
   @IsArray()

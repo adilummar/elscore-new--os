@@ -10,6 +10,7 @@ import { SendQuotationPaymentDto } from '../finance/income/dto/income.dto';
 import { QuotationPaymentService } from '../finance/income/quotation-payment.service';
 import { assertMentorHoursFit, HoursChange, saveMentorHours } from '../mentoring/mentor-quotation-hours';
 import { MentoringHandoverService, MONTHLY_HOURS_LOCKED_MESSAGE } from '../mentoring/mentoring-handover.service';
+import { FAMILY_EXCEPTION_PERMISSION, familyHasFeeForAnotherChild } from '../mentoring/second-child';
 import { PricingService } from '../pricing/pricing.service';
 
 import { GenerateQuotationDto } from './dto/quotation.dto';
@@ -295,7 +296,13 @@ export class QuotationService {
     };
   }
 
-  private async _calculateQuotation(dto: GenerateQuotationDto, tx: PrismaTxClient | PrismaService) {
+  /** Only the Sales Head, only before the child is enrolled, and only when the family has the fee for another child. */
+  private async mayRemoveFee(tx: PrismaTxClient | PrismaService, student: { id: string; leadId: string }, userId: string): Promise<boolean> {
+    if (!(await this.authzService.hasPermissions(userId, [FAMILY_EXCEPTION_PERMISSION]))) return false;
+    return familyHasFeeForAnotherChild(tx, student.leadId, student.id);
+  }
+
+  private async _calculateQuotation(dto: GenerateQuotationDto, tx: PrismaTxClient | PrismaService, userId: string) {
     const student = await tx.student.findUnique({
       where: { id: dto.studentId },
       include: {
@@ -405,13 +412,18 @@ export class QuotationService {
     const savingAmount = offerMonthlyTotal !== null ? normalMonthlyTotal - offerMonthlyTotal : 0;
     const savingPercentage = offerMonthlyTotal !== null ? (savingAmount / normalMonthlyTotal) * 100 : 0;
 
-    const registrationFee = handedOver ? 0 : financeSetting.registrationFee;
+    const canRemoveFee = !handedOver && (await this.mayRemoveFee(tx, student, userId));
+    if (dto.removeFee && !canRemoveFee) {
+      throw new BadRequestException('Only the Sales Head can remove the registration fee, and only for another child of the same family.');
+    }
+    const registrationFee = handedOver || dto.removeFee ? 0 : financeSetting.registrationFee;
     const totalAmountDue = finalMonthly + registrationFee;
 
     return {
       student,
       currency: financeSetting.currency,
       registrationFee,
+      canRemoveFee,
       accountHolderName: financeSetting.accountHolderName,
       bankName: financeSetting.bankName,
       accountNumber: financeSetting.accountNumber,
@@ -444,13 +456,15 @@ export class QuotationService {
     const { changes } = await this.hoursChangesAfterHandover(this.prisma, dto.studentId, dto.subjectHours, currentUser.id);
     if (changes.length > 0) await assertMentorHoursFit(this.prisma, dto.studentId, changes);
 
-    const result = await this._calculateQuotation(dto, this.prisma);
+    const result = await this._calculateQuotation(dto, this.prisma, currentUser.id);
     const { student: _student, ...preview } = result;
     void _student;
     return preview;
   }
 
   async generateQuotation(dto: GenerateQuotationDto, currentUser: RequestUser) {
+    const feeRemovedReason = dto.removeFee ? dto.feeRemovedReason?.trim() || null : null;
+    if (dto.removeFee && !feeRemovedReason) throw new BadRequestException('Say why the registration fee is removed.');
     return this.prisma.$transaction(async (tx) => {
       const studentCheck = await tx.student.findUnique({
         where: { id: dto.studentId },
@@ -464,7 +478,7 @@ export class QuotationService {
       await tx.$executeRaw`SELECT 1 FROM leads WHERE id = ${studentCheck.leadId} FOR UPDATE`;
       const { handedOver, changes } = await this.hoursChangesAfterHandover(tx, studentCheck.id, dto.subjectHours, currentUser.id);
 
-      const calc = await this._calculateQuotation(dto, tx);
+      const calc = await this._calculateQuotation(dto, tx, currentUser.id);
 
       // After handover only the Mentor or the Mentoring Head gets here with a change; it becomes the student's agreed hours.
       if (changes.length > 0) await saveMentorHours(tx, this.audit, studentCheck.id, changes, currentUser.id);
@@ -507,6 +521,7 @@ export class QuotationService {
           savingAmount: calc.savingAmount,
           savingPercentage: calc.savingPercentage,
           registrationFee: calc.registrationFee,
+          feeRemovedReason,
           totalAmountDue: calc.totalAmountDue,
           createdBy: currentUser.id,
           lineItems: {

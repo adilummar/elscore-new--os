@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { usePermissions } from '@/components/providers/AuthProvider';
 import { AddEditStudentDialog } from './AddEditStudentDialog';
+import { NewChildDemoNote } from './NewChildDemoNote';
 import { AddEditRequirementDialog } from './AddEditRequirementDialog';
 import { DeleteStudentDialog } from './DeleteStudentDialog';
 import { studentsAfterDeletion } from './student-deletion';
@@ -146,6 +147,7 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
                 </div>
               </CardHeader>
               <CardContent className="pt-4 space-y-4">
+                <NewChildDemoNote lead={lead} student={student} onDone={(message) => { setNotice(message); onUpdate(); }} />
                 <div className="space-y-2">
                   <h4 className="font-semibold text-slate-800">Concerns, Problems & Expectations</h4>
                   <StudentNotesView notes={student.notes} />

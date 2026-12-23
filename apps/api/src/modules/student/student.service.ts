@@ -1,12 +1,14 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
-import { EnrollmentState, Prisma } from '@prisma/client';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { DemoStatus, EnrollmentState, Prisma } from '@prisma/client';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
 import { demoTeamWorksOnLead } from '../../common/lead-access/demo-lead-access';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 import { RbacService } from '../../common/rbac/rbac.service';
+import { PaymentAlertsService } from '../finance/income/payment-alerts.service';
 import { MentoringHandoverService } from '../mentoring/mentoring-handover.service';
+import { isNewChildOfEnrolledFamily } from '../mentoring/second-child';
 
 import { CreateRequirementDto } from './dto/create-requirement.dto';
 import { CreateStudentDto } from './dto/create-student.dto';
@@ -25,6 +27,7 @@ export class StudentService {
     private readonly idGen: IdGeneratorService,
     private readonly mentoringHandover: MentoringHandoverService,
     @Optional() private readonly rbac?: RbacService,
+    @Optional() private readonly paymentAlerts?: PaymentAlertsService,
   ) {}
 
   /**
@@ -75,6 +78,34 @@ export class StudentService {
 
       return student;
     });
+  }
+
+  /**
+   * The Sales Head lets a second child of an enrolled family join without a demo, with a reason (owner decision
+   * 2026-12-23). If the child already paid, they are enrolled straight away.
+   */
+  async skipDemo(id: string, reason: string, userId: string): Promise<{ enrolled: boolean }> {
+    const why = reason.trim();
+    if (!why) throw new BadRequestException('Say why no demo is needed.');
+    const leadId = await this.prisma.$transaction(async (tx: PrismaTxClient) => {
+      const found = await tx.student.findUnique({ where: { id }, select: { leadId: true } });
+      if (!found) throw new NotFoundException('Student not found');
+      await this.lockLeadAndAssertEditable(tx, found.leadId, id);
+      const student = await tx.student.findUniqueOrThrow({
+        where: { id },
+        select: { demoSkippedAt: true, demos: { where: { status: DemoStatus.COMPLETED }, take: 1, select: { id: true } } },
+      });
+      if (student.demoSkippedAt) throw new ConflictException('The demo was already skipped for this student.');
+      if (student.demos.length > 0) throw new ConflictException('This student already completed a demo.');
+      if (!(await isNewChildOfEnrolledFamily(tx, found.leadId, id))) {
+        throw new BadRequestException('A demo can be skipped only for another child of a family that is already enrolled.');
+      }
+      await tx.student.update({ where: { id }, data: { demoSkippedAt: new Date(), demoSkippedById: userId, demoSkippedReason: why } });
+      await this.audit.recordInTx(tx, { entityType: 'Student', entityId: id, action: 'DEMO_SKIPPED', actorUserId: userId, reason: why });
+      return found.leadId;
+    });
+    await this.paymentAlerts?.demoSkipped(leadId, userId);
+    return { enrolled: await this.mentoringHandover.isHandedOver(this.prisma, id) };
   }
 
   async findAll() {

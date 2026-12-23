@@ -430,6 +430,7 @@ model User {
   tutorAdSpendEntered            TutorAdSpend[]                   @relation("TutorAdSpendEnteredBy")
   Quotation                      Quotation[]
   quotationsSentToFinance        Quotation[]                      @relation("QuotationSentToFinanceBy")
+  studentDemosSkipped            Student[]                        @relation("StudentDemoSkippedBy")
   quotationsAcceptedByFinance    Quotation[]                      @relation("QuotationFinanceAcceptedBy")
 
   @@map("users")
@@ -1463,6 +1464,10 @@ model Student {
   /// Optional weekdays for the class: MON, TUE, WED, THU, FRI, SAT, SUN.
   classDays       String[]        @default([]) @map("class_days")
   teachingLanguage String?        @map("teaching_language")
+  /// Second child of an enrolled family: the Sales Head let this child enrol without a demo (owner decision 2026-12-23).
+  demoSkippedAt     DateTime? @map("demo_skipped_at")
+  demoSkippedById   String?   @map("demo_skipped_by")
+  demoSkippedReason String?   @map("demo_skipped_reason") @db.Text
   createdAt       DateTime        @default(now()) @map("created_at")
   updatedAt       DateTime        @updatedAt @map("updated_at")
 
@@ -1482,6 +1487,7 @@ model Student {
   Quotation           Quotation[]
   enrollmentHandover  EnrollmentHandover?
   mentoringActivation MentoringActivation?
+  demoSkippedBy       User?                   @relation("StudentDemoSkippedBy", fields: [demoSkippedById], references: [id], onDelete: Restrict)
 
   @@index([leadId])
   @@map("students")
@@ -3606,6 +3612,8 @@ model Quotation {
   savingAmount       Decimal  @default(0) @map("saving_amount") @db.Decimal(10, 2)
   savingPercentage   Decimal  @default(0) @map("saving_percentage") @db.Decimal(10, 2)
   registrationFee    Decimal  @default(0) @map("registration_fee") @db.Decimal(10, 2)
+  /// Why the Sales Head left the fee out for a second child. The creator of the quotation decided it.
+  feeRemovedReason   String?  @map("fee_removed_reason") @db.Text
   totalAmountDue     Decimal  @map("total_amount_due") @db.Decimal(10, 2)
 
   // Send to Finance (owner decision 2026-12-14): Finance sees only quotations Sales has sent.

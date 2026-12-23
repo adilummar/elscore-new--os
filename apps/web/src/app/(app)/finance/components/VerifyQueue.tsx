@@ -17,7 +17,7 @@ import { Field, FormError, inputClass } from './FormBits';
 export function verifiedMessage(student: string, receipt: string, enrolment: EnrolmentOutcome): string {
   const done = `Payment verified for ${student}. Receipt ${receipt}.`;
   if (enrolment?.state === 'ENROLLED') return `${done} The student is enrolled and with Mentoring.`;
-  if (enrolment?.state === 'NO_DEMO') return `${done} Not enrolled yet: no demo is completed. It happens automatically once one is.`;
+  if (enrolment?.state === 'NO_DEMO') return `${done} Not enrolled yet: this student has no completed demo. It happens automatically once one is completed.`;
   if (enrolment?.state === 'NO_SUBJECTS') return `${done} Not enrolled yet: the student has no subject. Sales has been told.`;
   return done;
 }

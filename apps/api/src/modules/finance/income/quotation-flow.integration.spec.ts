@@ -2,11 +2,12 @@
  * The whole path from "the parent paid" to an enrolled student, against a REAL PostgreSQL database.
  * Skipped unless FINANCE_IT_DATABASE_URL is set (see cash-bank.integration.spec.ts for how to run).
  */
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 
 import { IdGeneratorService } from '../../../common/id-generator/id-generator.service';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { MentoringHandoverService } from '../../mentoring/mentoring-handover.service';
+import { StudentService } from '../../student/student.service';
 import { businessTodayIso } from '../business-day';
 import { AccountService } from '../cash-bank/account.service';
 import { ExchangeRateService } from '../cash-bank/exchange-rate.service';
@@ -321,6 +322,45 @@ describeDb('Quotation to enrolment (real database)', () => {
     expect(listed.sameReference).toHaveLength(1);
     await income.verify(sub.id, { accountId: aed }, exec);
     expect(await isEnrolled(b.id)).toBe(true);
+  });
+
+  it('a demo of the first child does not enrol the second: their own demo, or the Sales Head skipping it, does', async () => {
+    const lead = await newLead();
+    const a = await newStudent(lead.id);
+    await sendAndVerify((await quote(lead.id, a.id)).id, paid('560.00'));
+    const [b, c] = [await newStudent(lead.id, { demo: false }), await newStudent(lead.id, { demo: false })];
+    for (const s of [b, c]) {
+      const { result } = await sendAndVerify((await quote(lead.id, s.id)).id, paid('560.00'));
+      expect(result.enrolment?.state).toBe('NO_DEMO');
+    }
+    await alerts.runTimed();
+    expect([await isEnrolled(b.id), await isEnrolled(c.id)]).toEqual([false, false]);
+
+    await completeDemo(b.id, b.requirementId);
+    await alerts.demoCompleted(b.id, exec);
+    expect([await isEnrolled(b.id), await isEnrolled(c.id)]).toEqual([true, false]);
+
+    const audit = { recordInTx: jest.fn() };
+    const students = new StudentService(prisma, audit as never, new IdGeneratorService(prisma), handover, undefined, alerts);
+    await expect(students.skipDemo(c.id, '  ', salesHead)).rejects.toBeInstanceOf(BadRequestException);
+    const both = await Promise.allSettled([students.skipDemo(c.id, 'Same tutor as the brother', salesHead), students.skipDemo(c.id, 'Same tutor as the brother', salesHead)]);
+    expect(both.filter((r) => r.status === 'fulfilled').map((r) => (r as PromiseFulfilledResult<unknown>).value)).toEqual([{ enrolled: true }]);
+    expect(audit.recordInTx).toHaveBeenCalledTimes(1);
+    expect(await prisma.student.findUnique({ where: { id: c.id } })).toMatchObject({ demoSkippedById: salesHead, demoSkippedReason: 'Same tutor as the brother' });
+  });
+
+  it('a skipped demo needs an enrolled brother or sister, and a fee is never removed from a quotation that has one', async () => {
+    const lead = await newLead();
+    const [only, other] = [await newStudent(lead.id, { demo: false }), await newStudent(lead.id)];
+    const students = new StudentService(prisma, { recordInTx: jest.fn() } as never, new IdGeneratorService(prisma), handover, undefined, alerts);
+    await expect(students.skipDemo(only.id, 'No time', salesHead)).rejects.toThrow(/already enrolled/);
+    await expect(students.skipDemo(other.id, 'No time', salesHead)).rejects.toThrow(/already completed/);
+    const q = await quote(lead.id, only.id);
+    await expect(prisma.quotation.update({ where: { id: q.id }, data: { feeRemovedReason: 'x' } })).rejects.toThrow();
+    // Without the fee the bill has tuition only.
+    const free = await quote(lead.id, other.id, 0);
+    const { bill } = await sendAndVerify(free.id, paid('360.00'));
+    expect(bill.lineItems.map((l) => l.type)).toEqual(['TUITION']);
   });
 
   it('a reversed payment is owed again and the student stays enrolled', async () => {

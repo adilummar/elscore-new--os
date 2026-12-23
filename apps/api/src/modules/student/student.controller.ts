@@ -4,10 +4,12 @@ import { CurrentUser, RequestUser } from '../../common/auth/decorators/current-u
 import { RbacGuard } from '../../common/rbac/rbac.guard';
 import { RbacService } from '../../common/rbac/rbac.service';
 import { RequirePermissions } from '../../common/rbac/require-permissions.decorator';
+import { FAMILY_EXCEPTION_PERMISSION } from '../mentoring/second-child';
 
 import { CreateRequirementDto } from './dto/create-requirement.dto';
 import { CreateStudentDto } from './dto/create-student.dto';
 import { DeleteStudentDto } from './dto/delete-student.dto';
+import { SkipDemoDto } from './dto/skip-demo.dto';
 import { UpdateRequirementDto } from './dto/update-requirement.dto';
 import { UpdateStudentDto } from './dto/update-student.dto';
 import { StudentService } from './student.service';
@@ -44,6 +46,12 @@ export class StudentController {
   async update(@Param('id') id: string, @Body() dto: UpdateStudentDto, @CurrentUser() user: RequestUser) {
     const readAll = await this.hasReadAll(user.id);
     return this.studentService.update(id, dto, user.id, readAll);
+  }
+
+  @Post('students/:id/skip-demo')
+  @RequirePermissions(FAMILY_EXCEPTION_PERMISSION)
+  skipDemo(@Param('id') id: string, @Body() dto: SkipDemoDto, @CurrentUser() user: RequestUser) {
+    return this.studentService.skipDemo(id, dto.reason, user.id);
   }
 
   @Delete('students/:id')

@@ -37,6 +37,9 @@ export function GenerateQuotationDialog({
   // Special offer: none, one rate for all subjects, or a rate per subject.
   const [offerMode, setOfferMode] = React.useState<'none' | 'all' | 'subject'>('none');
   const [subjectOffers, setSubjectOffers] = React.useState<Record<string, string>>({});
+  // A second child of the family: the Sales Head may leave the registration fee out, with a reason.
+  const [removeFee, setRemoveFee] = React.useState(false);
+  const [feeReason, setFeeReason] = React.useState('');
   
   React.useEffect(() => {
     if (student?.requirements) {
@@ -95,7 +98,7 @@ export function GenerateQuotationDialog({
     }
   // fetchPreview reads the same debounced inputs listed here; it is not memoised, so leave it out.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, student, debouncedOfferRate, debouncedNotes, debouncedSubjectHours, subjectPeriods, debouncedSubjectOffers, offerMode, hoursComplete]);
+  }, [isOpen, student, debouncedOfferRate, debouncedNotes, debouncedSubjectHours, subjectPeriods, debouncedSubjectOffers, offerMode, hoursComplete, removeFee]);
 
   const fetchPreview = async (
     studentId: string,
@@ -108,7 +111,7 @@ export function GenerateQuotationDialog({
     try {
       const subjectHoursList = hoursMap ? buildSubjectList(hoursMap, debouncedSubjectOffers) : undefined;
 
-      const res = await previewQuotationAction(studentId, offerRate, notes, subjectHoursList);
+      const res = await previewQuotationAction(studentId, offerRate, notes, subjectHoursList, removeFee);
       if (res.error) {
         setError(res.error);
         setPreviewData(null);
@@ -124,13 +127,17 @@ export function GenerateQuotationDialog({
   };
 
   const handleGenerate = async () => {
+    if (removeFee && !feeReason.trim()) {
+      setError('Say why the registration fee is removed.');
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
       const rate = allSubjectsRate(offerRateInput);
       const subjectHoursList = buildSubjectList(subjectHours, subjectOffers);
 
-      const res = await generateQuotationAction(student.id, rate, quotationNotes, subjectHoursList);
+      const res = await generateQuotationAction(student.id, rate, quotationNotes, subjectHoursList, removeFee ? feeReason.trim() : undefined);
       if (res.error) {
         setError(res.error);
       } else if (res.data && res.data.id) {
@@ -398,8 +405,28 @@ export function GenerateQuotationDialog({
                 
                 <div className="flex justify-between items-center border-t border-slate-700 pt-3">
                   <span className="text-slate-300">Registration Fee</span>
-                  <span className="font-semibold">{Number(previewData.registrationFee) > 0 ? `AED ${previewData.registrationFee}` : 'Not charged, already paid'}</span>
+                  <span className="font-semibold">{Number(previewData.registrationFee) > 0 ? `AED ${previewData.registrationFee}` : removeFee ? 'Removed' : 'Not charged, already paid'}</span>
                 </div>
+                {previewData.canRemoveFee && (
+                  <div className="space-y-2 rounded-md border border-slate-700 p-3">
+                    <label className="flex items-start gap-2 text-slate-200">
+                      <input type="checkbox" className="mt-0.5 h-4 w-4" checked={removeFee} onChange={(e) => setRemoveFee(e.target.checked)} />
+                      <span>Remove the fee: another child of this family</span>
+                    </label>
+                    {removeFee && (
+                      <div>
+                        <label htmlFor="fee-reason" className="mb-1 block text-xs text-slate-300">Reason (not shown to the parent)</label>
+                        <input
+                          id="fee-reason"
+                          value={feeReason}
+                          maxLength={500}
+                          onChange={(e) => setFeeReason(e.target.value)}
+                          className="h-10 w-full rounded-md border border-slate-600 bg-slate-800 px-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-brand-500"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
                 
                 <div className="flex justify-between items-center border-t border-slate-700 pt-4 mt-2">
                   <span className="font-bold text-base text-white">{Number(previewData.registrationFee) > 0 ? 'INITIAL AMOUNT DUE' : 'AMOUNT DUE'}</span>

@@ -87,7 +87,7 @@ export class PaymentAlertsService {
       const parts = [`Finance verified ${f.amount} for ${f.student}. Receipt ${receipt}.`];
       if (f.bill.outstanding.gt(0)) parts.push(`${f.bill.currency} ${f.bill.outstanding.toFixed(2)} is still owed.`);
       if (done.enrolment?.state === 'ENROLLED') parts.push('The student is enrolled and with Mentoring.');
-      if (done.enrolment?.state === 'NO_DEMO') parts.push('Not enrolled yet: no demo is completed. The student is enrolled automatically once one is.');
+      if (done.enrolment?.state === 'NO_DEMO') parts.push('Not enrolled yet: this student has no completed demo. The student is enrolled automatically once one is completed.');
       if (done.enrolment?.state === 'NO_SUBJECTS') parts.push('Not enrolled yet: the student has no subject.');
       await this.send(f.bill.id, { type: 'PAYMENT_VERIFIED', message: parts.join(' '), action: f.senderPage, to: [f.submittedBy, f.collector], except: actorUserId });
     });
@@ -149,10 +149,17 @@ export class PaymentAlertsService {
     });
   }
 
+  /** The Sales Head let a second child enrol without a demo: enrolled now if already paid. The hourly check tries again. */
+  async demoSkipped(leadId: string, actorUserId: string) {
+    await this.safely('enrol after skipped demo', async () => {
+      await this.enrol(leadId, actorUserId, 'Enrolled automatically: the payment is verified and the demo was skipped', true);
+    });
+  }
+
   private async enrolled(studentIds: string[], tellOwner: boolean) {
     const rows = await this.prisma.mentoringActivation.findMany({
       where: { studentId: { in: studentIds }, status: { not: 'CANCELLED' } },
-      select: { id: true, currentMentorUserId: true, student: { select: { firstName: true, lastName: true, businessId: true, lead: { select: { id: true, assignedToUserId: true } } } } },
+      select: { id: true, currentMentorUserId: true, student: { select: { firstName: true, lastName: true, businessId: true, demoSkippedAt: true, lead: { select: { id: true, assignedToUserId: true } } } } },
     });
     const heads = await this.directory.usersWithPermission('mentoring.allocation.manage');
     // Mentoring already told these heads that the student waits for a Mentor: one alert is enough.
@@ -171,9 +178,10 @@ export class PaymentAlertsService {
         key: `enrolled:${r.id}`,
       }, 'MentoringActivation');
       if (tellOwner) {
+        const skipped = r.student.demoSkippedAt !== null;
         await this.send(r.id, {
           type: 'STUDENT_ENROLLED_BY_PAYMENT',
-          message: `${name} (${r.student.businessId}) is enrolled and with Mentoring: the payment is verified and a demo is completed.`,
+          message: `${name} (${r.student.businessId}) is enrolled and with Mentoring: the payment is verified and the demo is ${skipped ? 'skipped' : 'completed'}.`,
           action: `/leads/${r.student.lead.id}`,
           to: [r.student.lead.assignedToUserId],
           key: `enrolled-owner:${r.id}`,
@@ -292,7 +300,7 @@ export class PaymentAlertsService {
         quotationId: { not: null },
         status: { not: InvoiceStatus.VOIDED },
         amountPaid: { gt: 0 },
-        student: { enrollmentHandover: null, requirements: { some: {} }, lead: { students: { some: { demos: { some: { status: 'COMPLETED' } } } } } },
+        student: { enrollmentHandover: null, requirements: { some: {} }, OR: [{ demos: { some: { status: 'COMPLETED' } } }, { demoSkippedAt: { not: null } }] },
       },
       distinct: ['studentId'],
       select: { student: { select: { leadId: true } }, collections: { where: { status: 'POSTED' }, orderBy: { createdAt: 'desc' }, take: 1, select: { verifiedBy: true } } },

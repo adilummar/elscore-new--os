@@ -26,6 +26,9 @@ import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.servic
 import { QUEUES } from '../../common/queue/queue.constants';
 import { RbacService } from '../../common/rbac/rbac.service';
 import { PaymentAlertsService } from '../finance/income/payment-alerts.service';
+import { OPEN_ACTIVATION_STATUSES } from '../mentoring/mentoring-handover.service';
+import { isNewChildOfEnrolledFamily } from '../mentoring/second-child';
+
 import { DEMO_BACKFILL_NAMESPACE } from './backfill/demo-backfill.service';
 import { DemoMultiSessionService } from './demo-multisession.service';
 
@@ -279,9 +282,13 @@ export class DemoService {
 
       // 3. Status eligibility: a family can have several children and subjects, each with its own demo, so booking
       // stays open while the lead is in the demo stage, not just before the first demo (owner decision 2026-12-10).
-      if (!BOOKABLE_LEAD_STATUSES.includes(lead.status)) {
+      // Once the family is enrolled, only a child who is not enrolled yet can still get one (owner decision 2026-12-23).
+      const bookable =
+        BOOKABLE_LEAD_STATUSES.includes(lead.status) ||
+        (OPEN_ACTIVATION_STATUSES.includes(lead.status) && (await isNewChildOfEnrolledFamily(tx, lead.id, student.id)));
+      if (!bookable) {
         throw new BadRequestException(
-          `Cannot book demo for a lead with status ${lead.status || 'UNKNOWN'}. Lead must be Interested, Demo booked or Demo completed to book a demo.`,
+          `Cannot book demo for a lead with status ${lead.status || 'UNKNOWN'}. Lead must be Interested, Demo booked or Demo completed to book a demo. In an enrolled family, only a child who is not enrolled yet can get one.`,
         );
       }
 

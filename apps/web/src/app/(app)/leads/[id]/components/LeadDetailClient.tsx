@@ -211,7 +211,7 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
           {hasPermission('lead.status.change') && (
             <Button onClick={() => setIsStatusOpen(true)} variant="outline">Change Status</Button>
           )}
-          {hasPermission('demo.book') && canBookDemoForLead(lead.status) && (
+          {hasPermission('demo.book') && canBookDemoForLead(lead) && (
             <Button onClick={() => setIsDemoOpen(true)} variant="outline">Book Demo</Button>
           )}
           {hasPermission('lead.reassign') && (
@@ -273,7 +273,7 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
             <DemosTab
               lead={lead}
               onUpdate={loadLead}
-              onBookDemo={canBookDemoForLead(lead.status) ? () => setIsDemoOpen(true) : undefined}
+              onBookDemo={canBookDemoForLead(lead) ? () => setIsDemoOpen(true) : undefined}
             />
           )}
           {activeTab === 'finance' && (
@@ -296,7 +296,7 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
       </div>
 
       {isStatusOpen && <LeadStatusChangeDialog leadId={leadId} currentStatus={lead.status} isOpen={isStatusOpen} onClose={() => setIsStatusOpen(false)} onSuccess={loadLead} />}
-      {isDemoOpen && canBookDemoForLead(lead.status) && (
+      {isDemoOpen && canBookDemoForLead(lead) && (
         <BookDemoDialog
           lead={lead}
           isOpen={isDemoOpen}

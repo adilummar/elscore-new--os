@@ -19,13 +19,13 @@ Owner decision, 2026-12-22. This replaces the "payment screenshot shared" tick a
 | Part payment | The student is enrolled. Sales enters when the rest is due and collects it on the same bill, even after enrolment. |
 | Parent pays too much | Only the bill amount is recorded. The extra is shown to Finance, who refunds it or uses it for the next bill. |
 | No completed demo | The money counts. The student is enrolled automatically when a demo is completed. |
-| Brothers and sisters | Only the paid child goes to Mentoring. |
+| Brothers and sisters | Only the paid child goes to Mentoring. See "A second child of the same family". |
 | Same bank reference twice | Finance sees a warning. It is not blocked, because one transfer can cover two children. |
 | Payment reversed | The bill is owed again and the student stays enrolled. Sales and the Mentor are told. |
 
 ## Rules
 
-- Enrolled needs a completed demo and a verified payment. A part payment is enough.
+- Enrolled needs a verified payment and a completed demo of that student. A demo of a brother or sister does not count. A part payment is enough.
 - Before enrolment, only one quotation per student can be with Finance or accepted, because each one carries the registration fee.
 - After enrolment, a student has one monthly bill per month from a quotation, without a registration fee.
 - The sender can never verify their own payment.
@@ -43,6 +43,15 @@ Owner decision, 2026-12-22. This replaces the "payment screenshot shared" tick a
 | The rest is 7 days late | Sales Head or Academic Head |
 
 The hourly check also enrols any paid student who was missed.
+
+## A second child of the same family
+
+Owner decision, 2026-12-23. The second child is added to the same lead, with a separate quotation, bill and payment. The lead stays Enrolled for the first child, so the Students tab shows where the new child stands.
+
+- **Demo.** Once the family is enrolled, a demo can be booked only for a child who is not enrolled yet. The lead status does not change.
+- **Enrolment.** The new child needs a verified payment and a completed demo of their own. The Sales Head can skip the demo with a reason. This cannot be undone.
+- **Registration fee.** It is charged for every child. The Sales Head can remove it when generating the quotation, with a reason, if a brother or sister is enrolled or has a quotation with the fee. The parent does not see the reason.
+- Skipping a demo and removing a fee both need `lead.reassign`, which the Sales Head and the CEO have. Migration: `20261223180000_second_child`.
 
 ## Classes started without a bill
 

@@ -347,7 +347,7 @@ export class LeadService {
             employee: { select: { firstName: true, lastName: true } }
           }
         },
-        students: { select: { id: true, firstName: true, lastName: true, currentGrade: true } },
+        students: { select: { id: true, firstName: true, lastName: true, currentGrade: true, enrollmentState: true } },
         // The list's "Next follow-up" column: the earliest follow-up still open (scheduled or overdue).
         followUps: {
           where: { status: { in: ['SCHEDULED', 'OVERDUE'] } },

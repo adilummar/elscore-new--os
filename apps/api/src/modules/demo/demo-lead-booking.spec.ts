@@ -86,6 +86,7 @@ describe('Demo Module — Lead-to-Demo Booking Workflow', () => {
       leadStatusHistory: {
         create: jest.fn().mockResolvedValue({ id: 'lsh-1' }),
       },
+      enrollmentHandover: { findMany: jest.fn().mockResolvedValue([]) },
       demo: {
         findMany: jest.fn().mockResolvedValue([]),
         findUnique: jest.fn().mockResolvedValue(null),
@@ -638,6 +639,27 @@ describe('Demo Module — Lead-to-Demo Booking Workflow', () => {
           { id: 'counsellor-1', email: 'c@example.com' } as any,
         ),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('books a demo for a new child of an enrolled family, never for the enrolled child, and the lead stays Enrolled', async () => {
+      const { demoService, mockTx } = buildMockContext(['demo.book', 'lead.view_all']);
+      mockTx.student.findUnique.mockResolvedValue({
+        id: 'student-2',
+        leadId: 'lead-1',
+        firstName: 'Second',
+        lead: { id: 'lead-1', status: LeadStatus.ENROLLED, assignedToUserId: 'counsellor-1' },
+        requirements: [{ id: 'req-1', studentId: 'student-2', subjectId: 'sub-1', curriculumId: 'cur-1', gradeId: 'grd-1', subject: { id: 'sub-1', name: 'Math' } }],
+      });
+      const book = () =>
+        demoService.bookDemo({ studentId: 'student-2', requirementId: 'req-1', scheduledAt: futureIso, durationMinutes: 60 }, { id: 'counsellor-1', email: 'c@example.com' } as any);
+
+      mockTx.enrollmentHandover.findMany.mockResolvedValue([{ studentId: 'student-1' }, { studentId: 'student-2' }]);
+      await expect(book()).rejects.toThrow(BadRequestException);
+
+      mockTx.enrollmentHandover.findMany.mockResolvedValue([{ studentId: 'student-1' }]);
+      await book();
+      expect(mockTx.demo.create).toHaveBeenCalledTimes(1);
+      expect(mockTx.lead.update).not.toHaveBeenCalled();
     });
 
     it.each([

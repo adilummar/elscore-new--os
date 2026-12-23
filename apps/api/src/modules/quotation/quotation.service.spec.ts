@@ -28,7 +28,9 @@ describe('QuotationService', () => {
     quotation: {
       create: jest.fn(),
       findMany: jest.fn(),
+      count: jest.fn().mockResolvedValue(0),
     },
+    enrollmentHandover: { findMany: jest.fn().mockResolvedValue([]) },
     requirement: {
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       findMany: jest.fn().mockResolvedValue([]),
@@ -63,6 +65,8 @@ describe('QuotationService', () => {
     mockIdGenerator.nextIdInTx.mockResolvedValue('QUO-0001');
     mockHandover.isHandedOver.mockResolvedValue(false);
     mockPrisma.requirement.findMany.mockResolvedValue([]);
+    mockPrisma.enrollmentHandover.findMany.mockResolvedValue([]);
+    mockPrisma.quotation.count.mockResolvedValue(0);
     mockPrisma.mentoringActivation.findFirst.mockResolvedValue(null);
 
     const module: TestingModule = await Test.createTestingModule({
@@ -164,6 +168,34 @@ describe('QuotationService', () => {
       setupMockStudent(status);
       await expect(service.generateQuotation({ studentId: 's1' }, testUser('u1'))).rejects.toThrow(BadRequestException);
     }
+  });
+
+  describe('registration fee of a second child (owner decision 2026-12-23)', () => {
+    const noFee = { studentId: 's1', removeFee: true, feeRemovedReason: ' Brother of Jane ' };
+
+    it('the Sales Head can leave it out, with a reason, when a brother or sister is enrolled', async () => {
+      setupMockStudent('ENROLLED');
+      mockPrisma.enrollmentHandover.findMany.mockResolvedValue([{ studentId: 'other' }]);
+      expect(await service.previewQuotation({ studentId: 's1' }, testUser('u1'))).toMatchObject({ registrationFee: 100, canRemoveFee: true });
+      const result: any = await service.generateQuotation(noFee, testUser('u1'));
+      expect(result).toMatchObject({ registrationFee: 0, totalAmountDue: 500, feeRemovedReason: 'Brother of Jane' });
+      await expect(service.generateQuotation({ ...noFee, feeRemovedReason: ' ' }, testUser('u1'))).rejects.toThrow(/Say why/);
+    });
+
+    it('also when both children are quoted together', async () => {
+      setupMockStudent('NEGOTIATION');
+      mockPrisma.quotation.count.mockResolvedValue(1);
+      expect((await service.generateQuotation(noFee, testUser('u1')) as any).registrationFee).toBe(0);
+    });
+
+    it('is always charged for an only child, and a counsellor cannot remove it', async () => {
+      setupMockStudent('ENROLLED');
+      await expect(service.generateQuotation(noFee, testUser('u1'))).rejects.toThrow(/Only the Sales Head/);
+      mockPrisma.enrollmentHandover.findMany.mockResolvedValue([{ studentId: 'other' }]);
+      mockAuthzService.hasPermissions.mockImplementation((_id: string, codes: string[]) => Promise.resolve(!codes.includes('lead.reassign')));
+      await expect(service.generateQuotation(noFee, testUser('u1'))).rejects.toThrow(/Only the Sales Head/);
+      expect(await service.previewQuotation({ studentId: 's1' }, testUser('u1'))).toMatchObject({ registrationFee: 100, canRemoveFee: false });
+    });
   });
 
   describe('per-subject offers', () => {

@@ -9,7 +9,7 @@ import { businessLocalInputToIso, fmtClock } from '@/lib/time';
 import { bookDemoAction, saveStudentBundleAction } from '../../actions';
 import { getSubjectsAction, getGradesAction, getCurriculaAction } from '@/app/(app)/settings/actions';
 import { AddEditRequirementDialog } from './AddEditRequirementDialog';
-import { canBookDemoForLead, DEMO_BOOKABLE_LEAD_STATUS_TEXT, firstPastStart } from '@/lib/demo/booking-rules';
+import { canBookDemoForLead, childrenForDemo, DEMO_BOOKABLE_LEAD_STATUS_TEXT, firstPastStart } from '@/lib/demo/booking-rules';
 import { usePermissions } from '@/components/providers/AuthProvider';
 import {
   Calendar,
@@ -105,7 +105,7 @@ export function BookDemoDialog({
   onClose: () => void;
   onSuccess: () => void;
 }) {
-  const students = React.useMemo(() => lead?.students || [], [lead?.students]);
+  const students: any[] = React.useMemo(() => childrenForDemo<any>(lead), [lead]);
   const hasExistingStudents = students.length > 0;
   const initialStudentId = students.length === 1 ? students[0].id : '';
 
@@ -369,7 +369,7 @@ export function BookDemoDialog({
     e.preventDefault();
     setError(null);
 
-    if (!canBookDemoForLead(lead?.status)) {
+    if (!canBookDemoForLead(lead)) {
       setError(`Cannot book demo for a lead with status ${lead?.status || 'UNKNOWN'}. The lead must be ${DEMO_BOOKABLE_LEAD_STATUS_TEXT}.`);
       return;
     }
@@ -590,7 +590,7 @@ export function BookDemoDialog({
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        {!canBookDemoForLead(lead?.status) && (
+        {!canBookDemoForLead(lead) && (
           <div className="flex items-center gap-2 p-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg text-sm">
             <AlertCircle className="w-4 h-4 flex-shrink-0 text-amber-600" />
             <span>This lead is currently in <strong>{lead?.status || 'UNKNOWN'}</strong> status. Demos can be booked when the lead is <strong>{DEMO_BOOKABLE_LEAD_STATUS_TEXT}</strong>.</span>
@@ -1035,7 +1035,7 @@ export function BookDemoDialog({
           </Button>
           <Button
             type="submit"
-            disabled={loading || (hasExistingStudents && !studentId) || !date || totalDuration <= 0 || hasOverlap || hasInvalidDuration || classTimeInvalid || !canBookDemoForLead(lead?.status)}
+            disabled={loading || (hasExistingStudents && !studentId) || !date || totalDuration <= 0 || hasOverlap || hasInvalidDuration || classTimeInvalid || !canBookDemoForLead(lead)}
             className="min-w-36"
           >
             {loading

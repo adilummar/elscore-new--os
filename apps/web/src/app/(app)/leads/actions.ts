@@ -265,11 +265,12 @@ export async function previewQuotationAction(
   offerHourlyRate?: number,
   quotationNotes?: string,
   subjectHours?: Array<{ subjectId: string; monthlyHours: number; hoursPeriod?: string; offerHourlyRate?: number }>,
+  removeFee?: boolean,
 ) {
   try {
     const res = await fetchApi<any>('/quotations/preview', {
       method: 'POST',
-      body: JSON.stringify({ studentId, offerHourlyRate, quotationNotes, subjectHours }),
+      body: JSON.stringify({ studentId, offerHourlyRate, quotationNotes, subjectHours, ...(removeFee ? { removeFee } : {}) }),
     });
     return { data: res, error: null };
   } catch (err: any) {
@@ -282,16 +283,23 @@ export async function generateQuotationAction(
   offerHourlyRate?: number,
   quotationNotes?: string,
   subjectHours?: Array<{ subjectId: string; monthlyHours: number; hoursPeriod?: string; offerHourlyRate?: number }>,
+  /** A second child of the family: leave the registration fee out, with the reason. */
+  feeRemovedReason?: string,
 ) {
   try {
     const res = await fetchApi<any>('/quotations/generate', {
       method: 'POST',
-      body: JSON.stringify({ studentId, offerHourlyRate, quotationNotes, subjectHours }),
+      body: JSON.stringify({ studentId, offerHourlyRate, quotationNotes, subjectHours, ...(feeRemovedReason ? { removeFee: true, feeRemovedReason } : {}) }),
     });
     return { data: res, error: null };
   } catch (err: any) {
     return { data: null, error: err.message || 'Failed to generate quotation' };
   }
+}
+
+/** The Sales Head lets a second child of an enrolled family join without a demo. */
+export async function skipDemoAction(studentId: string, reason: string, leadId: string): Promise<{ ok: true; data: { enrolled: boolean } } | { ok: false; error: string }> {
+  return quotationStep(`/students/${encodeURIComponent(studentId)}/skip-demo`, { reason }, leadId);
 }
 
 /** Student, requirements and parent for the Quotation Builder, for people who cannot open the lead (Mentors). */

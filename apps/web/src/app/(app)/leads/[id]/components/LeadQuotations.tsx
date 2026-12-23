@@ -42,7 +42,7 @@ export function LeadQuotations({ lead, onUpdate }: { lead: any; onUpdate: () => 
         <h2 id="quotations-heading" className="text-base font-semibold text-slate-900">Quotations</h2>
         <p className="mt-0.5 text-sm text-slate-600">
           {canCreate
-            ? 'When the parent has paid, press Parent paid on the agreed quotation. The bill is made from it, and the student is enrolled once Finance verifies the payment and a demo is completed.'
+            ? 'When the parent has paid, press Parent paid on the agreed quotation. The bill is made from it, and the student is enrolled once Finance verifies the payment and the student has completed a demo.'
             : 'Quotations Sales has sent to Finance.'}
         </p>
       </div>
@@ -202,6 +202,7 @@ export function StudentQuotationList({
 
               <div className="min-w-0">
                 <QuotationStateChip state={state} />
+                {q.feeRemovedReason && <p className="mt-1 text-xs text-slate-600">Registration fee removed: {q.feeRemovedReason}</p>}
                 {sent && (
                   <p className="mt-1 truncate text-xs text-slate-600">
                     {q.financeAcceptedAt ? `Accepted ${fmtDate(q.financeAcceptedAt)}` : `Sent ${fmtDate(q.sentToFinanceAt)}`} · by {senderName(q.sentToFinanceBy)}
