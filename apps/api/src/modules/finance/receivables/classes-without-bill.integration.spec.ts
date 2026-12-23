@@ -14,7 +14,7 @@ import { MentoringSlaService } from '../../mentoring/mentoring-sla.service';
 import { MentoringTutorService } from '../../mentoring/mentoring-tutor.service';
 import { PricingService } from '../../pricing/pricing.service';
 
-import { ClassesWithoutBillService, uncoveredMinutes } from './classes-without-bill.service';
+import { ClassesWithoutBillService, nextStep, uncoveredMinutes } from './classes-without-bill.service';
 import { DirectoryService } from './directory.service';
 
 const url = process.env.FINANCE_IT_DATABASE_URL;
@@ -24,6 +24,12 @@ const DAY = 86_400_000;
 const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString().slice(0, 10);
 
 describe('hours waiting for a bill', () => {
+  it('says what is missing, and never asks to send a quotation Finance already has', () => {
+    expect(nextStep(null, 'SALES')).toBe('There is no quotation and no bill. Sales needs to send a quotation to Finance.');
+    expect(nextStep({ number: 'Q1', sentToFinance: false }, 'ACADEMICS')).toBe('Quotation Q1 was made, but there is no bill. The Mentor needs to send it to Finance.');
+    expect(nextStep({ number: 'Q1', sentToFinance: true }, 'SALES')).toBe('Finance already has quotation Q1, but there is no bill. Sales needs to make the bill.');
+  });
+
   it('takes off the hours marked as needing no bill, and forgives only rounding', () => {
     expect(uncoveredMinutes([{ minutes: 60 }, { minutes: 80 }], 0)).toBe(140);
     expect(uncoveredMinutes([{ minutes: 80 }], 1.33)).toBe(0);

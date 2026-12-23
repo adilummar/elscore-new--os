@@ -51,6 +51,14 @@ export function uncoveredMinutes(classes: ReadonlyArray<{ minutes: number }>, ex
   return left <= ROUNDING_MINUTES ? 0 : left;
 }
 
+/** What is missing and who has to act. A quotation sent before bills were automatic cannot be sent again, so its bill is made by hand. */
+export function nextStep(quotation: { number: string; sentToFinance: boolean } | null, responsible: BillSourceDepartment): string {
+  const who = responsible === BillSourceDepartment.SALES ? 'Sales' : 'The Mentor';
+  if (!quotation) return `There is no quotation and no bill. ${who} needs to send a quotation to Finance.`;
+  if (!quotation.sentToFinance) return `Quotation ${quotation.number} was made, but there is no bill. ${who} needs to send it to Finance.`;
+  return `Finance already has quotation ${quotation.number}, but there is no bill. ${who} needs to make the bill.`;
+}
+
 /**
  * Students who are being taught although no bill was ever made for them: the sale or the quotation was never sent
  * to Finance. Worked out from the classes each time, so nobody has to report it. It never makes a bill.
@@ -136,7 +144,6 @@ export class ClassesWithoutBillService {
         if (f.activationId) add(f.mentorId, `/mentoring/students/${f.activationId}?tab=payment`);
         for (const id of heads) add(id, f.responsible === BillSourceDepartment.SALES ? `/leads/${f.leadId}` : `/finance/students/${f.student.id}`);
 
-        const what = f.quotation ? `Quotation ${f.quotation.number} was made, but there is no bill.` : 'There is no quotation and no bill.';
         const { count } = await this.prisma.notification.createMany({
           data: [...links].map(([recipientUserId, action]) => ({
             recipientUserId,
@@ -144,7 +151,7 @@ export class ClassesWithoutBillService {
             entityType: 'Student',
             entityId: f.student.id,
             action,
-            message: `Classes started for ${f.student.name} (${f.student.businessId}). ${what} ${f.responsible === BillSourceDepartment.SALES ? 'Sales' : 'The Mentor'} needs to send it to Finance.`,
+            message: `Classes started for ${f.student.name} (${f.student.businessId}). ${nextStep(f.quotation, f.responsible)}`,
             dedupeKey: `classes-no-bill:${f.student.id}:${f.exceptions}:${recipientUserId}`,
           })),
           skipDuplicates: true,
