@@ -43,6 +43,24 @@ export interface ReceivablesPage {
   totals: Array<{ currency: Currency; billedOutstanding: string; overdue: string; unbilled: string }>;
 }
 
+/** A student who is taught although no bill was ever made. */
+export interface ClassWithoutBill {
+  student: { id: string; businessId: string; name: string };
+  parentName: string | null;
+  firstClass: string;
+  lastClass: string;
+  classes: number;
+  verifiedClasses: number;
+  hours: string;
+  responsible: Department;
+  salesOwner: string | null;
+  mentor: string | null;
+  quotation: { number: string; sentToFinance: boolean } | null;
+  /** A guide only, never part of what is owed. */
+  estimate: { amount: string; currency: Currency; source: 'QUOTATION' | 'PRICE_LIST' } | null;
+  recorded: { id: string; businessId: string } | null;
+}
+
 export interface LogEntry {
   id: string;
   type: 'ASSIGNMENT' | 'CONTACT';

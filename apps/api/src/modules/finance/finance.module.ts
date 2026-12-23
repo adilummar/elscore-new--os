@@ -7,6 +7,7 @@ import { PrismaModule } from '../../common/prisma/prisma.module';
 import { QUEUES } from '../../common/queue/queue.constants';
 import { AttendanceModule } from '../attendance/attendance.module';
 import { MentoringModule } from '../mentoring/mentoring.module';
+import { PricingModule } from '../pricing/pricing.module';
 
 import { BorrowingController } from './borrowing/borrowing.controller';
 import { BorrowingService } from './borrowing/borrowing.service';
@@ -33,6 +34,7 @@ import { InvoiceController } from './invoice.controller';
 import { InvoiceService } from './invoice.service';
 import { PayrollController } from './payroll/payroll.controller';
 import { PayrollService } from './payroll/payroll.service';
+import { ClassesWithoutBillService } from './receivables/classes-without-bill.service';
 import { DirectoryService } from './receivables/directory.service';
 import { HoursAlertProcessor } from './receivables/hours-alert.processor';
 import { FinanceHoursAlertScheduler, FinanceHoursAlertWorker } from './receivables/hours-alert.worker';
@@ -50,7 +52,7 @@ import { TutorPaymentsController } from './tutor-payments/tutor-payments.control
 import { TutorPaymentsService } from './tutor-payments/tutor-payments.service';
 
 @Module({
-  imports: [PrismaModule, IdGeneratorModule, AuditModule, AttendanceModule, MentoringModule, BullModule.registerQueue({ name: QUEUES.FINANCE })],
+  imports: [PrismaModule, IdGeneratorModule, AuditModule, AttendanceModule, MentoringModule, PricingModule, BullModule.registerQueue({ name: QUEUES.FINANCE })],
   controllers: [InvoiceController, CashBankController, ReconciliationController, IncomeController, ReceiptsController, ReceivablesController, ExpenseController, TutorPaymentsController, PayrollController, ReportsController, RefundsController, FinanceDocumentsController, BorrowingController, FinanceTeamController],
   providers: [
     FinanceTeamService,
@@ -69,6 +71,7 @@ import { TutorPaymentsService } from './tutor-payments/tutor-payments.service';
     DirectoryService,
     ReceivablesService,
     StudentAccountsService,
+    ClassesWithoutBillService,
     ExpenseService,
     TutorPaymentsService,
     PayrollService,

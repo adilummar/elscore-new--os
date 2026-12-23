@@ -11,6 +11,7 @@ import { DUE_PERIODS, billingMonthOptions, dueRange } from '@/lib/finance/period
 import { followUpLabel } from '@/lib/finance/receivables';
 import { cn } from '@/lib/utils';
 
+import { ClassesWithoutBill } from '../components/ClassesWithoutBill';
 import { ListFilters } from '../components/ListFilters';
 import { StatusPill } from '../components/ReceivableBits';
 
@@ -54,9 +55,14 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
     );
   }
 
+  // Classes held with no bill at all. Shown to people who see every receivable.
+  const noBillTab = access.canSeeAllReceivables && searchParams.kind === 'NO_BILL';
+  const withoutBill = access.canSeeAllReceivables ? await financeApi.classesWithoutBill() : null;
+  const kinds = withoutBill ? [...KINDS, { value: 'NO_BILL', label: `Classes, no bill (${withoutBill.rows.length})` }] : KINDS;
+
   const due = dueRange(searchParams.period, searchParams.from, searchParams.to);
   const page = await financeApi.receivables({
-    kind: searchParams.kind,
+    kind: noBillTab ? undefined : searchParams.kind,
     status: searchParams.status,
     department: searchParams.department,
     assignedTo: searchParams.assignedTo,
@@ -108,12 +114,12 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
       )}
 
       <nav className="inline-flex rounded-md border border-slate-300 p-0.5" aria-label="Type">
-        {KINDS.map((k) => {
+        {kinds.map((k) => {
           const current = (searchParams.kind ?? '') === k.value;
           return (
             <Link
               key={k.value}
-              href={link({ kind: k.value || undefined })}
+              href={k.value === 'NO_BILL' ? '/finance/receivables?kind=NO_BILL' : noBillTab ? `/finance/receivables${k.value ? `?kind=${k.value}` : ''}` : link({ kind: k.value || undefined })}
               aria-current={current ? 'page' : undefined}
               className={cn('inline-flex min-h-[40px] items-center rounded px-3 text-sm font-medium', current ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100')}
             >
@@ -123,6 +129,10 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
         })}
       </nav>
 
+      {noBillTab && withoutBill ? (
+        <ClassesWithoutBill rows={withoutBill.rows} canClear={withoutBill.canClear} canCreateBill={access.canCreateBill} />
+      ) : (
+      <>
       <ListFilters
         label="Receivable filters"
         searchLabel="Search"
@@ -238,6 +248,8 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
           {page.pagination.hasNextPage && <Link href={link({ page: String(page.pagination.page + 1) })} className="inline-flex h-10 items-center rounded-md border border-slate-300 px-4 font-medium text-slate-700 hover:bg-slate-50">Next</Link>}
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 }

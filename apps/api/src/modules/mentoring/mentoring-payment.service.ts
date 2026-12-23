@@ -15,7 +15,14 @@ const WAITING_LOOKBACK_DAYS = 45;
 /** The balance needs the rest of this month; two weeks more gives the usual class length near the end of a month. */
 const BALANCE_DAYS_AHEAD = 45;
 const RANGE_DAYS = 31;
+/** A class nobody reported or verified is still found this long after, for students without a bill. */
+const HELD_LOOKBACK_DAYS = 180;
 const ENTITY = 'MentoringActivation';
+/** The class time has passed, and it is not settled yet. */
+const WAITING_STATES: readonly string[] = ['AWAITING_TUTOR_UPDATE', 'AWAITING_MENTOR_VERIFICATION', 'RETURNED_FOR_CORRECTION'];
+
+/** A class that took place, or whose time has passed with nobody saying it did not. */
+export interface HeldClass { date: string; minutes: number; subjectId: string | null; verified: boolean }
 
 interface ActivationRow { id: string; studentId: string; currentMentorUserId: string | null }
 
@@ -98,7 +105,7 @@ export class MentoringPaymentService {
       for (const c of ahead) {
         if (c.activationId !== row.id) continue;
         const minutes = c.scheduledMinutes ?? Math.max(0, c.endMinute - c.startMinute);
-        if (c.date <= today && ['AWAITING_TUTOR_UPDATE', 'AWAITING_MENTOR_VERIFICATION', 'RETURNED_FOR_CORRECTION'].includes(c.state)) expected.push({ date: c.date, minutes, kind: 'WAITING' });
+        if (c.date <= today && WAITING_STATES.includes(c.state)) expected.push({ date: c.date, minutes, kind: 'WAITING' });
         else if (c.date >= today && ['SCHEDULED', 'RESCHEDULED'].includes(c.state)) expected.push({ date: c.date, minutes, kind: 'SCHEDULED' });
       }
       expected.sort((x, y) => x.date.localeCompare(y.date));
@@ -127,6 +134,36 @@ export class MentoringPaymentService {
       };
       const summary = summarizePayment(facts);
       out.set(row.id, { facts, summary, quotation: quotationPrice(quotation), balance: paidBalance({ today, tuitionPaid: summary.tuitionPaid, paidMinutes: summary.paidMinutes, verified: held, expected }) });
+    }
+    return out;
+  }
+
+  /**
+   * Every class already held for these students, verified or still waiting for someone. For Finance, to find students who are taught without
+   * a bill. A cancelled activation keeps only its verified classes: its timetable no longer says what happened.
+   */
+  async heldClasses(rows: ReadonlyArray<{ id: string; status: string; createdAt: Date }>, now: Date = new Date()): Promise<Map<string, HeldClass[]>> {
+    const out = new Map<string, HeldClass[]>(rows.map((r) => [r.id, []]));
+    if (rows.length === 0) return out;
+    const verified = await this.db.mentoringClassSession.findMany({
+      where: { activationId: { in: rows.map((r) => r.id) }, status: 'VERIFIED' },
+      select: { activationId: true, date: true, verifiedMinutes: true, subjectId: true },
+    });
+    for (const v of verified) {
+      if (v.verifiedMinutes) out.get(v.activationId)?.push({ date: v.date.toISOString().slice(0, 10), minutes: v.verifiedMinutes, subjectId: v.subjectId, verified: true });
+    }
+
+    const live = rows.filter((r) => r.status !== 'CANCELLED');
+    if (live.length === 0) return out;
+    const today = await this.today(now);
+    const oldest = addDays(today, -HELD_LOOKBACK_DAYS);
+    const started = live.map((r) => r.createdAt.toISOString().slice(0, 10)).sort()[0];
+    for (let from = started > oldest ? started : oldest; from <= today; from = addDays(from, RANGE_DAYS)) {
+      const to = addDays(from, RANGE_DAYS - 1) < today ? addDays(from, RANGE_DAYS - 1) : today;
+      for (const c of await this.classes.classesOf(live.map((r) => r.id), from, to, now)) {
+        if (!WAITING_STATES.includes(c.state)) continue;
+        out.get(c.activationId)?.push({ date: c.date, minutes: c.scheduledMinutes ?? Math.max(0, c.endMinute - c.startMinute), subjectId: c.subjectId, verified: false });
+      }
     }
     return out;
   }

@@ -8,7 +8,7 @@ import type { TeamHistoryRow, TeamView } from './team';
 import type { ExceptionsReport, ExchangeRate, FinanceDashboard, RecordKind, ReportOverview, ReportRecord, TransactionRow } from './reports';
 import type { TutorPayFilterOptions, TutorPaySummaryRow, TutorStatementDetail, TutorStatementsPage } from './tutor-payments';
 import type { Bill, BillDetail, BillFilterOptions, QueueItem, ReceiptView } from './money-in';
-import type { ReceivableDetail, ReceivablesPage, StudentAccountDetail, StudentAccountsPage, StudentOption } from './receivables';
+import type { ClassWithoutBill, ReceivableDetail, ReceivablesPage, StudentAccountDetail, StudentAccountsPage, StudentOption } from './receivables';
 import type {
   FinanceAccount,
   FinanceSummary,
@@ -70,6 +70,7 @@ export const financeApi = {
     for (const [k, v] of Object.entries(params)) if (v) q.set(k, v);
     return fetchApi<ReceivablesPage>(`/finance/receivables${q.toString() ? `?${q.toString()}` : ''}`);
   },
+  classesWithoutBill: () => fetchApi<{ rows: ClassWithoutBill[]; canClear: boolean }>('/finance/classes-without-bill'),
   receivable: (kind: string, id: string) => fetchApi<ReceivableDetail>(`/finance/receivables/${kind}/${id}`),
   studentAccounts: (params: Record<string, string | undefined>) => {
     const q = new URLSearchParams();

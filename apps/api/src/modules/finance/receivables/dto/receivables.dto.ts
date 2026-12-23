@@ -40,6 +40,10 @@ export class CreateUnbilledDto {
   @ApiPropertyOptional({ description: 'Assign it to someone straight away' }) @IsOptional() @IsString() assignedUserId?: string;
 }
 
+export class NoBillNeededDto {
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(500) reason: string;
+}
+
 export class CloseUnbilledDto {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(500) reason: string;
   @ApiPropertyOptional({ description: 'The bill that now covers this amount, if one was created' }) @IsOptional() @IsString() billId?: string;

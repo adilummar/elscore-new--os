@@ -44,6 +44,17 @@ Owner decision, 2026-12-22. This replaces the "payment screenshot shared" tick a
 
 The hourly check also enrols any paid student who was missed.
 
+## Classes started without a bill
+
+Owner decision, 2026-12-23. Receivables has a list, **Classes, no bill**, that fills itself: every student who has had a class and has no bill.
+
+- A class counts once the Mentor verified it, or once its time has passed and nobody said it did not happen. Cancelled and not conducted classes do not count.
+- Sales is responsible for the first bill. If the student's last bill was made by Mentoring and then cancelled, the Mentor is responsible.
+- The estimate uses the quotation's price, or the price list. Without either it says "Price not agreed". It is never added to what is owed.
+- Within an hour of the first class, the Finance Manager and Executive, the counsellor, the Mentor and the head of the responsible department are told once.
+- The student leaves the list when a bill is made, or when Finance presses **No bill needed** with a reason. That covers only the classes held so far, so a later class brings the student back.
+- Everyone with `finance.receivable.read` sees the list. **No bill needed** also needs `finance.receivable.unbilled`. No migration and no new permission.
+
 ## Releasing it
 
 1. Back up the database.

@@ -85,6 +85,6 @@ import { TutorClassesController } from './tutor-classes.controller';
     MentoringWorkflowService,
     MentoringStudentStatusService,
   ],
-  exports: [MentoringHandoverService],
+  exports: [MentoringHandoverService, MentoringPaymentService],
 })
 export class MentoringModule {}

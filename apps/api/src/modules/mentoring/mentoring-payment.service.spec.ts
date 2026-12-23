@@ -90,6 +90,23 @@ describe('the list of payments to follow up', () => {
   });
 });
 
+describe('classes already held, for Finance', () => {
+  const rows = [{ id: 'act-A', status: 'ACTIVATED', createdAt: day('2026-11-01') }];
+
+  it('gives verified classes and past classes on the timetable nobody reported, but none still to come', async () => {
+    const w = world({ verified: 2 });
+    const held = (await w.payments.heldClasses(rows, at('2026-12-09', '15:30'))).get('act-A');
+    // Classes run 15:00 to 16:00: Monday and Tuesday have passed, Wednesday's is still going on.
+    expect(held?.map((c) => [c.date, c.minutes, c.verified])).toEqual([['2026-11-01', 60, true], ['2026-11-02', 60, true], ['2026-12-07', 60, false], ['2026-12-08', 60, false]]);
+  });
+
+  it('keeps only the verified classes of a cancelled activation', async () => {
+    const w = world({ verified: 1 });
+    const held = (await w.payments.heldClasses([{ ...rows[0], status: 'CANCELLED' }], at('2026-12-09'))).get('act-A');
+    expect(held).toEqual([{ date: '2026-11-01', minutes: 60, subjectId: 'sub-en', verified: true }]);
+  });
+});
+
 describe('the alerts', () => {
   it('reach the assigned Mentor once for one payment, however often the check runs', async () => {
     const w = world({ verified: 9 });

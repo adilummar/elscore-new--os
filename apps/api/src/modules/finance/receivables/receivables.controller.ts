@@ -6,6 +6,7 @@ import { JwtAuthGuard } from '../../../common/auth/guards/jwt-auth.guard';
 import { RbacGuard } from '../../../common/rbac/rbac.guard';
 import { RequirePermissions } from '../../../common/rbac/require-permissions.decorator';
 
+import { ClassesWithoutBillService } from './classes-without-bill.service';
 import {
   AssignDto,
   AssigneeQueryDto,
@@ -14,6 +15,7 @@ import {
   CreateUnbilledDto,
   ListReceivablesQueryDto,
   ListStudentAccountsQueryDto,
+  NoBillNeededDto,
   RecordContactDto,
 } from './dto/receivables.dto';
 import { ReceivableKind, ReceivablesService } from './receivables.service';
@@ -38,6 +40,7 @@ export class ReceivablesController {
   constructor(
     private readonly receivables: ReceivablesService,
     private readonly accounts: StudentAccountsService,
+    private readonly withoutBill: ClassesWithoutBillService,
   ) {}
 
   // ── Receivables ─────────────────────────────────────────────────────────────
@@ -73,6 +76,20 @@ export class ReceivablesController {
   @RequirePermissions('finance.receivable.unbilled')
   closeUnbilled(@Param('id') id: string, @Body() dto: CloseUnbilledDto, @CurrentUser() user: RequestUser) {
     return this.receivables.closeUnbilled(id, dto, user.id);
+  }
+
+  @Get('classes-without-bill')
+  @RequirePermissions('finance.receivable.read')
+  @ApiOperation({ summary: 'Students whose classes started although no bill was made' })
+  classesWithoutBill(@CurrentUser() user: RequestUser) {
+    return this.withoutBill.list(user.id);
+  }
+
+  @Post('classes-without-bill/:studentId/no-bill-needed')
+  @RequirePermissions('finance.receivable.unbilled')
+  @ApiOperation({ summary: 'Decide that the classes held so far need no bill' })
+  noBillNeeded(@Param('studentId') studentId: string, @Body() dto: NoBillNeededDto, @CurrentUser() user: RequestUser) {
+    return this.withoutBill.noBillNeeded(studentId, dto.reason, user.id);
   }
 
   @Get('receivables/:kind/:id')

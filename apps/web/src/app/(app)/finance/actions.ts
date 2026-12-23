@@ -428,6 +428,13 @@ export async function closeUnbilledAction(id: string, reason: string, billId?: s
   return result;
 }
 
+/** The classes held so far will not be charged (owner decision 2026-12-23). */
+export async function noBillNeededAction(studentId: string, reason: string) {
+  const result = await run(() => post<{ hours: string }>(`/finance/classes-without-bill/${studentId}/no-bill-needed`, { reason }));
+  if (result.ok) refreshReceivables();
+  return result;
+}
+
 export async function assignReceivableAction(
   kind: 'BILLED' | 'UNBILLED',
   id: string,
