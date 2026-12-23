@@ -39,6 +39,7 @@ describeDb('Quotation to enrolment (real database)', () => {
   let exec: string;
   let manager: string;
   let mentoringHead: string;
+  const autoAllocate = jest.fn().mockResolvedValue({ allocated: false });
   let ref: { subjectId: string; curriculumId: string; gradeId: string };
 
   const run = Date.now().toString(36) + 'q';
@@ -106,7 +107,7 @@ describeDb('Quotation to enrolment (real database)', () => {
     const ids = new IdGeneratorService(prisma);
     const ledger = new LedgerService(prisma, ids, audit);
     const accounts = new AccountService(prisma, ids, audit, ledger, new ExchangeRateService(prisma, audit));
-    const allocation = { autoAllocateInTx: jest.fn().mockResolvedValue({ allocated: false }) } as never;
+    const allocation = { autoAllocateInTx: autoAllocate } as never;
     handover = new MentoringHandoverService(prisma, audit, allocation);
     // Recipients come from the same permission table as everything else here.
     const directory = { usersWithPermission: (code: string) => Promise.resolve(Object.keys(perms).filter((id) => perms[id].includes(code))) } as unknown as DirectoryService;
@@ -160,6 +161,22 @@ describeDb('Quotation to enrolment (real database)', () => {
     expect(await told(bill.id, sales, 'PAYMENT_VERIFIED')).toBe(1);
     const activation = await prisma.mentoringActivation.findFirstOrThrow({ where: { studentId: student.id } });
     expect(await told(activation.id, mentoringHead, 'STUDENT_ENROLLED_BY_PAYMENT')).toBe(1);
+  });
+
+  it('a Mentoring Head whom Mentoring already told to assign a Mentor gets no second alert', async () => {
+    const lead = await newLead();
+    const student = await newStudent(lead.id);
+    const q = await quote(lead.id, student.id);
+    autoAllocate.mockImplementationOnce(async (tx: PrismaService, activationId: string) => {
+      await tx.notification.create({
+        data: { recipientUserId: mentoringHead, type: 'MENTORING_AWAITING_ALLOCATION', entityType: 'MentoringActivation', entityId: activationId, action: '/', message: 'Assign a Mentor' },
+      });
+      return { allocated: false };
+    });
+    await send.send(q.id, paid('560.00'), sales);
+    await income.verify((await billOf(q.id)).paymentSubmissions[0].id, { accountId: aed }, exec);
+    const activation = await prisma.mentoringActivation.findFirstOrThrow({ where: { studentId: student.id } });
+    expect(await prisma.notification.count({ where: { entityId: activation.id, recipientUserId: mentoringHead } })).toBe(1);
   });
 
   it('pressing Send twice at once makes one bill', async () => {

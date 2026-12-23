@@ -59,6 +59,7 @@ function world() {
   const profileOf = (id: string) => db.rows('mentoringStaffProfile').find((p) => p.userId === id);
   const awaiting = (id = 'act-1', leadId = 'lead-1') => {
     db.seed('requirement', { studentId: `stu-${id}`, monthlyHours: 1 });
+    db.seed('student', { id: `stu-${id}`, businessId: 'STU-1', firstName: 'Asha', lastName: 'Rao' });
     return db.seed('mentoringActivation', { id, leadId, studentId: `stu-${id}`, handoverId: `ho-${id}`, status: 'AWAITING_ALLOCATION', currentStage: 1, currentMentorUserId: null });
   };
   const activation = (id = 'act-1') => db.rows('mentoringActivation').find((a) => a.id === id)!;

@@ -324,11 +324,16 @@ export class MentoringAllocationService {
   private async queueInTx(tx: PrismaTxClient, activationId: string, reason: string) {
     await this.history.record(tx, { activationId, type: 'ALLOCATION_QUEUED', reason, payload: { reason } });
     const heads = await this.history.headUserIds(tx);
+    const { student } = await tx.mentoringActivation.findUniqueOrThrow({
+      where: { id: activationId },
+      select: { student: { select: { firstName: true, lastName: true, businessId: true } } },
+    });
+    const name = [student.firstName, student.lastName].filter(Boolean).join(' ');
     await this.history.notify(tx, {
       recipientUserIds: heads,
       type: 'MENTORING_AWAITING_ALLOCATION',
       activationId,
-      message: 'A newly enrolled student is waiting for Mentor allocation.',
+      message: `${name} (${student.businessId}) is enrolled. Assign a Mentor.`,
       dedupeKey: `QUEUED:${activationId}`,
     });
     return { allocated: false as const, reason };

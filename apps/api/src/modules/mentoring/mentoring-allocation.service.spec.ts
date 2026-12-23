@@ -60,6 +60,7 @@ function setup() {
   };
   const awaiting = (id = 'act-new', leadId = 'lead-new', hours = 1) => {
     db.seed('requirement', { studentId: `stu-${id}`, monthlyHours: hours });
+    db.seed('student', { id: `stu-${id}`, businessId: 'STU-1', firstName: 'Asha', lastName: 'Rao' });
     return db.seed('mentoringActivation', { id, leadId, studentId: `stu-${id}`, handoverId: `ho-${id}`, status: 'AWAITING_ALLOCATION', currentStage: 1, currentMentorUserId: null });
   };
   const head = () => db.seed('userRole', { userId: 'head-1', role: { code: 'MENTORING_HEAD' }, user: { status: 'ACTIVE' } });
@@ -135,6 +136,7 @@ describe('MentoringAllocationService automatic allocation', () => {
 
     expect(result).toMatchObject({ allocated: false, reason: 'NO_ELIGIBLE_MENTOR' });
     expect(activation('act-new')).toMatchObject({ status: 'AWAITING_ALLOCATION', currentMentorUserId: null });
+    expect(db.rows('notification')[0].message).toBe('Asha Rao (STU-1) is enrolled. Assign a Mentor.');
     expect(db.rows('notification').map((n) => n.recipientUserId)).toEqual(['head-1']);
     expect(db.rows('mentoringEvent').map((e) => e.type)).toContain('ALLOCATION_QUEUED');
   });

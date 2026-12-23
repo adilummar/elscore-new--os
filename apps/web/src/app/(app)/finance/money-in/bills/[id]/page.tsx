@@ -34,6 +34,8 @@ export default async function BillPage({ params }: { params: { id: string } }) {
 
   const open = bill.submissions.filter((s) => s.verification !== 'VERIFIED');
 
+  const returned = open.find((s) => s.verification === 'RETURNED' && s.submittedBy === user?.id);
+
   return (
     <div className="space-y-8">
       <div>
@@ -64,7 +66,7 @@ export default async function BillPage({ params }: { params: { id: string } }) {
             </p>
           </div>
           <a href={`/api/finance/bills/${bill.id}/pdf`} className="inline-flex h-10 items-center rounded-md border border-slate-300 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">Download PDF</a>
-          <BillActions bill={bill} can={{ submit: access.canSubmitPayment, edit: access.canEditBill, cancel: access.canCancelBill }} />
+          <BillActions bill={bill} can={{ submit: access.canSubmitPayment, edit: access.canEditBill, cancel: access.canCancelBill }} returned={returned} />
         </div>
       </div>
 

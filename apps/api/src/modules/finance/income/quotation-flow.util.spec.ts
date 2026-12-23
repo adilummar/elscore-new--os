@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 
-import { restReminderNumber } from './payment-alerts.service';
+import { asSentence, restReminderNumber } from './payment-alerts.service';
 import { billLinesFromQuotation, splitExtra } from './quotation-flow.util';
 
 const d = (v: string) => new Prisma.Decimal(v);
@@ -22,6 +22,12 @@ describe('splitExtra', () => {
   it('bills what is owed and notes the rest', () => {
     expect(splitExtra(d('600'), d('560'))).toEqual({ amount: d('560'), extra: d('40') });
     expect(splitExtra(d('300'), d('560'))).toEqual({ amount: d('300'), extra: null });
+  });
+});
+
+describe('asSentence', () => {
+  it('ends a typed reason with one full stop', () => {
+    expect(['Wrong reference', ' Wrong reference. ', 'Which child?'].map(asSentence)).toEqual(['Wrong reference.', 'Wrong reference.', 'Which child?']);
   });
 });
 

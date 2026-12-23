@@ -24,7 +24,8 @@ interface Can {
   cancel: boolean;
 }
 
-export function BillActions({ bill, can }: { bill: BillDetail; can: Can }) {
+/** `returned`: this person's own payment that Finance sent back. Correcting it comes first, so it is not entered twice. */
+export function BillActions({ bill, can, returned }: { bill: BillDetail; can: Can; returned?: Submission }) {
   const [dialog, setDialog] = React.useState<'pay' | 'edit' | 'cancel' | null>(null);
   const closed = bill.paymentStatus === 'CANCELLED';
   const owes = Number(bill.outstanding) > 0;
@@ -32,7 +33,10 @@ export function BillActions({ bill, can }: { bill: BillDetail; can: Can }) {
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        {can.submit && !closed && owes && <Button onClick={() => setDialog('pay')}>Submit a payment</Button>}
+        {can.submit && !closed && returned && <ResubmitPaymentButton bill={bill} submission={returned} size="md" />}
+        {can.submit && !closed && owes && (
+          <Button variant={returned ? 'outline' : 'primary'} onClick={() => setDialog('pay')}>{returned ? 'Submit another payment' : 'Submit a payment'}</Button>
+        )}
         {can.edit && !closed && <Button variant="outline" onClick={() => setDialog('edit')}>Correct bill</Button>}
         {can.cancel && !closed && <Button variant="ghost" onClick={() => setDialog('cancel')}>Cancel bill</Button>}
       </div>
@@ -53,11 +57,11 @@ export function BillActions({ bill, can }: { bill: BillDetail; can: Can }) {
 }
 
 /** On a payment Finance sent back: the person who submitted it fixes it and sends it again. */
-export function ResubmitPaymentButton({ bill, submission }: { bill: BillDetail; submission: Submission }) {
+export function ResubmitPaymentButton({ bill, submission, size = 'sm' }: { bill: BillDetail; submission: Submission; size?: 'sm' | 'md' }) {
   const [open, setOpen] = React.useState(false);
   return (
     <>
-      <Button size="sm" onClick={() => setOpen(true)}>Correct and send again</Button>
+      <Button size={size} onClick={() => setOpen(true)}>Correct and send again</Button>
       {open && <PayDialog bill={bill} submission={submission} onClose={() => setOpen(false)} />}
     </>
   );

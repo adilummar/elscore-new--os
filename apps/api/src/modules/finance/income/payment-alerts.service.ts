@@ -23,6 +23,12 @@ export function restReminderNumber(daysLate: number): number | null {
   return daysLate < 0 ? null : Math.floor(daysLate / PAYMENT_TIMINGS.restEveryDays);
 }
 
+/** A typed reason ends as a sentence, so the text after it does not run on. */
+export function asSentence(reason: string): string {
+  const text = reason.trim();
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
 interface Alert {
   type: string;
   message: string;
@@ -94,7 +100,7 @@ export class PaymentAlertsService {
       const returned = outcome === 'RETURNED';
       await this.send(f.bill.id, {
         type: returned ? 'PAYMENT_RETURNED' : 'PAYMENT_REJECTED',
-        message: `Finance ${returned ? 'returned' : 'rejected'} the payment for ${f.student}: ${reason}${returned ? ' Correct it and send it again.' : ''}`,
+        message: `Finance ${returned ? 'returned' : 'rejected'} the payment for ${f.student}: ${asSentence(reason)}${returned ? ' Correct it and send it again.' : ''}`,
         action: f.senderPage,
         to: [f.submittedBy, ...(returned ? [] : await this.heads(f.bill.sourceDepartment))],
         except: actorUserId,
@@ -108,7 +114,7 @@ export class PaymentAlertsService {
       const b = await this.billFacts(invoiceId);
       await this.send(b.bill.id, {
         type: 'PAYMENT_REVERSED',
-        message: `A payment for ${b.student} (${b.bill.businessId}) was reversed: ${reason} ${b.bill.currency} ${b.bill.outstanding.toFixed(2)} is owed again.`,
+        message: `A payment for ${b.student} (${b.bill.businessId}) was reversed: ${asSentence(reason)} ${b.bill.currency} ${b.bill.outstanding.toFixed(2)} is owed again.`,
         action: b.senderPage,
         to: [b.bill.createdBy, b.collector],
         except: actorUserId,
@@ -117,7 +123,7 @@ export class PaymentAlertsService {
       if (b.mentor && b.mentor !== b.collector) {
         await this.send(b.bill.id, {
           type: 'PAYMENT_REVERSED',
-          message: `A payment for ${b.student} was reversed: ${reason} The student stays enrolled. Decide whether to pause classes.`,
+          message: `A payment for ${b.student} was reversed: ${asSentence(reason)} The student stays enrolled. Decide whether to pause classes.`,
           action: `/mentoring/students/${b.activationId}?tab=payment`,
           to: [b.mentor],
           except: actorUserId,
@@ -149,13 +155,19 @@ export class PaymentAlertsService {
       select: { id: true, currentMentorUserId: true, student: { select: { firstName: true, lastName: true, businessId: true, lead: { select: { id: true, assignedToUserId: true } } } } },
     });
     const heads = await this.directory.usersWithPermission('mentoring.allocation.manage');
+    // Mentoring already told these heads that the student waits for a Mentor: one alert is enough.
+    const queued = await this.prisma.notification.findMany({
+      where: { type: 'MENTORING_AWAITING_ALLOCATION', entityId: { in: rows.map((r) => r.id) } },
+      select: { entityId: true, recipientUserId: true },
+    });
+    const alreadyTold = new Set(queued.map((n) => `${n.entityId}:${n.recipientUserId}`));
     for (const r of rows) {
       const name = [r.student.firstName, r.student.lastName].filter(Boolean).join(' ');
       await this.send(r.id, {
         type: 'STUDENT_ENROLLED_BY_PAYMENT',
         message: `${name} (${r.student.businessId}) paid and is enrolled.${r.currentMentorUserId ? '' : ' Assign a Mentor.'}`,
         action: `/mentoring/students/${r.id}`,
-        to: heads,
+        to: heads.filter((id) => !alreadyTold.has(`${r.id}:${id}`)),
         key: `enrolled:${r.id}`,
       }, 'MentoringActivation');
       if (tellOwner) {
