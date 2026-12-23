@@ -69,7 +69,7 @@ export interface CheckedExam {
 function endOf(r: Record<string, unknown>, start: number): number | string {
   if (typeof r.end === 'string' && r.end) {
     const end = clockMinutes(r.end);
-    return end === null ? 'Enter the end time like 10:30.' : end;
+    return end === null ? 'Enter the end time like 10:30 AM.' : end;
   }
   const d = r.durationMinutes;
   if (typeof d === 'number' && Number.isInteger(d)) return start + d;
@@ -93,7 +93,7 @@ export function checkExam(raw: unknown): Checked<CheckedExam> {
   if ((portion ?? '').length > 1000 || (instructions ?? '').length > TEXT_LIMIT) return { ok: false, message: 'The portion or instructions are too long.' };
   if (typeof r.date !== 'string' || !isDateString(r.date)) return { ok: false, message: 'Choose a real exam date, written like 2026-11-09.' };
   const start = typeof r.start === 'string' ? clockMinutes(r.start) : null;
-  if (start === null) return { ok: false, message: 'Enter the start time like 10:00.' };
+  if (start === null) return { ok: false, message: 'Enter the start time like 10:00 AM.' };
   const end = endOf(r, start);
   if (typeof end === 'string') return { ok: false, message: end };
   if (end <= start) return { ok: false, message: 'The exam must end after it starts, on the same day.' };
@@ -114,7 +114,7 @@ export function checkReschedule(raw: unknown, current: { startMinute: number; en
   if (reason === undefined || !reason) return { ok: false, message: 'Say why the exam is being rescheduled.' };
   if (reason.length > 1000) return { ok: false, message: 'The reason must be 1000 characters or fewer.' };
   const start = typeof r.newStart === 'string' && r.newStart ? clockMinutes(r.newStart) : current.startMinute;
-  if (start === null) return { ok: false, message: 'Enter the new start time like 10:00.' };
+  if (start === null) return { ok: false, message: 'Enter the new start time like 10:00 AM.' };
   let end = current.endMinute - current.startMinute + start;
   if ((typeof r.newEnd === 'string' && r.newEnd) || typeof r.durationMinutes === 'number') {
     const e = endOf({ end: r.newEnd, durationMinutes: r.durationMinutes }, start);

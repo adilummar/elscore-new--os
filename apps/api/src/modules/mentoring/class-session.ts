@@ -151,7 +151,7 @@ export function checkTutorUpdate(raw: unknown, ctx: { subjectName: string; resub
 
   const start = typeof r.actualStart === 'string' ? clockMinutes(r.actualStart) : null;
   const end = typeof r.actualEnd === 'string' ? clockMinutes(r.actualEnd) : null;
-  if (start === null || end === null) return { ok: false, message: 'Enter the time the class actually started and ended, like 15:00 and 16:00.' };
+  if (start === null || end === null) return { ok: false, message: 'Enter the time the class actually started and ended, like 3:00 PM and 4:00 PM.' };
   if (end <= start) return { ok: false, message: 'The class must end after it started, on the same day.' };
   if (end - start > MAX_CLASS_MINUTES) return { ok: false, message: `A class cannot last more than ${MAX_CLASS_MINUTES / 60} hours.` };
 

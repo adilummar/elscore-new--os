@@ -8,6 +8,7 @@
  */
 
 import { agreedLabel } from '@/lib/agreed-hours';
+import { fmtClock } from '@/lib/time';
 import { isScheduleValue, summariseSchedule } from './subject-schedule';
 
 /** Presentation labels. Keys are the API's field paths; the API and database names are not renamed. */
@@ -214,7 +215,7 @@ export function formatRowsValue(field: string, rows: unknown): string {
     .map((row) => {
       switch (field) {
         case 'timetable.schedule':
-          return `${cell(row, 'day')} ${cell(row, 'start')}–${cell(row, 'end')}`.trim();
+          return `${cell(row, 'day')} ${fmtClock(cell(row, 'start'))}–${fmtClock(cell(row, 'end'))}`.trim();
         case 'examination.upcomingDates':
           return `${cell(row, 'subject')} — ${formatHandoverValue('date', cell(row, 'date'))}`;
         case 'examination.syllabusPortions':

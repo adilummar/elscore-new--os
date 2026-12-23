@@ -74,7 +74,7 @@ describe('Mentoring values over the Sales snapshot', () => {
 
 describe('structured values are shown as readable lines, not JSON', () => {
   it.each([
-    ['timetable.schedule', [{ day: 'Monday', start: '16:00', end: '17:30' }, { day: 'Thursday', start: '18:00', end: '19:00' }], 'Monday 16:00–17:30\nThursday 18:00–19:00'],
+    ['timetable.schedule', [{ day: 'Monday', start: '16:00', end: '17:30' }, { day: 'Thursday', start: '18:00', end: '19:00' }], 'Monday 4:00 PM–5:30 PM\nThursday 6:00 PM–7:00 PM'],
     ['examination.upcomingDates', [{ subject: 'Maths term test', date: '2026-12-01' }], 'Maths term test — 1 Dec 2026'],
     ['examination.syllabusPortions', [{ subject: 'Science', portions: 'Chapters 1 to 5' }], 'Science: Chapters 1 to 5'],
     ['tutor.assignments', [{ subject: 'Maths', tutor: 'Ravi Kumar' }], 'Maths — Ravi Kumar'],
@@ -89,7 +89,7 @@ describe('structured values are shown as readable lines, not JSON', () => {
       fieldValues: [override('timetable.schedule', [{ day: 'Monday', start: '16:00', end: '17:00' }], { origin: 'MENTOR_COLLECTED' })],
       editableFields: [{ key: 'timetable.schedule', type: 'ROWS', options: null, columns: [], maxLength: null, minDate: null, maxDate: null }],
     }));
-    expect(collected.find((f) => f.fieldKey === 'timetable.schedule')!.value).toBe('Monday 16:00–17:00');
+    expect(collected.find((f) => f.fieldKey === 'timetable.schedule')!.value).toBe('Monday 4:00 PM–5:00 PM');
   });
 });
 
@@ -102,7 +102,7 @@ describe('history of a field change', () => {
 
   it('shows "Not collected" when the field had no value before, and flattens structured values', () => {
     expect(describeFieldChange({ fieldKey: 'timetable.schedule', previous: null, next: [{ day: 'Monday', start: '16:00', end: '17:00' }] })).toEqual({
-      label: 'Preferred Timetable / Schedule', from: 'Not collected', to: 'Monday 16:00–17:00',
+      label: 'Preferred Timetable / Schedule', from: 'Not collected', to: 'Monday 4:00 PM–5:00 PM',
     });
   });
 

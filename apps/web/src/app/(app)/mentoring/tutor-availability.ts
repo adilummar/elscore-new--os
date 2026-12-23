@@ -70,8 +70,8 @@ export function validateAvailability(raw: unknown): AvailabilityResult {
     const day = item.day;
     if (typeof day !== 'number' || !Number.isInteger(day) || day < 0 || day > 6) return fail('Choose a day of the week for every time range.');
     const name = DAY_NAMES[day as DayNumber];
-    if (!isClock(item.start)) return fail(`${name}: the start time must be a time such as 14:00.`);
-    if (!isClock(item.end)) return fail(`${name}: the end time must be a time such as 18:00.`);
+    if (!isClock(item.start)) return fail(`${name}: the start time must be a time such as 2:00 PM.`);
+    if (!isClock(item.end)) return fail(`${name}: the end time must be a time such as 6:00 PM.`);
     const start = clockToMinutes(item.start);
     const end = clockToMinutes(item.end);
     if (end <= start) return fail(`${name}: the end time must be after the start time.`);

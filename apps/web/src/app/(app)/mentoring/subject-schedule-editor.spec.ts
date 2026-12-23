@@ -205,7 +205,7 @@ describe('the subject schedule editor', () => {
   it('a timetable saved before subject schedules is shown as an earlier timetable and the plan starts empty', () => {
     const t = text(render(handover([{ day: 'Monday', start: '16:00', end: '17:00' }])));
     expect(t).toContain('Earlier timetable, without subjects');
-    expect(t).toContain('Monday 16:00 to 17:00');
+    expect(t).toContain('Monday 4:00 PM to 5:00 PM');
     expect(t).toContain('No subjects yet.');
   });
 
@@ -287,7 +287,7 @@ describe('editing helpers for the schedule', () => {
   it('explains a stored change in the history in words', () => {
     const change = describeFieldChange({ fieldKey: KEY, previous: [{ day: 'Monday', start: '16:00', end: '17:00' }], next: plan(english()) });
     expect(change?.label).toBe('Preferred Timetable / Schedule');
-    expect(change?.from).toContain('Monday 16:00');
+    expect(change?.from).toContain('Monday 4:00 PM');
     expect(change?.to).toContain('English · Grade 8 · Weekly · 4 hours per week');
     expect(change?.to).not.toMatch(/\n/);
   });

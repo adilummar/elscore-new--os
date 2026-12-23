@@ -8,6 +8,7 @@ import { mentoringApi } from '@/app/(app)/mentoring/mentoring-client';
 import { DashboardCapacity } from '@/app/(app)/mentoring/CapacityPanels';
 import { ClassWorkspaceDrawer } from '@/app/(app)/mentoring/ClassWorkspaceDrawer';
 import { STATE_TONE } from '@/app/(app)/mentoring/class-view';
+import { formatClock } from '@/app/(app)/mentoring/tutor-availability';
 import { dayLabel, longDayLabel } from '@/app/(app)/mentoring/timetable-view';
 import {
   Banner, Empty, FOCUS, ListSkeleton, MUTED, Overlay, PANEL, PageHeader, ProgressBar, Section, StatusChip, chipTone, linkButton,
@@ -16,7 +17,7 @@ import type { ChipTone } from '@/app/(app)/mentoring/mentoring-ui';
 
 function formatMinute(min: number | null | undefined): string {
   if (min === null || min === undefined) return '';
-  return `${Math.floor(min / 60).toString().padStart(2, '0')}:${(min % 60).toString().padStart(2, '0')}`;
+  return formatClock(min);
 }
 
 export interface MentorDashboardProps {

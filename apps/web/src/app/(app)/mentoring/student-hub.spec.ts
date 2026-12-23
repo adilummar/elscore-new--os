@@ -24,7 +24,7 @@ describe('figures', () => {
     expect(dateText('2026-11-09')).toBe('9 Nov 2026');
     expect(dateText('2026-11-09T22:30:00.000Z')).toBe('9 Nov 2026');
     expect(dateText(null)).toBe('Not set');
-    expect(whenText({ date: '2026-11-09', startMinute: 900 })).toBe('9 Nov 2026, 15:00');
+    expect(whenText({ date: '2026-11-09', startMinute: 900 })).toBe('9 Nov 2026, 3:00 PM');
     expect(whenText(null)).toBe('None scheduled');
     expect(initialsOf('Asha Menon')).toBe('AM');
   });

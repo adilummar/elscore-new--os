@@ -87,7 +87,7 @@ export function validateEditorValue(meta: EditableFieldMeta, value: EditorValue,
           continue;
         }
         if (column.type === 'date' && !realDate(cell)) return fail(`${at} must be a real date`);
-        if (column.type === 'time' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(cell)) return fail(`${at} must be a time (HH:MM)`);
+        if (column.type === 'time' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(cell)) return fail(`${at} must be a time such as 4:30 PM`);
         if (column.type === 'select' && !(column.options ?? []).includes(cell)) return fail(`${at} must be one of the listed options`);
         if (column.type === 'text') {
           const problem = checkText(cell, at, 200, false);

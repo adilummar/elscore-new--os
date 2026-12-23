@@ -942,7 +942,7 @@ export class MentoringClassService {
       const start = typeof input.newStart === 'string' ? clockMinutes(input.newStart) : null;
       const end = typeof input.newEnd === 'string' ? clockMinutes(input.newEnd) : null;
       if (typeof date !== 'string' || !isDateString(date)) throw new BadRequestException('Choose a real new date, written like 2026-11-09.');
-      if (start === null || end === null) throw new BadRequestException('Enter the new start and end time, like 16:00 and 17:00.');
+      if (start === null || end === null) throw new BadRequestException('Enter the new start and end time, like 4:00 PM and 5:00 PM.');
       if (end <= start) throw new BadRequestException('The class must end after it starts, on the same day.');
       const why = typeof input.reason === 'string' ? input.reason.trim() : '';
       if (!why) throw new BadRequestException('Say why the class is being rescheduled.');

@@ -222,7 +222,7 @@ function cleanPhone(raw: unknown, label: string): string {
 }
 
 function cleanTime(raw: unknown, label: string): string {
-  if (typeof raw !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(raw.trim())) fail(`${label} must be a time (HH:MM, 24-hour)`);
+  if (typeof raw !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(raw.trim())) fail(`${label} must be a time such as 4:30 PM`);
   return raw.trim();
 }
 

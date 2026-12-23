@@ -5,6 +5,7 @@ import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { fmtClock } from '@/lib/time';
 import { EditableFieldMeta } from '../../handover-presentation';
 import { AssignmentView, TutorTools } from '../../tutor-types';
 import { AssignedTutor, SubjectMeetLink } from './TutorPanel';
@@ -509,7 +510,7 @@ export function SubjectScheduleEditor({ id, label, meta, value, onChange, disabl
       {legacy.length > 0 && (
         <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
           <p className="font-medium">Earlier timetable, without subjects</p>
-          <p className="mt-0.5">{legacy.map((r) => `${r.day ?? ''} ${r.start ?? ''}${r.end ? ` to ${r.end}` : ''}`.trim()).join(', ')}</p>
+          <p className="mt-0.5">{legacy.map((r) => `${r.day ?? ''} ${fmtClock(r.start)}${r.end ? ` to ${fmtClock(r.end)}` : ''}`.trim()).join(', ')}</p>
           <p className="mt-0.5">It stays on record. Saving a subject schedule replaces it, and the change is kept in the history.</p>
         </div>
       )}
@@ -606,7 +607,7 @@ export function SubjectScheduleView({ value, assignments = [], tools }: { value:
             {subject.sessions.map((s) => (
               <li key={`${s.week ?? 0}-${s.day}`} className="rounded border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-700">
                 {sessionLabel(s, subject.frequency)}, {formatMinutes(s.durationMinutes)}
-                {s.start ? `, ${s.start}${s.end ? ` to ${s.end}` : ''}` : ''}
+                {s.start ? `, ${fmtClock(s.start)}${s.end ? ` to ${fmtClock(s.end)}` : ''}` : ''}
                 {subject.frequency === 'MONTHLY' && classesIn(s, 'MONTHLY') > 1 ? `, ${classesIn(s, 'MONTHLY')} a month` : ''}
               </li>
             ))}

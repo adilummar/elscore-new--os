@@ -165,7 +165,7 @@ export class MentoringClassStageService {
       // YES path: actual class time differed from schedule
       const start = typeof r.start === 'string' ? clockMinutes(r.start) : null;
       const end = typeof r.end === 'string' ? clockMinutes(r.end) : null;
-      if (start === null || end === null) throw new BadRequestException('Enter the actual start and end time, like 16:30 and 17:30.');
+      if (start === null || end === null) throw new BadRequestException('Enter the actual start and end time, like 4:30 PM and 5:30 PM.');
       if (end <= start) throw new BadRequestException('The class must end after it starts, on the same day.');
 
       const reason = typeof r.reason === 'string' ? r.reason.trim() : '';
