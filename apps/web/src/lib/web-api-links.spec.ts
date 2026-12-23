@@ -16,14 +16,10 @@ function sources(dir: string): string[] {
  * (rewritten in next.config.mjs). A plain /api/ link works on a developer's machine and gives 404 on the servers.
  */
 describe('links to this app\'s own route handlers', () => {
-  // Known and separate: the sign-out redirect in the app layout.
-  const known = ['/api/auth/clear-session'];
-
   it('never use /api/, which only the backend answers', () => {
     const wrong = sources(SRC).flatMap((file) =>
       [...readFileSync(file, 'utf8').matchAll(/['"`](\/api(?:\/(?!v1\/)|\$\{)[^'"`]*)/g)]
         .map((m) => m[1])
-        .filter((link) => !known.includes(link))
         .map((link) => `${relative(SRC, file)}: ${link}`),
     );
     expect(wrong).toEqual([]);

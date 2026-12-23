@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { TopHeader } from '@/components/layout/TopHeader';
 import { NavDrawerProvider, SidebarFrame } from '@/components/layout/NavDrawer';
-import { getSession } from '@/lib/api/auth';
+import { isSessionOver } from '@/lib/auth/session-over';
 import { redirect } from 'next/navigation';
 import { AuthProvider } from '@/components/providers/AuthProvider';
 import { GodViewBanner } from '@/components/god-view/GodViewBanner';
@@ -11,13 +11,19 @@ import { getGodViewProfile } from '@/app/(app)/god-view/actions';
 import { fetchApi } from '@/lib/api/client';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  // getSession() will fetch /auth/me WITH the X-God-View-Target header if active.
+  // This fetches /auth/me WITH the X-God-View-Target header if active.
   // This means `effectiveUser` will naturally be the target user!
-  const effectiveUser = await getSession();
+  let effectiveUser: any = null;
+  try {
+    effectiveUser = await fetchApi<any>('/auth/me');
+  } catch (error) {
+    // The API being down is not a reason to sign anyone out: show the error page, which can be tried again.
+    if (!isSessionOver(error)) throw error;
+  }
   
   if (!effectiveUser) {
-    // Redirect to a route handler that will clear cookies to break infinite redirect loops
-    redirect('/api/auth/clear-session');
+    // A route handler renews the sign-in or clears its cookies, which a layout cannot do.
+    redirect('/web-api/auth/clear-session');
   }
 
   // ── God View ───────────────────────────────────────────────────────────────
