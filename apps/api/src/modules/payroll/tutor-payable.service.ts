@@ -16,7 +16,7 @@ import {
   SessionCancellationReason,
   TutorClassRecordStatus,
 } from '@prisma/client';
-import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
+import { fromZonedTime } from 'date-fns-tz';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
@@ -47,8 +47,8 @@ export class TutorPayableService {
 
   /**
    * Create a new draft tutor payable run for a specified period.
-   * Finds verified, payroll-ready tutor class records, resolves effective-dated tutor hourly rates,
-   * and calculates itemized tutor earnings.
+   * Finds verified, payroll-ready tutor class records and pays each one at the rate saved on it (the same rate
+   * Finance's tutor statements use). Classes without a rate are left out and counted, for HR to fix.
    */
   async createDraftRun(dto: CreateTutorPayableRunDto, actorUserId: string) {
     if (!isValidCalendarDate(dto.periodStart) || !isValidCalendarDate(dto.periodEnd)) {
@@ -87,6 +87,22 @@ export class TutorPayableService {
       const startUtc = fromZonedTime(`${dto.periodStart} 00:00:00`, this.timezone);
       const endUtc = fromZonedTime(`${dto.periodEnd} 23:59:59.999`, this.timezone);
 
+      // A class left out of a finalized run (it had no rate, or was verified late) falls in a period that can never be run
+      // again, so it is carried into this run.
+      const finalizedRuns = await tx.tutorPayableRun.findMany({
+        where: { status: PayrollRunStatus.FINALIZED, periodEnd: { lt: dto.periodStart } },
+        select: { periodStart: true, periodEnd: true },
+      });
+      const periods = [
+        { scheduledStart: { gte: startUtc, lte: endUtc } },
+        ...finalizedRuns.map((r) => ({
+          scheduledStart: {
+            gte: fromZonedTime(`${r.periodStart} 00:00:00`, this.timezone),
+            lte: fromZonedTime(`${r.periodEnd} 23:59:59.999`, this.timezone),
+          },
+        })),
+      ];
+
       // 4. Query eligible verified class records
       // Must be status=VERIFIED, isPayrollReady=true, cancellation=NOT_CANCELLED,
       // scheduledStart in range, and NOT already included in an active DRAFT or FINALIZED payable run
@@ -95,10 +111,7 @@ export class TutorPayableService {
           status: TutorClassRecordStatus.VERIFIED,
           isPayrollReady: true,
           cancellation: SessionCancellationReason.NOT_CANCELLED,
-          scheduledStart: {
-            gte: startUtc,
-            lte: endUtc,
-          },
+          OR: periods,
           payableItems: {
             none: {
               payableRun: {
@@ -142,12 +155,20 @@ export class TutorPayableService {
         );
       }
 
-      // 5. Build items and match effective rates
+      const priced = classRecords.filter((r) => r.appliedRate && r.appliedRate.gt(0));
+      const classesWithoutRate = classRecords.length - priced.length;
+      if (priced.length === 0) {
+        throw new BadRequestException(
+          `None of the ${classRecords.length} verified classes in this period has a rate. Fix them in Tutor Management → Classes without a rate, then generate again.`,
+        );
+      }
+
+      // 5. Build items from the rate saved on each class
       const itemsToCreate: Array<{
         tutorId: string;
         tutorProfileId: string;
         classRecordId: string;
-        tutorRateId: string;
+        tutorRateId: string | null;
         classDate: Date;
         workedMinutes: number;
         hourlyRate: Prisma.Decimal;
@@ -159,7 +180,7 @@ export class TutorPayableService {
       let totalMinutes = 0;
       const distinctTutors = new Set<string>();
 
-      for (const record of classRecords) {
+      for (const record of priced) {
         const emp = record.tutor?.employee;
         const profile = emp?.tutorProfile;
 
@@ -169,22 +190,17 @@ export class TutorPayableService {
           );
         }
 
-        // Determine class calendar date in business timezone
-        const classDateStr = formatInTimeZone(record.scheduledStart, this.timezone, 'yyyy-MM-dd');
-
-        // Match rate effective on scheduledStart timestamp:
-        // effectiveFrom <= scheduledStart && (effectiveTo == null || effectiveTo > scheduledStart)
-        const matchingRate = profile.rates.find((r) => {
-          if (r.effectiveFrom > record.scheduledStart) return false;
-          if (r.effectiveTo && r.effectiveTo <= record.scheduledStart) return false;
-          return true;
-        });
-
-        if (!matchingRate) {
-          throw new BadRequestException(
-            `No active tutor rate found for tutor ${emp.firstName} ${emp.lastName} on class date ${classDateStr} (Class record: ${record.businessId})`,
-          );
-        }
+        const hourlyRate = record.appliedRate as Prisma.Decimal;
+        const currency = record.currency || 'AED';
+        // A class priced from the older tutor rate keeps its link to that rate.
+        const tutorRate = record.rateSlabId
+          ? undefined
+          : profile.rates.find(
+              (r) =>
+                r.effectiveFrom <= record.scheduledStart &&
+                (!r.effectiveTo || r.effectiveTo > record.scheduledStart) &&
+                hourlyRate.equals(r.hourlyRate),
+            );
 
         // Calculate hours worked and amount
         const workedMinutes =
@@ -193,7 +209,7 @@ export class TutorPayableService {
             : Math.max(0, Math.round((record.scheduledEnd.getTime() - record.scheduledStart.getTime()) / 60000));
 
         const hours = workedMinutes / 60;
-        const rateNumber = Number(matchingRate.hourlyRate);
+        const rateNumber = Number(hourlyRate);
         const amountNum = Math.round(hours * rateNumber * 100) / 100;
         const amount = new Prisma.Decimal(amountNum.toFixed(2));
 
@@ -205,11 +221,11 @@ export class TutorPayableService {
           tutorId: record.tutorId,
           tutorProfileId: profile.id,
           classRecordId: record.id,
-          tutorRateId: matchingRate.id,
+          tutorRateId: tutorRate?.id ?? null,
           classDate: record.scheduledStart,
           workedMinutes,
-          hourlyRate: matchingRate.hourlyRate,
-          currency: matchingRate.currency || 'AED',
+          hourlyRate,
+          currency,
           amount,
         });
       }
@@ -278,10 +294,11 @@ export class TutorPayableService {
           tutorCount: payableRun.tutorCount,
           totalAmount: payableRun.totalAmount.toString(),
           totalHours: payableRun.totalHours.toString(),
+          classesWithoutRate,
         },
       });
 
-      return payableRun;
+      return { ...payableRun, classesWithoutRate };
     });
   }
 
@@ -289,7 +306,7 @@ export class TutorPayableService {
    * List tutor payable runs.
    */
   async getRuns(status?: PayrollRunStatus) {
-    return this.prisma.tutorPayableRun.findMany({
+    const runs = await this.prisma.tutorPayableRun.findMany({
       where: status ? { status } : undefined,
       orderBy: { createdAt: 'desc' },
       include: {
@@ -297,6 +314,21 @@ export class TutorPayableService {
         finalizedBy: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } },
       },
     });
+    const sums = runs.length
+      ? await this.prisma.tutorPayableItem.groupBy({
+          by: ['payableRunId', 'currency'],
+          where: { payableRunId: { in: runs.map((r) => r.id) } },
+          _sum: { amount: true },
+        })
+      : [];
+    // Slabs can be in INR or AED, and the two are never added together.
+    return runs.map((r) => ({
+      ...r,
+      totals: sums
+        .filter((s) => s.payableRunId === r.id)
+        .map((s) => ({ currency: s.currency, amount: (s._sum.amount ?? new Prisma.Decimal(0)).toFixed(2) }))
+        .sort((a, b) => a.currency.localeCompare(b.currency)),
+    }));
   }
 
   /**
@@ -356,8 +388,11 @@ export class TutorPayableService {
     }
 
     // For items sent to Finance, the payment status comes from the Finance expense (what was actually paid), never typed here.
+    const totals = new Map<string, Prisma.Decimal>();
+    for (const i of run.items) totals.set(i.currency, (totals.get(i.currency) ?? new Prisma.Decimal(0)).add(i.amount));
     return {
       ...run,
+      totals: [...totals].map(([currency, amount]) => ({ currency, amount: amount.toFixed(2) })).sort((a, b) => a.currency.localeCompare(b.currency)),
       items: run.items.map((item) => {
         if (!item.expense) return { ...item, finance: null };
         const finance = financeExpenseStatus(item.expense);

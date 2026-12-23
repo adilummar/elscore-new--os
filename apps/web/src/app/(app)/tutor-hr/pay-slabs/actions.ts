@@ -25,6 +25,10 @@ export const getSlabTutors = (id: string) => run(() => fetchApi<any[]>(`${S}/${i
 export const createPaySlab = (body: { name: string; currency: string; rates: Array<{ gradeCode: string; rate: number }> }) =>
   run(() => fetchApi<any>(S, post(body)));
 
+export const listClassesWithoutRate = () => run(() => fetchApi<any>('/tutor-hr/class-rates/missing', get));
+export const recalculateClassRates = (classRecordIds: string[]) =>
+  run(() => fetchApi<any>('/tutor-hr/class-rates/recalculate', post({ classRecordIds })));
+
 export const getTutorSalary = (tutorId: string) => run(() => fetchApi<any>(`${T}/${tutorId}/salary`, get));
 export const assignTutorSlab = (tutorId: string, body: { slabId: string; reason: string }) =>
   run(() => fetchApi<any>(`${T}/${tutorId}/slab-assignments`, post(body)));

@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 
 import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
+import { TutorClassRate, rateColumns, resolveTutorClassRate, studentGradeId } from '../../common/tutor-pay/tutor-class-rate';
 import { TutorCalendarInput, addDays, checkWindow, isDateString, resolveDay } from '../tutor/tutor-calendar';
 import { loadCalendars } from '../tutor/tutor-calendar.data';
 
@@ -407,10 +408,10 @@ export class MentoringClassService {
     const [view] = await this.build(this.db, [{ occurrence: null, session: row }], now);
     const events = (await this.db.mentoringClassSessionEvent.findMany({ where: { sessionId } })).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
     const adjustments = await this.db.mentoringClassCompensationAdjustment.findMany({ where: { sessionId } });
-    const rate = await this.rateAt(this.db, row.tutorProfileId, zonedInstant(dayOf(row.date) as string, row.startMinute, (await this.sla.workingNow(this.db, now)).timeZone));
+    const rate = await this.classRate(this.db, row, (await this.sla.workingNow(this.db, now)).timeZone);
     return {
       ...view,
-      warnings: view.status === 'AWAITING_MENTOR_VERIFICATION' ? verificationWarnings(row, rate !== null) : [],
+      warnings: view.status === 'AWAITING_MENTOR_VERIFICATION' ? verificationWarnings(row, rate.found) : [],
       history: events.map((e) => ({ kind: e.kind, at: e.createdAt.toISOString(), actorUserId: e.actorUserId, reason: e.reason, from: e.fromStatus, to: e.toStatus })),
       adjustments: adjustments.map((a) => ({ at: a.createdAt.toISOString(), previousMinutes: a.previousMinutes, newMinutes: a.newMinutes, deltaMinutes: a.deltaMinutes, reason: a.reason, appliedToRecord: a.appliedToRecord })),
     };
@@ -503,10 +504,12 @@ export class MentoringClassService {
     return new Set(activations.filter((a) => classEligibility(a, stages.filter((s) => s.activationId === a.id)).eligible).map((a) => a.id));
   }
 
-  private async rateAt(db: PrismaTxClient, tutorProfileId: string, at: Date): Promise<{ id: string; hourlyRate: number; currency: string } | null> {
-    const rates = await db.tutorRate.findMany({ where: { tutorProfileId } });
-    const match = rates.sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime()).find((r) => r.effectiveFrom <= at && (!r.effectiveTo || r.effectiveTo > at));
-    return match ? { id: match.id, hourlyRate: Number(match.hourlyRate), currency: match.currency } : null;
+  /** What this class pays per hour: the tutor's slab in the class month, at the student's grade. */
+  private async classRate(db: PrismaTxClient, session: Pick<SessionRow, 'activationId' | 'subjectId' | 'tutorProfileId' | 'date' | 'startMinute'>, timeZone: string): Promise<TutorClassRate> {
+    const classDate = dayOf(session.date) as string;
+    const activation = await db.mentoringActivation.findUnique({ where: { id: session.activationId } });
+    const gradeId = activation ? await studentGradeId(db, { studentId: activation.studentId, subjectId: session.subjectId, handoverId: activation.handoverId }) : null;
+    return resolveTutorClassRate(db, { tutorProfileId: session.tutorProfileId, classDate, startsAt: zonedInstant(classDate, session.startMinute, timeZone), gradeId });
   }
 
   /** How many things have happened to this class. It keeps notification keys apart without depending on the clock. */
@@ -798,8 +801,8 @@ export class MentoringClassService {
       if (!pay.recorded) {
         await this.notify(tx, session.tutorUserId, 'MENTORING_CLASS_PAY_WAITING', sessionId, `Your class on ${date} was verified. Complete your steps to be paid for it: ${pay.missing.join(' ')}`, `class-pay-waiting:${sessionId}`, '/tutor-portal');
       }
-      const rate = await this.rateAt(tx, session.tutorProfileId, zonedInstant(date, session.startMinute, working.timeZone));
-      return { sessionId, status: 'VERIFIED' as const, classRecordId: pay.classRecordId, warnings: verificationWarnings(session, rate !== null), alreadyVerified: false, tutorPay: { recorded: pay.recorded, missing: pay.missing } };
+      const rate = await this.classRate(tx, session, working.timeZone);
+      return { sessionId, status: 'VERIFIED' as const, classRecordId: pay.classRecordId, warnings: verificationWarnings(session, rate.found), alreadyVerified: false, tutorPay: { recorded: pay.recorded, missing: pay.missing } };
     });
   }
 
@@ -818,7 +821,7 @@ export class MentoringClassService {
   /**
    * Records the tutor's pay for a class, once both sides are done: the Mentor verified it with more than 0 minutes, and the tutor
    * completed their steps (the update, the recording shared in the group and three shared activities, unless the Mentoring Head
-   * approved an exception). The pay uses the Mentor's minutes and the tutor's rate on the class date. It runs after every step that
+   * approved an exception). The pay uses the Mentor's minutes and the tutor's slab rate for the student's grade in the class month. It runs after every step that
    * could finish either side, and it never makes a second record.
    */
   async settleTutorPay(tx: PrismaTxClient, sessionId: string, actorUserId: string, now: Date = new Date()): Promise<{ recorded: boolean; missing: string[]; classRecordId: string | null }> {
@@ -831,7 +834,8 @@ export class MentoringClassService {
     const working = await this.sla.workingNow(tx, now);
     const date = dayOf(session.date) as string;
     const scheduledStart = zonedInstant(date, session.startMinute, working.timeZone);
-    const rate = await this.rateAt(tx, session.tutorProfileId, scheduledStart);
+    const rate = await this.classRate(tx, session, working.timeZone);
+    const hourlyRate = rate.found ? Number(rate.hourlyRate) : null;
     let classRecordId: string;
     const existing = await tx.tutorClassRecord.findUnique({ where: { sessionId_tutorId: { sessionId: session.id, tutorId: session.tutorUserId } } });
     if (existing) classRecordId = existing.id; // never a second record
@@ -842,12 +846,12 @@ export class MentoringClassService {
           businessId: await this.ids.nextIdInTx(tx, 'TCR'), sessionId: session.id, tutorId: session.tutorUserId, status: 'VERIFIED', cancellation: 'NOT_CANCELLED',
           scheduledStart, scheduledEnd: zonedInstant(date, session.endMinute, working.timeZone),
           actualStart: session.actualStartMinute !== null ? zonedInstant(date, session.actualStartMinute, working.timeZone) : null, actualEnd: session.actualEndMinute !== null ? zonedInstant(date, session.actualEndMinute, working.timeZone) : null,
-          workedMinutes: minutes, appliedRate: rate ? String(rate.hourlyRate) : null, currency: rate?.currency ?? null, rateSubject: subject?.name ?? null, submittedAt: session.tutorSubmittedAt,
+          workedMinutes: minutes, ...rateColumns(rate), rateSubject: subject?.name ?? null, submittedAt: session.tutorSubmittedAt,
           verifiedAt: session.verifiedAt ?? now, verifiedByUserId: session.verifiedByUserId ?? actorUserId, isPayrollReady: true,
         },
       });
       classRecordId = record.id;
-      await this.logEvent(tx, sessionId, 'COMPENSATION_RECORD_CREATED', actorUserId, { payload: { classRecordId: record.id, minutes, hourlyRate: rate?.hourlyRate ?? null, estimatedAmount: payableAmount(minutes, rate?.hourlyRate ?? null) } });
+      await this.logEvent(tx, sessionId, 'COMPENSATION_RECORD_CREATED', actorUserId, { payload: { classRecordId: record.id, minutes, hourlyRate, estimatedAmount: payableAmount(minutes, hourlyRate), ...(rate.found ? {} : { noRateReason: rate.reason }) } });
     }
     await tx.mentoringClassSession.update({ where: { id: sessionId }, data: { tutorClassRecordId: classRecordId } });
     return { recorded: true, missing: [], classRecordId };
@@ -993,9 +997,9 @@ export class MentoringClassService {
     const db = this.db;
     await this.tutorProfileOf(db, userId);
     const rows = (await db.mentoringClassSession.findMany({ where: { tutorUserId: userId, date: { gte: asDate(from), lte: asDate(to) } } })).sort((a, b) => a.date.getTime() - b.date.getTime() || a.startMinute - b.startMinute);
-    const working = await this.sla.workingNow(db, now);
     const [subjects, adjustments] = await Promise.all([db.subject.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.subjectId))] } } }), rows.length ? db.mentoringClassCompensationAdjustment.findMany({ where: { sessionId: { in: rows.map((r) => r.id) } } }) : []]);
     const recordIds = rows.map((r) => r.tutorClassRecordId).filter((i): i is string => !!i);
+    const records = recordIds.length ? await db.tutorClassRecord.findMany({ where: { id: { in: recordIds } } }) : [];
     const items = recordIds.length ? await db.tutorPayableItem.findMany({ where: { classRecordId: { in: recordIds } } }) : [];
     const runs = items.length ? await db.tutorPayableRun.findMany({ where: { id: { in: items.map((i) => i.payableRunId) } } }) : [];
     // Classes can also be paid through Finance's tutor payment statements. A class is on at most one live statement.
@@ -1015,8 +1019,9 @@ export class MentoringClassService {
       const base = { sessionId: r.id, date: dayOf(r.date), subject: name, scheduledMinutes: r.endMinute - r.startMinute, actualMinutes: r.actualMinutes };
       // Earnings are only classes whose pay is recorded: verified by the Mentor and the tutor's steps done.
       if (r.status === 'VERIFIED' && (r.verifiedMinutes ?? 0) > 0 && r.tutorClassRecordId) {
-        const rate = await this.rateAt(db, r.tutorProfileId, zonedInstant(dayOf(r.date) as string, r.startMinute, working.timeZone));
-        const amount = payableAmount(r.verifiedMinutes as number, rate?.hourlyRate ?? null);
+        // The rate saved on the class is the one that is paid, so the estimate never drifts from it.
+        const record = records.find((x) => x.id === r.tutorClassRecordId);
+        const amount = payableAmount(r.verifiedMinutes as number, Number(record?.appliedRate) > 0 ? Number(record?.appliedRate) : null);
         const item = items.find((i) => i.classRecordId === r.tutorClassRecordId);
         const run = runs.find((x) => x.id === item?.payableRunId);
         const line = financeLines.find((l) => l.classRecordId === r.tutorClassRecordId);
@@ -1027,7 +1032,7 @@ export class MentoringClassService {
         if (amount === null) withoutRate += 1;
         else estimate += amount;
         verified.push({
-          ...base, verifiedMinutes: r.verifiedMinutes, estimatedAmount: amount, currency: rate?.currency ?? null,
+          ...base, verifiedMinutes: r.verifiedMinutes, estimatedAmount: amount, currency: record?.currency ?? null,
           payroll: item ? { period: run ? `${run.periodStart} to ${run.periodEnd}` : null, runStatus: run?.status ?? null, paymentStatus: item.paymentStatus, amount: Number(item.amount), currency: item.currency, paidAt: item.paidAt?.toISOString() ?? null } : null,
           // Finance's tutor statement this class sits on. Paid when the expense behind it has been paid in full.
           finance: line && statement ? {
@@ -1049,7 +1054,7 @@ export class MentoringClassService {
     return {
       from, to, verified, pending,
       totals: { verifiedMinutes, pendingMinutes, estimatedAmount: Math.round(estimate * 100) / 100, classesWithoutRate: withoutRate },
-      note: 'The amount is an estimate from the hourly rate in force on each class date. The amount that is paid comes from the payroll run.',
+      note: 'The amount is an estimate from the hourly rate saved on each class. The amount that is paid comes from the payroll run.',
     };
   }
 }

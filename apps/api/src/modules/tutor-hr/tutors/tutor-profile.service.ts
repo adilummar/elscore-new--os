@@ -142,7 +142,7 @@ export class TutorProfileService {
     }
     const dir = q.sortDir ?? (q.sortBy === 'name' || q.sortBy === 'tutorCode' ? 'asc' : 'desc');
     const orderBy: Prisma.TutorProfileOrderByWithRelationInput =
-      q.sortBy === 'name' ? { employee: { firstName: dir } } : q.sortBy === 'tutorCode' ? { tutorCode: dir } : { verifiedAt: dir };
+      q.sortBy === 'name' ? { employee: { firstName: dir } } : q.sortBy === 'tutorCode' ? { tutorCode: dir } : { verifiedAt: { sort: dir, nulls: 'last' } };
 
     const rows = await this.prisma.tutorProfile.findMany({
       where: { AND: and },

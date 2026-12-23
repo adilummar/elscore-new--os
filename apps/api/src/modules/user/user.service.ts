@@ -149,6 +149,7 @@ export class UserService {
         await tx.tutorProfile.create({
           data: {
             employeeId: employee.id,
+            tutorCode: await this.idGenerator.nextIdInTx(tx, 'TUT'),
             // tutorOperationalStatus defaults to INACTIVE
           },
         });

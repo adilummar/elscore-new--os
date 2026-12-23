@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { usePermissions } from '@/components/providers/AuthProvider';
 import { ActionDialog, Empty, ErrorNote, Field, NoAccess, PageHeader, SkeletonRows, runAction } from '../hiring/_components/kit';
 import { cancelPayableRun, createPayableRun, finalizePayableRun, getPayableRun, listPayableRuns } from './actions';
-import { FINANCE_STAGE, fmtHours, fmtMoney, PAYMENT_VARIANT, RUN_STATUS_VARIANT } from './constants';
+import { FINANCE_STAGE, fmtHours, fmtMoney, fmtTotals, leftOutNote, PAYMENT_VARIANT, RUN_STATUS_VARIANT } from './constants';
 
 const tutorName = (t: any) => [t?.employee?.firstName, t?.employee?.lastName].filter(Boolean).join(' ') || t?.email || '—';
 const day = (v: string) => (v ? String(v).slice(0, 10) : '—');
@@ -56,7 +56,7 @@ export default function PayablesPage() {
     }
     setBusy(false);
     if (!res) return;
-    setOk(dialog === 'create' ? 'Draft payable run generated.' : dialog === 'finalize' ? 'Run finalized.' : 'Draft run cancelled.');
+    setOk(dialog === 'create' ? `Draft payable run generated.${leftOutNote(res.classesWithoutRate)}` : dialog === 'finalize' ? 'Run finalized.' : 'Draft run cancelled.');
     closeDialog();
     setForm({ periodStart: '', periodEnd: '', notes: '' });
     await load();
@@ -93,7 +93,7 @@ export default function PayablesPage() {
                   <TableCell>{r.tutorCount}</TableCell>
                   <TableCell>{r.classCount}</TableCell>
                   <TableCell>{Number(r.totalHours ?? 0).toFixed(2)}</TableCell>
-                  <TableCell>{fmtMoney(r.totalAmount, r.currency)}</TableCell>
+                  <TableCell>{fmtTotals(r.totals)}</TableCell>
                   <TableCell><Button variant="outline" size="sm" onClick={() => open(r.id)}>View {r.businessId}</Button></TableCell>
                 </TableRow>
               ))}
@@ -107,7 +107,7 @@ export default function PayablesPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold text-slate-900">{detail.businessId} <Badge variant={RUN_STATUS_VARIANT[detail.status] ?? 'default'}>{detail.status}</Badge></h2>
-              <p className="text-sm text-slate-500">{detail.periodStart} to {detail.periodEnd} · {fmtMoney(detail.totalAmount, detail.currency)}</p>
+              <p className="text-sm text-slate-500">{detail.periodStart} to {detail.periodEnd} · {fmtTotals(detail.totals)}</p>
             </div>
             <div className="flex gap-2">
               {isDraft && canFinalize && <Button onClick={() => { setDialogError(null); setDialog('finalize'); }}>Finalize</Button>}
@@ -157,7 +157,7 @@ export default function PayablesPage() {
 
       <ActionDialog
         isOpen={dialog === 'create'} onClose={closeDialog} title="Generate tutor payables"
-        description="Uses verified, payroll-ready class records in the period that are not already in another run."
+        description="Uses verified, payroll-ready class records in the period that are not already in another run. Classes missed by an earlier finalized run are added too. Classes without a rate are left out."
         submitLabel="Generate" onSubmit={submit} busy={busy} error={dialogError} disabled={!form.periodStart || !form.periodEnd}
       >
         <div className="grid grid-cols-2 gap-3">

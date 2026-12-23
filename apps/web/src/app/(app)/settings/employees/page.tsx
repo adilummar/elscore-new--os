@@ -13,8 +13,6 @@ import {
   requestCompensationChangeAction,
   getCompensationRequestsAction,
   reviewCompensationRequestAction,
-  getTutorRateRequestsAction,
-  reviewTutorRateChangeAction,
 } from '../actions';
 import { Card } from '@/components/ui/Card';
 import { Table, TableHeader, TableHead, TableBody, TableRow, TableCell } from '@/components/ui/Table';
@@ -146,10 +144,8 @@ export default function EmployeesPage() {
   // CEO Approvals Modal State
   const [isApprovalsModalOpen, setIsApprovalsModalOpen] = React.useState(false);
   const [pendingCompRequests, setPendingCompRequests] = React.useState<any[]>([]);
-  const [pendingTutorRequests, setPendingTutorRequests] = React.useState<any[]>([]);
   const [loadingApprovals, setLoadingApprovals] = React.useState(false);
   const [rejectingRequestId, setRejectingRequestId] = React.useState<string | null>(null);
-  const [rejectType, setRejectType] = React.useState<'EMP' | 'TUTOR'>('EMP');
   const [rejectionNote, setRejectionNote] = React.useState('');
   const [isRejectModalOpen, setIsRejectModalOpen] = React.useState(false);
   const [submittingReview, setSubmittingReview] = React.useState(false);
@@ -207,12 +203,8 @@ export default function EmployeesPage() {
 
   const loadPendingApprovals = async () => {
     try {
-      const [compRes, tutorRes] = await Promise.all([
-        getCompensationRequestsAction('status=PENDING'),
-        getTutorRateRequestsAction('status=PENDING'),
-      ]);
+      const compRes = await getCompensationRequestsAction('status=PENDING');
       setPendingCompRequests(Array.isArray(compRes) ? compRes : []);
-      setPendingTutorRequests(Array.isArray(tutorRes) ? tutorRes : []);
     } catch (e) {
       console.error('Error loading pending approvals:', e);
     }
@@ -222,7 +214,7 @@ export default function EmployeesPage() {
     loadData();
   }, []);
 
-  const totalPendingApprovals = pendingCompRequests.length + pendingTutorRequests.length;
+  const totalPendingApprovals = pendingCompRequests.length;
 
   // Filtered employees
   const filteredEmployees = React.useMemo(() => {
@@ -381,29 +373,9 @@ export default function EmployeesPage() {
     }
   };
 
-  // Approve Tutor Rate Request
-  const handleApproveTutorRequest = async (req: any) => {
-    if (req.requestedByUserId === user?.id || req.tutorProfile?.employee?.userId === user?.id) {
-      alert('Self-approval is forbidden: you cannot approve your own tutor rate request');
-      return;
-    }
-    if (!confirm(`Approve tutor hourly rate revision for ${req.tutorProfile?.employee?.firstName} ${req.tutorProfile?.employee?.lastName} to ${req.requestedHourlyRate} AED effective ${req.effectiveDate}?`)) {
-      return;
-    }
-
-    try {
-      await reviewTutorRateChangeAction(req.id, { status: 'APPROVED' });
-      alert('✅ Tutor rate change request approved.');
-      await loadPendingApprovals();
-    } catch (err: any) {
-      alert(err.message || 'Error approving tutor rate request');
-    }
-  };
-
   // Open Rejection Dialog
-  const handleOpenRejectDialog = (reqId: string, type: 'EMP' | 'TUTOR') => {
+  const handleOpenRejectDialog = (reqId: string) => {
     setRejectingRequestId(reqId);
-    setRejectType(type);
     setRejectionNote('');
     setIsRejectModalOpen(true);
   };
@@ -417,17 +389,10 @@ export default function EmployeesPage() {
 
     setSubmittingReview(true);
     try {
-      if (rejectType === 'EMP') {
-        await reviewCompensationRequestAction(rejectingRequestId, {
-          status: 'REJECTED',
-          reviewNote: rejectionNote.trim(),
-        });
-      } else {
-        await reviewTutorRateChangeAction(rejectingRequestId, {
-          status: 'REJECTED',
-          reviewNote: rejectionNote.trim(),
-        });
-      }
+      await reviewCompensationRequestAction(rejectingRequestId, {
+        status: 'REJECTED',
+        reviewNote: rejectionNote.trim(),
+      });
       alert('Request rejected with reason recorded.');
       setIsRejectModalOpen(false);
       await loadPendingApprovals();
@@ -1287,7 +1252,7 @@ export default function EmployeesPage() {
                 CEO Compensation Approvals
               </h2>
               <p className="text-xs text-slate-500 mt-1">
-                Review and approve/reject pending employee salary revisions and tutor rate change requests.
+                Review and approve/reject pending employee salary revisions.
               </p>
             </div>
           </div>
@@ -1359,7 +1324,7 @@ export default function EmployeesPage() {
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => handleOpenRejectDialog(req.id, 'EMP')}
+                              onClick={() => handleOpenRejectDialog(req.id)}
                             >
                               <XCircle className="w-3.5 h-3.5 mr-1 text-red-600" />
                               Reject
@@ -1382,95 +1347,6 @@ export default function EmployeesPage() {
               )}
             </div>
 
-            {/* Section: Tutor Rate Requests */}
-            <div>
-              <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wide mb-3 flex items-center gap-2">
-                <Building2 className="w-4 h-4 text-brand-600" />
-                Tutor Hourly Rate Revisions ({pendingTutorRequests.length})
-              </h3>
-
-              {pendingTutorRequests.length === 0 ? (
-                <p className="text-xs text-slate-400 italic p-3 bg-slate-50 rounded border">
-                  No pending tutor rate change requests.
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {pendingTutorRequests.map((req) => {
-                    const isSelf = req.requestedByUserId === user?.id || req.tutorProfile?.employee?.userId === user?.id;
-                    return (
-                      <div key={req.id} className="p-4 border rounded-lg bg-white shadow-sm space-y-2">
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <span className="font-bold text-slate-900">
-                              {req.tutorProfile?.employee?.firstName} {req.tutorProfile?.employee?.lastName}
-                            </span>
-                            <span className="text-xs text-slate-500 font-mono ml-2">
-                              ({req.tutorProfile?.employee?.businessId})
-                            </span>
-                          </div>
-                          <div className="text-xs font-mono text-slate-500">
-                            Effective: <span className="font-bold text-slate-800">{req.effectiveDate}</span>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs bg-slate-50 p-2.5 rounded">
-                          <div>
-                            <span className="text-slate-400 block">Current Rate</span>
-                            <span className="font-semibold text-slate-700">
-                              {req.currentHourlyRate ? `${req.currentHourlyRate} AED/hr` : 'None'}
-                            </span>
-                          </div>
-                          <div>
-                            <span className="text-slate-400 block">Requested Rate</span>
-                            <span className="font-bold text-emerald-700 text-sm">
-                              {req.requestedHourlyRate} AED/hr
-                            </span>
-                          </div>
-                          <div>
-                            <span className="text-slate-400 block">Requested By</span>
-                            <span className="text-slate-700">{req.requestedBy?.email}</span>
-                          </div>
-                        </div>
-
-                        <div className="text-xs text-slate-700">
-                          <strong>Reason: </strong> {req.reason}
-                        </div>
-
-                        <div className="flex items-center justify-between pt-2 border-t">
-                          {isSelf ? (
-                            <span className="text-xs text-amber-600 font-medium italic">
-                              Self-approval prohibited
-                            </span>
-                          ) : (
-                            <span className="text-xs text-slate-400">Awaiting your approval</span>
-                          )}
-
-                          <div className="flex items-center gap-2">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleOpenRejectDialog(req.id, 'TUTOR')}
-                            >
-                              <XCircle className="w-3.5 h-3.5 mr-1 text-red-600" />
-                              Reject
-                            </Button>
-                            <Button
-                              variant="primary"
-                              size="sm"
-                              disabled={isSelf}
-                              onClick={() => handleApproveTutorRequest(req)}
-                            >
-                              <CheckCircle className="w-3.5 h-3.5 mr-1" />
-                              Approve
-                            </Button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
           </div>
 
           <div className="flex justify-end pt-4 border-t mt-4">

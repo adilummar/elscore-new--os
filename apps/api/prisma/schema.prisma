@@ -1055,8 +1055,7 @@ model TutorProfile {
   employeeId        String  @unique @map("employee_id")
   sourceTutorLeadId String? @unique @map("source_tutor_lead_id")
 
-  /// OS-generated Tutor ID (TUT-0001), issued when staff click Ready for Assignment.
-  /// NULL for profiles created before Tutor Management (legacy approval / user creation).
+  /// OS-generated Tutor ID (TUT-0001), issued whenever a tutor profile is created.
   tutorCode        String?   @unique @map("tutor_code")
   /// Final verification = the Ready for Assignment click. New Tutors are counted by this date.
   verifiedAt       DateTime? @map("verified_at")
@@ -2479,6 +2478,8 @@ model TutorClassRecord {
   currency    String?
   rateGrade   String?  @map("rate_grade")
   rateSubject String?  @map("rate_subject")
+  /// The pay slab this class was priced from. NULL = no rate yet, or priced from the older TutorRate.
+  rateSlabId  String?  @map("rate_slab_id")
 
   submittedAt      DateTime? @map("submitted_at")
   verifiedAt       DateTime? @map("verified_at")
@@ -2493,11 +2494,13 @@ model TutorClassRecord {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   tutor              User                @relation("TutorClassRecords", fields: [tutorId], references: [id])
+  rateSlab           TutorSalarySlab?    @relation(fields: [rateSlabId], references: [id], onDelete: Restrict)
   studentAttendances StudentAttendance[]
   payableItems       TutorPayableItem[]
   paymentLines       TutorPaymentLine[]
 
   @@unique([sessionId, tutorId])
+  @@index([rateSlabId])
   @@map("tutor_class_records")
 }
 
@@ -2775,6 +2778,7 @@ model TutorSalarySlab {
   /// One rate per grade KG..Grade 12, inserted with the slab in one transaction.
   rates           TutorSalarySlabRate[]
   assignments     TutorSlabAssignment[]
+  classRecords    TutorClassRecord[]
   subjects        TutorSalarySlabSubject[]
   grades          TutorSalarySlabGrade[]
   tutorLeads      TutorLead[]

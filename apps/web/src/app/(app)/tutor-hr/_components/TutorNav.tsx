@@ -12,6 +12,7 @@ const SECTIONS = [
   { name: 'Pay Slabs', href: '/tutor-hr/pay-slabs', any: ['tutor_hr.pay_slab.read'] },
   { name: 'Tutors', href: '/tutor-hr/tutors', any: ['tutor_hr.tutors.read'] },
   { name: 'Coordination', href: '/tutor-hr/coordination', any: ['tutor_coordination.read'] },
+  { name: 'Classes without a rate', href: '/tutor-hr/class-rates', any: ['tutor_hr.tutor_salary.view'] },
   { name: 'Payables', href: '/tutor-hr/payables', any: ['tutor.payable.read'] },
 ];
 

@@ -152,6 +152,18 @@ describe('UserService.create protected role assignment', () => {
     expect(prisma.userRole.create).not.toHaveBeenCalled();
   });
 
+  it('gives a new Tutor user a Tutor ID automatically', async () => {
+    (argon2.hash as jest.Mock).mockResolvedValue('hashed_pwd');
+    prisma.role.findUnique.mockResolvedValue({ id: 'role-tutor', code: 'TUTOR', isProtected: false });
+    prisma.user.findUnique.mockResolvedValueOnce(null).mockResolvedValue({ id: 'u-1', userRoles: [] });
+    prisma.user.create.mockResolvedValue({ id: 'u-1', email: 'newuser@example.com' });
+    prisma.employee.create.mockResolvedValue({ id: 'e-1' });
+    const ids = (service as unknown as { idGenerator: { nextIdInTx: jest.Mock } }).idGenerator;
+    ids.nextIdInTx.mockImplementation((_tx: unknown, type: string) => Promise.resolve(`${type}-0001`));
+    await service.create({ ...createUserDto, roleId: 'role-tutor' }, 'actor-hr');
+    expect(prisma.tutorProfile.create).toHaveBeenCalledWith({ data: { employeeId: 'e-1', tutorCode: 'TUT-0001' } });
+  });
+
   it('rejects a non-CEO actor from assigning a protected role', async () => {
     (argon2.hash as jest.Mock).mockResolvedValue('hashed_pwd');
     prisma.role.findUnique.mockResolvedValue(protectedCeoRole);

@@ -13,6 +13,8 @@ import { HiringFollowUpService } from './hiring/hiring-follow-up.service';
 import { HiringEvaluationService } from './hiring/hiring-evaluation.service';
 import { HiringReportService } from './hiring/hiring-report.service';
 import { HiringScheduleService } from './hiring/hiring-schedule.service';
+import { ClassRateController } from './pay-slabs/class-rate.controller';
+import { ClassRateService } from './pay-slabs/class-rate.service';
 import { PaySlabController } from './pay-slabs/pay-slab.controller';
 import { PaySlabService } from './pay-slabs/pay-slab.service';
 import { TutorSalaryController } from './pay-slabs/tutor-salary.controller';
@@ -49,6 +51,7 @@ import { TUTOR_HR_BULLMQ, TutorHrQueueService } from './queue/tutor-hr-queue.ser
     TutorHrSettingsController,
     PaySlabController,
     TutorSalaryController,
+    ClassRateController,
   ],
   providers: [
     HiringCandidateService,
@@ -68,6 +71,7 @@ import { TUTOR_HR_BULLMQ, TutorHrQueueService } from './queue/tutor-hr-queue.ser
     TutorHrSettingsService,
     PaySlabService,
     TutorSlabAssignmentService,
+    ClassRateService,
     // Dedicated queue for the overdue demo-evaluation scan (not the shared housekeeping queue).
     { provide: TUTOR_HR_BULLMQ, useValue: { Queue, Worker } },
     TutorHrQueueService,

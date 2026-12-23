@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { TutorLeadStageCode } from '@prisma/client';
 import { AuditService } from '../../common/audit/audit.service';
+import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 import { experienceMonthsToYears } from './experience';
 
@@ -20,6 +21,7 @@ export class TutorHrReviewService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly idGenerator: IdGeneratorService,
   ) {}
 
   async findPending() {
@@ -82,6 +84,7 @@ export class TutorHrReviewService {
         profile = await tx.tutorProfile.create({
           data: {
             employeeId: dto.existingEmployeeId,
+            tutorCode: await this.idGenerator.nextIdInTx(tx, 'TUT'),
             sourceTutorLeadId: lead.id,
             teachingExperience: experienceMonthsToYears(lead.totalTeachingExperience),
           },

@@ -1,9 +1,12 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { Prisma, TutorClassRecordStatus, SessionCancellationReason } from '@prisma/client';
+import { formatInTimeZone } from 'date-fns-tz';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { BUSINESS_TIMEZONE } from '../../common/time/business-time';
+import { rateColumns, resolveTutorClassRate, studentGradeId } from '../../common/tutor-pay/tutor-class-rate';
 
 import { SubmitTutorClassRecordDto, CorrectAttendanceDto } from './dto/attendance.dto';
 
@@ -26,10 +29,21 @@ export class AttendanceService {
       // If we don't have it, we just proceed.
       const tutorProfile = await tx.tutorProfile.findFirst({
         where: { employee: { userId: tutor.id } },
-        include: { rates: { where: { isActive: true } } }
       });
 
-      const activeRate = tutorProfile?.rates?.[0];
+      // One grade for the class: the students' grade when they all share it. Mixed grades are left for HR.
+      const grades = new Set<string | null>();
+      for (const sa of dto.studentAttendances) grades.add(await studentGradeId(tx, { studentId: sa.studentId }));
+      const startsAt = new Date(dto.scheduledStart);
+      const rate = tutorProfile
+        ? await resolveTutorClassRate(tx, {
+            tutorProfileId: tutorProfile.id,
+            classDate: formatInTimeZone(startsAt, BUSINESS_TIMEZONE, 'yyyy-MM-dd'),
+            startsAt,
+            gradeId: grades.size === 1 ? [...grades][0] : null,
+          })
+        : null;
+      const priced = rate ? rateColumns(rate) : null;
 
       // 2. Check if a record already exists for this tutor & session
       const existing = await tx.tutorClassRecord.findUnique({
@@ -55,9 +69,10 @@ export class AttendanceService {
           actualStart: dto.actualStart ? new Date(dto.actualStart) : null,
           actualEnd: dto.actualEnd ? new Date(dto.actualEnd) : null,
           workedMinutes: dto.workedMinutes || null,
-          appliedRate: activeRate?.hourlyRate || null,
-          currency: activeRate?.currency || 'AED',
-          rateGrade: dto.rateGrade || null,
+          appliedRate: priced?.appliedRate ?? null,
+          currency: priced?.currency ?? null,
+          rateSlabId: priced?.rateSlabId ?? null,
+          rateGrade: priced?.rateGrade ?? (dto.rateGrade || null),
           rateSubject: dto.rateSubject || null,
           submittedAt: new Date(),
           

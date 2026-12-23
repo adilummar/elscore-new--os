@@ -310,7 +310,7 @@ describe('verification and the tutor pay record', () => {
     const record = w.db.rows('tutorClassRecord')[0];
     expect(record).toMatchObject({
       businessId: 'TCR-0000001', sessionId: w.session().id, tutorId: 'u-meera', status: 'VERIFIED', cancellation: 'NOT_CANCELLED', workedMinutes: 65, isPayrollReady: true, verifiedByUserId: 'mentor-1',
-      appliedRate: '50', currency: 'AED', rateSubject: 'English',
+      appliedRate: '50.00', currency: 'AED', rateSubject: 'English',
     });
     expect(record.scheduledStart.toISOString()).toBe(at(MON, '15:00').toISOString());
     expect(record.scheduledEnd.toISOString()).toBe(at(MON, '16:00').toISOString());
@@ -359,6 +359,20 @@ describe('verification and the tutor pay record', () => {
     await w.service.verify(w.session().id, {}, 'mentor-1', at(MON, '18:00'));
     expect(w.db.rows('tutorClassRecord')).toHaveLength(1);
     expect(w.session().tutorClassRecordId).toBe(existing.id);
+  });
+
+  it("pays the tutor's slab rate for the student's grade and keeps it when the slab changes later", async () => {
+    const w = world();
+    w.db.rows('student').find((s) => s.id === 'stu-A')!.gradeId = 'g-8';
+    w.db.seed('tutorSalarySlab', { id: 'slab-1', name: 'Slab 1', currency: 'INR' });
+    w.db.seed('tutorSalarySlabRate', { slabId: 'slab-1', gradeId: 'g-8', rate: '120.00' });
+    const assignment = w.db.seed('tutorSlabAssignment', { tutorProfileId: 'tp-meera', slabId: 'slab-1', fromMonth: day('2026-11-01'), toMonth: null, cancelledAt: null });
+    await w.submit();
+    await w.service.verify(w.session().id, {}, 'mentor-1', at(MON, '18:00'));
+    expect(w.db.rows('tutorClassRecord')[0]).toMatchObject({ appliedRate: '120.00', currency: 'INR', rateGrade: 'Grade 8', rateSlabId: 'slab-1' });
+    assignment.cancelledAt = new Date();
+    const earnings = await w.service.tutorEarnings('u-meera', MON, MON, at(MON, '19:00'));
+    expect(earnings.verified[0]).toMatchObject({ estimatedAmount: 130, currency: 'INR' }); // 65 minutes at 120
   });
 
   it('with no hourly rate set it still verifies, records no rate, and warns instead of inventing one', async () => {

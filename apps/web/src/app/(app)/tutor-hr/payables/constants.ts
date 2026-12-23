@@ -23,4 +23,8 @@ export const FINANCE_STAGE: Record<string, { label: string; variant: 'default' |
 };
 
 export const fmtMoney = (v: unknown, currency = 'AED') => `${currency} ${Number(v ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** Money per currency. INR and AED are never added together. */
+export const fmtTotals = (totals?: Array<{ currency: string; amount: string }>) => (totals?.length ? totals.map((t) => fmtMoney(t.amount, t.currency)).join(' + ') : '—');
+/** What to tell HR about classes a new run left out. */
+export const leftOutNote = (n?: number) => (n ? ` ${n} class${n === 1 ? ' has' : 'es have'} no rate and ${n === 1 ? 'was' : 'were'} left out. Fix ${n === 1 ? 'it' : 'them'} in Classes without a rate.` : '');
 export const fmtHours = (minutes: number) => `${(minutes / 60).toFixed(2)} h`;

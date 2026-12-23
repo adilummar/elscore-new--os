@@ -44,6 +44,9 @@ describe('TutorPayableService (HR Phase 3)', () => {
     scheduledStart: new Date('2026-10-15T10:00:00.000Z'),
     scheduledEnd: new Date('2026-10-15T11:00:00.000Z'),
     workedMinutes: 60,
+    appliedRate: new Prisma.Decimal('120.00'),
+    currency: 'AED',
+    rateSlabId: null,
     tutor: {
       id: 'user-tutor-1',
       email: 'tutor1@elscore.com',
@@ -71,6 +74,9 @@ describe('TutorPayableService (HR Phase 3)', () => {
     scheduledStart: new Date('2026-10-16T14:00:00.000Z'),
     scheduledEnd: new Date('2026-10-16T15:30:00.000Z'),
     workedMinutes: 90, // 1.5 hours
+    appliedRate: new Prisma.Decimal('120.00'),
+    currency: 'AED',
+    rateSlabId: null,
     tutor: {
       id: 'user-tutor-1',
       email: 'tutor1@elscore.com',
@@ -94,7 +100,7 @@ describe('TutorPayableService (HR Phase 3)', () => {
       tutorPayableRun: {
         findFirst: jest.fn(),
         findUnique: jest.fn(),
-        findMany: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
         create: jest.fn(),
         update: jest.fn(),
       },
@@ -195,10 +201,35 @@ describe('TutorPayableService (HR Phase 3)', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('rejects when no active tutor rate matches class date', async () => {
+    it('pays the rate saved on the class, not the tutor rate, and leaves out classes without one', async () => {
+      prisma.tutorPayableRun.findFirst.mockResolvedValue(null);
+      prisma.tutorClassRecord.findMany.mockResolvedValue([
+        { ...mockClassRecord1, appliedRate: new Prisma.Decimal('140.50'), currency: 'INR', rateSlabId: 'slab-1' },
+        { ...mockClassRecord2, appliedRate: null, currency: null },
+      ]);
+      prisma.tutorPayableRun.create.mockImplementation(({ data }: any) => ({ id: 'run', ...data }));
+      const result: any = await service.createDraftRun({ periodStart: '2026-10-01', periodEnd: '2026-10-31' }, 'hr-1');
+      expect(result.classesWithoutRate).toBe(1);
+      expect(result.items.create).toHaveLength(1);
+      expect(result.items.create[0]).toMatchObject({ classRecordId: 'class-rec-1', currency: 'INR', tutorRateId: null });
+      expect(result.items.create[0].amount.toString()).toBe('140.5');
+    });
+
+    it('carries in classes left out of an earlier finalized run', async () => {
+      prisma.tutorPayableRun.findFirst.mockResolvedValue(null);
+      prisma.tutorPayableRun.findMany.mockResolvedValue([{ periodStart: '2026-09-01', periodEnd: '2026-09-30' }]);
+      prisma.tutorClassRecord.findMany.mockResolvedValue([]);
+      await expect(service.createDraftRun({ periodStart: '2026-10-01', periodEnd: '2026-10-31' }, 'hr-1')).rejects.toThrow(BadRequestException);
+      const { OR } = prisma.tutorClassRecord.findMany.mock.calls[0][0].where;
+      expect(OR).toHaveLength(2);
+      expect(OR[1].scheduledStart.gte.toISOString()).toBe('2026-08-31T18:30:00.000Z');
+    });
+
+    it('rejects when no class has a rate', async () => {
       prisma.tutorPayableRun.findFirst.mockResolvedValue(null);
       const recordWithoutRates = {
         ...mockClassRecord1,
+        appliedRate: null,
         tutor: {
           id: 'user-tutor-1',
           employee: {
