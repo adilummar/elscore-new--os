@@ -78,8 +78,8 @@ export function listQuery(f: ListFilters, page = 1): string {
 /** The base of the workspace routes for a role. The tutor routes never name a tutor. */
 export const workspaceBase = (role: WorkspaceRole) => (role === 'TUTOR' ? '/tutor-portal/class-workspace' : '/mentoring/class-workspace');
 /** Where a recording plays: a signed-in route in this app that passes the user's own session on to the API. */
-export const audioUrl = (role: WorkspaceRole, attachmentId: string) => `/api/class-audio/${role === 'TUTOR' ? 'tutor' : 'mentoring'}/${encodeURIComponent(attachmentId)}`;
-export const voiceUploadUrl = (key: string) => `/api/class-voice/${encodeURIComponent(key)}`;
+export const audioUrl = (role: WorkspaceRole, attachmentId: string) => `/web-api/class-audio/${role === 'TUTOR' ? 'tutor' : 'mentoring'}/${encodeURIComponent(attachmentId)}`;
+export const voiceUploadUrl = (key: string) => `/web-api/class-voice/${encodeURIComponent(key)}`;
 
 export const SHARE_STATE = (s: ShareInfo | null): string => (!s ? 'Not prepared' : s.confirmedAt ? 'Shared, confirmed' : s.copiedAt ? 'Copied, not yet confirmed as shared' : 'Prepared, not copied');
 

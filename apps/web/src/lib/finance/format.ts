@@ -70,7 +70,7 @@ export function formatMonth(value: string): string {
 /** A link that is safe to open: an uploaded proof file (served through the app) or an http(s) address. */
 export function safeUrl(value: string | null | undefined): string | null {
   if (!value) return null;
-  if (/^\/finance\/documents\/[0-9a-f-]{36}$/i.test(value)) return `/api${value}`;
+  if (/^\/finance\/documents\/[0-9a-f-]{36}$/i.test(value)) return `/web-api${value}`;
   try {
     const u = new URL(value);
     return u.protocol === 'http:' || u.protocol === 'https:' ? u.toString() : null;

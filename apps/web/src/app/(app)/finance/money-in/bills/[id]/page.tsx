@@ -65,7 +65,7 @@ export default async function BillPage({ params }: { params: { id: string } }) {
               Bill date {formatDate(bill.createdAt)} · Created by {bill.creatorName}
             </p>
           </div>
-          <a href={`/api/finance/bills/${bill.id}/pdf`} className="inline-flex h-10 items-center rounded-md border border-slate-300 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">Download PDF</a>
+          <a href={`/web-api/finance/bills/${bill.id}/pdf`} className="inline-flex h-10 items-center rounded-md border border-slate-300 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">Download PDF</a>
           <BillActions bill={bill} can={{ submit: access.canSubmitPayment, edit: access.canEditBill, cancel: access.canCancelBill }} returned={returned} />
         </div>
       </div>

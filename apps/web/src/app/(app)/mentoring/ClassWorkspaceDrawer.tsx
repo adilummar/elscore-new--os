@@ -150,7 +150,7 @@ function VoicePanel({ role, classKey, w, busy, run }: { role: WorkspaceRole; cla
       const form = new FormData();
       form.set('file', file);
       const res = await fetch(voiceUploadUrl(classKey), { method: 'POST', body: form });
-      if (!res.ok) {
+      if (!res.ok || res.redirected) { // redirected: the session ended and this is the sign-in page
         let message = 'The recording could not be uploaded.';
         try { const j = await res.json(); if (j && typeof j.message === 'string') message = j.message; } catch { /* keep the plain message */ }
         throw new Error(message);

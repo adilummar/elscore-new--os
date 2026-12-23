@@ -25,7 +25,7 @@ export function ProofInput({ value, onChange }: { value: string; onChange: (valu
     try {
       const body = new FormData();
       body.append('file', file);
-      const res = await fetch('/api/finance/documents', { method: 'POST', body });
+      const res = await fetch('/web-api/finance/documents', { method: 'POST', body });
       const data = (await res.json().catch(() => null)) as { reference?: string; fileName?: string; message?: string | string[] } | null;
       if (!res.ok || !data?.reference) {
         const message = Array.isArray(data?.message) ? data?.message[0] : data?.message;
@@ -45,7 +45,7 @@ export function ProofInput({ value, onChange }: { value: string; onChange: (valu
     <div className="space-y-1.5">
       {uploaded ? (
         <div className="flex h-10 items-center justify-between gap-2 rounded-md border border-slate-300 bg-slate-50 px-3 text-sm">
-          <a href={`/api${value}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-w-0 items-center gap-1.5 font-medium text-brand-700 hover:underline">
+          <a href={`/web-api${value}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-w-0 items-center gap-1.5 font-medium text-brand-700 hover:underline">
             <Paperclip className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="truncate">{name ?? 'Attached file'}</span>
           </a>

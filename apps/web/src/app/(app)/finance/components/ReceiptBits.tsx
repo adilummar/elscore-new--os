@@ -22,7 +22,7 @@ export function ReceiptStatusChip({ status }: { status: ReceiptStatus }) {
 export function ReceiptDownloadLink({ id, label, compact = false }: { id: string; label: string; compact?: boolean }) {
   return (
     <a
-      href={`/api/finance/receipts/${id}/pdf`}
+      href={`/web-api/finance/receipts/${id}/pdf`}
       download
       aria-label={`Download ${label} as PDF`}
       className={cn(

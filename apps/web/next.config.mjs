@@ -22,6 +22,12 @@ const nextConfig = {
     API_URL: process.env.API_URL,
   },
 
+  // On the servers nginx sends every /api/ address to the backend, so the route handlers in src/app/api
+  // cannot be reached there under that name. The browser asks for them under /web-api/ instead.
+  async rewrites() {
+    return [{ source: '/web-api/:path*', destination: '/api/:path*' }];
+  },
+
   async headers() {
     // Only send Strict-Transport-Security when the environment is secure (production).
     // In plain-HTTP environments (e.g. staging where COOKIE_SECURE is explicitly 'false'),

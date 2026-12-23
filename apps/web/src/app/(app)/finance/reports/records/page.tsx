@@ -81,7 +81,7 @@ export default async function ReportRecordsPage({ searchParams }: { searchParams
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-semibold text-slate-900">{title}</h1>
           <a
-            href={`/api/finance/reports/export/records?${new URLSearchParams(apiParams).toString()}`}
+            href={`/web-api/finance/reports/export/records?${new URLSearchParams(apiParams).toString()}`}
             className="inline-flex h-10 items-center gap-1.5 rounded-md border border-slate-300 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
             <Download className="h-4 w-4" aria-hidden="true" />

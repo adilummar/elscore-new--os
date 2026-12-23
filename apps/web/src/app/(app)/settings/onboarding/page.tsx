@@ -882,7 +882,7 @@ export default function OnboardingPage() {
                       </TableCell>
                       <TableCell className="text-right space-x-2">
                         <a
-                          href={`/api/onboarding/${selectedCase.id}/documents/${doc.id}/download`}
+                          href={`/web-api/onboarding/${selectedCase.id}/documents/${doc.id}/download`}
                           target="_blank"
                           rel="noopener noreferrer"
                         >

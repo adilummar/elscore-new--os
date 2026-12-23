@@ -29,9 +29,9 @@ describe('the class workspace request helpers', () => {
   it('sends a tutor to the tutor routes and a Mentor to the Mentoring routes, and a recording to this app first', () => {
     expect(workspaceBase('TUTOR')).toBe('/tutor-portal/class-workspace');
     expect(workspaceBase('MENTOR')).toBe('/mentoring/class-workspace');
-    expect(audioUrl('TUTOR', 'abc-123')).toBe('/api/class-audio/tutor/abc-123');
-    expect(audioUrl('MENTOR', 'a b')).toBe('/api/class-audio/mentoring/a%20b');
-    expect(voiceUploadUrl(KEY)).toBe(`/api/class-voice/${encodeURIComponent(KEY)}`);
+    expect(audioUrl('TUTOR', 'abc-123')).toBe('/web-api/class-audio/tutor/abc-123');
+    expect(audioUrl('MENTOR', 'a b')).toBe('/web-api/class-audio/mentoring/a%20b');
+    expect(voiceUploadUrl(KEY)).toBe(`/web-api/class-voice/${encodeURIComponent(KEY)}`);
   });
 
   it('builds the list query from the filters, leaving empty ones out and encoding the rest', () => {
