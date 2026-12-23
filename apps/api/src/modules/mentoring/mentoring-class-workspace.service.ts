@@ -198,6 +198,9 @@ export class MentoringClassWorkspaceService {
     // What the tutor still has to do before their pay is recorded. It never stops the Mentor verifying.
     const blockers = view.tutorPay === 'RECORDED' || view.tutorPay === 'NONE' ? [] : tutorStepsMissing({ tutorSubmitted: !!session.tutorSubmittedAt, voiceUploaded: !!current, voiceShared: !!current?.sharedAt, activitiesCreated: counted.created, activitiesShared: counted.shared, exceptionApproved: session.exceptionStatus === 'APPROVED' });
     const scopeOk = role === 'MENTOR' && !!scope;
+    // The Mentor's own first three stages. All three are needed to verify a class that took place; one that did not is closed with a reason.
+    const missingStages = role === 'MENTOR' ? await this.classes.verifyStagesMissing(db, session) : [];
+    const canClose = scopeOk && TUTOR_CAN_UPDATE.includes(view.status) && now.getTime() >= start.getTime();
     return {
       class: role === 'TUTOR' ? { ...view, sla: null } : view,
       student: { name: view.studentName, studentId: f.studentId },
@@ -226,7 +229,7 @@ export class MentoringClassWorkspaceService {
         canEdit: view.status !== 'NOT_CONDUCTED' && view.status !== 'CANCELLED' && view.tutorPay !== 'RECORDED',
       },
       review: {
-        blockers, tutorPay: view.tutorPay, canVerify: scopeOk && TUTOR_CAN_UPDATE.includes(view.status) && now.getTime() >= start.getTime(), mentorRemarks: session.mentorRemarks,
+        blockers, tutorPay: view.tutorPay, canVerify: canClose && missingStages.length === 0, canMarkNotHeld: canClose, stagesMissing: missingStages, mentorRemarks: session.mentorRemarks,
         exception: { status: session.exceptionStatus ?? null, reason: session.exceptionReason, requestedBy: nm(session.exceptionRequestedByUserId), requestedAt: session.exceptionRequestedAt?.toISOString() ?? null, decidedBy: nm(session.exceptionDecidedByUserId), decidedAt: session.exceptionDecidedAt?.toISOString() ?? null, decisionNote: session.exceptionDecisionNote },
         cancelled: session.cancelledAt ? { at: session.cancelledAt.toISOString(), by: nm(session.cancelledByUserId), reason: session.cancelReason } : null,
         followUps,
@@ -284,7 +287,7 @@ export class MentoringClassWorkspaceService {
     const view = await this.workspaceView(this.db, session, now, 'MENTOR', scope);
     const activation = await this.db.mentoringActivation.findUnique({ where: { id: o.activationId } });
     const mine = activation?.currentMentorUserId === scope.userId && scope.perms.has('mentoring.stage.work');
-    return { ...view, canWork: mine, canDecideException: scope.perms.has('mentoring.exception.authorize'), review: { ...view.review, canVerify: view.review.canVerify && mine } };
+    return { ...view, canWork: mine, canDecideException: scope.perms.has('mentoring.exception.authorize'), review: { ...view.review, canVerify: view.review.canVerify && mine, canMarkNotHeld: view.review.canMarkNotHeld && mine } };
   }
 
   // ─── Before class: messages and the Meet link ──────────────────────────────────────────────────────────────────

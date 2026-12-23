@@ -11,6 +11,7 @@ import {
   ChecklistItem, ClassStatus, DisplayState, Occurrence, ReminderState, STATE_LABELS, TUTOR_CAN_UPDATE, CAN_REMIND, MENTOR_CAN_REVIEW, checkMentorNotes, checkTutorUpdate, checklistOf, displayState,
   occurrencesBetween, parseClassKey, payableAmount, verificationWarnings, MAX_CLASS_MINUTES, CAN_RESCHEDULE,
  OverrideRow, RuleRow } from './class-session';
+import { stageList, stagesMissing } from './class-stage';
 import { CLASS_CONDUCT_LABELS, ClassConduct, DOCUMENTATION_LABELS, DocumentationStatus, checkReason, classConduct, countActivities, documentationStatus, tutorStepsMissing, verificationBlockers } from './class-workspace';
 import { MentoringAccessService, MentoringScope } from './mentoring-access.service';
 import { MentoringAllocationService } from './mentoring-allocation.service';
@@ -411,6 +412,7 @@ export class MentoringClassService {
     const rate = await this.classRate(this.db, row, (await this.sla.workingNow(this.db, now)).timeZone);
     return {
       ...view,
+      stagesMissing: await this.verifyStagesMissing(this.db, row),
       warnings: view.status === 'AWAITING_MENTOR_VERIFICATION' ? verificationWarnings(row, rate.found) : [],
       history: events.map((e) => ({ kind: e.kind, at: e.createdAt.toISOString(), actorUserId: e.actorUserId, reason: e.reason, from: e.fromStatus, to: e.toStatus })),
       adjustments: adjustments.map((a) => ({ at: a.createdAt.toISOString(), previousMinutes: a.previousMinutes, newMinutes: a.newMinutes, deltaMinutes: a.deltaMinutes, reason: a.reason, appliedToRecord: a.appliedToRecord })),
@@ -746,7 +748,8 @@ export class MentoringClassService {
 
   /**
    * The Mentor verifies the class. The Mentor decides whether it took place and how many minutes it took, and only that makes the class
-   * consumed: it does not wait for the tutor. If the tutor reported, their time is the default and a different answer needs a reason.
+   * consumed: it does not wait for the tutor. It does wait for the Mentor's own first three stages (see stagesMissing), unless the class
+   * did not take place. If the tutor reported, their time is the default and a different answer needs a reason.
    * The tutor's pay record is separate: it is made only once the tutor has also completed their own steps (see settleTutorPay), and
    * nothing is paid here. Verifying twice makes nothing twice.
    */
@@ -780,6 +783,9 @@ export class MentoringClassService {
         return { sessionId, status: 'NOT_CONDUCTED' as const, classRecordId: null, warnings: [] as string[], alreadyVerified: false, tutorPay: { recorded: false, missing: [] as string[] } };
       }
 
+      const stages = await this.verifyStagesMissing(tx, session);
+      if (stages.length) throw new ConflictException(`Finish ${stageList(stages)} before you verify this class.`);
+
       const tutorMinutes = reported && session.conducted === true ? session.actualMinutes : null;
       let minutes: number;
       if (input.verifiedMinutes !== undefined && input.verifiedMinutes !== null) {
@@ -804,6 +810,17 @@ export class MentoringClassService {
       const rate = await this.classRate(tx, session, working.timeZone);
       return { sessionId, status: 'VERIFIED' as const, classRecordId: pay.classRecordId, warnings: verificationWarnings(session, rate.found), alreadyVerified: false, tutorPay: { recorded: pay.recorded, missing: pay.missing } };
     });
+  }
+
+  /** The Mentor's own stages still to finish before this class can be verified as conducted. */
+  async verifyStagesMissing(db: PrismaTxClient, session: SessionRow): Promise<string[]> {
+    const rows = await db.mentoringClassStageSubmission.findMany({ where: { sessionId: session.id } });
+    let timed = session.mentorActualStartMinute != null && session.mentorActualEndMinute != null;
+    if (!timed) {
+      const last = await db.mentoringClassSessionEvent.findFirst({ where: { sessionId: session.id, kind: { in: ['MENTOR_SCHEDULED_TIME_CONFIRMED', 'MENTOR_ACTUAL_TIME_SET', 'MENTOR_ACTUAL_TIME_CLEARED'] } }, orderBy: { createdAt: 'desc' } });
+      timed = last?.kind === 'MENTOR_SCHEDULED_TIME_CONFIRMED';
+    }
+    return stagesMissing({ BEFORE: rows.some((r) => r.stage === 'BEFORE'), AFTER: rows.some((r) => r.stage === 'AFTER') }, timed);
   }
 
   /** What the tutor still has to do for this class before their pay is recorded. */

@@ -67,6 +67,8 @@ export interface ClassItem {
   /** What still stops this class being verified, as the server counts it. */
   /** What the tutor still has to do before their pay for this class is recorded. It never stops the Mentor verifying. */
   blockers?: string[];
+  /** The Mentor's own stages still to finish before the class can be verified. Sent with one class in full. */
+  stagesMissing?: string[];
   /** The tutor's pay for this class. */
   tutorPay?: 'RECORDED' | 'WAITING_FOR_TUTOR' | 'WAITING_FOR_MENTOR' | 'NONE';
   warnings?: string[];

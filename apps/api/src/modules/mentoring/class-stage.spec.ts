@@ -73,7 +73,7 @@ describe('where the class is in its workflow', () => {
   });
   it('completes a stored stage only when it was submitted, and unlocks the next one', () => {
     expect(states({ BEFORE: true }, facts())).toEqual(['BEFORE:COMPLETE', 'AFTER:CURRENT', 'TIMING:PENDING:locked', 'VERIFICATION:PENDING:locked']);
-    expect(states({ BEFORE: true, AFTER: true }, facts())).toEqual(['BEFORE:COMPLETE', 'AFTER:COMPLETE', 'TIMING:CURRENT', 'VERIFICATION:PENDING']);
+    expect(states({ BEFORE: true, AFTER: true }, facts())).toEqual(['BEFORE:COMPLETE', 'AFTER:COMPLETE', 'TIMING:CURRENT', 'VERIFICATION:PENDING:locked']);
   });
   it('completes Actual Time when an actual time is recorded, and Verification when the Mentor verified', () => {
     expect(states({ BEFORE: true, AFTER: true }, facts({ actualRecorded: true }))).toEqual(['BEFORE:COMPLETE', 'AFTER:COMPLETE', 'TIMING:COMPLETE', 'VERIFICATION:CURRENT']);

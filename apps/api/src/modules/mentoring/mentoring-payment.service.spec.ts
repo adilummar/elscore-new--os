@@ -13,6 +13,7 @@ import { MentoringReminderService } from './mentoring-reminder.service';
 import { MentoringSlaService } from './mentoring-sla.service';
 import { MentoringTutorService } from './mentoring-tutor.service';
 import { FakeDb } from './testing/mentoring-fake-db';
+import { verifyWithStagesDone } from './testing/finish-stages';
 
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
 const at = (date: string, time = '12:00') => new Date(`${date}T${time}:00+04:00`);
@@ -50,6 +51,7 @@ function world(opts: { enabled?: boolean; verified?: number; paid?: number } = {
   const sla = new MentoringSlaService(db as any, access);
   const reminders = new MentoringReminderService(db as any);
   const classes = new MentoringClassService(db as any, access, history, sla, reminders, { nextIdInTx: jest.fn() } as any, new MentoringTutorService(db as any, history));
+  verifyWithStagesDone(classes, db);
   const payments = new MentoringPaymentService(db as any, access, classes, sla);
   const jobs = new MentoringReminderJobsService(db as any, classes, reminders, sla, payments);
   const upcoming = async (id: string, from: string, to: string, now = at(MON)) => (await classes.classesOf([`act-${id}`], from, to, now)).filter((c) => c.status === 'SCHEDULED').map((c) => c.date);

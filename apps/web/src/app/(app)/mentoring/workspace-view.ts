@@ -52,7 +52,7 @@ export interface WorkspaceData {
     activityCounts?: { created: number; shared: number }; activityOptions?: ActivityOptions; versions?: VersionInfo[];
   };
   review: {
-    blockers: string[]; tutorPay?: 'RECORDED' | 'WAITING_FOR_TUTOR' | 'WAITING_FOR_MENTOR' | 'NONE'; canVerify: boolean; mentorRemarks: string | null; exception: ExceptionInfo; followUps?: FollowUpInfo[];
+    blockers: string[]; tutorPay?: 'RECORDED' | 'WAITING_FOR_TUTOR' | 'WAITING_FOR_MENTOR' | 'NONE'; canVerify: boolean; canMarkNotHeld?: boolean; stagesMissing?: string[]; mentorRemarks: string | null; exception: ExceptionInfo; followUps?: FollowUpInfo[];
     cancelled: { at: string; by: string | null; reason: string | null } | null; consumption: 'CONSUMED' | 'NOT_CONSUMED';
     minutes: { scheduled: number; reported: number | null; verified: number | null; consumed: number };
   };

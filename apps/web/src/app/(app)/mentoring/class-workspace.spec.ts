@@ -441,6 +441,7 @@ describe('legacy classes in the review screen', () => {
     expect(panel).toContain('data-testid="tutor-steps-missing"');
     expect(panel).toContain('These do not stop you verifying.');
     expect(panel).toContain('<VerifyForm c={c}');
+    expect(panel).toContain('<VerifyLocked'); // the Mentor's own first three stages do
     const form = read('VerifyForm.tsx');
     expect(form).not.toContain('blockers ?? []).length > 0)}'); // the tutor's steps never disable the Verify button
     expect(form).toContain('Did the class take place?');

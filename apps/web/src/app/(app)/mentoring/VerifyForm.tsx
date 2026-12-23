@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from 'react';
+import { Lock } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import type { ClassItem } from './class-view';
@@ -12,8 +13,37 @@ export const VERIFIABLE = ['SCHEDULED', 'RESCHEDULED', 'RETURNED_FOR_CORRECTION'
 export interface VerifyInput { conducted: boolean; verifiedMinutes: number | null; reason: string }
 export const payloadOfVerify = (v: VerifyInput) => ({ conducted: v.conducted, ...(v.conducted && v.verifiedMinutes !== null ? { verifiedMinutes: v.verifiedMinutes } : {}), ...(v.reason.trim() ? { reason: v.reason.trim() } : {}) });
 
+export const stageList = (labels: readonly string[]) => (labels.length < 2 ? labels.join('') : `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`);
+
+/** Shown in place of the verify form until the first three stages are done. `href` is the class page, for screens without the steps. */
+export function VerifyLocked({ missing, href }: { missing: string[]; href?: string }) {
+  return (
+    <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="verify-locked">
+      <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+      <p>Finish {stageList(missing)} first. Then you can verify this class.{href && <> <a className="font-medium underline" href={href}>Open the class steps</a></>}</p>
+    </div>
+  );
+}
+
+/** Closes a class that did not take place. It does not wait for the stages: what they ask for never happened. */
+export function NotHeldForm({ c, busy = false, onVerify }: { c: Pick<ClassItem, 'update'>; busy?: boolean; onVerify: (v: VerifyInput) => void }) {
+  const [reason, setReason] = React.useState('');
+  const needsReason = c.update?.conducted !== false;
+  return (
+    <details className="rounded-md border border-slate-200 bg-white p-3 text-sm" data-testid="not-held-form">
+      <summary className="cursor-pointer font-medium text-slate-800">The class did not take place</summary>
+      <div className="mt-2 space-y-2">
+        <p className="text-slate-600">This closes the class. No minutes are counted and the other steps are not needed.</p>
+        <label className="block"><span className="mb-1 block font-medium text-slate-700">Why did it not take place? {needsReason && <span className="text-red-600">required</span>}</span><textarea className={AREA} rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+        <Button type="button" size="sm" variant="outline" isLoading={busy} disabled={busy || (needsReason && !reason.trim())} onClick={() => onVerify({ conducted: false, verifiedMinutes: null, reason })}>Confirm class not conducted</Button>
+      </div>
+    </details>
+  );
+}
+
 /**
- * The Mentor's decision on a class: whether it took place and for how many minutes. It does not wait for the tutor. When the tutor
+ * The Mentor's decision on a class: whether it took place and for how many minutes. It does not wait for the tutor,
+ * only for the Mentor's own first three stages (VerifyLocked is shown until then). When the tutor
  * reported, their answer is the default, and a different answer needs a reason, as it does when the Mentor says a class did not take place.
  */
 export function VerifyForm({ c, busy = false, onVerify }: { c: Pick<ClassItem, 'update' | 'scheduledMinutes' | 'blockers'>; busy?: boolean; onVerify: (v: VerifyInput) => void }) {

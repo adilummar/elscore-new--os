@@ -194,7 +194,7 @@ interface Detail {
 }
 
 /**
- * The right-side drawer. The assigned Mentor opens a class to verify it, so for them Verify and manage comes first and is
+ * The right-side drawer. The assigned Mentor opens a class to work through its steps and verify it, so for them Verify and manage comes first and is
  * open on arrival; Details is the second tab. Everyone else reads the class, so Details comes first for them.
  */
 export function ClassDrawer({ record, canVerify, onClose, onChanged }: { record: ClassRecord; canVerify: boolean; onClose: () => void; onChanged: () => void }) {

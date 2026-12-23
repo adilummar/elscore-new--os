@@ -10,7 +10,8 @@ import {
 } from '../../class-view';
 import { ClassWorkspaceDrawer } from '../../ClassWorkspaceDrawer';
 import { mentoringApi } from '../../mentoring-client';
-import { VERIFIABLE, VerifyForm, VerifyInput, payloadOfVerify } from '../../VerifyForm';
+import { classHref } from '../../classes-view';
+import { NotHeldForm, VERIFIABLE, VerifyForm, VerifyInput, VerifyLocked, payloadOfVerify } from '../../VerifyForm';
 import { TUTOR_PAY_TEXT } from '../../workspace-view';
 import { addDays, dayLabel, longDayLabel } from '../../timetable-view';
 import { fmtDateTime } from '@/lib/time';
@@ -171,7 +172,9 @@ export function ClassReview({ c, canWork, busy = false, error = null, onClose, o
           )}
         </div>
       )}
-      {canWork && VERIFIABLE.includes(c.status) && <div className="mt-3"><VerifyForm c={c} busy={busy} onVerify={onVerify} /></div>}
+      {canWork && VERIFIABLE.includes(c.status) && <div className="mt-3 space-y-2">{(c.stagesMissing ?? []).length > 0
+        ? <><VerifyLocked missing={c.stagesMissing ?? []} href={classHref(c.key)} /><NotHeldForm c={c} busy={busy} onVerify={onVerify} /></>
+        : <VerifyForm c={c} busy={busy} onVerify={onVerify} />}</div>}
       {error && <p role="alert" className="mt-2 text-xs font-medium text-red-600">{error}</p>}
       {(c.history ?? []).length > 0 && (
         <details className="mt-3 text-xs text-slate-600"><summary className="cursor-pointer font-medium">History</summary>

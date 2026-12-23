@@ -13,7 +13,8 @@ import {
   exceptionKind, fileSizeText, payloadOfActivity, verifyHint, voiceUploadUrl, workspaceBase,
 } from './workspace-view';
 import { FollowUps, StatusStrip, VersionHistory } from './ClassWorkspaceExtras';
-import { VerifyForm, payloadOfVerify } from './VerifyForm';
+import { classHref } from './classes-view';
+import { NotHeldForm, VerifyForm, VerifyInput, VerifyLocked, payloadOfVerify } from './VerifyForm';
 import { MeetLinkDisplay } from './ClassSections';
 import { ClassStepper } from './ClassStepper';
 import { AfterPanel, BeforePanel, RescheduleDialog, TimingPanel, VerificationPanel } from './ClassStagePanels';
@@ -192,7 +193,7 @@ function VoicePanel({ role, classKey, w, busy, run }: { role: WorkspaceRole; cla
 }
 
 // ─── The Mentor review ───────────────────────────────────────────────────────────────────────────────────────────
-export function ReviewPanel({ w, classKey, busy, run, canWork, onClosed, hideVerify = false }: { w: WorkspaceData; classKey: string; busy: boolean; canWork: boolean; run: (label: string, fn: () => Promise<unknown>, done: string) => void; onClosed: () => void; /** The Mentor class page shows the verify form at the top instead. */ hideVerify?: boolean }) {
+export function ReviewPanel({ w, classKey, busy, run, canWork, onClosed, stepsHref }: { w: WorkspaceData; classKey: string; busy: boolean; canWork: boolean; run: (label: string, fn: () => Promise<unknown>, done: string) => void; onClosed: () => void; /** The class page, for layouts that do not show the steps themselves. */ stepsHref?: string }) {
   const r = w.review;
   const [reason, setReason] = React.useState('');
   const [cancelReason, setCancelReason] = React.useState('');
@@ -201,6 +202,8 @@ export function ReviewPanel({ w, classKey, busy, run, canWork, onClosed, hideVer
   const xs = exceptionKind(x);
   const sessionId = w.class.sessionId;
   const paid = r.tutorPay === 'RECORDED';
+  const missing = r.stagesMissing ?? [];
+  const verify = (v: VerifyInput) => run('verify', () => mentoringApi(`/mentoring/classes/${sessionId}/verify`, 'POST', payloadOfVerify(v)), v.conducted ? 'The class is verified.' : 'The class is closed as not conducted.');
   return (
     <div className="space-y-3" data-testid="review-panel">
       <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
@@ -213,9 +216,10 @@ export function ReviewPanel({ w, classKey, busy, run, canWork, onClosed, hideVer
       <FollowUps role="MENTOR" classKey={classKey} items={r.followUps ?? []} busy={busy} canWork={canWork} run={run} />
       {r.cancelled && <p className="rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-800">Cancelled by {r.cancelled.by ?? 'a user'} on {when(r.cancelled.at)}. Reason: {r.cancelled.reason}</p>}
 
-      {!hideVerify && canWork && r.canVerify && sessionId && (
-        <VerifyForm c={{ ...w.class, blockers: r.blockers }} busy={busy} onVerify={(v) => run('verify', () => mentoringApi(`/mentoring/classes/${sessionId}/verify`, 'POST', payloadOfVerify(v)), 'The class is verified.')} />
+      {canWork && r.canVerify && sessionId && (
+        <VerifyForm c={{ ...w.class, blockers: r.blockers }} busy={busy} onVerify={verify} />
       )}
+      {canWork && r.canMarkNotHeld && !r.canVerify && missing.length > 0 && sessionId && <><VerifyLocked missing={missing} href={stepsHref} /><NotHeldForm c={w.class} busy={busy} onVerify={verify} /></>}
 
       {xs !== 'NONE' && (
         <p className="rounded-md border border-slate-200 px-3 py-2 text-sm" data-testid="exception-state">
@@ -316,8 +320,6 @@ export function ClassWorkspaceDrawer({ role, classKey, onClose, onChanged, layou
   const closedAfter = w ? !w.after.canEdit : false;
   const cancelled = w?.class.status === 'CANCELLED';
   const panelProps = { classKey, busy, canWork, run, go };
-  /** On the Mentor class page the verify form leads, above the steps, so a class can be verified as soon as it is opened. */
-  const quickVerify = !!w && sections && mentor && canWork && w.review.canVerify && !!w.class.sessionId && !cancelled;
   /** What was prepared, uploaded and shared after the class, shown for the Mentor to read next to the After Class checklist. */
   const afterEvidence = w && !cancelled ? (
     <>
@@ -344,12 +346,6 @@ export function ClassWorkspaceDrawer({ role, classKey, onClose, onChanged, layou
           <Button type="button" size="sm" variant="ghost" onClick={onClose}>Close</Button>
         </div>
       </div>}
-      {quickVerify && w && (
-        <section aria-label="Verify this class" className="mb-5 space-y-2 rounded-lg border border-brand-200 p-3" data-testid="quick-verify">
-          <h3 className="text-sm font-semibold text-slate-900">Verify this class</h3>
-          <VerifyForm c={{ ...w.class, blockers: w.review.blockers }} busy={busy} onVerify={(v) => run('verify', () => mentoringApi(`/mentoring/classes/${w.class.sessionId}/verify`, 'POST', payloadOfVerify(v)), 'The class is verified.')} />
-        </section>
-      )}
       {sections
         ? (w && step ? <div className="mb-5"><ClassStepper steps={stepViews(w, step)} selected={step} onSelect={go} /></div> : null)
         : (
@@ -401,14 +397,17 @@ export function ClassWorkspaceDrawer({ role, classKey, onClose, onChanged, layou
           {step === 'before' && <BeforePanel w={w} {...panelProps} onReschedule={() => setRescheduling(true)} evidence={cancelled ? null : <MessageBlock role={role} classKey={classKey} m={w.before.message} busy={busy} canAct={canWork && !closedAfter} run={run} />} />}
           {step === 'after' && <AfterPanel w={w} {...panelProps} evidence={afterEvidence} />}
           {step === 'timing' && <TimingPanel w={w} {...panelProps} />}
-          {step === 'verification' && <VerificationPanel w={w} busy={busy} canWork={canWork} run={run}><ReviewPanel w={w} classKey={classKey} busy={busy} run={run} canWork={canWork} onClosed={onClose} hideVerify={quickVerify} /></VerificationPanel>}
+          {step === 'verification' && <VerificationPanel w={w} busy={busy} canWork={canWork} run={run}><ReviewPanel w={w} classKey={classKey} busy={busy} run={run} canWork={canWork} onClosed={onClose} /></VerificationPanel>}
+          {step !== 'verification' && canWork && !cancelled && w.review.canMarkNotHeld && !w.review.canVerify && w.class.sessionId && (
+            <NotHeldForm c={w.class} busy={busy} onVerify={(v) => run('verify', () => mentoringApi(`/mentoring/classes/${w.class.sessionId}/verify`, 'POST', payloadOfVerify(v)), 'The class is closed as not conducted.')} />
+          )}
         </div>
       )}
       {w && sections && mentor && <RescheduleDialog w={w} classKey={classKey} open={rescheduling} onClose={() => setRescheduling(false)} onDone={() => { setRescheduling(false); setNotice('The class is rescheduled. The tutor was told.'); void load(); onChanged?.(); }} />}
 
       {w && !sections && show('review') && mentor && (
         <div role="tabpanel" id="ws-panel-review" aria-labelledby={sections ? 'ws-tab-verification' : 'ws-tab-review'} className="space-y-3">
-          <ReviewPanel w={w} classKey={classKey} busy={busy} run={run} canWork={canWork} onClosed={onClose} />
+          <ReviewPanel w={w} classKey={classKey} busy={busy} run={run} canWork={canWork} onClosed={onClose} stepsHref={classHref(classKey)} />
         </div>
       )}
     </section>

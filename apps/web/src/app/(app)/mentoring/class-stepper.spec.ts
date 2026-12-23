@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import { ClassStepper } from './ClassStepper';
 import { AfterPanel, BeforePanel, TimingPanel, VerificationPanel } from './ClassStagePanels';
+import { ReviewPanel } from './ClassWorkspaceDrawer';
 import {
   actualDraftOf, actualNoPayload, actualPayload, actualProblems, actualYesPayload, afterDraftOf, afterPayload, afterProblems, beforeProblems, emptyAfter, evidenceLines, minutesOfInput, nextStep, openingStep, rescheduleDraftOf, rescheduleProblems, stepViews, submissionNote, timeLines, toggleCode, tutorUpdateFull,
 } from './class-stepper-view';
@@ -298,5 +299,23 @@ describe('the activity options list in Settings', () => {
     expect(labelProblem('   ', rows, null)).toBe('Write the name of the activity.');
     expect(labelProblem('x'.repeat(61), rows, null)).toBe('The name must be 60 characters or fewer.');
     expect(labelProblem('Role play', rows, null)).toBeNull();
+  });
+});
+
+describe('verifying only in the last step', () => {
+  const run = (review: any) => {
+    const ww = w({ top: { review: { ...w().review, exception: { status: null }, consumption: 'NOT_CONSUMED', ...review } } });
+    return html(React.createElement(ReviewPanel, { ...props(ww), onClosed: noop }));
+  };
+  it('shows what is left instead of the verify form until the first three steps are done', () => {
+    const out = run({ canVerify: false, canMarkNotHeld: true, stagesMissing: ['Before Class', 'After Class', 'Actual Time'] });
+    expect(out).toContain('Finish Before Class, After Class and Actual Time first.');
+    expect(out).toContain('The class did not take place');
+    expect(out).not.toContain('Verify class');
+  });
+  it('shows the verify form once they are done', () => {
+    const out = run({ canVerify: true, canMarkNotHeld: true, stagesMissing: [] });
+    expect(out).toContain('Verify class');
+    expect(out).not.toContain('verify-locked');
   });
 });

@@ -15,6 +15,7 @@ import { MentoringSlaService } from './mentoring-sla.service';
 import { MentoringTutorService } from './mentoring-tutor.service';
 import { makeVerifyLenient } from './testing/class-workspace-fixture';
 import { FakeDb } from './testing/mentoring-fake-db';
+import { verifyWithStagesDone } from './testing/finish-stages';
 
 // Clock times are UAE local time (the business timezone, UTC+4).
 const at = (date: string, time: string) => new Date(`${date}T${time}:00+04:00`);
@@ -65,6 +66,7 @@ function world(extraStudents = 0) {
   let n = 0;
   const ids = { nextIdInTx: jest.fn(() => Promise.resolve(`TCR-${String(++n).padStart(7, '0')}`)) };
   const classes = new MentoringClassService(db as any, access, history, sla, reminders, ids as any, new MentoringTutorService(db as any, history));
+  verifyWithStagesDone(classes, db);
   makeVerifyLenient(classes, db);
   const exams = new MentoringExamService(db as any, access, history, reminders, sla);
   const complaints = new MentoringComplaintService(db as any, access, history, sla);

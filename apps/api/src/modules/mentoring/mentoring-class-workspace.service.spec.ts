@@ -27,6 +27,7 @@ import { MentoringStorageService } from './mentoring-storage.service';
 import { MentoringTimetableService } from './mentoring-timetable.service';
 import { MentoringTutorService } from './mentoring-tutor.service';
 import { FakeDb } from './testing/mentoring-fake-db';
+import { finishStages, verifyWithStagesDone } from './testing/finish-stages';
 
 // Clock times are UAE local time (the business timezone, UTC+4).
 const at = (date: string, time: string) => new Date(`${date}T${time}:00+04:00`);
@@ -92,6 +93,7 @@ function world() {
   const reminders = new MentoringReminderService(db as any);
   let n = 0;
   const classes = new MentoringClassService(db as any, access, history, sla, reminders, { nextIdInTx: jest.fn(() => Promise.resolve(`TCR-${String(++n).padStart(7, '0')}`)) } as any, new MentoringTutorService(db as any, history));
+  verifyWithStagesDone(classes, db);
   const storage = new MentoringStorageService();
   const ws = new MentoringClassWorkspaceService(db as any, access, classes, history, sla, storage);
   const scope = (u: string) => access.scopeFor(u);
@@ -125,6 +127,7 @@ describe('who can reach a class workspace', () => {
     await w.submit();
     const tutor = await w.ws.tutorWorkspace('u-meera', KEY, AFTER);
     expect(tutor.class.sla).toBeNull();
+    finishStages(w.db, w.session().id);
     const mentor = await w.ws.mentorWorkspace(await w.scope('mentor-1'), KEY, AFTER);
     expect(mentor.review.blockers.length).toBe(2); // the tutor's steps still missing: the voice and the activities
     expect(mentor.review.canVerify).toBe(true); // they decide the tutor's pay, never whether the Mentor can verify
@@ -426,6 +429,7 @@ describe('strict verification', () => {
     expect(await missing()).toBe('At least 3 post-class activities are needed. 2 created.');
     await w.ws.addActivity('u-meera', KEY, activity(3), AFTER);
     expect(await missing()).toBe('Sharing at least 3 activities in the group has not been confirmed. 0 confirmed.');
+    finishStages(w.db, w.session().id);
     expect((await w.ws.mentorWorkspace(await w.scope('mentor-1'), KEY, AFTER)).review.canVerify).toBe(true);
     await expect(verify(w)).resolves.toMatchObject({ status: 'VERIFIED', tutorPay: { recorded: false, missing: ['Sharing at least 3 activities in the group has not been confirmed. 0 confirmed.'] } });
     expect(w.db.rows('tutorClassRecord')).toHaveLength(0);
@@ -435,6 +439,7 @@ describe('strict verification', () => {
     const w = world();
     await w.submit();
     await w.prepare();
+    finishStages(w.db, w.session().id);
     expect((await w.ws.mentorWorkspace(await w.scope('mentor-1'), KEY, AFTER)).review).toMatchObject({ blockers: [], canVerify: true });
     await expect(verify(w)).resolves.toMatchObject({ status: 'VERIFIED', alreadyVerified: false });
     expect(w.session()).toMatchObject({ status: 'VERIFIED', verifiedByUserId: 'mentor-1', verifiedMinutes: 65 });
@@ -1173,6 +1178,7 @@ describe('legacy classes (no voice upload, no activities) with strict verificati
     await w.submit();
     Object.assign(w.session(), { voiceSentAt: at(MON, '17:00'), voiceReceivedAt: at(MON, '17:30'), activities: ['WORKSHEET', 'QUIZ', 'READING'] });
     const missing = ['The tutor voice recording has not been uploaded.', 'At least 3 post-class activities are needed. 0 created.'];
+    finishStages(w.db, w.session().id);
     expect((await w.ws.mentorWorkspace(await w.scope('mentor-1'), KEY, at(MON, '18:00'))).review).toMatchObject({ canVerify: true, blockers: missing });
     await expect(w.classes.verify(w.session().id, {}, 'mentor-1', at(MON, '18:00'))).resolves.toMatchObject({ status: 'VERIFIED', tutorPay: { recorded: false, missing } });
     expect(w.session()).toMatchObject({ status: 'VERIFIED', verifiedMinutes: 65 }); // consumed now, on the Mentor's word
@@ -2324,6 +2330,34 @@ describe('the class workflow stages', () => {
   };
   const BEFORE = { items: { reminderSent: true } };
   const AFTER_ITEMS = { checklistShared: true, voiceShared: true, activitiesGiven: true };
+
+  // The service as it is, without the setup that finishes the stages for the other tests.
+  const rawVerify = (w: ReturnType<typeof world>, input: object) => MentoringClassService.prototype.verify.call(w.classes, w.session().id, input, 'mentor-1', at(MON, '18:00'));
+  const review = async (w: ReturnType<typeof world>) => (await w.ws.mentorWorkspace(await w.scope('mentor-1'), KEY, at(MON, '18:00'))).review;
+
+  it('lets the Mentor verify a class only after Before Class, After Class and Actual Time, even when the tutor has reported it', async () => {
+    const w = stageWorld();
+    await w.submit(); // the tutor's report does not open verification
+    expect(await review(w)).toMatchObject({ canVerify: false, canMarkNotHeld: true, stagesMissing: ['Before Class', 'After Class', 'Actual Time'] });
+    await expect(rawVerify(w, {})).rejects.toThrow('Finish Before Class, After Class and Actual Time before you verify this class.');
+    await w.stage.submit('mentor-1', KEY, 'BEFORE', BEFORE, at(MON, '17:00'));
+    await expect(rawVerify(w, {})).rejects.toThrow('Finish After Class and Actual Time before');
+    await w.stage.submit('mentor-1', KEY, 'AFTER', { items: AFTER_ITEMS, activities: ['QUIZ'] }, at(MON, '17:05'));
+    await expect(rawVerify(w, {})).rejects.toThrow('Finish Actual Time before');
+    expect(w.session().status).toBe('AWAITING_MENTOR_VERIFICATION');
+    await w.stage.setMentorActualTime('mentor-1', KEY, { timeChanged: false }, at(MON, '17:10'));
+    expect(await review(w)).toMatchObject({ canVerify: true, stagesMissing: [] });
+    await expect(rawVerify(w, {})).resolves.toMatchObject({ status: 'VERIFIED' });
+  });
+
+  it('closes a class that did not take place without the stages, but still needs the reason', async () => {
+    const w = stageWorld();
+    await w.ensure();
+    await expect(rawVerify(w, { conducted: false })).rejects.toThrow('Say why the class did not take place.');
+    await expect(rawVerify(w, { conducted: true, verifiedMinutes: 60 })).rejects.toThrow('Finish Before Class');
+    await expect(rawVerify(w, { conducted: false, reason: 'Student was ill' })).resolves.toMatchObject({ status: 'NOT_CONDUCTED' });
+    expect(w.session()).toMatchObject({ verifiedMinutes: 0 });
+  });
 
   it('submits Before Class once, records who and when, and a repeat changes nothing', async () => {
     const w = stageWorld();

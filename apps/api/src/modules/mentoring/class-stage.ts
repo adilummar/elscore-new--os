@@ -72,6 +72,16 @@ export function sameChecklist(a: StageChecklist | null | undefined, b: StageChec
   return norm(a) === norm(b);
 }
 
+/**
+ * The stages the Mentor still has to finish before they can verify that a class took place: Before Class, After Class and Actual Time, all three.
+ * A class that did not take place is the exception. Its After Class items never happened, so it is closed with a reason instead.
+ */
+export function stagesMissing(stored: Partial<Record<StoredStage, boolean>>, actualRecorded: boolean): string[] {
+  return [...STORED_STAGES.filter((k) => !stored[k]).map((k) => STAGE_LABELS[k]), ...(actualRecorded ? [] : [STAGE_LABELS.TIMING])];
+}
+/** "Before Class, After Class and Actual Time". */
+export const stageList = (labels: readonly string[]) => (labels.length < 2 ? labels.join('') : `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`);
+
 export type StepState = 'COMPLETE' | 'CURRENT' | 'PENDING' | 'ATTENTION';
 export interface ClassFacts { status: string; tutorSubmitted: boolean; actualRecorded: boolean }
 export interface StageStatus { key: StageKey; label: string; state: StepState; reachable: boolean }
@@ -80,13 +90,13 @@ export interface StageStatus { key: StageKey; label: string; state: StepState; r
  * Where the class is in its workflow. A stored stage is complete only when it was submitted. Actual Time is complete once an actual time is
  * recorded (by the tutor or corrected by the Mentor). Verification is complete once the Mentor verified the class (or confirmed it was not
  * conducted). Nothing is complete because it was opened. A stage can be opened once the one before it is done, or once the tutor has reported the
- * class: a class that is already waiting for the Mentor must never be locked behind a stage that was never filled in.
+ * class: the Mentor can then read the update and return it. Opening Verification that way does not allow verifying: see stagesMissing.
  */
 export function stageStatuses(stored: Partial<Record<StoredStage, boolean>>, f: ClassFacts, selected?: StageKey): StageStatus[] {
   const closed = f.status === 'VERIFIED' || f.status === 'NOT_CONDUCTED';
   const reported = f.tutorSubmitted || closed || f.status === 'AWAITING_MENTOR_VERIFICATION' || f.status === 'RETURNED_FOR_CORRECTION';
   const done: Record<StageKey, boolean> = { BEFORE: !!stored.BEFORE, AFTER: !!stored.AFTER, TIMING: f.actualRecorded, VERIFICATION: closed };
-  const reach: Record<StageKey, boolean> = { BEFORE: true, AFTER: !!stored.BEFORE || reported, TIMING: !!stored.AFTER || reported, VERIFICATION: !!stored.AFTER || reported };
+  const reach: Record<StageKey, boolean> = { BEFORE: true, AFTER: !!stored.BEFORE || reported, TIMING: !!stored.AFTER || reported, VERIFICATION: stagesMissing(stored, f.actualRecorded).length === 0 || reported };
   const suggested = STAGE_ORDER.find((k) => reach[k] && !done[k]) ?? 'VERIFICATION';
   return STAGE_ORDER.map((key) => ({
     key,

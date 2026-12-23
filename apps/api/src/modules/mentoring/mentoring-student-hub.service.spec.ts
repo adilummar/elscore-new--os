@@ -12,6 +12,7 @@ import { MentoringStudentHubService } from './mentoring-student-hub.service';
 import { MentoringTutorService } from './mentoring-tutor.service';
 import { makeVerifyLenient } from './testing/class-workspace-fixture';
 import { FakeDb } from './testing/mentoring-fake-db';
+import { verifyWithStagesDone } from './testing/finish-stages';
 
 const at = (date: string, time: string) => new Date(`${date}T${time}:00+05:30`);
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
@@ -67,6 +68,7 @@ function world(extra = 0) {
   const ids = { nextIdInTx: jest.fn(() => Promise.resolve(`TCR-${String(++n).padStart(7, '0')}`)) };
   const tutors = new MentoringTutorService(db as any, history);
   const classes = new MentoringClassService(db as any, access, history, sla, reminders, ids as any, tutors);
+  verifyWithStagesDone(classes, db);
   makeVerifyLenient(classes, db);
   const plans = { get: jest.fn().mockResolvedValue(null) } as unknown as MentoringLearningPlanService;
   const hub = new MentoringStudentHubService(db as any, access, classes, tutors, plans, sla, new MentoringPaymentService(db as any, access, classes, sla));
