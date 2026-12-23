@@ -100,6 +100,12 @@ export class MentoringComplaintController {
     return this.complaints.resolve(complaintId, body, user.id);
   }
 
+  @Post('complaints/:complaintId/told')
+  @RequirePermissions('mentoring.complaint.handle')
+  told(@Param('complaintId') complaintId: string, @Body() body: Body_, @CurrentUser() user: RequestUser) {
+    return this.complaints.tell(complaintId, body, user.id);
+  }
+
   @Post('complaints/:complaintId/reopen')
   @RequirePermissions('mentoring.complaint.handle')
   reopen(@Param('complaintId') complaintId: string, @Body() body: Body_, @CurrentUser() user: RequestUser) {

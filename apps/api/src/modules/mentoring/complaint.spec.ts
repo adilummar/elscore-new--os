@@ -106,6 +106,11 @@ describe('resolving a complaint', () => {
     expect(check({ communication: undefined })).toMatchObject({ ok: false, message: expect.stringContaining('whether the parent has been told') });
   });
 
+  it('takes one explanation for both when the remarks are left out', () => {
+    expect(check({ remarks: undefined })).toMatchObject({ ok: true, value: { remarks: resolution.how, how: resolution.how } });
+    expect(check({ remarks: undefined, how: 'done' })).toEqual({ ok: false, message: 'Explain how the complaint was resolved, in a few words at least.' });
+  });
+
   it('asks why when the parent has not been told, and accepts the reason', () => {
     expect(check({ communication: 'NOT_REACHABLE' })).toMatchObject({ ok: false, message: 'Say why the parent has not been told yet.' });
     expect(check({ communication: 'NOT_YET_INFORMED', communicationNote: 'Will call tomorrow' })).toMatchObject({ ok: true, value: { communication: 'NOT_YET_INFORMED', communicationNote: 'Will call tomorrow' } });

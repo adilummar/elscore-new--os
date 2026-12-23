@@ -42,6 +42,8 @@ export interface ComplaintRow {
   ack: AckView;
   resolutionMinutes: number | null;
   reopenCount: number;
+  /** Resolved, but the person who complained has not been told yet. */
+  stillToTell?: boolean;
 }
 
 export interface Entry { kind: string; visibility: 'INTERNAL' | 'PARENT'; text: string | null; at: string; by: string | null }
@@ -60,7 +62,7 @@ export interface ComplaintDetail extends ComplaintRow {
   resolutionNote: string;
   entries: Entry[];
   parentView: { stage: Stage; stageLabel: string; title: string; categoryLabel: string; history: Array<{ kind: string; text: string | null; at: string; by: string | null }>; note: string };
-  actions: { canHandle: boolean; canAcknowledge: boolean; canRespond: boolean; canAssign: boolean; canSetStatus: boolean; canResolve: boolean; canReopen: boolean; reopenProblem: string | null };
+  actions: { canHandle: boolean; canAcknowledge: boolean; canRespond: boolean; canAssign: boolean; canSetStatus: boolean; canResolve: boolean; canTell?: boolean; canReopen: boolean; reopenProblem: string | null };
 }
 
 export interface ComplaintList {
@@ -89,12 +91,12 @@ export const STATUS_CHOICES: Array<[string, string]> = [
   ['NEW', 'New'], ['ACKNOWLEDGED', 'Acknowledged'], ['ASSIGNED', 'Assigned'], ['IN_PROGRESS', 'In progress'], ['WAITING_FOR_PARENT', 'Waiting for parent'], ['WAITING_FOR_TUTOR', 'Waiting for tutor'], ['RESOLVED', 'Resolved'], ['REOPENED', 'Reopened'],
 ];
 export const SETTABLE_STATUS_CHOICES: Array<[string, string]> = [['IN_PROGRESS', 'In progress'], ['WAITING_FOR_PARENT', 'Waiting for parent'], ['WAITING_FOR_TUTOR', 'Waiting for tutor']];
-export const SLA_CHOICES: Array<[SlaState, string]> = [['WITHIN_SLA', 'Within SLA'], ['APPROACHING', 'Approaching SLA'], ['BREACHED', 'SLA breached'], ['RESOLVED', 'Resolved']];
+export const SLA_CHOICES: Array<[SlaState, string]> = [['WITHIN_SLA', 'Within SLA'], ['APPROACHING', 'Approaching SLA'], ['BREACHED', 'SLA breached'], ['RESOLVED', 'Acknowledged']];
 export const COMMUNICATION_CHOICES: Array<[string, string]> = [['INFORMED', 'The parent has been told'], ['NOT_YET_INFORMED', 'The parent has not been told yet'], ['NOT_REACHABLE', 'The parent could not be reached']];
 
 export const ENTRY_LABELS: Record<string, string> = {
   LOGGED: 'Complaint recorded', ACKNOWLEDGED: 'Acknowledged', INTERNAL_REMARK: 'Internal remark', ACTION_TAKEN: 'Action taken', PARENT_RESPONSE: 'Response to the parent', PARENT_MESSAGE: 'Message from the parent',
-  STATUS_CHANGED: 'Status changed', ASSIGNED: 'Assigned', ESCALATED: 'Escalated', RESOLVED: 'Resolved', REOPENED: 'Reopened',
+  STATUS_CHANGED: 'Status changed', ASSIGNED: 'Assigned', ESCALATED: 'Escalated', RESOLVED: 'Resolved', PARENT_TOLD: 'The parent was told', REOPENED: 'Reopened',
 };
 
 /** A length of time in words, for the clock and the resolution time. */
@@ -105,6 +107,14 @@ export function minutesText(minutes: number): string {
   const m = minutes % 60;
   return [d && `${d} ${d === 1 ? 'day' : 'days'}`, h && `${h} h`, m && !d && `${m} min`].filter(Boolean).join(' ');
 }
+
+/** The clock's own word for a stopped clock is "Resolved", which reads as if the complaint were. Here it is only acknowledged. */
+export const ackStateLabel = (a: AckView): string | null => (a.state === 'RESOLVED' ? (a.metSla === false ? 'Acknowledged late' : 'Acknowledged') : a.stateLabel);
+export const ackTone = (a: AckView) => (a.state === 'RESOLVED' && a.metSla === false ? 'warning' as const : SLA_TONE[a.state ?? 'RESOLVED']);
+export const stillToTellText = (raisedBy: RaisedBy | undefined): string => {
+  const who = whoOf(raisedBy);
+  return `${who.charAt(0).toUpperCase()}${who.slice(1)} not told yet`;
+};
 
 /** What the acknowledgement clock says, in one sentence. */
 export function ackText(a: AckView): string {
@@ -144,16 +154,15 @@ export const payloadOfComplaint = (d: ComplaintDraft): Record<string, unknown> =
 });
 
 // ─── The resolution, as it is being typed ───────────────────────────────────────────────────────────────────────
-export interface ResolutionDraft { remarks: string; how: string; resolutionDate: string; communication: string; communicationNote: string }
-export const emptyResolutionDraft = (): ResolutionDraft => ({ remarks: '', how: '', resolutionDate: '', communication: '', communicationNote: '' });
+export interface ResolutionDraft { how: string; resolutionDate: string; communication: string; communicationNote: string }
+export const emptyResolutionDraft = (today = ''): ResolutionDraft => ({ how: '', resolutionDate: today, communication: '', communicationNote: '' });
 
 /** What is plainly missing for the complaint to be resolved. The server decides. */
 export function resolutionProblems(d: ResolutionDraft, who: ReturnType<typeof whoOf> = 'parent'): string[] {
   const out: string[] = [];
-  if (d.remarks.trim().length < 10) out.push('the resolution remarks, explaining how it was resolved');
-  if (!d.how.trim()) out.push('how the problem was resolved');
+  if (d.how.trim().length < 10) out.push('how it was resolved, in a few words at least');
   if (!d.communication) out.push(`whether the ${who} has been told`);
   else if (d.communication !== 'INFORMED' && !d.communicationNote.trim()) out.push(`why the ${who} has not been told yet`);
   return out;
 }
-export const payloadOfResolution = (d: ResolutionDraft): Record<string, unknown> => ({ remarks: d.remarks, how: d.how, resolutionDate: d.resolutionDate || undefined, communication: d.communication, communicationNote: d.communicationNote });
+export const payloadOfResolution = (d: ResolutionDraft): Record<string, unknown> => ({ how: d.how, resolutionDate: d.resolutionDate || undefined, communication: d.communication, communicationNote: d.communicationNote });

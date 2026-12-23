@@ -433,6 +433,36 @@ describe('resolving a complaint', () => {
   });
 });
 
+describe('telling the parent after it was resolved', () => {
+  const later = { how: resolution.how, communication: 'NOT_YET_INFORMED', communicationNote: 'Will call tomorrow' };
+
+  it('stays marked until someone tells them, comes first among the resolved, and keeps the reason in the history', async () => {
+    const w = world();
+    const done = await w.log({ title: 'Told at once', priority: 'URGENT' });
+    const id = await w.log();
+    for (const c of [done, id]) await w.ack(c);
+    await w.service.resolve(done, resolution, 'mentor-1', NOW);
+    await w.service.resolve(id, later, 'mentor-1', NOW);
+    expect((await w.service.list(await w.scope('mentor-1'), {}, NOW)).rows.map((r) => [r.id, r.stillToTell])).toEqual([[id, true], [done, false]]);
+    const before = await w.detail(id);
+    expect(before.actions.canTell).toBe(true);
+    expect(before.resolution).toMatchObject({ how: resolution.how, remarks: null });
+    await expect(w.service.tell(id, {}, 'mentor-1')).rejects.toThrow('Say how you told the parent');
+    await w.service.tell(id, { channel: 'PHONE', note: 'Happy with it' }, 'mentor-1');
+    const after = await w.detail(id);
+    expect(after).toMatchObject({ stillToTell: false, actions: { canTell: false }, resolution: { communication: 'INFORMED', communicationNote: null } });
+    const texts = after.entries.map((e) => e.text);
+    for (const t of ['The parent has not been told yet: Will call tomorrow', 'Told by phone call', 'Happy with it']) expect(texts).toContain(t);
+    await expect(w.service.tell(id, { channel: 'PHONE' }, 'mentor-1')).rejects.toThrow('already been told');
+  });
+
+  it('is only for a resolved complaint', async () => {
+    const w = world();
+    const id = await w.log();
+    await expect(w.service.tell(id, { channel: 'PHONE' }, 'mentor-1')).rejects.toThrow('Resolve the complaint first');
+  });
+});
+
 describe('reopening a complaint', () => {
   const resolved = async (w: ReturnType<typeof world>) => {
     const id = await w.log();
@@ -593,7 +623,7 @@ describe('who can see and act on a complaint', () => {
       () => w.service.acknowledge(id, { channel: 'PHONE' }, 'mentor-2', NOW), () => w.service.addRemark(id, { text: 'x' }, 'mentor-2'), () => w.service.addAction(id, { text: 'x' }, 'mentor-2'),
       () => w.service.respondToParent(id, { text: 'x' }, 'mentor-2'), () => w.service.recordParentMessage(id, { text: 'x' }, 'mentor-2'), () => w.service.assign(id, { userId: 'mentor-2' }, 'mentor-2', NOW),
       () => w.service.setStatus(id, { status: 'IN_PROGRESS' }, 'mentor-2'), () => w.service.resolve(id, resolution, 'mentor-2', NOW), () => w.service.reopen(id, { reason: 'x' }, 'mentor-2', NOW),
-      () => w.service.resolve(id, resolution, 'counselor-1', NOW), () => w.service.addRemark(id, { text: 'x' }, 'ceo-1'),
+      () => w.service.resolve(id, resolution, 'counselor-1', NOW), () => w.service.addRemark(id, { text: 'x' }, 'ceo-1'), () => w.service.tell(id, { channel: 'PHONE' }, 'mentor-2'),
     ]) await expect(run()).rejects.toBeInstanceOf(ForbiddenException);
     expect(w.row()).toMatchObject({ status: 'ACKNOWLEDGED', assignedToUserId: 'mentor-1', resolvedAt: null });
     expect(w.entries(id).map((e) => e.kind)).toEqual(['LOGGED', 'ACKNOWLEDGED']);
@@ -601,7 +631,7 @@ describe('who can see and act on a complaint', () => {
 });
 
 describe('the routes', () => {
-  const writes = ['create', 'acknowledge', 'remark', 'action', 'respond', 'parentMessage', 'assign', 'status', 'resolve', 'reopen'];
+  const writes = ['create', 'acknowledge', 'remark', 'action', 'respond', 'parentMessage', 'assign', 'status', 'resolve', 'told', 'reopen'];
 
   it('every change needs the complaint permission, and reading is scoped in the query', () => {
     const proto = MentoringComplaintController.prototype as any;

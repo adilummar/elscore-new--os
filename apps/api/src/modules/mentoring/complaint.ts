@@ -45,6 +45,8 @@ export const stageOf = (status: Status): Stage => (status === 'RESOLVED' ? 'RESO
 
 export const COMMUNICATION = ['INFORMED', 'NOT_YET_INFORMED', 'NOT_REACHABLE'] as const;
 export type Communication = (typeof COMMUNICATION)[number];
+/** Resolved, but the person who complained still has to hear it. */
+export const stillToTell = (status: string, communication: string | null): boolean => status === 'RESOLVED' && communication !== null && communication !== 'INFORMED';
 export const COMMUNICATION_LABELS: Record<Communication, string> = { INFORMED: 'The parent has been told', NOT_YET_INFORMED: 'The parent has not been told yet', NOT_REACHABLE: 'The parent could not be reached' };
 
 /** What the Mentor tells the person who complained, in that person's words. */
@@ -57,7 +59,7 @@ export const communicationLabelOf = (c: Communication, raisedBy: RaisedBy): stri
  */
 export const notAboutWhere = (userId: string) => ({ OR: [{ tutorUserId: null }, { tutorUserId: { not: userId } }, { raisedBy: 'TUTOR' }] });
 
-export const ENTRY_KINDS = ['LOGGED', 'ACKNOWLEDGED', 'INTERNAL_REMARK', 'ACTION_TAKEN', 'PARENT_RESPONSE', 'PARENT_MESSAGE', 'STATUS_CHANGED', 'ASSIGNED', 'ESCALATED', 'RESOLVED', 'REOPENED'] as const;
+export const ENTRY_KINDS = ['LOGGED', 'ACKNOWLEDGED', 'INTERNAL_REMARK', 'ACTION_TAKEN', 'PARENT_RESPONSE', 'PARENT_MESSAGE', 'STATUS_CHANGED', 'ASSIGNED', 'ESCALATED', 'RESOLVED', 'PARENT_TOLD', 'REOPENED'] as const;
 export type EntryKind = (typeof ENTRY_KINDS)[number];
 
 // ─── Checking what is typed ──────────────────────────────────────────────────────────────────────────────────────
@@ -170,16 +172,17 @@ export function checkStatus(raw: unknown): Checked<CheckedStatus> {
 export interface CheckedResolution { remarks: string; how: string; resolutionDate: string; communication: Communication; communicationNote: string | null }
 /**
  * A complaint is resolved only with an explanation: what was concluded, how the problem was solved, when, and whether the parent
- * has been told. Nothing is filled in on the Mentor's behalf.
+ * has been told. Nothing is filled in on the Mentor's behalf. The screen asks for one explanation (how), so the remarks may be
+ * left out; the explanation then stands for both.
  */
 export function checkResolution(raw: unknown, today: string, receivedDate: string): Checked<CheckedResolution> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, message: 'Send the resolution.' };
   const r = raw as Record<string, unknown>;
-  const remarks = text(r.remarks);
   const how = text(r.how);
+  const remarks = r.remarks === undefined ? how : text(r.remarks);
   const note = text(r.communicationNote);
   if (remarks === undefined || how === undefined || note === undefined) return { ok: false, message: 'The resolution remarks, how it was resolved and the note must be text.' };
-  if (remarks.length < 10) return { ok: false, message: 'Explain how the complaint was resolved in the resolution remarks, in a few words at least.' };
+  if (remarks.length < 10) return { ok: false, message: r.remarks === undefined ? 'Explain how the complaint was resolved, in a few words at least.' : 'Explain how the complaint was resolved in the resolution remarks, in a few words at least.' };
   if (!how) return { ok: false, message: 'Say how the problem was resolved.' };
   if (remarks.length > TEXT_LIMIT || how.length > TEXT_LIMIT || note.length > 1000) return { ok: false, message: `The resolution text must be ${TEXT_LIMIT} characters or fewer.` };
   const resolutionDate = r.resolutionDate === undefined || r.resolutionDate === null || r.resolutionDate === '' ? today : r.resolutionDate;
@@ -189,6 +192,17 @@ export function checkResolution(raw: unknown, today: string, receivedDate: strin
   if (!(COMMUNICATION as readonly unknown[]).includes(r.communication)) return { ok: false, message: 'Say whether the parent has been told about the resolution.' };
   if (r.communication !== 'INFORMED' && !note) return { ok: false, message: 'Say why the parent has not been told yet.' };
   return { ok: true, value: { remarks, how, resolutionDate, communication: r.communication as Communication, communicationNote: note || null } };
+}
+
+export interface CheckedTold { channel: Channel; note: string | null }
+/** Telling the person who complained about the resolution, after it was resolved. */
+export function checkTold(raw: unknown, who: string): Checked<CheckedTold> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, message: `Say how you told the ${who}.` };
+  const r = raw as Record<string, unknown>;
+  if (!(CHANNELS as readonly unknown[]).includes(r.channel)) return { ok: false, message: `Say how you told the ${who}: phone, WhatsApp, email, in person or another way.` };
+  const note = text(r.note);
+  if (note === undefined || note.length > 1000) return { ok: false, message: 'The note must be text of 1000 characters or fewer.' };
+  return { ok: true, value: { channel: r.channel as Channel, note: note || null } };
 }
 
 export const checkReopen = (raw: unknown): Checked<string> => {

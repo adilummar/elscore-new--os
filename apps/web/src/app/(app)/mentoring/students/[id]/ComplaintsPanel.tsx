@@ -1,17 +1,18 @@
 "use client";
 
 import * as React from 'react';
+import { ChevronRight } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import {
-  CATEGORY_CHOICES, RAISED_BY_CHOICES, RaisedBy, categoriesFor, whoOf, CHANNEL_CHOICES, COMMUNICATION_CHOICES, ComplaintDetail, ComplaintDraft, ComplaintList, ComplaintRow, ENTRY_LABELS, PRIORITY_CHOICES, PRIORITY_TONE, ResolutionDraft, SETTABLE_STATUS_CHOICES, SLA_CHOICES, SLA_TONE, STAGE_CHOICES, STAGE_TONE,
-  ackText, complaintProblems, emptyComplaintDraft, emptyResolutionDraft, minutesText, payloadOfComplaint, payloadOfResolution, resolutionProblems,
+  CATEGORY_CHOICES, RAISED_BY_CHOICES, RaisedBy, categoriesFor, whoOf, CHANNEL_CHOICES, COMMUNICATION_CHOICES, ComplaintDetail, ComplaintDraft, ComplaintList, ComplaintRow, ENTRY_LABELS, PRIORITY_CHOICES, PRIORITY_TONE, ResolutionDraft, SETTABLE_STATUS_CHOICES, SLA_CHOICES, STAGE_CHOICES, STAGE_TONE,
+  ackStateLabel, ackText, ackTone, complaintProblems, emptyComplaintDraft, emptyResolutionDraft, minutesText, payloadOfComplaint, payloadOfResolution, resolutionProblems, stillToTellText,
 } from '../../complaint-view';
 import { mentoringApi } from '../../mentoring-client';
 import { dayLabel, longDayLabel } from '../../timetable-view';
-import { fmtDateTime } from '@/lib/time';
+import { businessTodayIso, fmtDateTime } from '@/lib/time';
 
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-slate-50';
 /** A moment in business time, 12-hour, with India time beside it. */
@@ -32,7 +33,8 @@ export function ComplaintCard({ c, onOpen }: { c: ComplaintRow; onOpen: () => vo
           .map(([k, v]) => <div key={k}><dt className="text-xs text-slate-500">{k}</dt><dd className="text-slate-900">{v}</dd></div>)}
       </dl>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        {c.ack.state && <Badge variant={SLA_TONE[c.ack.state]} data-testid="complaint-sla">Acknowledgement: {c.ack.stateLabel}</Badge>}
+        {c.ack.state && <Badge variant={ackTone(c.ack)} data-testid="complaint-sla">{c.ack.state === 'RESOLVED' ? '' : 'Acknowledgement: '}{ackStateLabel(c.ack)}</Badge>}
+        {c.stillToTell && <Badge variant="warning">{stillToTellText(c.raisedBy)}</Badge>}
         <span className="text-xs text-slate-600">{ackText(c.ack)}</span>
         <span className="ml-auto"><Button type="button" size="sm" variant="outline" onClick={onOpen}>Open</Button></span>
       </div>
@@ -100,7 +102,7 @@ export function ClockPanel({ c }: { c: ComplaintDetail }) {
           <div><dt className="inline text-xs text-slate-500">Complaint made: </dt><dd className="inline text-slate-900">{when(c.ack.startedAt)}</dd></div>
           <div><dt className="inline text-xs text-slate-500">Acknowledgement due: </dt><dd className="inline text-slate-900">{c.ack.dueAt ? when(c.ack.dueAt) : 'No target set'}</dd></div>
           <div><dt className="inline text-xs text-slate-500">First response: </dt><dd className="inline text-slate-900">{c.ack.firstResponseAt ? when(c.ack.firstResponseAt) : 'Not yet'}</dd></div>
-          <div><dt className="inline text-xs text-slate-500">Status: </dt><dd className="inline text-slate-900" data-testid="ack-state">{c.ack.stateLabel ?? 'No target'}</dd></div>
+          <div><dt className="inline text-xs text-slate-500">Status: </dt><dd className="inline text-slate-900" data-testid="ack-state">{ackStateLabel(c.ack) ?? 'No target'}</dd></div>
         </dl>
         <p className="mt-1 text-xs text-slate-600">{ackText(c.ack)}</p>
       </div>
@@ -114,17 +116,21 @@ export function ClockPanel({ c }: { c: ComplaintDetail }) {
 }
 
 // ─── The timeline for staff ─────────────────────────────────────────────────────────────────────────────────────
+/** "Message from the parent" is the wrong name when a tutor or a mentor complained. */
+const entryLabel = (kind: string, who: ReturnType<typeof whoOf>) => (ENTRY_LABELS[kind] ?? kind).replace('parent', who);
+
 export function Timeline({ entries, who = 'parent' }: { entries: ComplaintDetail['entries']; who?: ReturnType<typeof whoOf> }) {
-  // Parents have no login and tutors are not shown complaints, so only a Mentor can be said to see an entry here.
-  const shared = who === 'mentor' ? 'Mentor can see' : `With the ${who}`;
+  // Parents have no login and tutors are not shown complaints, so nobody but staff reads this. The mark says what must stay with staff.
   return (
-    <ol className="space-y-1" aria-label="Everything recorded" data-testid="timeline">
+    <ol className="space-y-2" aria-label="History" data-testid="timeline">
       {entries.map((e, i) => (
-        <li key={`${e.kind}-${i}`} className="flex flex-wrap items-baseline gap-2 text-sm" data-visibility={e.visibility}>
-          <Badge variant={e.visibility === 'PARENT' ? 'info' : 'default'}>{e.visibility === 'PARENT' ? shared : 'Internal'}</Badge>
-          <span className="font-medium text-slate-900">{ENTRY_LABELS[e.kind] ?? e.kind}</span>
-          <span className="text-slate-700">{e.text}</span>
-          <span className="text-xs text-slate-500">{when(e.at)}{e.by ? `, ${e.by}` : ''}</span>
+        <li key={`${e.kind}-${i}`} className="border-l-2 border-slate-200 pl-3 text-sm" data-visibility={e.visibility}>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium text-slate-900">{entryLabel(e.kind, who)}</span>
+            {e.visibility === 'INTERNAL' && <Badge variant="default">Staff only</Badge>}
+          </div>
+          {e.text && <p className="whitespace-pre-wrap break-words text-slate-700">{e.text}</p>}
+          <p className="text-xs text-slate-600">{when(e.at)}{e.by ? `, ${e.by}` : ''}</p>
         </li>
       ))}
     </ol>
@@ -132,126 +138,196 @@ export function Timeline({ entries, who = 'parent' }: { entries: ComplaintDetail
 }
 
 // ─── The actions ────────────────────────────────────────────────────────────────────────────────────────────────
-function TextAction({ label, button, hint, busy, onSubmit }: { label: string; button: string; hint?: string; busy: boolean; onSubmit: (text: string) => void }) {
-  const [text, setText] = React.useState('');
+const REQUIRED = <span className="text-red-600">required</span>;
+const STEP_BOX = 'space-y-3 rounded-md border border-brand-200 bg-brand-50/40 p-3';
+
+/** Where the complaint is: acknowledged, resolved, and the person who complained told. */
+export function Steps({ c }: { c: ComplaintDetail }) {
+  const resolved = c.status === 'RESOLVED';
+  const done = [c.acknowledged !== null, resolved, resolved && !c.stillToTell];
+  const now = done.indexOf(false);
   return (
-    <div className="space-y-1">
-      <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">{label}</span><textarea className={AREA} rows={2} value={text} onChange={(e) => setText(e.target.value)} /></label>
-      {hint && <p className="text-xs text-slate-600">{hint}</p>}
-      <Button type="button" size="sm" variant="outline" disabled={busy || !text.trim()} onClick={() => { onSubmit(text); setText(''); }}>{button}</Button>
-    </div>
+    <ol aria-label="Progress" className="flex flex-wrap gap-x-4 gap-y-1 text-sm" data-testid="steps">
+      {['Acknowledge', 'Resolve', `Tell the ${whoOf(c.raisedBy)}`].map((label, i) => (
+        <li key={label} aria-current={i === now ? 'step' : undefined} className={`flex items-center gap-1.5 ${done[i] ? 'text-emerald-800' : i === now ? 'font-semibold text-slate-900' : 'text-slate-600'}`}>
+          <span aria-hidden="true" className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-xs font-semibold ${done[i] ? 'bg-emerald-100 text-emerald-800' : i === now ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700'}`}>
+            {done[i] ? <svg viewBox="0 0 20 20" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="3"><path d="M4 10l4 4 8-8" /></svg> : i + 1}
+          </span>
+          {label}{done[i] && <span className="sr-only">, done</span>}
+        </li>
+      ))}
+    </ol>
   );
 }
 
-export function ResolveForm({ who = 'parent', busy, error, onSubmit }: { who?: ReturnType<typeof whoOf>; busy: boolean; error?: string | null; onSubmit: (d: ResolutionDraft) => void }) {
-  const [d, setD] = React.useState<ResolutionDraft>(emptyResolutionDraft());
-  const problems = resolutionProblems(d, who);
+/** Acknowledging, and telling the person how it was resolved, ask the same thing: how you told them, and a note. */
+function ToldForm({ title, hint, button, who, busy, testId, onSubmit, onDirty }: { title: string; hint?: string; button: string; who: string; busy: boolean; testId: string; onSubmit: (v: { channel: string; note: string }) => void; onDirty?: (dirty: boolean) => void }) {
+  const [channel, setChannel] = React.useState('');
+  const [note, setNote] = React.useState('');
+  useDirty(!!(channel || note.trim()), onDirty);
   return (
-    <section aria-label="Resolve the complaint" className="space-y-2 rounded-md bg-slate-50 p-3" data-testid="resolve-form">
-      <h4 className="text-sm font-semibold text-slate-900">Resolve the complaint</h4>
-      <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Resolution remarks <span className="text-red-600">required</span></span><textarea className={AREA} rows={3} value={d.remarks} onChange={(e) => setD({ ...d, remarks: e.target.value })} /></label>
-      <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">How the problem was resolved <span className="text-red-600">required</span></span><textarea className={AREA} rows={2} value={d.how} onChange={(e) => setD({ ...d, how: e.target.value })} /></label>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Resolution date</span><Input type="date" value={d.resolutionDate} onChange={(e) => setD({ ...d, resolutionDate: e.target.value })} /></label>
-        <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">{who === 'parent' ? 'Parent communication' : `Telling the ${who}`} <span className="text-red-600">required</span></span>
-          <Select value={d.communication} onChange={(e) => setD({ ...d, communication: e.target.value })}><option value="">Choose</option>{COMMUNICATION_CHOICES.map(([v, l]) => <option key={v} value={v}>{l.replace('parent', who)}</option>)}</Select></label>
+    <section aria-label={title} className={STEP_BOX} data-testid={testId}>
+      <h4 className="text-sm font-semibold text-slate-900">{title}</h4>
+      {hint && <p className="text-sm text-slate-700">{hint}</p>}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">How you told the {who} {REQUIRED}</span><Select value={channel} onChange={(e) => setChannel(e.target.value)}><option value="">Choose</option>{CHANNEL_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
+        <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Note, if any</span><Input value={note} onChange={(e) => setNote(e.target.value)} /></label>
       </div>
-      {d.communication && d.communication !== 'INFORMED' && <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Why the {who} has not been told <span className="text-red-600">required</span></span><Input value={d.communicationNote} onChange={(e) => setD({ ...d, communicationNote: e.target.value })} /></label>}
-      <p className="text-xs text-slate-600">A complaint cannot be resolved without this explanation. You are recorded as the person who resolved it.</p>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" isLoading={busy} disabled={busy || problems.length > 0} onClick={() => onSubmit(d)}>Resolve the complaint</Button>
-        {problems.length > 0 && <p className="text-xs text-slate-500" data-testid="resolve-missing">Still needed: {problems.join(', ')}.</p>}
-      </div>
-      {error && <p role="alert" className="text-xs font-medium text-red-600">{error}</p>}
+      <Button type="button" className="min-h-11" disabled={busy || !channel} onClick={() => onSubmit({ channel, note })}>{button}</Button>
     </section>
   );
 }
 
-export function ComplaintDetailView({ c, handlers, busy, error, call, onClose }: { c: ComplaintDetail; handlers: Array<{ userId: string; name: string }>; busy: boolean; error: string | null; call: Call; onClose: () => void }) {
+/** Tells the screen around it whether something typed here is not saved yet. */
+function useDirty(dirty: boolean, onDirty?: (dirty: boolean) => void) {
+  const report = React.useRef(onDirty);
+  report.current = onDirty;
+  React.useEffect(() => { report.current?.(dirty); return () => report.current?.(false); }, [dirty]);
+}
+
+export function ResolveForm({ who = 'parent', busy, onSubmit, onDirty }: { who?: ReturnType<typeof whoOf>; busy: boolean; onSubmit: (d: ResolutionDraft) => void; onDirty?: (dirty: boolean) => void }) {
+  const [d, setD] = React.useState<ResolutionDraft>(() => emptyResolutionDraft(businessTodayIso()));
+  const problems = resolutionProblems(d, who);
+  useDirty(!!(d.how.trim() || d.communication || d.communicationNote.trim()), onDirty);
+  return (
+    <section aria-label="Resolve the complaint" className={STEP_BOX} data-testid="resolve-form">
+      <h4 className="text-sm font-semibold text-slate-900">Resolve the complaint</h4>
+      <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">How was it resolved? {REQUIRED}</span>
+        <textarea className={AREA} rows={3} value={d.how} placeholder={`Write it so you can tell the ${who}. Put staff-only details in a note.`} onChange={(e) => setD({ ...d, how: e.target.value })} /></label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Has the {who} been told? {REQUIRED}</span>
+          <Select value={d.communication} onChange={(e) => setD({ ...d, communication: e.target.value })}><option value="">Choose</option>{COMMUNICATION_CHOICES.map(([v, l]) => <option key={v} value={v}>{l.replace('parent', who)}</option>)}</Select></label>
+        <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Resolution date</span><Input type="date" value={d.resolutionDate} onChange={(e) => setD({ ...d, resolutionDate: e.target.value })} /></label>
+      </div>
+      {d.communication && d.communication !== 'INFORMED' && <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Why the {who} has not been told {REQUIRED}</span><Input value={d.communicationNote} onChange={(e) => setD({ ...d, communicationNote: e.target.value })} /><span className="mt-1 block text-xs text-slate-600">The complaint stays marked until you record that the {who} was told.</span></label>}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" className="min-h-11" isLoading={busy} disabled={busy || problems.length > 0} onClick={() => onSubmit(d)}>Resolve the complaint</Button>
+        {problems.length > 0 && <p className="text-xs text-slate-600" data-testid="resolve-missing">Still needed: {problems.join(', ')}.</p>}
+      </div>
+    </section>
+  );
+}
+
+/** One box for everything that is only written down. The type decides where it goes. */
+export function NoteForm({ who, canAnswer, busy, onSubmit, onDirty }: { who: ReturnType<typeof whoOf>; canAnswer: boolean; busy: boolean; onSubmit: (path: string, text: string, done: string, clear: () => void) => void; onDirty?: (dirty: boolean) => void }) {
+  const types: Array<{ path: string; label: string; done: string }> = [
+    { path: 'action', label: 'Action taken, staff only', done: 'The action is recorded.' },
+    { path: 'remark', label: 'Remark, staff only', done: 'The remark is added.' },
+    { path: 'parent-message', label: `What the ${who} said`, done: `What the ${who} said is recorded.` },
+    // Only a Mentor can read an answer here: parents have no login (owner decision 2026-12-17).
+    ...(canAnswer ? [{ path: 'respond', label: 'Answer to the mentor', done: 'The answer is recorded. The mentor can read it here.' }] : []),
+  ];
+  const [path, setPath] = React.useState(types[0].path);
+  const [text, setText] = React.useState('');
+  const type = types.find((t) => t.path === path) ?? types[0];
+  useDirty(!!text.trim(), onDirty);
+  return (
+    <section aria-label="Add a note" className="space-y-2" data-testid="note-form">
+      <h4 className="text-sm font-semibold text-slate-900">Add a note</h4>
+      <Select aria-label="Type of note" value={type.path} onChange={(e) => setPath(e.target.value)}>{types.map((t) => <option key={t.path} value={t.path}>{t.label}</option>)}</Select>
+      <textarea aria-label="Note" className={AREA} rows={2} value={text} onChange={(e) => setText(e.target.value)} />
+      <Button type="button" variant="outline" className="min-h-11" disabled={busy || !text.trim()} onClick={() => onSubmit(type.path, text, type.done, () => setText(''))}>Save the note</Button>
+    </section>
+  );
+}
+
+/** What a closed panel would lose, asked about once. */
+export const confirmClose = (dirty: boolean) => !dirty || window.confirm('You typed something that is not saved. Close without saving it?');
+
+export function ComplaintDetailView({ c, handlers, busy, error, notice = null, call, onClose, inDrawer = false, onDirty }: { c: ComplaintDetail; handlers: Array<{ userId: string; name: string }>; busy: boolean; error: string | null; notice?: string | null; call: Call; onClose: () => void; inDrawer?: boolean; onDirty?: (dirty: boolean) => void }) {
   const base = `/mentoring/complaints/${c.id}`;
   const a = c.actions;
   const who = whoOf(c.raisedBy);
-  const [channel, setChannel] = React.useState('');
-  const [ackNote, setAckNote] = React.useState('');
   const [status, setStatus] = React.useState('');
   const [statusNote, setStatusNote] = React.useState('');
   const [assignee, setAssignee] = React.useState('');
   const [escalate, setEscalate] = React.useState(false);
   const [reason, setReason] = React.useState('');
   const [reopenReason, setReopenReason] = React.useState('');
+  const dirty = React.useRef<Record<string, boolean>>({});
+  const mark = (key: string) => (d: boolean) => { dirty.current[key] = d; onDirty?.(Object.values(dirty.current).some(Boolean)); };
+  useDirty(!!(statusNote.trim() || reason.trim() || reopenReason.trim()), mark('more'));
+  const resolved = c.status === 'RESOLVED';
+  const tell = `Tell the ${who} how it was resolved`;
   return (
-    <section aria-label="Complaint detail" className="space-y-3 rounded-md border border-brand-200 bg-white p-3" data-testid="complaint-detail">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-semibold text-slate-900">{c.title}</h3>
-          <p className="text-xs text-slate-500">{c.number}, {c.studentName}, {c.categoryLabel}, {c.priorityLabel} priority</p>
+    <section aria-label="Complaint detail" className={inDrawer ? 'space-y-4' : 'space-y-4 rounded-md border border-brand-200 bg-white p-3'} data-testid="complaint-detail">
+      {(notice || error) && (
+        <div className={inDrawer ? 'sticky -top-5 z-10 -mx-1 bg-white px-1 py-1' : undefined}>
+          {notice && <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800" data-testid="detail-notice">{notice}</p>}
+          {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm font-medium text-red-700">{error}</p>}
         </div>
-        <div className="flex items-center gap-2"><Badge variant={STAGE_TONE[c.stage]}>{c.stageLabel}</Badge><Badge variant="default">{c.statusLabel}</Badge><Button type="button" size="sm" variant="ghost" onClick={onClose}>Close</Button></div>
-      </div>
-      <p className="whitespace-pre-wrap text-sm text-slate-800">{c.description}</p>
-      <dl className="grid gap-x-4 gap-y-0.5 text-xs text-slate-600 sm:grid-cols-2">
-        {([['Raised by', c.raisedByLabel ?? 'Parent'], ['Parent', c.parentName], ['Made by', c.channelLabel], ['Logged by', c.loggedByName ?? 'A user'], ['Assigned to', c.assignedToName ?? 'No one'], ['Subject', c.subjectName], [c.raisedBy === 'TUTOR' ? 'Tutor who complained' : 'Tutor', c.tutorName], ['Supporting material', c.supportingNote]] as Array<[string, string | null]>)
-          .map(([k, v]) => v ? <div key={k}><dt className="inline font-medium">{k}: </dt><dd className="inline">{v}</dd></div> : null)}
-      </dl>
-      <ClockPanel c={c} />
+      )}
+      {!inDrawer && (
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">{c.title}</h3>
+            <p className="text-xs text-slate-600">{c.number}, {c.studentName}</p>
+          </div>
+          <Button type="button" size="sm" variant="ghost" onClick={onClose}>Close</Button>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2"><Badge variant={STAGE_TONE[c.stage]}>{c.statusLabel}</Badge><Badge variant={PRIORITY_TONE[c.priority] ?? 'default'}>{c.priorityLabel} priority</Badge><Badge variant="default">{c.categoryLabel}</Badge>{c.stillToTell && <Badge variant="warning">{stillToTellText(c.raisedBy)}</Badge>}</div>
+      <p className="whitespace-pre-wrap break-words text-sm text-slate-800">{c.description}</p>
+      <Steps c={c} />
+
       {c.resolution && (
         <section aria-label="Resolution" className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm" data-testid="resolution">
-          <h4 className="font-semibold text-emerald-900">Resolved</h4>
-          <p className="text-emerald-900">{c.resolution.how}</p>
-          <p className="text-xs text-emerald-800">{c.resolution.remarks}</p>
+          <h4 className="font-semibold text-emerald-900">How it was resolved</h4>
+          <p className="whitespace-pre-wrap break-words text-emerald-900">{c.resolution.how}</p>
+          {c.resolution.remarks && <p className="whitespace-pre-wrap break-words text-emerald-800">{c.resolution.remarks}</p>}
           <p className="mt-1 text-xs text-emerald-800">Resolved on {c.resolution.date ? longDayLabel(c.resolution.date) : 'an unknown date'} by {c.resolution.resolvedByName ?? 'a user'}. {c.resolution.communicationLabel}.{c.resolution.communicationNote ? ` ${c.resolution.communicationNote}` : ''}</p>
         </section>
       )}
+      {a.canAcknowledge && <ToldForm testId="ack-form" title="Next: acknowledge the complaint" hint={`Tell the ${who} you received it, then record it here.`} button="Record the acknowledgement" who={who} busy={busy} onDirty={mark('step')} onSubmit={(v) => call('ack', `${base}/acknowledge`, v, 'The complaint is acknowledged.')} />}
+      {a.canResolve && <ResolveForm who={who} busy={busy} onDirty={mark('step')} onSubmit={(d) => call('resolve', `${base}/resolve`, payloadOfResolution(d), d.communication === 'INFORMED' ? 'The complaint is resolved.' : `The complaint is resolved. The ${who} still has to be told.`)} />}
+      {a.canTell && <ToldForm testId="tell-form" title={`Next: ${tell.charAt(0).toLowerCase()}${tell.slice(1)}`} button={`Record that the ${who} was told`} who={who} busy={busy} onDirty={mark('step')} onSubmit={(v) => call('told', `${base}/told`, v, `Recorded: the ${who} has been told.`)} />}
+      {!resolved && a.canHandle && !a.canAcknowledge && !a.canResolve && <p className="rounded-md bg-slate-50 p-3 text-sm text-slate-700">{c.assignedToName ?? 'The Mentoring Head'} answers this complaint. You can still add a note.</p>}
 
-      {a.canHandle && (
-        <div className="space-y-3 border-t border-slate-100 pt-3">
-          {a.canAcknowledge && (
-            <div className="space-y-2 rounded-md bg-slate-50 p-3" data-testid="ack-form">
-              <h4 className="text-sm font-semibold text-slate-900">Acknowledge the complaint</h4>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <label className="block text-sm"><span className="mb-1 block text-slate-700">How you told the {who} <span className="text-red-600">required</span></span><Select value={channel} onChange={(e) => setChannel(e.target.value)}><option value="">Choose</option>{CHANNEL_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
-                <label className="block text-sm"><span className="mb-1 block text-slate-700">Note</span><Input value={ackNote} onChange={(e) => setAckNote(e.target.value)} /></label>
+      {a.canHandle && <NoteForm who={who} canAnswer={a.canRespond && who === 'mentor'} busy={busy} onDirty={mark('note')} onSubmit={(path, text, done, clear) => call(path, `${base}/${path}`, { text }, done, clear)} />}
+
+      {a.canHandle && (a.canSetStatus || a.canAssign || resolved) && (
+        <details className="group rounded-md border border-slate-200" data-testid="more-actions">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 px-3 text-sm font-medium text-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"><ChevronRight className="h-4 w-4 transition-transform motion-safe:duration-150 group-open:rotate-90" aria-hidden="true" />{resolved ? 'Reopen the complaint' : a.canSetStatus ? 'Change the status, assign or escalate' : 'Assign or escalate'}</summary>
+          <div className="space-y-4 border-t border-slate-200 p-3">
+            {a.canSetStatus && (
+              <div className="space-y-2" data-testid="status-form">
+                <h4 className="text-sm font-semibold text-slate-900">Change the status</h4>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <Select aria-label="New status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Choose a status</option>{SETTABLE_STATUS_CHOICES.filter(([v]) => v !== c.status).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
+                  <Input aria-label="Status note" placeholder="Note, staff only" value={statusNote} onChange={(e) => setStatusNote(e.target.value)} />
+                </div>
+                <Button type="button" variant="outline" className="min-h-11" disabled={busy || !status} onClick={() => call('status', `${base}/status`, { status, note: statusNote }, 'The status is changed.', () => { setStatus(''); setStatusNote(''); })}>Change the status</Button>
               </div>
-              <Button type="button" size="sm" disabled={busy || !channel} onClick={() => call('ack', `${base}/acknowledge`, { channel, note: ackNote }, 'The complaint is acknowledged.')}>Record the acknowledgement</Button>
-            </div>
-          )}
-          {/* Only a Mentor can read an answer here: parents have no login (owner decision 2026-12-17). */}
-          {a.canRespond && who === 'mentor' && <TextAction label="Response to the mentor" button="Send the response" hint="The Mentor who raised it can read this." busy={busy} onSubmit={(text) => call('respond', `${base}/respond`, { text }, 'The response is recorded.')} />}
-          <TextAction label={`What the ${who} said`} button={`Record the ${who} message`} hint={`Write down what the ${who} told you. It is part of the communication history.`} busy={busy} onSubmit={(text) => call('message', `${base}/parent-message`, { text }, `The ${who} message is recorded.`)} />
-          <TextAction label="Internal remark" button="Add the remark" hint="Staff only." busy={busy} onSubmit={(text) => call('remark', `${base}/remark`, { text }, 'The remark is added.')} />
-          <TextAction label="Action taken" button="Record the action" hint="Staff only." busy={busy} onSubmit={(text) => call('action', `${base}/action`, { text }, 'The action is recorded.')} />
-          {a.canSetStatus && (
-            <div className="grid gap-2 sm:grid-cols-[14rem_1fr_auto]" data-testid="status-form">
-              <Select aria-label="New status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Change the status</option>{SETTABLE_STATUS_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
-              <Input aria-label="Status note" placeholder="Note, staff only" value={statusNote} onChange={(e) => setStatusNote(e.target.value)} />
-              <Button type="button" size="sm" variant="outline" disabled={busy || !status} onClick={() => call('status', `${base}/status`, { status, note: statusNote }, 'The status is changed.', () => { setStatus(''); setStatusNote(''); })}>Change</Button>
-            </div>
-          )}
-          {a.canAssign && (
-            <div className="space-y-2 rounded-md bg-slate-50 p-3" data-testid="assign-form">
-              <h4 className="text-sm font-semibold text-slate-900">Assign or escalate</h4>
-              <Select aria-label="Staff member" value={assignee} onChange={(e) => setAssignee(e.target.value)}><option value="">Choose a staff member</option>{handlers.filter((h) => h.userId !== c.assignedToUserId).map((h) => <option key={h.userId} value={h.userId}>{h.name}</option>)}</Select>
-              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={escalate} onChange={(e) => setEscalate(e.target.checked)} />This is an escalation</label>
-              <label className="block text-sm"><span className="mb-1 block text-slate-700">Reason{escalate ? <span className="text-red-600"> required</span> : ''}</span><Input value={reason} onChange={(e) => setReason(e.target.value)} /></label>
-              <Button type="button" size="sm" variant="outline" disabled={busy || !assignee || (escalate && !reason.trim())} onClick={() => call('assign', `${base}/assign`, { userId: assignee, escalate, reason }, escalate ? 'The complaint is escalated.' : 'The complaint is assigned.', () => { setAssignee(''); setEscalate(false); setReason(''); })}>{escalate ? 'Escalate' : 'Assign'}</Button>
-            </div>
-          )}
-          {a.canResolve && <ResolveForm who={who} busy={busy} error={error} onSubmit={(d) => call('resolve', `${base}/resolve`, payloadOfResolution(d), 'The complaint is resolved.')} />}
-          {c.status === 'RESOLVED' && (
-            <div className="space-y-2 rounded-md bg-slate-50 p-3" data-testid="reopen-form">
-              <h4 className="text-sm font-semibold text-slate-900">Reopen the complaint</h4>
-              {a.canReopen ? (
-                <>
-                  <label className="block text-sm"><span className="mb-1 block text-slate-700">Why <span className="text-red-600">required</span></span><Input value={reopenReason} onChange={(e) => setReopenReason(e.target.value)} /></label>
-                  <Button type="button" size="sm" variant="outline" disabled={busy || !reopenReason.trim()} onClick={() => call('reopen', `${base}/reopen`, { reason: reopenReason }, 'The complaint is reopened. A new response clock started.')}>Reopen the complaint</Button>
-                </>
-              ) : <p className="text-sm text-slate-600">{a.reopenProblem}</p>}
-            </div>
-          )}
-        </div>
+            )}
+            {a.canAssign && (
+              <div className="space-y-2" data-testid="assign-form">
+                <h4 className="text-sm font-semibold text-slate-900">Assign or escalate</h4>
+                <Select aria-label="Staff member" value={assignee} onChange={(e) => setAssignee(e.target.value)}><option value="">Choose a staff member</option>{handlers.filter((h) => h.userId !== c.assignedToUserId).map((h) => <option key={h.userId} value={h.userId}>{h.name}</option>)}</Select>
+                <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={escalate} onChange={(e) => setEscalate(e.target.checked)} />This is an escalation</label>
+                <label className="block text-sm"><span className="mb-1 block text-slate-700">Reason {escalate && REQUIRED}</span><Input value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+                <Button type="button" variant="outline" className="min-h-11" disabled={busy || !assignee || (escalate && !reason.trim())} onClick={() => call('assign', `${base}/assign`, { userId: assignee, escalate, reason }, escalate ? 'The complaint is escalated.' : 'The complaint is assigned.', () => { setAssignee(''); setEscalate(false); setReason(''); })}>{escalate ? 'Escalate' : 'Assign'}</Button>
+              </div>
+            )}
+            {resolved && (
+              <div className="space-y-2" data-testid="reopen-form">
+                {a.canReopen ? (
+                  <>
+                    <label className="block text-sm"><span className="mb-1 block text-slate-700">Why {REQUIRED}</span><Input value={reopenReason} onChange={(e) => setReopenReason(e.target.value)} /></label>
+                    <Button type="button" variant="outline" className="min-h-11" disabled={busy || !reopenReason.trim()} onClick={() => call('reopen', `${base}/reopen`, { reason: reopenReason }, 'The complaint is reopened. A new response clock started.', () => setReopenReason(''))}>Reopen the complaint</Button>
+                  </>
+                ) : <p className="text-sm text-slate-700">{a.reopenProblem}</p>}
+              </div>
+            )}
+          </div>
+        </details>
       )}
-      {error && !a.canResolve && <p role="alert" className="text-xs font-medium text-red-600">{error}</p>}
-      <section aria-label="Everything recorded"><h4 className="mb-1 text-sm font-semibold text-slate-900">Everything recorded</h4><Timeline entries={c.entries} who={who} /></section>
+
+      <dl className="grid gap-x-4 gap-y-1 text-sm text-slate-700 sm:grid-cols-2">
+        {([['Raised by', c.raisedByLabel ?? 'Parent'], ['Parent', c.parentName], ['How it was made', who === 'mentor' ? null : c.channelLabel], ['Logged by', c.loggedByName ?? 'A user'], ['Assigned to', c.assignedToName ?? (c.assignedToUserId ? 'A user' : 'No one')], ['Subject', c.subjectName], [c.raisedBy === 'TUTOR' ? 'Tutor who complained' : 'Tutor', c.tutorName], ['Supporting material', c.supportingNote]] as Array<[string, string | null]>)
+          .map(([k, v]) => v ? <div key={k}><dt className="inline font-medium">{k}: </dt><dd className="inline">{v}</dd></div> : null)}
+      </dl>
+      <ClockPanel c={c} />
+      <section aria-label="History"><h4 className="mb-2 text-sm font-semibold text-slate-900">History</h4><Timeline entries={c.entries} who={who} /></section>
     </section>
   );
 }
@@ -290,6 +366,8 @@ export function ComplaintsPanel({ activationId, parentName = '' }: { activationI
   }, [query]);
   React.useEffect(() => { void load(); }, [load]);
 
+  const dirty = React.useRef(false);
+  const closeComplaint = () => { if (confirmClose(dirty.current)) { setOpen(null); setNotice(null); setActionError(null); } };
   const openComplaint = async (id: string) => {
     setActionError(null);
     try {
@@ -333,13 +411,13 @@ export function ComplaintsPanel({ activationId, parentName = '' }: { activationI
         <label className="text-sm"><span className="sr-only">Acknowledgement status</span><Select value={sla} onChange={(e) => setSla(e.target.value)}><option value="">Any acknowledgement status</option>{SLA_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
       </div>
       {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-      {notice && <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{notice}</p>}
+      {notice && !open && <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{notice}</p>}
       {actionError && !creating && !open && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</p>}
       {creating && <ComplaintForm draft={creating} tutors={tutors} busy={busy !== null} error={actionError} onChange={setCreating} onCancel={() => setCreating(null)} onSubmit={() => void act('create', () => mentoringApi(`/mentoring/students/${activationId}/complaints`, 'POST', payloadOfComplaint(creating)), creating.raisedBy === 'MENTOR' ? 'The complaint is raised. The Mentoring Head has 2 working hours to acknowledge it.' : 'The complaint is logged. The acknowledgement clock is running.', () => setCreating(null))} />}
       {!data && !error && <p className="text-sm text-slate-500">Loading the complaints</p>}
       {data && data.rows.length === 0 && <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-500" data-testid="no-complaints">{stage || category || priority || sla ? 'No complaints match these filters.' : 'No complaint has been logged for this student.'}</p>}
-      <div className="space-y-2">{data?.rows.map((c) => <ComplaintCard key={c.id} c={c} onOpen={() => void openComplaint(c.id)} />)}</div>
-      {open && <ComplaintDetailView key={`${open.id}-${open.entries.length}-${open.status}`} c={open} handlers={handlers} busy={busy !== null} error={actionError} call={call} onClose={() => setOpen(null)} />}
+      <div className="space-y-2">{data?.rows.map((c) => <ComplaintCard key={c.id} c={c} onOpen={() => { if (!open || confirmClose(dirty.current)) { setNotice(null); void openComplaint(c.id); } }} />)}</div>
+      {open && <ComplaintDetailView key={open.id} c={open} handlers={handlers} busy={busy !== null} error={actionError} notice={notice} call={call} onClose={closeComplaint} onDirty={(d) => { dirty.current = d; }} />}
     </section>
   );
 }

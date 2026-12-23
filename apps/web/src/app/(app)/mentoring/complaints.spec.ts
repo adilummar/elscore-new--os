@@ -126,25 +126,26 @@ describe('logging a complaint', () => {
     expect(PRIORITY_CHOICES.map((c) => c[1])).toEqual(['Low', 'Normal', 'High', 'Urgent']);
     expect(STAGE_CHOICES.map((c) => c[1])).toEqual(['Started', 'Ongoing', 'Resolved']);
     expect(STATUS_CHOICES.map((c) => c[1])).toEqual(['New', 'Acknowledged', 'Assigned', 'In progress', 'Waiting for parent', 'Waiting for tutor', 'Resolved', 'Reopened']);
-    expect(SLA_CHOICES.map((c) => c[1])).toEqual(['Within SLA', 'Approaching SLA', 'SLA breached', 'Resolved']);
+    expect(SLA_CHOICES.map((c) => c[1])).toEqual(['Within SLA', 'Approaching SLA', 'SLA breached', 'Acknowledged']);
   });
 });
 
 describe('resolving a complaint', () => {
   it('cannot be done without the explanation, how it was resolved and whether the parent was told', () => {
-    expect(resolutionProblems(emptyResolutionDraft())).toEqual(['the resolution remarks, explaining how it was resolved', 'how the problem was resolved', 'whether the parent has been told']);
-    const ok = { remarks: 'The tutor was spoken to and the time fixed.', how: 'Class moved', resolutionDate: '', communication: 'INFORMED', communicationNote: '' };
+    expect(resolutionProblems(emptyResolutionDraft())).toEqual(['how it was resolved, in a few words at least', 'whether the parent has been told']);
+    const ok = { how: 'The class moved to a later time.', resolutionDate: '', communication: 'INFORMED', communicationNote: '' };
     expect(resolutionProblems(ok)).toEqual([]);
     expect(resolutionProblems({ ...ok, communication: 'NOT_REACHABLE' })).toEqual(['why the parent has not been told yet']);
-    expect(resolutionProblems({ ...ok, remarks: 'ok' })).toHaveLength(1);
-    expect(payloadOfResolution(ok)).toMatchObject({ remarks: ok.remarks, how: 'Class moved', communication: 'INFORMED', resolutionDate: undefined });
+    expect(resolutionProblems({ ...ok, how: 'ok' })).toHaveLength(1);
+    expect(payloadOfResolution(ok)).toMatchObject({ how: ok.how, communication: 'INFORMED', resolutionDate: undefined });
   });
 
   it('keeps the resolve button off until it is complete, and says what is still needed', () => {
     const html = render(React.createElement(ResolveForm, { busy: false, onSubmit: noop }));
     expect(html).toMatch(/<button[^>]*\sdisabled=""[^>]*>[^<]*Resolve the complaint/);
     const t = text(html);
-    for (const part of ['Resolution remarks', 'How the problem was resolved', 'Resolution date', 'Parent communication', 'cannot be resolved without this explanation', 'You are recorded as the person who resolved it', 'Still needed']) expect(t).toContain(part);
+    for (const part of ['How was it resolved?', 'Resolution date', 'Has the parent been told?', 'Still needed']) expect(t).toContain(part);
+    expect(html).toMatch(/type="date"[^>]*value="\d{4}-\d{2}-\d{2}"/); // today, filled in
     expect(COMMUNICATION_CHOICES).toHaveLength(3);
   });
 });
@@ -155,8 +156,8 @@ describe('the complaint detail', () => {
 
   it('shows everything about the complaint, and a form to acknowledge it first', () => {
     const t = text(view(detail()));
-    for (const part of ['Tutor joins late', 'The tutor joined 20 minutes late twice.', 'Made by: Phone call', 'Logged by: Mira Mentor', 'Subject: English', 'Tutor: Meera Thomas', 'Acknowledge the complaint', 'How you told the parent', 'Record the acknowledgement']) expect(t).toContain(part);
-    expect(t).not.toContain('Send the response'); // not before the acknowledgement
+    for (const part of ['Tutor joins late', 'The tutor joined 20 minutes late twice.', 'How it was made: Phone call', 'Logged by: Mira Mentor', 'Subject: English', 'Tutor: Meera Thomas', 'Next: acknowledge the complaint', 'How you told the parent', 'Record the acknowledgement']) expect(t).toContain(part);
+    expect(t).not.toContain('Answer to the mentor'); // not before the acknowledgement
     expect(t).not.toContain('Resolve the complaint');
   });
 
@@ -166,9 +167,9 @@ describe('the complaint detail', () => {
     const t = text(html);
     expect(t).not.toContain('Response to the parent'); // parents have no login, so there is nobody to answer here
     expect(t).not.toContain('What the parent sees');
-    expect(text(view({ ...c, raisedBy: 'MENTOR' }))).toContain('Response to the mentor');
-    expect(text(view({ ...c, raisedBy: 'TUTOR' }))).not.toContain('Send the response');
-    for (const part of ['What the parent said', 'Internal remark', 'Staff only.', 'Action taken', 'Change the status', 'Assign or escalate', 'This is an escalation', 'Resolve the complaint']) expect(t).toContain(part);
+    expect(text(view({ ...c, raisedBy: 'MENTOR' }))).toContain('Answer to the mentor');
+    expect(text(view({ ...c, raisedBy: 'TUTOR' }))).not.toContain('Answer to the mentor');
+    for (const part of ['What the parent said', 'Remark, staff only', 'Action taken, staff only', 'Change the status', 'Assign or escalate', 'This is an escalation', 'Resolve the complaint']) expect(t).toContain(part);
     expect(t).not.toContain('Record the acknowledgement');
     for (const [, label] of SETTABLE_STATUS_CHOICES) expect(t).toContain(label);
   });
@@ -198,13 +199,47 @@ describe('the complaint detail', () => {
 
   it('shows someone who may not handle it no action at all, only the record', () => {
     const t = text(view(detail({ actions: { canHandle: false, canAcknowledge: false, canRespond: false, canAssign: false, canSetStatus: false, canResolve: false, canReopen: false, reopenProblem: null } })));
-    for (const part of ['Acknowledge the complaint', 'Add the remark', 'Staff only.', 'Assign or escalate', 'Resolve the complaint', 'Record the parent message']) expect(t).not.toContain(part);
-    expect(t).toContain('Everything recorded');
+    for (const part of ['Record the acknowledgement', 'Add a note', 'Assign or escalate', 'Resolve the complaint']) expect(t).not.toContain(part);
+    expect(t).toContain('History');
     expect(t).toContain('Staff only note'); // the record itself is still readable
   });
 
   it('shows an error from the server as it is', () => {
     expect(text(view(detail(), [], 'Acknowledge the complaint first.'))).toContain('Acknowledge the complaint first.');
+  });
+});
+
+describe('one clear next step', () => {
+  const view = (c: ComplaintDetail, notice: string | null = null) => render(React.createElement(ComplaintDetailView, { c, handlers: [], busy: false, error: null, notice, call: noop, onClose: noop, inDrawer: true }));
+  const can = (over: object) => ({ canHandle: true, canAcknowledge: false, canRespond: true, canAssign: true, canSetStatus: true, canResolve: false, canTell: false, canReopen: false, reopenProblem: null, ...over });
+  const acknowledged = { at: '2026-11-10T05:00:00.000Z', byName: 'Mira Mentor', channelLabel: 'Phone call', note: null };
+  const current = (html: string) => text(/<li aria-current="step".*?<\/li>/.exec(html)?.[0] ?? '');
+
+  it('puts acknowledging, then resolving, then telling the parent above everything else', () => {
+    const open = view(detail());
+    expect(current(open)).toBe('1 Acknowledge');
+    const working = view(detail({ status: 'ACKNOWLEDGED', acknowledged, actions: can({ canResolve: true }) }));
+    expect(current(working)).toBe('2 Resolve');
+    for (const later of ['note-form', 'more-actions', 'clock-panel', 'timeline']) expect(working.indexOf('resolve-form')).toBeLessThan(working.indexOf(later));
+    const untold = view(detail({ status: 'RESOLVED', stage: 'RESOLVED', acknowledged, stillToTell: true, actions: can({ canTell: true, canReopen: true }) }));
+    expect(current(untold)).toBe('3 Tell the parent');
+    expect(text(untold)).toContain('Parent not told yet');
+    expect(text(untold)).toContain('Record that the parent was told');
+    expect(current(view(detail({ status: 'RESOLVED', stage: 'RESOLVED', acknowledged, stillToTell: false, actions: can({}) })))).toBe('');
+  });
+
+  it('shows what was saved inside the panel', () => {
+    expect(text(view(detail(), 'The remark is added.'))).toContain('The remark is added.');
+  });
+
+  it('does not call an open complaint resolved because it was acknowledged', () => {
+    const t = text(view(detail({ status: 'ACKNOWLEDGED', statusLabel: 'Acknowledged', acknowledged, ack: ack({ state: 'RESOLVED', stateLabel: 'Resolved', metSla: true }), actions: can({ canResolve: true }) })));
+    expect(t).toContain('Status: Acknowledged');
+    expect(t).not.toContain('Status: Resolved');
+  });
+
+  it('says who answers a complaint the reader may not decide', () => {
+    expect(text(view(detail({ raisedBy: 'MENTOR', assignedToName: 'Hari Head', actions: can({ canRespond: false, canSetStatus: false }) })))).toContain('Hari Head answers this complaint.');
   });
 });
 
@@ -214,13 +249,13 @@ describe('the staff timeline', () => {
     expect(html).toContain('data-visibility="PARENT"');
     expect(html).toContain('data-visibility="INTERNAL"');
     const t = text(html);
-    expect(t).toContain('With the parent');
-    expect(t).toContain('Internal');
+    expect(t).not.toContain('With the parent'); // parents have no login
+    expect(t.match(/Staff only(?! note)/g)).toHaveLength(1);
     expect(t).toContain('Staff only note');
   });
 
   it('has a label for every kind of entry', () => {
-    for (const kind of ['LOGGED', 'ACKNOWLEDGED', 'INTERNAL_REMARK', 'ACTION_TAKEN', 'PARENT_RESPONSE', 'PARENT_MESSAGE', 'STATUS_CHANGED', 'ASSIGNED', 'ESCALATED', 'RESOLVED', 'REOPENED']) expect(ENTRY_LABELS[kind]).toBeTruthy();
+    for (const kind of ['LOGGED', 'ACKNOWLEDGED', 'INTERNAL_REMARK', 'ACTION_TAKEN', 'PARENT_RESPONSE', 'PARENT_MESSAGE', 'STATUS_CHANGED', 'ASSIGNED', 'ESCALATED', 'RESOLVED', 'PARENT_TOLD', 'REOPENED']) expect(ENTRY_LABELS[kind]).toBeTruthy();
   });
 });
 

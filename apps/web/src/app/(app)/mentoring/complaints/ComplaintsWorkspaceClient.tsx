@@ -16,16 +16,18 @@ import {
   PRIORITY_CHOICES,
   PRIORITY_TONE,
   SLA_CHOICES,
-  SLA_TONE,
   STAGE_TONE,
   STATUS_CHOICES,
+  ackStateLabel,
   ackText,
+  ackTone,
   minutesText,
+  stillToTellText,
   whoOf,
 } from '../complaint-view';
 import { mentoringApi } from '../mentoring-client';
 import { ListSkeleton, Overlay, StatusChip, chipTone } from '../mentoring-ui';
-import { ComplaintDetailView, ComplaintForm, Call } from '../students/[id]/ComplaintsPanel';
+import { Call, ComplaintDetailView, ComplaintForm, confirmClose } from '../students/[id]/ComplaintsPanel';
 import { dayLabel } from '../timetable-view';
 import { pretty } from '../labels';
 import { fmtDateTime } from '@/lib/time';
@@ -132,6 +134,9 @@ export function ComplaintsWorkspaceClient({
     return () => { live = false; };
   }, [selectedActivationId]);
 
+  const dirty = React.useRef(false);
+  const closeComplaint = () => { if (confirmClose(dirty.current)) { setOpen(null); setNotice(null); setActionError(null); } };
+  const openFromList = (id: string) => { setNotice(null); void openComplaint(id); };
   const openComplaint = async (id: string) => {
     setActionError(null);
     try {
@@ -263,7 +268,7 @@ export function ComplaintsWorkspaceClient({
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'motion-safe:animate-spin' : ''}`} />
             Refresh
           </Button>
-          {notice && <span role="status" className="text-xs font-medium text-emerald-700">{notice}</span>}
+          {notice && !open && <span role="status" className="text-xs font-medium text-emerald-700">{notice}</span>}
         </div>
         {canHandle && (
           <Button
@@ -400,10 +405,11 @@ export function ComplaintsWorkspaceClient({
                   <StatusChip tone={whoOf(c.raisedBy) === 'parent' ? 'neutral' : 'info'}>From a {whoOf(c.raisedBy)}</StatusChip>
                   <StatusChip tone="neutral">{categoryText(c.categoryLabel)}</StatusChip>
                   <StatusChip tone={chipTone(STAGE_TONE[c.stage])}>{c.statusLabel}</StatusChip>
-                  {c.ack.state && <StatusChip tone={chipTone(SLA_TONE[c.ack.state])}>{c.ack.stateLabel}</StatusChip>}
+                  {c.ack.state && <StatusChip tone={chipTone(ackTone(c.ack))}>{ackStateLabel(c.ack)}</StatusChip>}
+                  {c.stillToTell && <StatusChip tone={chipTone('warning')}>{stillToTellText(c.raisedBy)}</StatusChip>}
                 </div>
                 <p className="text-sm text-slate-700">{ackText(c.ack)} · Received {when(c.receivedAt)}</p>
-                <Button type="button" size="sm" variant="outline" className="min-h-11 w-full" onClick={() => void openComplaint(c.id)} data-testid="open-complaint-card-btn">Open the complaint</Button>
+                <Button type="button" size="sm" variant="outline" className="min-h-11 w-full" onClick={() => openFromList(c.id)} data-testid="open-complaint-card-btn">Open the complaint</Button>
               </li>
             ))}
           </ul>
@@ -442,13 +448,14 @@ export function ComplaintsWorkspaceClient({
                     </td>
                     <td className="px-3 py-2.5">
                       <StatusChip tone={chipTone(STAGE_TONE[c.stage])}>{c.statusLabel}</StatusChip>
+                      {c.stillToTell && <div className="mt-1"><StatusChip tone={chipTone('warning')}>{stillToTellText(c.raisedBy)}</StatusChip></div>}
                     </td>
                     <td className="px-3 py-2.5 text-xs text-slate-600">{when(c.receivedAt)}</td>
                     <td className="px-3 py-2.5">
                       <div className="space-y-0.5">
                         {c.ack.state && (
-                          <StatusChip tone={chipTone(SLA_TONE[c.ack.state])}>
-                            {c.ack.stateLabel}
+                          <StatusChip tone={chipTone(ackTone(c.ack))}>
+                            {ackStateLabel(c.ack)}
                           </StatusChip>
                         )}
                         <p className="text-xs text-slate-600 truncate max-w-[180px]" title={ackText(c.ack)}>
@@ -461,7 +468,7 @@ export function ComplaintsWorkspaceClient({
                         type="button"
                         size="sm"
                         variant="outline"
-                        onClick={() => void openComplaint(c.id)}
+                        onClick={() => openFromList(c.id)}
                         data-testid="open-complaint-btn"
                       >
                         Open
@@ -477,15 +484,18 @@ export function ComplaintsWorkspaceClient({
       </section>
 
       {open && (
-        <Overlay testId="complaint-drawer" title={open.title} subtitle={`Complaint ${open.number}, ${open.studentName}. Parent: ${open.parentName}`} closeLabel="Close drawer" onClose={() => setOpen(null)}>
+        <Overlay testId="complaint-drawer" title={open.title} subtitle={`Complaint ${open.number}, ${open.studentName}. Parent: ${open.parentName}`} closeLabel="Close drawer" onClose={closeComplaint}>
           <ComplaintDetailView
-            key={`${open.id}-${open.entries.length}-${open.status}`}
+            key={open.id}
             c={open}
             handlers={handlers}
             busy={busy !== null}
             error={actionError}
+            notice={notice}
             call={call}
-            onClose={() => setOpen(null)}
+            onClose={closeComplaint}
+            inDrawer
+            onDirty={(d) => { dirty.current = d; }}
           />
         </Overlay>
       )}

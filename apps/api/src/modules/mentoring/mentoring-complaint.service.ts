@@ -5,7 +5,7 @@ import { isDateString } from '../tutor/tutor-calendar';
 
 import {
   CATEGORIES, CATEGORY_LABELS, CHANNEL_LABELS, COMMUNICATION_LABELS, RAISED_BY_LABELS, RaisedBy, communicationLabelOf, Entry, EntryKind, PRIORITIES, PRIORITY_LABELS, PRIORITY_ORDER, STAGE_FILTERS, STAGE_LABELS, STATUSES, STATUS_LABELS, SLA_FILTERS, Stage, Status, checkAcknowledge, checkAssign,
-  checkComplaint, checkReopen, checkResolution, checkStatus, checkText, parentHistory, reopenProblem, resolutionMinutes, stageOf, Priority, Category, Channel, Communication,
+  checkComplaint, checkReopen, checkResolution, checkStatus, checkText, checkTold, parentHistory, reopenProblem, resolutionMinutes, stageOf, stillToTell, Priority, Category, Channel, Communication,
 } from './complaint';
 import { MentoringAccessService, MentoringScope } from './mentoring-access.service';
 import { loadLockedActivation } from './mentoring-guards';
@@ -62,6 +62,8 @@ export interface ComplaintView {
   ack: AckView;
   resolutionMinutes: number | null;
   reopenCount: number;
+  /** Resolved, but the person who complained has not been told yet. */
+  stillToTell: boolean;
 }
 
 export interface ComplaintDetail extends ComplaintView {
@@ -78,7 +80,7 @@ export interface ComplaintDetail extends ComplaintView {
   resolutionNote: string;
   entries: Array<{ kind: EntryKind; visibility: 'INTERNAL' | 'PARENT'; text: string | null; at: string; by: string | null }>;
   parentView: { stage: Stage; stageLabel: string; title: string; categoryLabel: string; history: Array<{ kind: EntryKind; text: string | null; at: string; by: string | null }>; note: string };
-  actions: { canHandle: boolean; canAcknowledge: boolean; canRespond: boolean; canAssign: boolean; canSetStatus: boolean; canResolve: boolean; canReopen: boolean; reopenProblem: string | null };
+  actions: { canHandle: boolean; canAcknowledge: boolean; canRespond: boolean; canAssign: boolean; canSetStatus: boolean; canResolve: boolean; canTell: boolean; canReopen: boolean; reopenProblem: string | null };
 }
 
 const PARENT_NOTE = 'This is what the parent can be shown. Parents have no login, so you read or send it to them. Internal remarks and actions are never part of it.';
@@ -215,7 +217,7 @@ export class MentoringComplaintService {
         id: r.id, number: `CMP-${r.id.slice(0, 8).toUpperCase()}`, title: r.title, category: r.category as Category, categoryLabel: CATEGORY_LABELS[r.category as Category] ?? r.category, priority: r.priority as Priority, priorityLabel: PRIORITY_LABELS[r.priority as Priority] ?? r.priority,
         activationId: r.activationId, studentName: student ? `${student.firstName} ${student.lastName ?? ''}`.trim() : 'Student', parentName: r.parentName, raisedBy: ((r.raisedBy as RaisedBy | undefined) ?? 'PARENT'), raisedByLabel: RAISED_BY_LABELS[((r.raisedBy as RaisedBy | undefined) ?? 'PARENT')], status, statusLabel: STATUS_LABELS[status], stage: stageOf(status), stageLabel: STAGE_LABELS[stageOf(status)],
         assignedToUserId: r.assignedToUserId, assignedToName: r.assignedToUserId ? people.get(r.assignedToUserId) ?? null : null, receivedAt: r.receivedAt.toISOString(), ack: acks.get(r.id) as AckView,
-        resolutionMinutes: resolutionMinutes(r.receivedAt, r.resolvedAt), reopenCount: r.reopenCount,
+        resolutionMinutes: resolutionMinutes(r.receivedAt, r.resolvedAt), reopenCount: r.reopenCount, stillToTell: stillToTell(status, r.parentCommunication),
       };
     });
   }
@@ -255,7 +257,7 @@ export class MentoringComplaintService {
     }
     const shown = views
       .filter((v) => (!f.status || v.status === f.status) && (!f.stage || v.stage === f.stage) && (!f.sla || v.ack.state === f.sla))
-      .sort((a, b) => Number(a.stage === 'RESOLVED') - Number(b.stage === 'RESOLVED') || PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] || a.receivedAt.localeCompare(b.receivedAt))
+      .sort((a, b) => Number(a.stage === 'RESOLVED') - Number(b.stage === 'RESOLVED') || Number(b.stillToTell) - Number(a.stillToTell) || PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] || a.receivedAt.localeCompare(b.receivedAt))
       .slice(0, limit);
     return { rows: shown, counts, canLog: scope.perms.has(HANDLE) };
   }
@@ -284,7 +286,7 @@ export class MentoringComplaintService {
       tutorName: found.tutorUserId ? people.get(found.tutorUserId) ?? null : null, loggedAt: found.loggedAt.toISOString(), loggedByName: people.get(found.loggedByUserId) ?? null,
       acknowledged: found.acknowledgedAt ? { at: found.acknowledgedAt.toISOString(), byName: found.acknowledgedByUserId ? people.get(found.acknowledgedByUserId) ?? null : null, channelLabel: found.acknowledgedChannel ? CHANNEL_LABELS[found.acknowledgedChannel as Channel] ?? null : null, note: found.acknowledgedNote } : null,
       resolution: found.resolvedAt ? {
-        resolvedAt: found.resolvedAt.toISOString(), resolvedByName: found.resolvedByUserId ? people.get(found.resolvedByUserId) ?? null : null, date: dayOf(found.resolutionDate), remarks: found.resolutionRemarks, how: found.resolutionHow,
+        resolvedAt: found.resolvedAt.toISOString(), resolvedByName: found.resolvedByUserId ? people.get(found.resolvedByUserId) ?? null : null, date: dayOf(found.resolutionDate), remarks: found.resolutionRemarks === found.resolutionHow ? null : found.resolutionRemarks, how: found.resolutionHow,
         communication: found.parentCommunication as Communication | null, communicationLabel: found.parentCommunication ? communicationLabelOf(found.parentCommunication as Communication, ((found.raisedBy as RaisedBy | undefined) ?? 'PARENT')) : null, communicationNote: found.parentCommunicationNote, minutes: resolutionMinutes(found.receivedAt, found.resolvedAt),
       } : null,
       resolutionNote: RESOLUTION_NOTE,
@@ -292,7 +294,7 @@ export class MentoringComplaintService {
       parentView: { stage: view.stage, stageLabel: view.stageLabel, title: found.title, categoryLabel: view.categoryLabel, history: parentHistory(asEntries).map((e) => ({ kind: e.kind, text: e.text, at: e.at, by: e.by })), note: PARENT_NOTE },
       actions: {
         canHandle: mine, canAcknowledge: decides && !ackDone && status !== 'RESOLVED', canRespond: decides && ackDone, canAssign: mine && status !== 'RESOLVED', canSetStatus: decides && ackDone && status !== 'RESOLVED',
-        canResolve: decides && ackDone && status !== 'RESOLVED', canReopen: mine && status === 'RESOLVED' && reopenBlock === null, reopenProblem: status === 'RESOLVED' ? reopenBlock : null,
+        canResolve: decides && ackDone && status !== 'RESOLVED', canTell: decides && view.stillToTell, canReopen: mine && status === 'RESOLVED' && reopenBlock === null, reopenProblem: status === 'RESOLVED' ? reopenBlock : null,
       },
     };
   }
@@ -487,8 +489,27 @@ export class MentoringComplaintService {
       await this.sla.complete(tx, POLICY, ENTITY, id, now);
       const minutes = resolutionMinutes(complaint.receivedAt, now);
       await this.entry(tx, id, 'RESOLVED', 'PARENT', `Resolved: ${r.how}`, userId, { remarks: r.remarks, how: r.how, resolutionDate: r.resolutionDate, communication: r.communication, communicationNote: r.communicationNote, resolutionMinutes: minutes });
+      if (r.communication !== 'INFORMED') await this.entry(tx, id, 'INTERNAL_REMARK', 'INTERNAL', `${communicationLabelOf(r.communication, complaint.raisedBy as RaisedBy)}: ${r.communicationNote}`, userId);
       await this.history.record(tx, { activationId: complaint.activationId, type: 'MENTORING_COMPLAINT_RESOLVED', actorUserId: userId, payload: { complaintId: id, resolutionMinutes: minutes } });
       return { complaintId: id, resolutionMinutes: minutes };
+    });
+  }
+
+  /** Records that the person who complained has now been told how it was resolved. Only while that is still to do. */
+  async tell(id: string, body: unknown, userId: string) {
+    return this.prisma.$transaction(async (tx: PrismaTxClient) => {
+      const { complaint, scope } = await this.handler(tx, id, userId);
+      if (!this.canDecide(scope, complaint)) throw new ForbiddenException(OWN_COMPLAINT);
+      const who = RAISED_BY_LABELS[complaint.raisedBy as RaisedBy].toLowerCase();
+      if (complaint.status !== 'RESOLVED') throw new ConflictException('Resolve the complaint first.');
+      if (!stillToTell(complaint.status, complaint.parentCommunication)) throw new ConflictException(`The ${who} has already been told.`);
+      const checked = checkTold(body, who);
+      if (!checked.ok) throw new BadRequestException(checked.message);
+      const { channel, note } = checked.value;
+      await tx.mentoringComplaint.update({ where: { id }, data: { parentCommunication: 'INFORMED', parentCommunicationNote: null } });
+      await this.entry(tx, id, 'PARENT_TOLD', 'PARENT', `Told by ${CHANNEL_LABELS[channel].toLowerCase()}`, userId, { channel, before: complaint.parentCommunication });
+      if (note) await this.entry(tx, id, 'INTERNAL_REMARK', 'INTERNAL', note, userId);
+      return { complaintId: id };
     });
   }
 
