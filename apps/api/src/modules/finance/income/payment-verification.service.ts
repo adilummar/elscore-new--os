@@ -41,6 +41,28 @@ export function assertPaymentDetails(dto: { paymentDate: string; transactionRefe
 }
 
 /**
+ * Payments still waiting for Finance count against what can be sent, so one payment is not sent twice.
+ * Call with the bill locked. A payment Finance sent back is not waiting, so it does not count.
+ */
+async function assertNotAlreadyWaiting(tx: PrismaTxClient, billId: string, paid: Prisma.Decimal) {
+  const bill = await tx.invoice.findUniqueOrThrow({ where: { id: billId }, select: { outstanding: true, currency: true } });
+  const waiting = await tx.paymentSubmission.findMany({
+    where: { invoiceId: billId, verification: VerificationStatus.PENDING_VERIFICATION },
+    select: { businessId: true, amountReceived: true },
+    orderBy: { submittedAt: 'asc' },
+  });
+  if (bill.outstanding.lte(0)) throw new ConflictException('This bill is already paid in full');
+  if (waiting.length === 0) return;
+  const total = waiting.reduce((sum, w) => sum.add(w.amountReceived), new Prisma.Decimal(0));
+  const left = bill.outstanding.sub(total);
+  if (paid.lte(left)) return;
+  const already = `${bill.currency} ${total.toFixed(2)} is already waiting for Finance on this bill (${waiting.map((w) => w.businessId).join(', ')})`;
+  throw new ConflictException(
+    left.lte(0) ? `${already}. Nothing more can be sent until Finance checks it.` : `${already}. Only ${bill.currency} ${left.toFixed(2)} more can be sent.`,
+  );
+}
+
+/**
  * Sales/Academics submit payment proof; Finance verifies it. Only a verified submission becomes an
  * official Collection: that is the one moment money counts, posts to the ledger and earns a receipt.
  * Bill amounts are always recalculated from collections (never typed).
@@ -74,15 +96,22 @@ export class PaymentVerificationService {
       throw new BadRequestException(`This is more than the ${bill.outstanding.toFixed(2)} still owed on the bill`);
     }
 
-    const existing = await this.prisma.paymentSubmission.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
-    if (existing) {
-      if (existing.invoiceId !== billId || !existing.amountReceived.equals(amount)) {
+    const sameKey = async (db: PrismaTxClient | PrismaService) => {
+      const existing = await db.paymentSubmission.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
+      if (existing && (existing.invoiceId !== billId || !existing.amountReceived.equals(amount))) {
         throw new ConflictException('This key was already used for a different payment submission');
       }
       return existing;
-    }
+    };
+    const existing = await sameKey(this.prisma);
+    if (existing) return existing;
 
-    const created = await this.prisma.$transaction(async (tx) => {
+    const { created, isNew } = await this.prisma.$transaction(async (tx) => {
+      // One at a time per bill, so two people (or two tabs) cannot both send the same payment.
+      await lockBill(tx, billId);
+      const raced = await sameKey(tx);
+      if (raced) return { created: raced, isNew: false };
+      await assertNotAlreadyWaiting(tx, billId, paid);
       const businessId = await this.idGenerator.nextIdInTx(tx, 'SUB');
       const submission = await tx.paymentSubmission.create({
         data: {
@@ -108,9 +137,9 @@ export class PaymentVerificationService {
         actorUserId: userId,
         newValue: { businessId, bill: bill.businessId, amount: amount.toFixed(2), currency: bill.currency },
       });
-      return submission;
+      return { created: submission, isNew: true };
     });
-    await this.alerts.submitted(created.id);
+    if (isNew) await this.alerts.submitted(created.id);
     return created;
   }
 
@@ -118,12 +147,15 @@ export class PaymentVerificationService {
   async resubmit(id: string, dto: ResubmitPaymentDto, userId: string) {
     assertPaymentDetails(dto);
     const paid = new Prisma.Decimal(dto.amountReceived);
+    const found = await this.prisma.paymentSubmission.findUnique({ where: { id }, select: { invoiceId: true } });
+    if (!found) throw new NotFoundException('Submission not found');
     const sent = await this.prisma.$transaction(async (tx) => {
-      const submission = await tx.paymentSubmission.findUnique({ where: { id }, include: { invoice: true } });
-      if (!submission) throw new NotFoundException('Submission not found');
+      await lockBill(tx, found.invoiceId);
+      const submission = await tx.paymentSubmission.findUniqueOrThrow({ where: { id }, include: { invoice: true } });
       if (submission.submittedBy !== userId) throw new ForbiddenException('Only the person who submitted this can correct it');
       if (submission.verification !== VerificationStatus.RETURNED) throw new ConflictException('Only returned submissions can be corrected');
       if (submission.invoice.status === InvoiceStatus.VOIDED) throw new BadRequestException('This bill is cancelled');
+      await assertNotAlreadyWaiting(tx, submission.invoiceId, paid);
       const owed = submission.invoice.outstanding;
       const { amount, extra } = submission.invoice.quotationId && owed.gt(0) ? splitExtra(paid, owed) : { amount: paid, extra: null };
       if (amount.lte(0) || amount.gt(submission.invoice.outstanding)) {

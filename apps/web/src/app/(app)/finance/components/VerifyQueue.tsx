@@ -80,6 +80,7 @@ function ReviewCard({
   const student = [item.invoice.student.firstName, item.invoice.student.lastName].filter(Boolean).join(' ');
   const proof = safeUrl(item.evidenceUrl);
   const exceeds = Number(item.amountReceived) > Number(item.invoice.outstanding);
+  const alreadyPaid = Number(item.invoice.outstanding) <= 0;
 
   const verify = async () => {
     if (!accountId) return setError(`Add a ${item.currency} account first, so the money has somewhere to go`);
@@ -154,7 +155,9 @@ function ReviewCard({
           )}
           {exceeds && (
             <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-              This is more than what&apos;s still owed. Return it so the submitter can correct the amount.
+              {alreadyPaid
+                ? 'This bill is already paid in full. If this payment was sent twice, reject it. If the parent paid twice, refund it or use it for their next bill.'
+                : 'This is more than what is still owed. Send it back so the submitter can correct the amount.'}
             </div>
           )}
           {mine && <p className="text-sm text-slate-500">You submitted this one, so someone else needs to verify it.</p>}

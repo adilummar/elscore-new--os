@@ -8,7 +8,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Plus, Trash2 } from 'lucide-react';
 
 import { formatMoney } from '@/lib/finance/format';
-import type { BillDetail, ReceivedInto, Submission } from '@/lib/finance/money-in';
+import { leftToSend, type BillDetail, type ReceivedInto, type Submission } from '@/lib/finance/money-in';
 
 import { cancelBillAction, resubmitPaymentAction, reverseCollectionAction, submitPaymentAction, updateBillAction } from '../actions';
 import { ProofInput } from './ProofInput';
@@ -28,13 +28,14 @@ interface Can {
 export function BillActions({ bill, can, returned }: { bill: BillDetail; can: Can; returned?: Submission }) {
   const [dialog, setDialog] = React.useState<'pay' | 'edit' | 'cancel' | null>(null);
   const closed = bill.paymentStatus === 'CANCELLED';
-  const owes = Number(bill.outstanding) > 0;
+  // Payments already waiting for Finance are not asked for again.
+  const left = Number(leftToSend(bill)) > 0;
 
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        {can.submit && !closed && returned && <ResubmitPaymentButton bill={bill} submission={returned} size="md" />}
-        {can.submit && !closed && owes && (
+        {can.submit && !closed && left && returned && <ResubmitPaymentButton bill={bill} submission={returned} size="md" />}
+        {can.submit && !closed && left && (
           <Button variant={returned ? 'outline' : 'primary'} onClick={() => setDialog('pay')}>{returned ? 'Submit another payment' : 'Submit a payment'}</Button>
         )}
         {can.edit && !closed && <Button variant="outline" onClick={() => setDialog('edit')}>Correct bill</Button>}
@@ -141,8 +142,10 @@ function ReasonDialog({
 /** Submit a new payment, or (with a submission) correct one that Finance sent back. */
 function PayDialog({ bill, submission, onClose }: { bill: BillDetail; submission?: Submission; onClose: () => void }) {
   const router = useRouter();
+  const left = leftToSend(bill);
+  const someWaiting = Number(left) < Number(bill.outstanding);
   // Only the fixed list is accepted now; a payment sent with an older free-text method starts on Other.
-  const [amount, setAmount] = React.useState(submission ? (Number(submission.amountReceived) + Number(submission.extraReceived ?? 0)).toFixed(2) : bill.outstanding);
+  const [amount, setAmount] = React.useState(submission ? (Number(submission.amountReceived) + Number(submission.extraReceived ?? 0)).toFixed(2) : left);
   const [date, setDate] = React.useState(submission ? submission.paymentDate.slice(0, 10) : todayISO());
   const [method, setMethod] = React.useState(submission ? (METHODS.includes(submission.paymentMethod) ? submission.paymentMethod : 'Other') : METHODS[0]);
   const [into, setInto] = React.useState<ReceivedInto | null>(submission?.receivedInto ?? null);
@@ -159,6 +162,7 @@ function PayDialog({ bill, submission, onClose }: { bill: BillDetail; submission
     const errors: Record<string, string> = {};
     const normalised = normaliseAmount(amount);
     if (!normalised) errors.amount = 'Enter an amount like 600.00';
+    else if (someWaiting && Number(normalised) > Number(left)) errors.amount = `Only ${formatMoney(left, bill.currency)} more can be sent. The rest is already waiting for Finance.`;
     // On a quotation's bill the parent may pay more: the API records the bill amount and notes the extra.
     else if (!bill.quotation && Number(normalised) > Number(bill.outstanding)) errors.amount = `That's more than the ${formatMoney(bill.outstanding, bill.currency)} still owed`;
     if (!reference.trim() && !proof.trim()) errors.reference = 'Add a transaction reference or a link to the proof';
@@ -200,7 +204,7 @@ function PayDialog({ bill, submission, onClose }: { bill: BillDetail; submission
         <div className="grid grid-cols-2 gap-4">
           <Field label={`Amount received (${bill.currency})`} error={fieldErrors.amount}>
             <input className={inputClass} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
-            {bill.quotation && Number(normaliseAmount(amount) ?? 0) > Number(bill.outstanding) && (
+            {bill.quotation && !someWaiting && Number(normaliseAmount(amount) ?? 0) > Number(bill.outstanding) && (
               <span className="block text-xs text-amber-800">More than is owed. Finance notes the extra {formatMoney((Number(normaliseAmount(amount)) - Number(bill.outstanding)).toFixed(2), bill.currency)}.</span>
             )}
           </Field>

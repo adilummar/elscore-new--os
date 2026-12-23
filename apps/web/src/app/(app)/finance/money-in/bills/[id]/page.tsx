@@ -7,7 +7,7 @@ import { getSession } from '@/lib/api/auth';
 import { financeAccess } from '@/lib/finance/access';
 import { financeApi } from '@/lib/finance/api';
 import { BILL_TYPE_LABELS, DEPARTMENT_LABELS, formatDate, formatMonth, formatMoney, safeUrl } from '@/lib/finance/format';
-import { RECEIVED_INTO_LABELS, type Submission } from '@/lib/finance/money-in';
+import { RECEIVED_INTO_LABELS, leftToSend, type Submission } from '@/lib/finance/money-in';
 
 import { BillActions, ResubmitPaymentButton, ReverseCollectionButton } from '../../../components/BillActions';
 import { BillHistory } from '../../../components/BillHistory';
@@ -168,7 +168,9 @@ export default async function BillPage({ params }: { params: { id: string } }) {
                 {s.verificationNote && <p className="mt-1 text-sm text-slate-700">Finance: {s.verificationNote}</p>}
                 {s.verification === 'RETURNED' && bill.paymentStatus !== 'CANCELLED' && (
                   <div className="mt-2">
-                    {access.canSubmitPayment && s.submittedBy === user?.id ? (
+                    {Number(leftToSend(bill)) === 0 ? (
+                      <p className="text-xs text-slate-500">No need to send this again: the bill is paid, or another payment for it is already waiting for Finance.</p>
+                    ) : access.canSubmitPayment && s.submittedBy === user?.id ? (
                       <ResubmitPaymentButton bill={bill} submission={s} />
                     ) : (
                       <p className="text-xs text-slate-500">Waiting for the person who submitted it to correct it.</p>

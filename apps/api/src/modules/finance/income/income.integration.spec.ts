@@ -334,12 +334,50 @@ describeDb('Income (real database)', () => {
     it('never lets verified money exceed the bill, even with two pending submissions', async () => {
       const bill = await bills.create(billDto(), seller);
       const a = await submit(bill.id, '700.00');
-      const b = await submit(bill.id, '700.00');
+      // Sent twice before the check on waiting payments existed: such rows are still in the queue.
+      const copy = await prisma.paymentSubmission.findUniqueOrThrow({ where: { id: a.id } });
+      const b = await prisma.paymentSubmission.create({ data: { ...copy, id: undefined, businessId: `SUB-${run}-dup`, idempotencyKey: `${run}-dup` } });
       await income.verify(a.id, { accountId: aed }, exec);
       await expect(income.verify(b.id, { accountId: aed }, exec)).rejects.toThrow(/Only 400.00 is still owed/);
       // The failed verification left the submission untouched, so Finance can return it
       expect((await prisma.paymentSubmission.findUniqueOrThrow({ where: { id: b.id } })).verification).toBe('PENDING_VERIFICATION');
       await expect(submit(bill.id, '900.00')).rejects.toThrow(/still owed/);
+    });
+
+    it('refuses a payment that the ones already waiting cover', async () => {
+      const bill = await bills.create(billDto(), seller);
+      const first = await submit(bill.id, '1100.00');
+      await expect(submit(bill.id, '1100.00')).rejects.toThrow(new RegExp(`already waiting for Finance on this bill \\(${first.businessId}\\)\\. Nothing more`));
+      expect(await prisma.paymentSubmission.count({ where: { invoiceId: bill.id } })).toBe(1);
+
+      // Once rejected it no longer waits, so the real payment can be sent
+      await income.reject(first.id, 'Wrong student', exec);
+      const again = await submit(bill.id, '1100.00');
+      await income.verify(again.id, { accountId: aed }, exec);
+      await expect(submit(bill.id, '1100.00')).rejects.toThrow(/still owed/);
+    });
+
+    it('still takes a second part payment, up to what is not waiting yet', async () => {
+      const bill = await bills.create(billDto(), seller);
+      await submit(bill.id, '700.00');
+      await expect(submit(bill.id, '700.00')).rejects.toThrow(/Only AED 400\.00 more can be sent/);
+      await expect(submit(bill.id, '400.00')).resolves.toBeDefined();
+    });
+
+    it('takes only one of two payments sent at the same moment', async () => {
+      const bill = await bills.create(billDto(), seller);
+      const results = await Promise.allSettled([submit(bill.id, '1100.00'), submit(bill.id, '1100.00')]);
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      expect(await prisma.paymentSubmission.count({ where: { invoiceId: bill.id } })).toBe(1);
+    });
+
+    it('a returned payment cannot be sent again once another one covers the bill', async () => {
+      const bill = await bills.create(billDto(), seller);
+      const returned = await submit(bill.id, '1100.00');
+      await income.returnToSubmitter(returned.id, 'Wrong reference', exec);
+      await submit(bill.id, '1100.00');
+      const fix = { amountReceived: '1100.00', paymentDate: TODAY, paymentMethod: 'UPI', receivedInto: 'BANK' as const, transactionReference: 'FIXED' };
+      await expect(income.resubmit(returned.id, fix, seller)).rejects.toThrow(/already waiting for Finance/);
     });
 
     it('requires proof, a different verifier, a matching-currency active account', async () => {

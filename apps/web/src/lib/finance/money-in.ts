@@ -120,6 +120,12 @@ export interface BillDetail extends Bill {
   submissions: Submission[];
 }
 
+/** What can still be sent to Finance: what is owed, less the payments already waiting for Finance. */
+export function leftToSend(bill: Pick<BillDetail, 'outstanding' | 'submissions'>): string {
+  const waiting = bill.submissions.filter((s) => s.verification === 'PENDING_VERIFICATION').reduce((cents, s) => cents + Math.round(Number(s.amountReceived) * 100), 0);
+  return (Math.max(0, Math.round(Number(bill.outstanding) * 100) - waiting) / 100).toFixed(2);
+}
+
 export interface QueueItem extends Submission {
   submittedByName: string;
   verifiedByName: string | null;
