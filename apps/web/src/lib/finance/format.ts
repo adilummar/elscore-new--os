@@ -127,6 +127,12 @@ export const EXPENSE_SOURCE_LABELS: Record<string, string> = {
   ADMINISTRATION: 'From Administration',
 };
 
+/** Where an expense came from, for people: "From HR · TPR-0001". The stored reference is an internal key, so the number is read from the description. */
+export const expenseSourceText = (e: { sourceModule: string; sourceReference: string | null; description: string }) => {
+  const number = e.sourceReference ? e.description.match(/\b[A-Z]{2,4}-\d+\b/)?.[0] : null;
+  return [EXPENSE_SOURCE_LABELS[e.sourceModule], number].filter(Boolean).join(' · ');
+};
+
 /** Client document Module 7: a class with no rate yet is Under Review (Tutor HR fixes it); the others are Not eligible. */
 export const lineEligibilityLabel = (issue: string) => (issue === 'NONE' ? 'Eligible' : issue === 'NO_RATE' ? 'Under review' : 'Not eligible');
 

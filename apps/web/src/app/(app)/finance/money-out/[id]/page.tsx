@@ -6,7 +6,7 @@ import { ArrowLeft } from 'lucide-react';
 import { getSession } from '@/lib/api/auth';
 import { financeAccess } from '@/lib/finance/access';
 import { financeApi } from '@/lib/finance/api';
-import { EXPENSE_CATEGORY_LABELS, EXPENSE_DEPARTMENT_LABELS, EXPENSE_SOURCE_LABELS, formatDate, formatMoney, safeUrl } from '@/lib/finance/format';
+import { EXPENSE_CATEGORY_LABELS, EXPENSE_DEPARTMENT_LABELS, expenseSourceText, formatDate, formatMoney, safeUrl } from '@/lib/finance/format';
 
 import { ExpenseActions, ReversePaymentButton } from '../../components/ExpenseActions';
 import { ExpenseStatusChip } from '../../components/ExpenseBits';
@@ -48,7 +48,7 @@ export default async function ExpensePage({ params }: { params: { id: string } }
             <p className="text-sm text-slate-500">
               {expense.payeeName ?? 'No payee'} · {EXPENSE_CATEGORY_LABELS[expense.category]} · {EXPENSE_DEPARTMENT_LABELS[expense.department]} · {formatDate(expense.expenseDate)}
             </p>
-            <p className="text-xs text-slate-500">{EXPENSE_SOURCE_LABELS[expense.sourceModule]}{expense.sourceReference && ` · ${expense.sourceReference}`}</p>
+            <p className="text-xs text-slate-500">{expenseSourceText(expense)}</p>
           </div>
           <ExpenseActions
             expense={expense}

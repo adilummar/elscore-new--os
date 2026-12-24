@@ -120,10 +120,12 @@ export function SkeletonRows({ rows = 4 }: { rows?: number }) {
 
 /** Small action dialog: title, body, error, and a primary submit. */
 export function ActionDialog({
-  isOpen, onClose, title, description, children, submitLabel, onSubmit, busy, error, danger, disabled,
+  isOpen, onClose, title, description, children, submitLabel, onSubmit, busy, error, danger, disabled, closeLabel = 'Cancel',
 }: {
   isOpen: boolean; onClose: () => void; title: string; description?: string; children?: React.ReactNode;
   submitLabel: string; onSubmit: () => void; busy?: boolean; error?: string | null; danger?: boolean; disabled?: boolean;
+  /** Text of the button that closes without doing anything; say it plainly when the action itself is a cancel. */
+  closeLabel?: string;
 }) {
   return (
     <Modal isOpen={isOpen} onClose={onClose} size="md">
@@ -138,7 +140,7 @@ export function ActionDialog({
         {children}
         <ErrorNote message={error} />
         <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button type="button" variant="outline" onClick={onClose}>{closeLabel}</Button>
           <Button type="submit" variant={danger ? 'danger' : 'primary'} isLoading={busy} disabled={disabled}>{submitLabel}</Button>
         </div>
       </form>

@@ -7,7 +7,7 @@ import { Card } from '@/components/ui/Card';
 import { getSession } from '@/lib/api/auth';
 import { financeAccess } from '@/lib/finance/access';
 import { financeApi } from '@/lib/finance/api';
-import { EXPENSE_CATEGORY_LABELS, EXPENSE_DEPARTMENT_LABELS, EXPENSE_SOURCE_LABELS, formatDate, formatMoney } from '@/lib/finance/format';
+import { EXPENSE_CATEGORY_LABELS, EXPENSE_DEPARTMENT_LABELS, EXPENSE_SOURCE_LABELS, expenseSourceText, formatDate, formatMoney } from '@/lib/finance/format';
 import { PERIODS, listRange } from '@/lib/finance/period';
 
 import { EXPENSE_PAYMENT_LABELS, EXPENSE_VERIFICATION_LABELS, PaymentChip, VerificationChip } from '../components/ExpenseBits';
@@ -166,8 +166,7 @@ export default async function MoneyOutPage({ searchParams }: { searchParams: Sea
                     <span className="block text-xs text-slate-500">{EXPENSE_DEPARTMENT_LABELS[e.department]}</span>
                   </td>
                   <td className="px-4 py-3 text-slate-700">
-                    {EXPENSE_SOURCE_LABELS[e.sourceModule]}
-                    {e.sourceReference && <span className="block max-w-[160px] truncate text-xs text-slate-500" title={e.sourceReference}>{e.sourceReference}</span>}
+                    {expenseSourceText(e)}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-right">
                     <span className="font-medium tabular-nums text-slate-900">{formatMoney(e.amount, e.currency)}</span>
