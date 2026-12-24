@@ -15,6 +15,7 @@ import { paginate } from '../../../common/pagination/paginate.util';
 import { PrismaService, PrismaTxClient } from '../../../common/prisma/prisma.service';
 import { businessToday } from '../business-day';
 import { LedgerService } from '../cash-bank/ledger.service';
+import { assertNotSamePayment, LIVE_PAYMENT, looksLikeSamePayment, PaymentFacts } from '../duplicate.util';
 
 import { BillAccess, BillService } from './bill.service';
 import {
@@ -112,6 +113,7 @@ export class PaymentVerificationService {
       const raced = await sameKey(tx);
       if (raced) return { created: raced, isNew: false };
       await assertNotAlreadyWaiting(tx, billId, paid);
+      await assertNotSamePayment(tx, billId, { ...dto, paid, confirmed: dto.confirmDuplicate });
       const businessId = await this.idGenerator.nextIdInTx(tx, 'SUB');
       const submission = await tx.paymentSubmission.create({
         data: {
@@ -135,7 +137,7 @@ export class PaymentVerificationService {
         entityId: submission.id,
         action: 'PAYMENT_SUBMITTED',
         actorUserId: userId,
-        newValue: { businessId, bill: bill.businessId, amount: amount.toFixed(2), currency: bill.currency },
+        newValue: { businessId, bill: bill.businessId, amount: amount.toFixed(2), currency: bill.currency, ...(dto.confirmDuplicate ? { confirmedNotDuplicate: true } : {}) },
       });
       return { created: submission, isNew: true };
     });
@@ -156,6 +158,7 @@ export class PaymentVerificationService {
       if (submission.verification !== VerificationStatus.RETURNED) throw new ConflictException('Only returned submissions can be corrected');
       if (submission.invoice.status === InvoiceStatus.VOIDED) throw new BadRequestException('This bill is cancelled');
       await assertNotAlreadyWaiting(tx, submission.invoiceId, paid);
+      await assertNotSamePayment(tx, submission.invoiceId, { ...dto, paid, confirmed: dto.confirmDuplicate, exceptId: id });
       const owed = submission.invoice.outstanding;
       const { amount, extra } = submission.invoice.quotationId && owed.gt(0) ? splitExtra(paid, owed) : { amount: paid, extra: null };
       if (amount.lte(0) || amount.gt(submission.invoice.outstanding)) {
@@ -251,14 +254,15 @@ export class PaymentVerificationService {
       limit: query.limit,
       cursor: query.cursor,
     });
-    const rows = page.data as unknown as Array<{ id: string; submittedBy: string; verifiedBy: string | null; billRevision: number; transactionReference: string | null; invoice: { revision: number } }>;
+    const rows = page.data as unknown as Array<{ id: string; submittedBy: string; verifiedBy: string | null; billRevision: number; invoiceId: string; invoice: { revision: number } } & PaymentFacts>;
     const names = await this.bills.names(rows.flatMap((s) => [s.submittedBy, s.verifiedBy ?? '']));
-    const sameReference = await this.sameReference(rows);
+    const [sameReference, samePayment] = await Promise.all([this.sameReference(rows), this.samePayment(rows)]);
     return {
       ...page,
       data: rows.map((s) => ({
         ...s,
         sameReference: sameReference.get(s.id) ?? [],
+        samePayment: samePayment.get(s.id) ?? [],
         submittedByName: names.get(s.submittedBy) ?? 'Unknown user',
         verifiedByName: s.verifiedBy ? names.get(s.verifiedBy) ?? 'Unknown user' : null,
         billChanged: s.billRevision !== s.invoice.revision,
@@ -266,22 +270,32 @@ export class PaymentVerificationService {
     };
   }
 
+  /** Other payments on the same bill that look like this one entered twice (same amount, reference or proof). */
+  private async samePayment(rows: Array<{ id: string; invoiceId: string } & PaymentFacts>): Promise<Map<string, string[]>> {
+    if (rows.length === 0) return new Map();
+    const others = await this.prisma.paymentSubmission.findMany({
+      where: { invoiceId: { in: [...new Set(rows.map((r) => r.invoiceId))] }, ...LIVE_PAYMENT },
+      orderBy: { submittedAt: 'asc' },
+    });
+    return new Map(rows.map((r) => [r.id, others.filter((o) => o.id !== r.id && o.invoiceId === r.invoiceId && looksLikeSamePayment(r, o)).map((o) => o.businessId)]));
+  }
+
   /**
-   * Other payments with the same bank reference. A warning only: one transfer can cover two children, so
-   * Finance decides.
+   * Bills of other payments with the same bank reference. A warning only: one transfer can cover two children, so
+   * Finance decides. Payments on the same bill are in samePayment.
    */
-  private async sameReference(rows: Array<{ id: string; transactionReference: string | null }>): Promise<Map<string, string[]>> {
+  private async sameReference(rows: Array<{ id: string; invoiceId: string; transactionReference: string | null }>): Promise<Map<string, string[]>> {
     const found = new Map<string, string[]>();
     const refs = [...new Set(rows.map((r) => r.transactionReference?.trim()).filter((r): r is string => !!r))];
     if (refs.length === 0) return found;
     const others = await this.prisma.paymentSubmission.findMany({
       where: { verification: { not: VerificationStatus.REJECTED }, OR: refs.map((r) => ({ transactionReference: { equals: r, mode: 'insensitive' as const } })) },
-      select: { id: true, transactionReference: true, invoice: { select: { businessId: true } } },
+      select: { id: true, invoiceId: true, transactionReference: true, invoice: { select: { businessId: true } } },
     });
     for (const r of rows) {
       const ref = r.transactionReference?.trim().toLowerCase();
       if (!ref) continue;
-      const same = others.filter((o) => o.id !== r.id && o.transactionReference?.trim().toLowerCase() === ref).map((o) => o.invoice.businessId);
+      const same = others.filter((o) => o.invoiceId !== r.invoiceId && o.transactionReference?.trim().toLowerCase() === ref).map((o) => o.invoice.businessId);
       if (same.length > 0) found.set(r.id, [...new Set(same)]);
     }
     return found;

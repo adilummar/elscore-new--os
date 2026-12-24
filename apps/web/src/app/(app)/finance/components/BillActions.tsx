@@ -12,7 +12,7 @@ import { leftToSend, type BillDetail, type ReceivedInto, type Submission } from 
 
 import { cancelBillAction, resubmitPaymentAction, reverseCollectionAction, submitPaymentAction, updateBillAction } from '../actions';
 import { ProofInput } from './ProofInput';
-import { Field, FormError, fromCents, inputClass, normaliseAmount, toCents, todayISO } from './FormBits';
+import { DuplicateWarning, Field, FormError, fromCents, inputClass, normaliseAmount, toCents, todayISO, useDuplicateCheck } from './FormBits';
 import { PAYMENT_METHODS } from '@/lib/finance/payment-methods';
 import { randomId } from '@/lib/random-id';
 
@@ -154,6 +154,7 @@ function PayDialog({ bill, submission, onClose }: { bill: BillDetail; submission
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
+  const duplicate = useDuplicateCheck([amount, date, reference, proof]);
   // One key per opened dialog: a double click or retry can never create two submissions.
   const key = React.useRef(randomId());
 
@@ -179,12 +180,13 @@ function PayDialog({ bill, submission, onClose }: { bill: BillDetail; submission
       receivedInto: into,
       transactionReference: reference.trim() || undefined,
       evidenceUrl: proof.trim() || undefined,
+      confirmDuplicate: duplicate.confirmed || undefined,
     };
     const result = submission
       ? await resubmitPaymentAction(bill.id, submission.id, payment)
       : await submitPaymentAction(bill.id, { ...payment, idempotencyKey: key.current });
     setBusy(false);
-    if (!result.ok) return setError(result.error);
+    if (!result.ok) return duplicate.caught(result) ? undefined : setError(result.error);
     onClose();
     router.refresh();
   }
@@ -234,10 +236,11 @@ function PayDialog({ bill, submission, onClose }: { bill: BillDetail; submission
         <Field label="Proof" hint="Optional if you added a reference. Attach the screenshot or receipt, or paste a link.">
           <ProofInput value={proof} onChange={setProof} />
         </Field>
+        <DuplicateWarning check={duplicate} confirm="This is a different payment" />
         <FormError message={error} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button type="submit" isLoading={busy}>{submission ? 'Send to Finance again' : 'Send to Finance'}</Button>
+          <Button type="submit" isLoading={busy} disabled={duplicate.blocked}>{submission ? 'Send to Finance again' : 'Send to Finance'}</Button>
         </div>
       </form>
     </Modal>

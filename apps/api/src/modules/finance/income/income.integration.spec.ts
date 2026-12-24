@@ -53,6 +53,7 @@ describeDb('Income (real database)', () => {
     currency: 'AED',
     dueDate: '2099-01-01',
     discountAmount: '100.00',
+    confirmDuplicate: true, // one student carries every bill in this file
     lineItems: [
       { type: 'REGISTRATION_FEE', description: 'Registration', quantity: 1, unitAmount: '200.00' },
       { type: 'TUITION', description: '10 hours', quantity: 1, unitAmount: '1000.00' },
@@ -375,7 +376,7 @@ describeDb('Income (real database)', () => {
       const bill = await bills.create(billDto(), seller);
       const returned = await submit(bill.id, '1100.00');
       await income.returnToSubmitter(returned.id, 'Wrong reference', exec);
-      await submit(bill.id, '1100.00');
+      await income.submit(bill.id, { amountReceived: '1100.00', paymentDate: TODAY, paymentMethod: 'Cash', receivedInto: 'CASH' as const, transactionReference: `TX-${++seq}`, idempotencyKey: `${run}-${++seq}`, confirmDuplicate: true }, seller);
       const fix = { amountReceived: '1100.00', paymentDate: TODAY, paymentMethod: 'UPI', receivedInto: 'BANK' as const, transactionReference: 'FIXED' };
       await expect(income.resubmit(returned.id, fix, seller)).rejects.toThrow(/already waiting for Finance/);
     });
@@ -486,6 +487,86 @@ describeDb('Income (real database)', () => {
       expect(buffer.subarray(0, 4).toString()).toBe('%PDF');
       expect(buffer.length).toBeGreaterThan(1000);
       await expect(bills.get(bill.id, outsider)).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe('the same thing entered twice', () => {
+    const asked = { response: expect.objectContaining({ code: 'POSSIBLE_DUPLICATE' }) };
+    const pay = (billId: string, amount: string, over: Record<string, unknown> = {}) =>
+      income.submit(billId, { amountReceived: amount, paymentDate: TODAY, paymentMethod: 'Bank transfer', receivedInto: 'BANK' as const, transactionReference: `P-${run}-${++seq}`, idempotencyKey: `${run}-${++seq}`, ...over }, seller);
+    const newStudent = async () => {
+      const first = await prisma.student.findUniqueOrThrow({ where: { id: studentId } });
+      return (await prisma.student.create({ data: { businessId: `STU-${run}-${++seq}`, leadId: first.leadId, firstName: 'Dup' } })).id;
+    };
+
+    it('refuses the same bank reference on the same bill, even when confirmed, but not on another bill', async () => {
+      const [a, b] = [await bills.create(billDto(), seller), await bills.create(billDto(), seller)];
+      const ref = `TX 77-${run}`;
+      await pay(a.id, '400.00', { transactionReference: ref });
+      await expect(pay(a.id, '300.00', { transactionReference: ref.replace(/[ -]/g, '').toLowerCase(), confirmDuplicate: true })).rejects.toThrow(/already has the reference/);
+      await expect(pay(b.id, '300.00', { transactionReference: ref })).resolves.toBeDefined();
+    });
+
+    it('asks about an equal part payment, takes it once confirmed, and warns Finance', async () => {
+      const bill = await bills.create(billDto(), seller);
+      const first = await pay(bill.id, '400.00');
+      await expect(pay(bill.id, '400.00')).rejects.toMatchObject(asked);
+      const second = await pay(bill.id, '400.00', { confirmDuplicate: true });
+      const other = await pay(bill.id, '100.00');
+      const row = async (id: string) => (await income.list({ status: 'PENDING_VERIFICATION', search: id })).data[0];
+      expect((await row(second.businessId)).samePayment).toEqual([first.businessId]);
+      expect((await row(other.businessId)).samePayment).toEqual([]);
+    });
+
+    it('takes "cash" twice as a reference, and asks about the same proof', async () => {
+      const bill = await bills.create(billDto(), seller);
+      await pay(bill.id, '100.00', { transactionReference: 'cash', evidenceUrl: 'https://x.test/a.png' });
+      await expect(pay(bill.id, '150.00', { transactionReference: 'cash' })).resolves.toBeDefined();
+      await expect(pay(bill.id, '170.00', { evidenceUrl: 'https://x.test/a.png' })).rejects.toMatchObject(asked);
+    });
+
+    it('lets a rejected or reversed payment be entered again, and points to one that was sent back', async () => {
+      const bill = await bills.create(billDto(), seller);
+      const ref = { transactionReference: `AGAIN-1${run}` };
+      const rejected = await pay(bill.id, '400.00', ref);
+      await income.reject(rejected.id, 'Wrong bill', exec);
+      const kept = await pay(bill.id, '400.00', ref);
+      const done = await income.verify(kept.id, { accountId: aed }, exec);
+      await expect(pay(bill.id, '100.00', ref)).rejects.toThrow(/already has the reference/);
+      await income.reverseCollection(done.collection.id, { reason: 'Wrong amount' }, manager);
+      const back = await pay(bill.id, '400.00', ref);
+      await income.returnToSubmitter(back.id, 'Add the proof', exec);
+      await expect(pay(bill.id, '400.00', ref)).rejects.toThrow(/correct that one instead/);
+      const { idempotencyKey: _k, ...same } = { amountReceived: '400.00', paymentDate: TODAY, paymentMethod: 'Bank transfer', receivedInto: 'BANK' as const, ...ref, idempotencyKey: '' };
+      await expect(income.resubmit(back.id, same, seller)).resolves.toBeDefined();
+    });
+
+    it('takes only one when two people send the same payment at once', async () => {
+      const bill = await bills.create(billDto(), seller);
+      const results = await Promise.allSettled([pay(bill.id, '400.00'), pay(bill.id, '400.00')]);
+      expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    });
+
+    it('asks before a second first sale, a second bill for the month, and the same extra hours', async () => {
+      const student = await newStudent();
+      const make = (over: Partial<CreateBillDto>) => bills.create(billDto({ studentId: student, confirmDuplicate: undefined, ...over }), seller);
+      const sale = await make({});
+      await expect(make({})).rejects.toMatchObject(asked);
+      await bills.cancel(sale.id, { reason: 'Wrong plan' }, manager);
+      await expect(make({})).resolves.toBeDefined();
+
+      const monthly = { billType: 'RECURRING_TUITION' as const, billingMonth: '2027-03', hoursPurchased: '8' };
+      await make(monthly);
+      await expect(make(monthly)).rejects.toMatchObject(asked);
+      await expect(make({ ...monthly, confirmDuplicate: true })).resolves.toBeDefined();
+      await expect(make({ ...monthly, billingMonth: '2027-04' })).resolves.toBeDefined();
+      await expect(make({ ...monthly, billingMonth: TODAY.slice(0, 7) })).rejects.toMatchObject(asked);
+
+      const extra = { billType: 'ADDITIONAL_HOURS' as const, hoursPurchased: '2' };
+      await make(extra);
+      await expect(make(extra)).rejects.toMatchObject(asked);
+      await expect(make({ ...extra, hoursPurchased: '3', discountAmount: '50.00' })).resolves.toBeDefined();
+      await expect(bills.create(billDto({ studentId: await newStudent(), confirmDuplicate: undefined }), seller)).resolves.toBeDefined();
     });
   });
 });

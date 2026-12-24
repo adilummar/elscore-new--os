@@ -129,7 +129,9 @@ export function leftToSend(bill: Pick<BillDetail, 'outstanding' | 'submissions'>
 export interface QueueItem extends Submission {
   submittedByName: string;
   verifiedByName: string | null;
-  /** Bills whose payments carry the same bank reference. A warning only: one transfer can cover two children. */
+  /** Payments on the same bill that look like this one entered twice. */
+  samePayment: string[];
+  /** Other bills whose payments carry the same bank reference. A warning only: one transfer can cover two children. */
   sameReference: string[];
   invoice: {
     id: string;

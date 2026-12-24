@@ -62,6 +62,50 @@ export function FormError({ message }: { message: string | null }) {
   );
 }
 
+/** Must match POSSIBLE_DUPLICATE in the API's duplicate.util.ts. */
+const POSSIBLE_DUPLICATE = 'POSSIBLE_DUPLICATE';
+
+/**
+ * The API asks before it records something that looks entered twice. `watch` holds the form values: when one
+ * changes, the warning and its tick are cleared, so a tick never covers something the person has not seen.
+ */
+export function useDuplicateCheck(watch: ReadonlyArray<unknown>) {
+  const [warning, setWarning] = React.useState<string | null>(null);
+  const [confirmed, setConfirmed] = React.useState(false);
+  React.useEffect(() => {
+    setWarning(null);
+    setConfirmed(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(watch)]);
+  return {
+    warning,
+    confirmed,
+    setConfirmed,
+    /** Nothing can be sent until the box is ticked. */
+    blocked: warning !== null && !confirmed,
+    /** True when the failure was the duplicate question, which is then shown instead of an error. */
+    caught(result: { error: string; code?: string }) {
+      if (result.code !== POSSIBLE_DUPLICATE) return false;
+      setWarning(result.error);
+      setConfirmed(false);
+      return true;
+    },
+  };
+}
+
+export function DuplicateWarning({ check, confirm }: { check: ReturnType<typeof useDuplicateCheck>; confirm: string }) {
+  if (!check.warning) return null;
+  return (
+    <div role="alert" className="space-y-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+      <p>{check.warning}</p>
+      <label className="flex items-start gap-2 font-medium">
+        <input type="checkbox" className="mt-0.5 h-4 w-4 rounded border-amber-400" checked={check.confirmed} onChange={(e) => check.setConfirmed(e.target.checked)} />
+        {confirm}
+      </label>
+    </div>
+  );
+}
+
 export const todayISO = () => businessTodayIso();
 
 /** "1,250.5" -> "1250.50". Returns null if the text is not a valid positive amount. */

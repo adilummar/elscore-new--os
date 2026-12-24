@@ -322,6 +322,8 @@ export interface QuotationPaymentInput {
   restDueDate?: string;
   /** After enrolment: the month this payment covers. */
   billingMonth?: string;
+  /** The sender saw the warning about a bill for the same thing. */
+  confirmDuplicate?: boolean;
 }
 
 /** The parent paid: makes the bill from the quotation and sends the payment to Finance to check. */
@@ -335,7 +337,7 @@ export async function withdrawQuotationAction(quotationId: string, reason: strin
 }
 
 // Returns the message instead of throwing: production hides the text of errors thrown by server actions.
-async function quotationStep(path: string, body: unknown, leadId: string): Promise<{ ok: true; data: any } | { ok: false; error: string }> {
+async function quotationStep(path: string, body: unknown, leadId: string): Promise<{ ok: true; data: any } | { ok: false; error: string; code?: string }> {
   try {
     const data = await fetchApi<any>(path, { method: 'POST', body: JSON.stringify(body) });
     if (leadId) revalidatePath(`/leads/${leadId}`);
@@ -343,7 +345,7 @@ async function quotationStep(path: string, body: unknown, leadId: string): Promi
     return { ok: true, data };
   } catch (e) {
     if (e instanceof Error && e.message === 'UNAUTHORIZED') throw e;
-    return { ok: false, error: e instanceof Error && e.message ? e.message : 'Something went wrong. Try again.' };
+    return { ok: false, error: e instanceof Error && e.message ? e.message : 'Something went wrong. Try again.', code: (e as { code?: string } | null)?.code };
   }
 }
 

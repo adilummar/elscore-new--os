@@ -7,6 +7,7 @@ import { paginate } from '../../../common/pagination/paginate.util';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { RbacService } from '../../../common/rbac/rbac.service';
 import { businessToday } from '../business-day';
+import { assertNotSameBill, lockStudent } from '../duplicate.util';
 
 import { BillLineItemDto, CancelBillDto, CreateBillDto, ListBillsQueryDto, UpdateBillDto } from './dto/income.dto';
 import { firstOfMonth, lockBill, paymentStatusOf, recomputeBill } from './income.util';
@@ -225,7 +226,10 @@ export class BillService {
     }
 
     try {
+      const hours = dto.hoursPurchased ? new Prisma.Decimal(dto.hoursPurchased) : null;
       const id = await this.prisma.$transaction(async (tx) => {
+        await lockStudent(tx, student.id);
+        await assertNotSameBill(tx, { studentId: student.id, billType: dto.billType, billingMonth, total, hours, confirmed: dto.confirmDuplicate });
         const businessId = await this.idGenerator.nextIdInTx(tx, 'INV');
         const bill = await tx.invoice.create({
           data: {
@@ -243,7 +247,7 @@ export class BillService {
             billType: dto.billType,
             billingMonth,
             dueDate: new Date(dto.dueDate),
-            hoursPurchased: dto.hoursPurchased ? new Prisma.Decimal(dto.hoursPurchased) : null,
+            hoursPurchased: hours,
             productName: dto.productName.trim(),
             notes: dto.notes?.trim() || null,
             createdBy: userId,
@@ -257,7 +261,7 @@ export class BillService {
           entityId: bill.id,
           action: 'BILL_CREATED',
           actorUserId: userId,
-          newValue: { businessId, department: dto.department, total: total.toFixed(2), currency: dto.currency, student: student.businessId },
+          newValue: { businessId, department: dto.department, total: total.toFixed(2), currency: dto.currency, student: student.businessId, ...(dto.confirmDuplicate ? { confirmedNotDuplicate: true } : {}) },
         });
         return bill.id;
       });

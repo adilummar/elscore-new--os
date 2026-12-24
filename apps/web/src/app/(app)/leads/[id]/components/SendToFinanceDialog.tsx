@@ -6,7 +6,7 @@ import { Send } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { ReceivedIntoChoice } from '@/app/(app)/finance/components/BillActions';
-import { Field, FormError, fromCents, inputClass, normaliseAmount, toCents, todayISO } from '@/app/(app)/finance/components/FormBits';
+import { DuplicateWarning, Field, FormError, fromCents, inputClass, normaliseAmount, toCents, todayISO, useDuplicateCheck } from '@/app/(app)/finance/components/FormBits';
 import { ProofInput } from '@/app/(app)/finance/components/ProofInput';
 import type { ReceivedInto } from '@/lib/finance/money-in';
 import { PAYMENT_METHODS } from '@/lib/finance/payment-methods';
@@ -50,6 +50,9 @@ export function SendToFinanceDialog({
   const [error, setError] = React.useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
 
+  // The question is about the bill, which comes from the quotation and the month, not about what was paid.
+  const duplicate = useDuplicateCheck([month]);
+
   const difference = (toCents(amount) ?? 0) - (toCents(due) ?? 0);
   const part = normaliseAmount(amount) !== null && difference < 0;
   const extra = difference > 0;
@@ -81,11 +84,12 @@ export function SendToFinanceDialog({
         evidenceUrl: proof.trim() || undefined,
         restDueDate: part ? restDue : undefined,
         billingMonth: mentoring ? month : undefined,
+        confirmDuplicate: duplicate.confirmed || undefined,
       },
       leadId,
     );
     setBusy(false);
-    if (!result.ok) return setError(result.error);
+    if (!result.ok) return duplicate.caught(result) ? undefined : setError(result.error);
     onSent(result.data);
     onClose();
   }
@@ -147,10 +151,11 @@ export function SendToFinanceDialog({
           <ProofInput value={proof} onChange={setProof} />
         </Field>
 
+        <DuplicateWarning check={duplicate} confirm="This payment is for something else" />
         <FormError message={error} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button type="submit" isLoading={busy} className="gap-1.5">
+          <Button type="submit" isLoading={busy} disabled={duplicate.blocked} className="gap-1.5">
             <Send className="h-4 w-4" aria-hidden="true" />
             Send to Finance
           </Button>

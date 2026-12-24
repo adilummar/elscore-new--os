@@ -138,6 +138,11 @@ function ReviewCard({
             </Detail>
           </dl>
 
+          {item.samePayment.length > 0 && !alreadyPaid && (
+            <div role="status" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              This may be the same payment as {item.samePayment.join(', ')} on this bill. Check the bank or the proof. If it is the same money, reject this one.
+            </div>
+          )}
           {item.sameReference.length > 0 && (
             <div role="status" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
               The same reference was used for {item.sameReference.join(', ')}. That is fine if one transfer covers both. If not, reject this one.

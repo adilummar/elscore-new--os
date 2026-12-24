@@ -46,6 +46,8 @@ export interface ExpensePaymentRow {
 
 export interface ExpenseDetail extends Expense {
   payments: ExpensePaymentRow[];
+  /** Expenses that look like this one entered twice. Empty once this one is paid, rejected or cancelled. */
+  similar: Array<{ id: string; label: string }>;
 }
 
 export interface ExpenseSummaryRow {

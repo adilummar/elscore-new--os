@@ -13,7 +13,7 @@ import type { QuotationPrice } from '@/app/(app)/mentoring/payment-view';
 import { fmtDate } from '@/lib/time';
 
 import { createBillAction, quotationPriceAction, searchStudentsAction } from '../actions';
-import { Field, FormError, fromCents, inputClass, toCents } from './FormBits';
+import { DuplicateWarning, Field, FormError, fromCents, inputClass, toCents, useDuplicateCheck } from './FormBits';
 
 interface Row {
   type: 'REGISTRATION_FEE' | 'TUITION' | 'OTHER';
@@ -70,6 +70,8 @@ export function CreateBillForm({ departments, start }: { departments: Department
       ? [{ type: 'TUITION', description: start?.hours ? `Extra hours taught (${start.hours}h)` : 'Extra hours taught', quantity: '1', unitAmount: '' }]
       : [emptyRow(departments[0] === 'ACADEMICS' ? 'TUITION' : 'REGISTRATION_FEE'), emptyRow()],
   );
+
+  const duplicate = useDuplicateCheck([student?.id, billType, month, hours, currency, discount, rows]);
 
   const [quote, setQuote] = React.useState<QuotationPrice | null>(null);
   const [quoteLoading, setQuoteLoading] = React.useState(false);
@@ -181,9 +183,10 @@ export function CreateBillForm({ departments, start }: { departments: Department
       discountAmount: discount.trim() ? fromCents(discountCents ?? 0) : undefined,
       notes: notes.trim() || undefined,
       lineItems: usable.map(({ r }) => ({ type: r.type, description: r.description.trim(), quantity: Number(r.quantity), unitAmount: fromCents(toCents(r.unitAmount) ?? 0) })),
+      confirmDuplicate: duplicate.confirmed || undefined,
     });
     setBusy(false);
-    if (!result.ok) return setError(result.error);
+    if (!result.ok) return duplicate.caught(result) ? undefined : setError(result.error);
     router.push(`/finance/money-in/bills/${result.data.id}`);
   }
 
@@ -319,11 +322,12 @@ export function CreateBillForm({ departments, start }: { departments: Department
         </Field>
       </section>
 
+      <DuplicateWarning check={duplicate} confirm="This bill is for something else" />
       <FormError message={error} />
 
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={() => router.back()}>Cancel</Button>
-        <Button type="submit" isLoading={busy}>Create bill</Button>
+        <Button type="submit" isLoading={busy} disabled={duplicate.blocked}>Create bill</Button>
       </div>
     </form>
   );

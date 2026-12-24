@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Currency, ExpenseCategory, ExpenseDepartment, ExpenseSource, VerificationStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { IsDateString, IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, Matches, Max, MaxLength, Min, IsIn } from 'class-validator';
+import { IsBoolean, IsDateString, IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, Matches, Max, MaxLength, Min, IsIn } from 'class-validator';
 
 import { PAYMENT_METHODS, PAYMENT_METHOD_MESSAGE } from '../../payment-methods';
 
@@ -17,6 +17,7 @@ export class CreateExpenseDto {
   @ApiProperty({ example: '850.00', description: 'Including tax' }) @Matches(MONEY, { message: `amount ${MONEY_MESSAGE}` }) amount: string;
   @ApiProperty({ enum: Currency }) @IsEnum(Currency) currency: Currency;
   @ApiPropertyOptional({ description: 'Link to the invoice, receipt or ad-spend report' }) @IsOptional() @IsString() @MaxLength(500) evidenceUrl?: string;
+  @ApiPropertyOptional({ description: 'The person saw the "looks like the same expense" warning and says it is a different one' }) @IsOptional() @IsBoolean() confirmDuplicate?: boolean;
 }
 
 export class UpdateExpenseDto {

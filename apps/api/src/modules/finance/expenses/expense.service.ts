@@ -18,6 +18,7 @@ import { PrismaService, PrismaTxClient } from '../../../common/prisma/prisma.ser
 import { RbacService } from '../../../common/rbac/rbac.service';
 import { businessToday } from '../business-day';
 import { LedgerService } from '../cash-bank/ledger.service';
+import { describeExpense, lockExpenseAmount, possibleDuplicate, similarExpenses } from '../duplicate.util';
 
 import { CreateExpenseDto, ListExpensesQueryDto, PayExpenseDto, UpdateExpenseDto } from './dto/expenses.dto';
 import { expensePaymentStatus, needsApproval } from './expense.util';
@@ -90,6 +91,26 @@ export class ExpenseService {
     this.assertNotFuture(dto.expenseDate);
 
     return this.prisma.$transaction(async (tx) => {
+      if (!dto.confirmDuplicate) {
+        await lockExpenseAmount(tx, dto.currency, amount);
+        const [alike] = await similarExpenses(tx, {
+          amount,
+          currency: dto.currency,
+          expenseDate: new Date(dto.expenseDate),
+          category: dto.category,
+          description: dto.description,
+          payeeName: dto.payeeName ?? null,
+          evidenceUrl: dto.evidenceUrl ?? null,
+        });
+        if (alike) {
+          // A department sees only its own expenses, so it is not told the details of someone else's.
+          throw possibleDuplicate(
+            this.canSee(alike, access)
+              ? `${describeExpense(alike)} is already recorded. It looks like the same expense.`
+              : 'An expense with the same amount and similar details is already recorded. Ask Finance if you are not sure.',
+          );
+        }
+      }
       const businessId = await this.idGenerator.nextIdInTx(tx, 'EXP');
       const expense = await tx.expense.create({
         data: {
@@ -111,7 +132,7 @@ export class ExpenseService {
         entityId: expense.id,
         action: 'EXPENSE_RECORDED',
         actorUserId: userId,
-        newValue: { businessId, amount: amount.toFixed(2), currency: dto.currency, category: dto.category },
+        newValue: { businessId, amount: amount.toFixed(2), currency: dto.currency, category: dto.category, ...(dto.confirmDuplicate ? { confirmedNotDuplicate: true } : {}) },
       });
       return this.present(expense);
     });
@@ -443,8 +464,12 @@ export class ExpenseService {
     if (!expense || !this.canSee(expense, access)) throw new NotFoundException('Expense not found');
     const account = await this.prisma.financeAccount.findMany({ where: { id: { in: expense.payments.map((p) => p.accountId) } }, select: { id: true, name: true } });
     const names = new Map(account.map((a) => [a.id, a.name]));
+    // Shown while money can still go out, so whoever verifies or pays it looks at the other one first.
+    const open = !expense.cancelledAt && expense.verification !== VerificationStatus.REJECTED && expense.amountPaid.lt(expense.amount);
+    const similar = open ? (await similarExpenses(this.prisma, expense)).filter((e) => this.canSee(e, access)) : [];
     return {
       ...this.present(expense),
+      similar: similar.slice(0, 5).map((e) => ({ id: e.id, label: describeExpense(e) })),
       payments: expense.payments.map((p) => ({ ...p, accountName: names.get(p.accountId) ?? null })),
     };
   }

@@ -436,4 +436,17 @@ describeDb('Quotation to enrolment (real database)', () => {
     await income.reverseCollection(result.collection.id, { reason: 'Test' }, manager);
     expect((await handover.paidStudentIds(prisma, lead.id)).has(student.id)).toBe(false);
   });
+
+  it('asks before a quotation bills a first sale that already has a bill made by hand', async () => {
+    const lead = await newLead();
+    const student = await newStudent(lead.id);
+    await prisma.invoice.create({
+      data: { businessId: `INV-H${run}${++seq}`, studentId: student.id, leadId: lead.id, status: 'ISSUED', subtotal: 560, discountAmount: 0, total: 560, amountPaid: 0, outstanding: 560, currency: 'AED', billType: 'NEW_SALE', sourceDepartment: 'SALES', createdBy: sales },
+    });
+    const q = await quote(lead.id, student.id);
+    await expect(send.send(q.id, paid('560.00'), sales)).rejects.toMatchObject({ response: expect.objectContaining({ code: 'POSSIBLE_DUPLICATE' }) });
+    expect((await quotationOf(q.id)).sentToFinanceAt).toBeNull();
+    await send.send(q.id, paid('560.00', { confirmDuplicate: true }), sales);
+    expect((await quotationOf(q.id)).sentToFinanceAt).not.toBeNull();
+  });
 });

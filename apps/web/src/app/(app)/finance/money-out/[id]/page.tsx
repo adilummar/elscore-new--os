@@ -70,6 +70,14 @@ export default async function ExpensePage({ params }: { params: { id: string } }
       {expense.cancelledAt && expense.cancelReason && (
         <p role="status" className="rounded-md bg-slate-50 px-4 py-3 text-sm text-slate-700">Cancelled: {expense.cancelReason}</p>
       )}
+      {expense.similar.length > 0 && (
+        <div role="status" className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <p className="font-medium">This may be entered twice. Check before you verify or pay it.</p>
+          <ul className="mt-1 space-y-0.5">
+            {expense.similar.map((s) => <li key={s.id}><Link href={`/finance/money-out/${s.id}`} className="underline">{s.label}</Link></li>)}
+          </ul>
+        </div>
+      )}
       {expense.requiresApproval && (
         <p role="status" className="rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
           This is a large expense. A manager who did not record or verify it has to approve it before it can be paid.

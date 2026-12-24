@@ -23,7 +23,7 @@ async function run<T>(fn: () => Promise<T>): Promise<Result<T>> {
     return { ok: true, data: await fn() };
   } catch (e) {
     const message = e instanceof Error && e.message && e.message !== 'UNAUTHORIZED' ? e.message : 'Something went wrong. Try again.';
-    return { ok: false, error: message };
+    return { ok: false, error: message, code: (e as { code?: string } | null)?.code };
   }
 }
 
@@ -154,6 +154,7 @@ export async function createBillAction(input: {
   discountAmount?: string;
   notes?: string;
   lineItems: Array<{ type: string; description: string; quantity: number; unitAmount: string }>;
+  confirmDuplicate?: boolean;
 }) {
   const result = await run(() => post<BillDetail>('/finance/bills', input));
   if (result.ok) refreshMoneyIn();
@@ -177,7 +178,7 @@ export async function cancelBillAction(id: string, reason: string) {
 
 export async function submitPaymentAction(
   billId: string,
-  input: { amountReceived: string; paymentDate: string; paymentMethod: string; receivedInto: 'BANK' | 'CASH'; transactionReference?: string; evidenceUrl?: string; idempotencyKey: string },
+  input: { amountReceived: string; paymentDate: string; paymentMethod: string; receivedInto: 'BANK' | 'CASH'; transactionReference?: string; evidenceUrl?: string; idempotencyKey: string; confirmDuplicate?: boolean },
 ) {
   const result = await run(() => post<Submission>(`/finance/bills/${billId}/submissions`, input));
   if (result.ok) refreshMoneyIn(billId);
@@ -188,7 +189,7 @@ export async function submitPaymentAction(
 export async function resubmitPaymentAction(
   billId: string,
   submissionId: string,
-  input: { amountReceived: string; paymentDate: string; paymentMethod: string; receivedInto: 'BANK' | 'CASH'; transactionReference?: string; evidenceUrl?: string },
+  input: { amountReceived: string; paymentDate: string; paymentMethod: string; receivedInto: 'BANK' | 'CASH'; transactionReference?: string; evidenceUrl?: string; confirmDuplicate?: boolean },
 ) {
   const result = await run(() => post<Submission>(`/finance/submissions/${submissionId}/resubmit`, input));
   if (result.ok) refreshMoneyIn(billId);
@@ -231,6 +232,7 @@ export async function createExpenseAction(input: {
   amount: string;
   currency: 'AED' | 'INR';
   evidenceUrl?: string;
+  confirmDuplicate?: boolean;
 }) {
   const result = await run(() => post<Expense>('/finance/expenses', input));
   if (result.ok) refreshExpenses();

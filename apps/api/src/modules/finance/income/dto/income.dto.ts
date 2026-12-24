@@ -53,6 +53,7 @@ export class CreateBillDto {
   @ApiProperty({ type: [BillLineItemDto] })
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(20) @ValidateNested({ each: true }) @Type(() => BillLineItemDto)
   lineItems: BillLineItemDto[];
+  @ApiPropertyOptional({ description: 'The person saw the "may be for the same thing" warning and wants the bill anyway' }) @IsOptional() @IsBoolean() confirmDuplicate?: boolean;
 }
 
 /** Corrections edit the same bill (same Bill ID); every edit needs a reason and is kept in the history. */
@@ -101,6 +102,7 @@ export class SubmitPaymentDto {
   @ApiPropertyOptional({ description: 'Link to the screenshot, receipt or bank reference' }) @IsOptional() @IsString() @MaxLength(500) evidenceUrl?: string;
   @ApiProperty({ description: 'Client-generated unique key so a retry never creates a second submission' })
   @IsString() @IsNotEmpty() @MaxLength(120) idempotencyKey: string;
+  @ApiPropertyOptional({ description: 'The sender saw the "looks like the same payment" warning and says it is a different one' }) @IsOptional() @IsBoolean() confirmDuplicate?: boolean;
 }
 
 /** Sending a quotation to Finance: what the parent paid for it. The bill's amounts come from the quotation. */
@@ -115,6 +117,7 @@ export class SendQuotationPaymentDto {
   @ApiPropertyOptional({ description: 'Required when the parent paid only part: when the rest is due' }) @IsOptional() @IsDateString() restDueDate?: string;
   @ApiPropertyOptional({ example: '2027-01', description: 'After enrolment: the month this payment covers. Leave out for the current month.' })
   @IsOptional() @Matches(/^\d{4}-(0[1-9]|1[0-2])$/, { message: 'billingMonth must look like 2027-01' }) billingMonth?: string;
+  @ApiPropertyOptional({ description: 'The person saw the "may be for the same thing" warning and wants the bill anyway' }) @IsOptional() @IsBoolean() confirmDuplicate?: boolean;
 }
 
 export class ResubmitPaymentDto {
@@ -124,6 +127,7 @@ export class ResubmitPaymentDto {
   @ApiProperty({ enum: FinanceAccountType }) @IsEnum(FinanceAccountType, { message: 'receivedInto must be BANK or CASH' }) receivedInto: FinanceAccountType;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) transactionReference?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) evidenceUrl?: string;
+  @ApiPropertyOptional({ description: 'The sender saw the "looks like the same payment" warning and says it is a different one' }) @IsOptional() @IsBoolean() confirmDuplicate?: boolean;
 }
 
 export class VerifyPaymentDto {

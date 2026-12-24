@@ -48,6 +48,7 @@ describeDb('Expenses (real database)', () => {
     payeeName: 'Landlord LLC',
     amount: '1000.00',
     currency: 'AED',
+    confirmDuplicate: true, // the tests record the same expense many times on purpose
     ...over,
   });
 
@@ -270,6 +271,53 @@ describeDb('Expenses (real database)', () => {
       const rejected = await expenses.create(dto(), recorder);
       await expenses.reject(rejected.id, 'No', verifier);
       await expect(prisma.expense.update({ where: { id: rejected.id }, data: { description: 'edited' } })).rejects.toThrow(/rejected expense cannot be changed/);
+    });
+  });
+
+  describe('the same expense typed twice', () => {
+    const asked = { response: expect.objectContaining({ code: 'POSSIBLE_DUPLICATE' }) };
+    let n = 0;
+    /** Its own amount per test, so other rows in the database never match. */
+    const facts = (over: Partial<CreateExpenseDto> = {}) => dto({ amount: `${(Date.now() % 100000) + 7}.${10 + (++n % 80)}`, payeeName: `Shop ${run}${n}`, expenseDate: '2026-11-15', confirmDuplicate: undefined, ...over });
+
+    it('asks, records it once confirmed, and shows the other one until it is paid', async () => {
+      const e = facts();
+      const first = await expenses.create(e, recorder);
+      await expect(expenses.create({ ...e, description: 'Typed again', payeeName: e.payeeName?.toUpperCase() }, recorder)).rejects.toMatchObject(asked);
+      const second = await expenses.create({ ...e, confirmDuplicate: true }, recorder);
+      expect((await expenses.get(second.id, verifier)).similar.map((s) => s.id)).toEqual([first.id]);
+      await expenses.reject(first.id, 'Entered twice', verifier);
+      expect((await expenses.get(second.id, verifier)).similar).toEqual([]);
+      await expect(expenses.create({ ...e, description: 'x' }, recorder)).rejects.toMatchObject(asked);
+    });
+
+    it('does not ask about monthly rent, another payee or another amount', async () => {
+      const e = facts();
+      await expenses.create(e, recorder);
+      await expect(expenses.create({ ...e, expenseDate: '2026-12-15' }, recorder)).resolves.toBeDefined();
+      await expect(expenses.create({ ...e, payeeName: 'Someone else', description: 'Something else' }, recorder)).resolves.toBeDefined();
+      await expect(expenses.create({ ...e, amount: '1.23', payeeName: `P${run}` }, recorder)).resolves.toBeDefined();
+    });
+
+    it('asks when one has no payee but the category matches', async () => {
+      const e = facts();
+      await expenses.create(e, recorder);
+      await expect(expenses.create({ ...e, payeeName: undefined, description: 'No payee' }, recorder)).rejects.toMatchObject(asked);
+    });
+
+    it('does not show a department the details of someone else\'s expense', async () => {
+      const e = facts({ department: 'MARKETING', category: 'MARKETING' });
+      const theirs = await expenses.create(e, recorder);
+      const failure = await expenses.create(e, marketer).catch((x: Error) => x);
+      expect(failure).toMatchObject(asked);
+      expect((failure as Error).message).not.toContain(theirs.businessId);
+      expect((failure as Error).message).toMatch(/Ask Finance/);
+    });
+
+    it('records only one when two people type it at once', async () => {
+      const e = facts();
+      const results = await Promise.allSettled([expenses.create(e, recorder), expenses.create(e, recorder)]);
+      expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
     });
   });
 });

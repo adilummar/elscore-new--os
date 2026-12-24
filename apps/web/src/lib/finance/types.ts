@@ -77,7 +77,8 @@ export interface StatementSummaryRow {
   account: { id: string; name: string; currency: Currency };
 }
 
-export type Result<T> = { ok: true; data: T } | { ok: false; error: string };
+/** `code` is set when the API names the problem, e.g. POSSIBLE_DUPLICATE. */
+export type Result<T> = { ok: true; data: T } | { ok: false; error: string; code?: string };
 
 // ── Reconciliation ───────────────────────────────────────────────────────────
 

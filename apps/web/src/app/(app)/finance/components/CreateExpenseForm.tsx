@@ -10,7 +10,7 @@ import type { Currency } from '@/lib/finance/types';
 
 import { createExpenseAction } from '../actions';
 import { ProofInput } from './ProofInput';
-import { Field, FormError, inputClass, normaliseAmount, todayISO } from './FormBits';
+import { DuplicateWarning, Field, FormError, inputClass, normaliseAmount, todayISO, useDuplicateCheck } from './FormBits';
 
 export function CreateExpenseForm({ departments, submitting }: { departments: ExpenseDepartment[]; submitting: boolean }) {
   const router = useRouter();
@@ -25,6 +25,8 @@ export function CreateExpenseForm({ departments, submitting }: { departments: Ex
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
+
+  const duplicate = useDuplicateCheck([date, category, description, payee, amount, currency, proof]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -47,9 +49,10 @@ export function CreateExpenseForm({ departments, submitting }: { departments: Ex
       amount: normalised,
       currency,
       evidenceUrl: proof.trim() || undefined,
+      confirmDuplicate: duplicate.confirmed || undefined,
     });
     setBusy(false);
-    if (!result.ok) return setError(result.error);
+    if (!result.ok) return duplicate.caught(result) ? undefined : setError(result.error);
     router.push(`/finance/money-out/${result.data.id}`);
   }
 
@@ -91,10 +94,11 @@ export function CreateExpenseForm({ departments, submitting }: { departments: Ex
         <ProofInput value={proof} onChange={setProof} />
       </Field>
 
+      <DuplicateWarning check={duplicate} confirm="This is a different expense" />
       <FormError message={error} />
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={() => router.back()}>Cancel</Button>
-        <Button type="submit" isLoading={busy}>{submitting ? 'Send to Finance' : 'Record expense'}</Button>
+        <Button type="submit" isLoading={busy} disabled={duplicate.blocked}>{submitting ? 'Send to Finance' : 'Record expense'}</Button>
       </div>
     </form>
   );

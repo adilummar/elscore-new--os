@@ -5,6 +5,7 @@ import { AuditService } from '../../../common/audit/audit.service';
 import { IdGeneratorService } from '../../../common/id-generator/id-generator.service';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { businessToday, businessTodayIso } from '../business-day';
+import { assertNotSameBill, lockStudent } from '../duplicate.util';
 
 import { assertNoRegistrationFeeFromAcademics, BillService } from './bill.service';
 import { SendQuotationPaymentDto } from './dto/income.dto';
@@ -38,7 +39,7 @@ export class QuotationPaymentService {
       const found = await tx.quotation.findUnique({ where: { id: quotationId }, select: { studentId: true } });
       if (!found) throw new NotFoundException('Quotation not found');
       // Everything about one student's first sale happens one at a time.
-      await tx.$queryRaw`SELECT "id" FROM "students" WHERE "id" = ${found.studentId} FOR UPDATE`;
+      await lockStudent(tx, found.studentId);
       const q = await tx.quotation.findUniqueOrThrow({ where: { id: quotationId }, include: { lineItems: true, student: { select: { businessId: true } } } });
       if (q.sentToFinanceAt) throw new ConflictException('This quotation was already sent to Finance.');
       if (q.status !== 'GENERATED') throw new BadRequestException('Generate the quotation before sending it.');
@@ -85,6 +86,8 @@ export class QuotationPaymentService {
       assertNoRegistrationFeeFromAcademics(department, lineItems);
       const total = lineItems.reduce((sum, l) => sum.add(l.totalAmount), new Prisma.Decimal(0));
       if (total.lte(0)) throw new BadRequestException('The quotation has nothing to pay');
+      const billType = handedOver ? BillType.RECURRING_TUITION : BillType.NEW_SALE;
+      await assertNotSameBill(tx, { studentId: q.studentId, billType, billingMonth, total, hours: null, confirmed: dto.confirmDuplicate });
       const { amount, extra } = splitExtra(paid, total);
       const partPaid = amount.lt(total);
       if (partPaid && !dto.restDueDate) throw new BadRequestException('The parent paid part of it. Add the date the rest is due.');
@@ -107,7 +110,7 @@ export class QuotationPaymentService {
           outstanding: total,
           currency: q.currency,
           sourceDepartment: department,
-          billType: handedOver ? BillType.RECURRING_TUITION : BillType.NEW_SALE,
+          billType,
           billingMonth,
           dueDate,
           hoursPurchased: q.lineItems.reduce((sum, l) => sum.add(l.monthlyHours), new Prisma.Decimal(0)),
@@ -152,7 +155,7 @@ export class QuotationPaymentService {
         entityId: bill.id,
         action: 'BILL_CREATED',
         actorUserId: userId,
-        newValue: { businessId, department, total: total.toFixed(2), currency: q.currency, student: q.student.businessId, quotation: q.quotationNumber },
+        newValue: { businessId, department, total: total.toFixed(2), currency: q.currency, student: q.student.businessId, quotation: q.quotationNumber, ...(dto.confirmDuplicate ? { confirmedNotDuplicate: true } : {}) },
       });
       await this.audit.recordInTx(tx, {
         entityType: 'PAYMENT_SUBMISSION',
