@@ -20,7 +20,9 @@ Owner decision, 2026-12-22. This replaces the "payment screenshot shared" tick a
 | Parent pays too much | Only the bill amount is recorded. The extra is shown to Finance, who refunds it or uses it for the next bill. |
 | No completed demo | The money counts. The student is enrolled automatically when a demo is completed. |
 | Brothers and sisters | Only the paid child goes to Mentoring. See "A second child of the same family". |
-| Same bank reference twice | Finance sees a warning. It is not blocked, because one transfer can cover two children. |
+| Same bank reference on two bills | Finance sees a warning. It is not blocked, because one transfer can cover two children. |
+| Same payment twice on one bill | The same bank reference is refused. The same amount or proof asks first, and Finance sees a warning. |
+| The student already has a bill for the same thing | The sender is asked first, and ticks a box if this payment is for something else. |
 | Payment reversed | The bill is owed again and the student stays enrolled. Sales and the Mentor are told. |
 
 ## Rules
