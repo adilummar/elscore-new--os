@@ -21,7 +21,7 @@ const row = (over: Partial<ComplaintRow> = {}): ComplaintRow => ({
 });
 const detail = (over: Partial<ComplaintDetail> = {}): ComplaintDetail => ({
   ...row(), description: 'The tutor joined 20 minutes late twice.', channel: 'PHONE', channelLabel: 'Phone call', supportingNote: null, subjectName: 'English', tutorName: 'Meera Thomas', loggedAt: '2026-11-10T04:35:00.000Z', loggedByName: 'Mira Mentor',
-  acknowledged: null, resolution: null, resolutionNote: 'The resolution time is measured from when the parent complained. No resolution target is promised. The two-hour target is for acknowledgement only.',
+  loggedByUserId: 'mentor-1', answeredBy: 'Mira Mentor or the Mentoring Head', acknowledged: null, resolution: null,
   entries: [{ kind: 'LOGGED', visibility: 'PARENT', text: 'Complaint recorded: Tutor joins late', at: '2026-11-10T04:35:00.000Z', by: 'Mira Mentor' }, { kind: 'INTERNAL_REMARK', visibility: 'INTERNAL', text: 'Staff only note', at: '2026-11-10T04:40:00.000Z', by: 'Mira Mentor' }],
   parentView: { stage: 'STARTED', stageLabel: 'Started', title: 'Tutor joins late', categoryLabel: 'Tutor', history: [{ kind: 'LOGGED', text: 'Complaint recorded: Tutor joins late', at: '2026-11-10T04:35:00.000Z', by: 'Mira Mentor' }], note: 'This is what the parent can be shown. Parents have no login, so you read or send it to them. Internal remarks and actions are never part of it.' },
   actions: { canHandle: true, canAcknowledge: true, canRespond: false, canAssign: true, canSetStatus: false, canResolve: false, canReopen: false, reopenProblem: null }, ...over,
@@ -57,15 +57,20 @@ describe('the clock words', () => {
   });
 
   it('says whether the acknowledgement was on time, in working hours', () => {
-    expect(ackText(ack({ state: 'RESOLVED', metSla: false, overdueMinutes: 60 }))).toContain('Answered late, 1 h over the target');
-    expect(ackText(ack({ state: 'RESOLVED', metSla: true }))).toContain('Answered within the target');
-    expect(ackText(ack())).toContain('2 h of working hours');
+    expect(ackText(ack({ state: 'RESOLVED', metSla: false, overdueMinutes: 60 }))).toBe('Answered late, 1 h over the target.');
+    expect(ackText(ack({ state: 'RESOLVED', metSla: true }))).toBe('Answered within the target.');
+    expect(ackText(ack())).toBe('1 h 30 min left.');
     expect(ackText(ack({ state: null, stateLabel: null, target: null }))).toBe('No response target is set.');
   });
 
-  it('keeps the acknowledgement clock and the resolution time in two places, and promises no resolution target', () => {
+  it('keeps the acknowledgement clock and the resolution time in two places, each in one line', () => {
     const t = text(render(React.createElement(ClockPanel, { c: detail() })));
-    for (const part of ['Acknowledgement target', 'Complaint made', 'Acknowledgement due', 'First response: Not yet', 'Resolution time', 'Not resolved yet', 'No resolution target is promised', 'The two-hour target is for acknowledgement only']) expect(t).toContain(part);
+    for (const part of ['Acknowledgement Due ', '1 h 30 min left.', 'Resolution time Not resolved yet']) expect(t).toContain(part);
+    const clock = (over: Partial<AckView>, minutes: number | null = null) => text(render(React.createElement(ClockPanel, { c: detail({ ack: ack({ state: 'RESOLVED', firstResponseAt: '2026-11-10T05:00:00.000Z', ...over }), resolutionMinutes: minutes }) })));
+    expect(clock({ metSla: true }, 1560)).toMatch(/On time, .*2026.*1 day 2 h after it was received/);
+    expect(clock({ metSla: false, overdueMinutes: 60 })).toContain('Late by 1 h, ');
+    // After a reopening the first answer is older than the new clock, so its time is not shown as if it were this one's.
+    expect(clock({ metSla: true, startedAt: '2026-11-11T04:30:00.000Z' })).toContain('On time Resolution time');
   });
 });
 
@@ -202,6 +207,27 @@ describe('the complaint detail', () => {
     for (const part of ['Record the acknowledgement', 'Add a note', 'Assign or escalate', 'Resolve the complaint']) expect(t).not.toContain(part);
     expect(t).toContain('History');
     expect(t).toContain('Staff only note'); // the record itself is still readable
+    expect(t).toContain('Only Mira Mentor or the Mentoring Head can acknowledge and resolve this complaint.');
+    expect(t).not.toContain('You can still add a note');
+  });
+
+  it('says who has to tell the parent, and nothing once it is finished', () => {
+    const none = { canHandle: false, canAcknowledge: false, canRespond: false, canAssign: false, canSetStatus: false, canResolve: false, canTell: false, canReopen: false, reopenProblem: null };
+    const done = { status: 'RESOLVED' as const, stage: 'RESOLVED' as const, actions: none };
+    expect(text(view(detail({ ...done, stillToTell: true })))).toContain('can record that the parent was told.');
+    expect(text(view(detail({ ...done, stillToTell: false })))).not.toContain('Mentoring Head can');
+  });
+
+  it('tells the Mentor who raised it who answers, and does not offer them as the one to answer', () => {
+    const own = detail({ raisedBy: 'MENTOR', assignedToUserId: 'head-1', assignedToName: 'Hari Head', answeredBy: 'the Mentoring Head', actions: { canHandle: true, canAcknowledge: false, canRespond: false, canAssign: true, canSetStatus: false, canResolve: false, canReopen: false, reopenProblem: null } });
+    expect(text(view(own))).toContain('Only the Mentoring Head can acknowledge and resolve this complaint. You can still add a note.');
+    expect(view(own)).not.toContain('>Mira Mentor</option>');
+  });
+
+  it('keeps the note form open while the complaint is open, and folds it once it is resolved', () => {
+    const fold = (c: ComplaintDetail) => /<details[^>]*data-testid="note-fold"[^>]*>/.exec(view(c))?.[0] ?? '';
+    expect(fold(detail())).toContain(' open=""');
+    expect(fold(detail({ status: 'RESOLVED', stage: 'RESOLVED' }))).not.toContain(' open=""');
   });
 
   it('shows an error from the server as it is', () => {
@@ -234,12 +260,12 @@ describe('one clear next step', () => {
 
   it('does not call an open complaint resolved because it was acknowledged', () => {
     const t = text(view(detail({ status: 'ACKNOWLEDGED', statusLabel: 'Acknowledged', acknowledged, ack: ack({ state: 'RESOLVED', stateLabel: 'Resolved', metSla: true }), actions: can({ canResolve: true }) })));
-    expect(t).toContain('Status: Acknowledged');
+    expect(t).toContain('Acknowledgement On time');
     expect(t).not.toContain('Status: Resolved');
   });
 
   it('says who answers a complaint the reader may not decide', () => {
-    expect(text(view(detail({ raisedBy: 'MENTOR', assignedToName: 'Hari Head', actions: can({ canRespond: false, canSetStatus: false }) })))).toContain('Hari Head answers this complaint.');
+    expect(text(view(detail({ raisedBy: 'MENTOR', assignedToName: 'Hari Head', answeredBy: 'the Mentoring Head', actions: can({ canRespond: false, canSetStatus: false }) })))).toContain('Only the Mentoring Head can acknowledge');
   });
 });
 

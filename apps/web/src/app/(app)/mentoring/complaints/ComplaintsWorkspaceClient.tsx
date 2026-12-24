@@ -484,7 +484,7 @@ export function ComplaintsWorkspaceClient({
       </section>
 
       {open && (
-        <Overlay testId="complaint-drawer" title={open.title} subtitle={`Complaint ${open.number}, ${open.studentName}. Parent: ${open.parentName}`} closeLabel="Close drawer" onClose={closeComplaint}>
+        <Overlay testId="complaint-drawer" title={open.title} subtitle={`Complaint ${open.number}, ${open.studentName}`} closeLabel="Close drawer" onClose={closeComplaint}>
           <ComplaintDetailView
             key={open.id}
             c={open}

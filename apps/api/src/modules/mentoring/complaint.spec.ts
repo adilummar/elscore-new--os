@@ -1,5 +1,8 @@
+import { existsSync, readdirSync, readFileSync } from 'fs';
+import { join } from 'path';
+
 import {
-  CATEGORY_LABELS, COMMUNICATION_LABELS, communicationLabelOf, Entry, PRIORITY_LABELS, STAGE_LABELS, STATUSES, STATUS_LABELS, Status, checkAcknowledge, checkAssign, checkComplaint, checkReopen, checkResolution, checkStatus, checkText, parentHistory,
+  CATEGORIES, CATEGORY_LABELS, COMMUNICATION_LABELS, communicationLabelOf, Entry, PRIORITY_LABELS, STAGE_LABELS, STATUSES, STATUS_LABELS, Status, checkAcknowledge, checkAssign, checkComplaint, checkReopen, checkResolution, checkStatus, checkText, parentHistory,
   reopenProblem, resolutionMinutes, stageOf,
 } from './complaint';
 
@@ -155,5 +158,14 @@ describe('the words', () => {
   it('has no dashes in the labels', () => {
     const all = [...Object.values(CATEGORY_LABELS), ...Object.values(STATUS_LABELS), ...Object.values(STAGE_LABELS), ...Object.values(COMMUNICATION_LABELS)].join(' ');
     expect(all).not.toMatch(/[–—]/);
+  });
+});
+
+describe('the database', () => {
+  it('accepts every category the form offers', () => {
+    const dir = join(__dirname, '../../../prisma/migrations');
+    const checks = readdirSync(dir).filter((d) => existsSync(join(dir, d, 'migration.sql'))).sort()
+      .flatMap((d) => [...readFileSync(join(dir, d, 'migration.sql'), 'utf8').matchAll(/"mentoring_complaints_category_check" CHECK \("category" IN \(([^)]*)\)/g)].map((m) => m[1]));
+    expect((checks[checks.length - 1].match(/[A-Z_]+/g) ?? []).sort()).toEqual([...CATEGORIES].sort());
   });
 });

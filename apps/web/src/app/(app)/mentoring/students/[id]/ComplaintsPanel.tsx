@@ -94,22 +94,20 @@ export function ComplaintForm({ draft, busy = false, error = null, tutors = [], 
 
 // ─── The two clocks ─────────────────────────────────────────────────────────────────────────────────────────────
 export function ClockPanel({ c }: { c: ComplaintDetail }) {
+  const { ack } = c;
+  const answered = ack.state === 'RESOLVED';
+  // After a reopening the first answer is older than the clock that is shown, so its time is left out.
+  const at = ack.firstResponseAt && ack.firstResponseAt >= ack.startedAt ? `, ${when(ack.firstResponseAt)}` : '';
   return (
     <section aria-label="Response and resolution time" className="grid gap-3 rounded-md border border-slate-200 bg-white p-3 sm:grid-cols-2" data-testid="clock-panel">
       <div>
-        <h4 className="text-sm font-semibold text-slate-900">Acknowledgement target</h4>
-        <dl className="mt-1 space-y-0.5 text-sm">
-          <div><dt className="inline text-xs text-slate-500">Complaint made: </dt><dd className="inline text-slate-900">{when(c.ack.startedAt)}</dd></div>
-          <div><dt className="inline text-xs text-slate-500">Acknowledgement due: </dt><dd className="inline text-slate-900">{c.ack.dueAt ? when(c.ack.dueAt) : 'No target set'}</dd></div>
-          <div><dt className="inline text-xs text-slate-500">First response: </dt><dd className="inline text-slate-900">{c.ack.firstResponseAt ? when(c.ack.firstResponseAt) : 'Not yet'}</dd></div>
-          <div><dt className="inline text-xs text-slate-500">Status: </dt><dd className="inline text-slate-900" data-testid="ack-state">{ackStateLabel(c.ack) ?? 'No target'}</dd></div>
-        </dl>
-        <p className="mt-1 text-xs text-slate-600">{ackText(c.ack)}</p>
+        <h4 className="text-sm font-semibold text-slate-900">Acknowledgement</h4>
+        <p className="mt-1 text-sm text-slate-900" data-testid="ack-state">{answered ? `${ack.metSla === false ? `Late by ${minutesText(ack.overdueMinutes)}` : 'On time'}${at}` : ack.dueAt ? `Due ${when(ack.dueAt)}` : 'No target set'}</p>
+        {!answered && ack.dueAt && <p className="mt-1 text-xs text-slate-600">{ackText(ack)}</p>}
       </div>
       <div>
         <h4 className="text-sm font-semibold text-slate-900">Resolution time</h4>
-        <p className="mt-1 text-sm text-slate-900" data-testid="resolution-time">{c.resolutionMinutes !== null ? minutesText(c.resolutionMinutes) : 'Not resolved yet'}</p>
-        <p className="mt-1 text-xs text-slate-600">{c.resolutionNote}</p>
+        <p className="mt-1 text-sm text-slate-900" data-testid="resolution-time">{c.resolutionMinutes !== null ? `${minutesText(c.resolutionMinutes)} after it was received` : 'Not resolved yet'}</p>
       </div>
     </section>
   );
@@ -223,11 +221,20 @@ export function NoteForm({ who, canAnswer, busy, onSubmit, onDirty }: { who: Ret
   useDirty(!!text.trim(), onDirty);
   return (
     <section aria-label="Add a note" className="space-y-2" data-testid="note-form">
-      <h4 className="text-sm font-semibold text-slate-900">Add a note</h4>
       <Select aria-label="Type of note" value={type.path} onChange={(e) => setPath(e.target.value)}>{types.map((t) => <option key={t.path} value={t.path}>{t.label}</option>)}</Select>
       <textarea aria-label="Note" className={AREA} rows={2} value={text} onChange={(e) => setText(e.target.value)} />
       <Button type="button" variant="outline" className="min-h-11" disabled={busy || !text.trim()} onClick={() => onSubmit(type.path, text, type.done, () => setText(''))}>Save the note</Button>
     </section>
+  );
+}
+
+/** Something that is needed only now and then: one line until it is opened. */
+function Fold({ title, testId, open = false, children }: { title: string; testId: string; open?: boolean; children: React.ReactNode }) {
+  return (
+    <details open={open} className="group rounded-md border border-slate-200" data-testid={testId}>
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 px-3 text-sm font-medium text-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"><ChevronRight className="h-4 w-4 transition-transform motion-safe:duration-150 group-open:rotate-90" aria-hidden="true" />{title}</summary>
+      <div className="space-y-4 border-t border-slate-200 p-3">{children}</div>
+    </details>
   );
 }
 
@@ -249,6 +256,7 @@ export function ComplaintDetailView({ c, handlers, busy, error, notice = null, c
   useDirty(!!(statusNote.trim() || reason.trim() || reopenReason.trim()), mark('more'));
   const resolved = c.status === 'RESOLVED';
   const tell = `Tell the ${who} how it was resolved`;
+  const noteForm = <NoteForm who={who} canAnswer={a.canRespond && who === 'mentor'} busy={busy} onDirty={mark('note')} onSubmit={(path, text, done, clear) => call(path, `${base}/${path}`, { text }, done, clear)} />;
   return (
     <section aria-label="Complaint detail" className={inDrawer ? 'space-y-4' : 'space-y-4 rounded-md border border-brand-200 bg-white p-3'} data-testid="complaint-detail">
       {(notice || error) && (
@@ -281,49 +289,47 @@ export function ComplaintDetailView({ c, handlers, busy, error, notice = null, c
       {a.canAcknowledge && <ToldForm testId="ack-form" title="Next: acknowledge the complaint" hint={`Tell the ${who} you received it, then record it here.`} button="Record the acknowledgement" who={who} busy={busy} onDirty={mark('step')} onSubmit={(v) => call('ack', `${base}/acknowledge`, v, 'The complaint is acknowledged.')} />}
       {a.canResolve && <ResolveForm who={who} busy={busy} onDirty={mark('step')} onSubmit={(d) => call('resolve', `${base}/resolve`, payloadOfResolution(d), d.communication === 'INFORMED' ? 'The complaint is resolved.' : `The complaint is resolved. The ${who} still has to be told.`)} />}
       {a.canTell && <ToldForm testId="tell-form" title={`Next: ${tell.charAt(0).toLowerCase()}${tell.slice(1)}`} button={`Record that the ${who} was told`} who={who} busy={busy} onDirty={mark('step')} onSubmit={(v) => call('told', `${base}/told`, v, `Recorded: the ${who} has been told.`)} />}
-      {!resolved && a.canHandle && !a.canAcknowledge && !a.canResolve && <p className="rounded-md bg-slate-50 p-3 text-sm text-slate-700">{c.assignedToName ?? 'The Mentoring Head'} answers this complaint. You can still add a note.</p>}
+      {(!resolved || c.stillToTell) && !a.canAcknowledge && !a.canResolve && !a.canTell && <p className="rounded-md bg-slate-50 p-3 text-sm text-slate-700" data-testid="who-answers">Only {c.answeredBy ?? 'the Mentoring Head'} can {resolved ? `record that the ${who} was told` : c.acknowledged ? 'resolve this complaint' : 'acknowledge and resolve this complaint'}.{a.canHandle ? ' You can still add a note.' : ''}</p>}
 
-      {a.canHandle && <NoteForm who={who} canAnswer={a.canRespond && who === 'mentor'} busy={busy} onDirty={mark('note')} onSubmit={(path, text, done, clear) => call(path, `${base}/${path}`, { text }, done, clear)} />}
+      {/* One place for the form, open or folded, so a note being typed is not lost when the complaint is resolved. */}
+      {a.canHandle && <Fold title="Add a note" testId="note-fold" open={!resolved}>{noteForm}</Fold>}
 
       {a.canHandle && (a.canSetStatus || a.canAssign || resolved) && (
-        <details className="group rounded-md border border-slate-200" data-testid="more-actions">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 px-3 text-sm font-medium text-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"><ChevronRight className="h-4 w-4 transition-transform motion-safe:duration-150 group-open:rotate-90" aria-hidden="true" />{resolved ? 'Reopen the complaint' : a.canSetStatus ? 'Change the status, assign or escalate' : 'Assign or escalate'}</summary>
-          <div className="space-y-4 border-t border-slate-200 p-3">
-            {a.canSetStatus && (
-              <div className="space-y-2" data-testid="status-form">
-                <h4 className="text-sm font-semibold text-slate-900">Change the status</h4>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <Select aria-label="New status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Choose a status</option>{SETTABLE_STATUS_CHOICES.filter(([v]) => v !== c.status).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
-                  <Input aria-label="Status note" placeholder="Note, staff only" value={statusNote} onChange={(e) => setStatusNote(e.target.value)} />
-                </div>
-                <Button type="button" variant="outline" className="min-h-11" disabled={busy || !status} onClick={() => call('status', `${base}/status`, { status, note: statusNote }, 'The status is changed.', () => { setStatus(''); setStatusNote(''); })}>Change the status</Button>
+        <Fold testId="more-actions" title={resolved ? 'Reopen the complaint' : a.canSetStatus ? 'Change the status, assign or escalate' : 'Assign or escalate'}>
+          {a.canSetStatus && (
+            <div className="space-y-2" data-testid="status-form">
+              <h4 className="text-sm font-semibold text-slate-900">Change the status</h4>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Select aria-label="New status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Choose a status</option>{SETTABLE_STATUS_CHOICES.filter(([v]) => v !== c.status).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
+                <Input aria-label="Status note" placeholder="Note, staff only" value={statusNote} onChange={(e) => setStatusNote(e.target.value)} />
               </div>
-            )}
-            {a.canAssign && (
-              <div className="space-y-2" data-testid="assign-form">
-                <h4 className="text-sm font-semibold text-slate-900">Assign or escalate</h4>
-                <Select aria-label="Staff member" value={assignee} onChange={(e) => setAssignee(e.target.value)}><option value="">Choose a staff member</option>{handlers.filter((h) => h.userId !== c.assignedToUserId).map((h) => <option key={h.userId} value={h.userId}>{h.name}</option>)}</Select>
-                <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={escalate} onChange={(e) => setEscalate(e.target.checked)} />This is an escalation</label>
-                <label className="block text-sm"><span className="mb-1 block text-slate-700">Reason {escalate && REQUIRED}</span><Input value={reason} onChange={(e) => setReason(e.target.value)} /></label>
-                <Button type="button" variant="outline" className="min-h-11" disabled={busy || !assignee || (escalate && !reason.trim())} onClick={() => call('assign', `${base}/assign`, { userId: assignee, escalate, reason }, escalate ? 'The complaint is escalated.' : 'The complaint is assigned.', () => { setAssignee(''); setEscalate(false); setReason(''); })}>{escalate ? 'Escalate' : 'Assign'}</Button>
-              </div>
-            )}
-            {resolved && (
-              <div className="space-y-2" data-testid="reopen-form">
-                {a.canReopen ? (
-                  <>
-                    <label className="block text-sm"><span className="mb-1 block text-slate-700">Why {REQUIRED}</span><Input value={reopenReason} onChange={(e) => setReopenReason(e.target.value)} /></label>
-                    <Button type="button" variant="outline" className="min-h-11" disabled={busy || !reopenReason.trim()} onClick={() => call('reopen', `${base}/reopen`, { reason: reopenReason }, 'The complaint is reopened. A new response clock started.', () => setReopenReason(''))}>Reopen the complaint</Button>
-                  </>
-                ) : <p className="text-sm text-slate-700">{a.reopenProblem}</p>}
-              </div>
-            )}
-          </div>
-        </details>
+              <Button type="button" variant="outline" className="min-h-11" disabled={busy || !status} onClick={() => call('status', `${base}/status`, { status, note: statusNote }, 'The status is changed.', () => { setStatus(''); setStatusNote(''); })}>Change the status</Button>
+            </div>
+          )}
+          {a.canAssign && (
+            <div className="space-y-2" data-testid="assign-form">
+              <h4 className="text-sm font-semibold text-slate-900">Assign or escalate</h4>
+              <Select aria-label="Staff member" value={assignee} onChange={(e) => setAssignee(e.target.value)}><option value="">Choose a staff member</option>{handlers.filter((h) => h.userId !== c.assignedToUserId && !(who === 'mentor' && h.userId === c.loggedByUserId)).map((h) => <option key={h.userId} value={h.userId}>{h.name}</option>)}</Select>
+              <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={escalate} onChange={(e) => setEscalate(e.target.checked)} />This is an escalation</label>
+              <label className="block text-sm"><span className="mb-1 block text-slate-700">Reason {escalate && REQUIRED}</span><Input value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+              <Button type="button" variant="outline" className="min-h-11" disabled={busy || !assignee || (escalate && !reason.trim())} onClick={() => call('assign', `${base}/assign`, { userId: assignee, escalate, reason }, escalate ? 'The complaint is escalated.' : 'The complaint is assigned.', () => { setAssignee(''); setEscalate(false); setReason(''); })}>{escalate ? 'Escalate' : 'Assign'}</Button>
+            </div>
+          )}
+          {resolved && (
+            <div className="space-y-2" data-testid="reopen-form">
+              {a.canReopen ? (
+                <>
+                  <label className="block text-sm"><span className="mb-1 block text-slate-700">Why {REQUIRED}</span><Input value={reopenReason} onChange={(e) => setReopenReason(e.target.value)} /></label>
+                  <Button type="button" variant="outline" className="min-h-11" disabled={busy || !reopenReason.trim()} onClick={() => call('reopen', `${base}/reopen`, { reason: reopenReason }, 'The complaint is reopened. A new response clock started.', () => setReopenReason(''))}>Reopen the complaint</Button>
+                </>
+              ) : <p className="text-sm text-slate-700">{a.reopenProblem}</p>}
+            </div>
+          )}
+        </Fold>
       )}
 
       <dl className="grid gap-x-4 gap-y-1 text-sm text-slate-700 sm:grid-cols-2">
-        {([['Raised by', c.raisedByLabel ?? 'Parent'], ['Parent', c.parentName], ['How it was made', who === 'mentor' ? null : c.channelLabel], ['Logged by', c.loggedByName ?? 'A user'], ['Assigned to', c.assignedToName ?? (c.assignedToUserId ? 'A user' : 'No one')], ['Subject', c.subjectName], [c.raisedBy === 'TUTOR' ? 'Tutor who complained' : 'Tutor', c.tutorName], ['Supporting material', c.supportingNote]] as Array<[string, string | null]>)
+        {([['Raised by', c.raisedByLabel ?? 'Parent'], ['Parent', c.parentName], ['Received', when(c.receivedAt)], ['How it was made', who === 'mentor' ? null : c.channelLabel], ['Logged by', c.loggedByName ?? 'A user'], ['Assigned to', c.assignedToName ?? (c.assignedToUserId ? 'A user' : 'No one')], ['Subject', c.subjectName], [c.raisedBy === 'TUTOR' ? 'Tutor who complained' : 'Tutor', c.tutorName], ['Supporting material', c.supportingNote]] as Array<[string, string | null]>)
           .map(([k, v]) => v ? <div key={k}><dt className="inline font-medium">{k}: </dt><dd className="inline">{v}</dd></div> : null)}
       </dl>
       <ClockPanel c={c} />

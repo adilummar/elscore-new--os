@@ -88,20 +88,39 @@ describe("a Mentor's own complaint", () => {
     const w = world();
     const id = await w.log(own);
     expect((await w.detail(id)).actions).toMatchObject({ canHandle: true, canAcknowledge: false, canResolve: false });
-    await expect(w.ack(id)).rejects.toThrow('answered by the person it is assigned to');
+    await expect(w.ack(id)).rejects.toThrow('is answered by someone else');
     await w.service.addRemark(id, { text: 'A fourth message was sent today.' }, 'mentor-1');
     await w.ack(id, NOW, 'head-1');
-    await expect(w.service.resolve(id, resolution, 'mentor-1', NOW)).rejects.toThrow('answered by the person it is assigned to');
+    await expect(w.service.resolve(id, resolution, 'mentor-1', NOW)).rejects.toThrow('is answered by someone else');
     await w.service.resolve(id, resolution, 'head-1', NOW);
     expect((await w.detail(id)).resolution?.communicationLabel).toBe('The mentor has been told');
   });
 
-  it('stays with the Mentor when there is no Head to send it to', async () => {
+  it('waits without a name when there is no Head to send it to, and still not for the Mentor who raised it', async () => {
     const w = world();
     w.db.rows('userRole').length = 0;
     const id = await w.log(own);
-    expect(w.row(id).assignedToUserId).toBe('mentor-1');
-    expect((await w.detail(id)).actions.canAcknowledge).toBe(true);
+    expect(w.row(id).assignedToUserId).toBeNull();
+    expect(await w.detail(id)).toMatchObject({ answeredBy: 'the Mentoring Head', actions: { canHandle: true, canAcknowledge: false } });
+  });
+
+  it('cannot be assigned or escalated back to the Mentor who raised it, but can go to another Mentor', async () => {
+    const w = world();
+    const id = await w.log(own);
+    for (const escalate of [false, true]) await expect(w.service.assign(id, { userId: 'mentor-1', escalate, reason: 'Mine' }, 'mentor-1', NOW)).rejects.toThrow('That Mentor raised this complaint');
+    expect(w.row(id).assignedToUserId).toBe('head-1');
+    await w.service.assign(id, { userId: 'mentor-2' }, 'head-1', NOW);
+    expect((await w.detail(id)).answeredBy).toBe('Mohan Mentor or the Mentoring Head');
+    await expect(w.ack(id, NOW, 'mentor-2')).resolves.toBeDefined();
+  });
+
+  it('stays closed to the Mentor who raised it when an older record was assigned to them', async () => {
+    const w = world();
+    const id = await w.log(own);
+    w.row(id).assignedToUserId = 'mentor-1';
+    expect(await w.detail(id)).toMatchObject({ answeredBy: 'the Mentoring Head', actions: { canAcknowledge: false, canResolve: false } });
+    await expect(w.ack(id)).rejects.toThrow('is answered by someone else');
+    await expect(w.ack(id, NOW, 'head-1')).resolves.toBeDefined();
   });
 });
 
@@ -393,8 +412,6 @@ describe('resolving a complaint', () => {
     const d = await w.detail(id, at(DAY0, '14:00'));
     expect(d).toMatchObject({ status: 'RESOLVED', stage: 'RESOLVED', stageLabel: 'Resolved', resolutionMinutes: 210 });
     expect(d.resolution).toMatchObject({ resolvedAt: at(DAY0, '13:30').toISOString(), resolvedByName: 'Mira Mentor', date: DAY0, remarks: resolution.remarks, how: resolution.how, communication: 'INFORMED', communicationLabel: 'The parent has been told', minutes: 210 });
-    expect(d.resolutionNote).toContain('measured from when the parent complained');
-    expect(d.resolutionNote).toContain('No resolution target is promised');
     expect(d.ack).toMatchObject({ metSla: true }); // the acknowledgement target is judged on its own
     expect(w.entries(id).find((e) => e.kind === 'RESOLVED')).toMatchObject({ visibility: 'PARENT', text: `Resolved: ${resolution.how}` });
     expect(d.parentView.history.map((h) => h.text).join(' ')).not.toContain('spoken to'); // the internal remarks are not the parent view
@@ -612,7 +629,7 @@ describe('who can see and act on a complaint', () => {
     await expect(w.detail(id, NOW, 'nobody')).rejects.toBeInstanceOf(ForbiddenException);
     await expect(w.detail('nope', NOW, 'head-1')).rejects.toBeInstanceOf(NotFoundException);
     expect((await w.detail(id, NOW, 'head-1')).actions.canHandle).toBe(true);
-    expect((await w.detail(id, NOW, 'ceo-1')).actions).toMatchObject({ canHandle: false, canAcknowledge: false, canResolve: false });
+    expect(await w.detail(id, NOW, 'ceo-1')).toMatchObject({ answeredBy: expect.stringContaining('the Mentoring Head'), actions: { canHandle: false, canAcknowledge: false, canResolve: false } });
   });
 
   it('refuses every change from someone who is not handling the complaint, and leaves it as it was', async () => {

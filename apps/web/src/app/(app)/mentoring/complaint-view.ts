@@ -56,10 +56,12 @@ export interface ComplaintDetail extends ComplaintRow {
   subjectName: string | null;
   tutorName: string | null;
   loggedAt: string;
+  loggedByUserId?: string;
   loggedByName: string | null;
+  /** Who may acknowledge and resolve it, in words. */
+  answeredBy?: string;
   acknowledged: { at: string; byName: string | null; channelLabel: string | null; note: string | null } | null;
   resolution: { resolvedAt: string; resolvedByName: string | null; date: string | null; remarks: string | null; how: string | null; communication: string | null; communicationLabel: string | null; communicationNote: string | null; minutes: number | null } | null;
-  resolutionNote: string;
   entries: Entry[];
   parentView: { stage: Stage; stageLabel: string; title: string; categoryLabel: string; history: Array<{ kind: string; text: string | null; at: string; by: string | null }>; note: string };
   actions: { canHandle: boolean; canAcknowledge: boolean; canRespond: boolean; canAssign: boolean; canSetStatus: boolean; canResolve: boolean; canTell?: boolean; canReopen: boolean; reopenProblem: string | null };
@@ -119,10 +121,9 @@ export const stillToTellText = (raisedBy: RaisedBy | undefined): string => {
 /** What the acknowledgement clock says, in one sentence. */
 export function ackText(a: AckView): string {
   if (!a.state) return 'No response target is set.';
-  const target = a.target ? `${a.target.label}, ${minutesText(a.target.targetMinutes)} of ${a.target.mode === 'WORKING_HOURS' ? 'working hours' : 'calendar hours'}` : '';
-  if (a.state === 'RESOLVED') return `${a.metSla === false ? `Answered late, ${minutesText(a.overdueMinutes)} over the target` : 'Answered within the target'}. ${target}.`;
-  if (a.state === 'BREACHED') return `${minutesText(a.overdueMinutes)} past the target. ${target}.`;
-  return `${minutesText(a.remainingMinutes)} left. ${target}.`;
+  if (a.state === 'RESOLVED') return `${a.metSla === false ? `Answered late, ${minutesText(a.overdueMinutes)} over the target` : 'Answered within the target'}.`;
+  if (a.state === 'BREACHED') return `${minutesText(a.overdueMinutes)} past the target.`;
+  return `${minutesText(a.remainingMinutes)} left.`;
 }
 
 // ─── A complaint, as it is being logged ─────────────────────────────────────────────────────────────────────────

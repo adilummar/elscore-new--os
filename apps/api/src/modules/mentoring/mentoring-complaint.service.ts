@@ -74,23 +74,24 @@ export interface ComplaintDetail extends ComplaintView {
   subjectName: string | null;
   tutorName: string | null;
   loggedAt: string;
+  loggedByUserId: string;
   loggedByName: string | null;
+  /** Who may acknowledge and resolve it, in words, for someone who may not. */
+  answeredBy: string;
   acknowledged: { at: string; byName: string | null; channelLabel: string | null; note: string | null } | null;
   resolution: { resolvedAt: string; resolvedByName: string | null; date: string | null; remarks: string | null; how: string | null; communication: Communication | null; communicationLabel: string | null; communicationNote: string | null; minutes: number | null } | null;
-  resolutionNote: string;
   entries: Array<{ kind: EntryKind; visibility: 'INTERNAL' | 'PARENT'; text: string | null; at: string; by: string | null }>;
   parentView: { stage: Stage; stageLabel: string; title: string; categoryLabel: string; history: Array<{ kind: EntryKind; text: string | null; at: string; by: string | null }>; note: string };
   actions: { canHandle: boolean; canAcknowledge: boolean; canRespond: boolean; canAssign: boolean; canSetStatus: boolean; canResolve: boolean; canTell: boolean; canReopen: boolean; reopenProblem: string | null };
 }
 
 const PARENT_NOTE = 'This is what the parent can be shown. Parents have no login, so you read or send it to them. Internal remarks and actions are never part of it.';
-const RESOLUTION_NOTE = 'The resolution time is measured from when the parent complained. No resolution target is promised. The two-hour target is for acknowledgement only.';
 
 /**
  * Parent complaints, logged and handled by the Mentor on the parent's behalf. The acknowledgement clock is the existing response-time
  * policy; the resolution time is only measured. A complaint is resolved only with its explanation, and reopened only for a while.
  */
-const OWN_COMPLAINT = 'A complaint raised by a Mentor is answered by the person it is assigned to or the Mentoring Head.';
+const OWN_COMPLAINT = 'A complaint raised by a Mentor is answered by someone else: the person it is assigned to, or the Mentoring Head.';
 
 @Injectable()
 export class MentoringComplaintService {
@@ -117,8 +118,18 @@ export class MentoringComplaintService {
   }
 
   /** A Mentor's own complaint is answered by the person it went to or the Mentoring Head, so nobody acknowledges or resolves their own. */
-  private canDecide(scope: MentoringScope, complaint: Pick<ComplaintRow, 'raisedBy' | 'assignedToUserId'>) {
-    return complaint.raisedBy !== 'MENTOR' || complaint.assignedToUserId === scope.userId || scope.perms.has('mentoring.allocation.manage');
+  private canDecide(scope: MentoringScope, complaint: Pick<ComplaintRow, 'raisedBy' | 'assignedToUserId' | 'loggedByUserId'>) {
+    if (complaint.raisedBy !== 'MENTOR' || scope.perms.has('mentoring.allocation.manage')) return true;
+    return complaint.assignedToUserId === scope.userId && complaint.loggedByUserId !== scope.userId;
+  }
+
+  /** The people canHandle and canDecide let through, by name. */
+  private async answeredBy(complaint: Pick<ComplaintRow, 'raisedBy' | 'assignedToUserId' | 'loggedByUserId' | 'tutorUserId'>, mentorUserId: string | null, people: Map<string, string>): Promise<string> {
+    const own = complaint.raisedBy === 'MENTOR';
+    const ids = new Set([complaint.assignedToUserId, own ? null : mentorUserId].filter((id): id is string => !!id && !(own && id === complaint.loggedByUserId) && !this.isAboutSelf(id, complaint)));
+    const names: string[] = [];
+    for (const id of ids) if (people.has(id) && !(await this.access.scopeFor(id)).perms.has('mentoring.allocation.manage')) names.push(people.get(id) as string);
+    return [...names, 'the Mentoring Head'].join(' or ');
   }
 
   /** People holding the Mentoring Head role who may really handle complaints, by name. */
@@ -272,7 +283,7 @@ export class MentoringComplaintService {
     const activation = (await db.mentoringActivation.findUnique({ where: { id: found.activationId } })) as unknown as Activation;
     const [view] = await this.rowsOf(db, [found], now);
     const entries = (await db.mentoringComplaintEntry.findMany({ where: { complaintId: id } })).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
-    const people = await this.names(db, [found.loggedByUserId, found.acknowledgedByUserId, found.resolvedByUserId, found.tutorUserId, ...entries.map((e) => e.actorUserId)]);
+    const people = await this.names(db, [found.loggedByUserId, found.assignedToUserId, activation.currentMentorUserId, found.acknowledgedByUserId, found.resolvedByUserId, found.tutorUserId, ...entries.map((e) => e.actorUserId)]);
     const subject = found.subjectId ? await db.subject.findUnique({ where: { id: found.subjectId } }) : null;
     const status = found.status as Status;
     const mine = this.canHandle(scope, found, activation);
@@ -283,13 +294,13 @@ export class MentoringComplaintService {
     return {
       ...view,
       description: found.description, channel: found.channel as Channel, channelLabel: found.raisedBy === 'MENTOR' ? 'Writing it here' : CHANNEL_LABELS[found.channel as Channel] ?? found.channel, supportingNote: found.supportingNote, subjectName: subject?.name ?? null,
-      tutorName: found.tutorUserId ? people.get(found.tutorUserId) ?? null : null, loggedAt: found.loggedAt.toISOString(), loggedByName: people.get(found.loggedByUserId) ?? null,
+      tutorName: found.tutorUserId ? people.get(found.tutorUserId) ?? null : null, loggedAt: found.loggedAt.toISOString(), loggedByUserId: found.loggedByUserId, loggedByName: people.get(found.loggedByUserId) ?? null,
+      answeredBy: await this.answeredBy(found, activation.currentMentorUserId, people),
       acknowledged: found.acknowledgedAt ? { at: found.acknowledgedAt.toISOString(), byName: found.acknowledgedByUserId ? people.get(found.acknowledgedByUserId) ?? null : null, channelLabel: found.acknowledgedChannel ? CHANNEL_LABELS[found.acknowledgedChannel as Channel] ?? null : null, note: found.acknowledgedNote } : null,
       resolution: found.resolvedAt ? {
         resolvedAt: found.resolvedAt.toISOString(), resolvedByName: found.resolvedByUserId ? people.get(found.resolvedByUserId) ?? null : null, date: dayOf(found.resolutionDate), remarks: found.resolutionRemarks === found.resolutionHow ? null : found.resolutionRemarks, how: found.resolutionHow,
         communication: found.parentCommunication as Communication | null, communicationLabel: found.parentCommunication ? communicationLabelOf(found.parentCommunication as Communication, ((found.raisedBy as RaisedBy | undefined) ?? 'PARENT')) : null, communicationNote: found.parentCommunicationNote, minutes: resolutionMinutes(found.receivedAt, found.resolvedAt),
       } : null,
-      resolutionNote: RESOLUTION_NOTE,
       entries: asEntries,
       parentView: { stage: view.stage, stageLabel: view.stageLabel, title: found.title, categoryLabel: view.categoryLabel, history: parentHistory(asEntries).map((e) => ({ kind: e.kind, text: e.text, at: e.at, by: e.by })), note: PARENT_NOTE },
       actions: {
@@ -358,7 +369,8 @@ export class MentoringComplaintService {
       const mentor = activation.currentMentorUserId ?? userId;
       const about = (id: string) => this.isAboutSelf(id, v);
       const heads = v.raisedBy === 'MENTOR' || about(mentor) ? (await this.headsOf(tx)).filter((h) => !about(h)) : [];
-      const assignedTo = heads.includes(userId) ? userId : heads[0] ?? (about(mentor) ? userId : mentor);
+      // With no Head yet, a Mentor's own complaint waits without a name on it instead of coming back to the Mentor who raised it.
+      const assignedTo = heads.includes(userId) ? userId : heads[0] ?? (v.raisedBy === 'MENTOR' ? null : about(mentor) ? userId : mentor);
       const complaint = (await tx.mentoringComplaint.create({
         data: {
           activationId, title: v.title, category: v.category, description: v.description, priority: v.priority, channel: v.channel, raisedBy: v.raisedBy, parentName: v.parentName, receivedAt: v.receivedAt, loggedAt: now, loggedByUserId: userId,
@@ -437,6 +449,7 @@ export class MentoringComplaintService {
       if (a.userId === complaint.assignedToUserId) throw new ConflictException('The complaint is already assigned to that person.');
       if (this.isAboutSelf(a.userId, complaint)) throw new BadRequestException('This complaint is about that person. Choose someone else.');
       const target = await this.access.scopeFor(a.userId);
+      if (complaint.raisedBy === 'MENTOR' && a.userId === complaint.loggedByUserId && !target.perms.has('mentoring.allocation.manage')) throw new BadRequestException('That Mentor raised this complaint. Choose someone else to answer it.');
       const employee = await tx.employee.findUnique({ where: { userId: a.userId } });
       if (!target.perms.has(HANDLE) || !employee || employee.employmentStatus !== 'ACTIVE') throw new BadRequestException('That person is not an authorized staff member for complaints.');
       const status = complaint.status === 'NEW' || complaint.status === 'ACKNOWLEDGED' ? 'ASSIGNED' : complaint.status;
