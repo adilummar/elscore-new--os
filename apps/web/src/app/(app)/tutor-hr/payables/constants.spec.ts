@@ -19,6 +19,7 @@ describe('tutor payables constants', () => {
     expect(fmtPeriod('2026-12-01', '2026-12-31')).toBe('1 – 31 Dec 2026');
     expect(fmtPeriod('2026-11-16', '2026-12-15')).toBe('16 Nov – 15 Dec 2026');
     expect(fmtPeriod('2026-12-16', '2027-01-15')).toBe('16 Dec 2026 – 15 Jan 2027');
+    expect(fmtPeriod('2026-12-01', '2026-12-01')).toBe('1 Dec 2026');
     expect(fmtPeriod('soon', '2026-12-31')).toBe('soon to 2026-12-31');
     expect(fmtDay('2026-12-10T00:00:00.000Z')).toBe('10 Dec 2026');
   });

@@ -42,11 +42,12 @@ export const fmtDay = (v: unknown) => {
   const p = parts(v);
   return p ? `${p.d} ${p.m} ${p.y}` : String(v || '—');
 };
-/** "1 – 31 Dec 2026"; the month and year are repeated only when they differ. */
+/** "1 – 31 Dec 2026"; the month and year are repeated only when they differ, and a single day is one date. */
 export const fmtPeriod = (start: string, end: string) => {
   const a = parts(start);
   const b = parts(end);
   if (!a || !b) return `${start} to ${end}`;
+  if (start === end) return fmtDay(start);
   const from = a.y !== b.y ? `${a.d} ${a.m} ${a.y}` : a.m !== b.m ? `${a.d} ${a.m}` : `${a.d}`;
   return `${from} – ${b.d} ${b.m} ${b.y}`;
 };
