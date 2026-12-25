@@ -33,7 +33,7 @@ export class TutorSalaryController {
   @RequirePermissions(PAY_SLAB_ASSIGN)
   @ApiOperation({
     summary:
-      'Give the tutor a slab: this month if they have none, otherwise a change from next month. Reason required.',
+      'Give the tutor a slab: this month or an earlier one if they have none, otherwise a change from next month. Reason required.',
   })
   assign(
     @Param('id', ParseUUIDPipe) id: string,

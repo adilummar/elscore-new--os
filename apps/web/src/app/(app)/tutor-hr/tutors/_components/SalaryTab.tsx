@@ -9,7 +9,7 @@ import { fmtDateTime } from '../../hiring/constants';
 import { ActionDialog, Empty, ErrorNote, Field, SkeletonRows, runAction, textareaClass } from '../../hiring/_components/kit';
 import { RateGrid, gridRates } from '../../pay-slabs/_components/RateGrid';
 import { assignTutorSlab, cancelSlabChange, getTutorSalary, listPaySlabs } from '../../pay-slabs/actions';
-import { ASSIGNMENT_STATUS, SOURCE_LABEL, fmtMonth, historyStatus, rateRange } from '../../pay-slabs/constants';
+import { ASSIGNMENT_STATUS, SOURCE_LABEL, firstSlabMonths, fmtMonth, historyStatus, rateRange } from '../../pay-slabs/constants';
 
 type Dlg = null | 'change' | 'cancel';
 
@@ -66,7 +66,7 @@ export function SalaryTab({ tutorId, canAssign }: { tutorId: string; canAssign: 
               <p className="font-medium text-slate-900">No slab assigned</p>
               <p className="text-sm text-slate-500 mt-1">
                 {canAssign
-                  ? `Assigning a slab now starts it this month (${fmtMonth(data.currentMonth)}). It cannot be backdated.`
+                  ? 'The first slab can start this month or an earlier month.'
                   : 'HR has not given this tutor a pay slab yet.'}
               </p>
             </div>
@@ -134,7 +134,7 @@ export function SalaryTab({ tutorId, canAssign }: { tutorId: string; canAssign: 
       {canAssign && (
         <ChangeSlabDialog
           isOpen={dlg === 'change'} tutorId={tutorId} slabs={slabs} currentSlabId={current?.slabId} hasCurrent={!!current}
-          currentMonth={fmtMonth(data.currentMonth)} nextMonth={fmtMonth(data.nextMonth)}
+          currentMonth={data.currentMonth} nextMonth={fmtMonth(data.nextMonth)}
           onClose={() => setDlg(null)} onDone={done}
         />
       )}
@@ -154,17 +154,19 @@ function ChangeSlabDialog({ isOpen, tutorId, slabs, currentSlabId, hasCurrent, c
   currentMonth: string; nextMonth: string; onClose: () => void; onDone: (m: string) => void;
 }) {
   const [slabId, setSlabId] = useState('');
+  const thisMonth = currentMonth.slice(0, 7);
+  const [fromMonth, setFromMonth] = useState(thisMonth);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { if (isOpen) { setSlabId(''); setReason(''); setError(null); } }, [isOpen]);
+  useEffect(() => { if (isOpen) { setSlabId(''); setFromMonth(thisMonth); setReason(''); setError(null); } }, [isOpen, thisMonth]);
   const chosen = slabs.find((s) => s.id === slabId);
 
   const submit = async () => {
     setBusy(true);
-    const r = await runAction<any>(assignTutorSlab(tutorId, { slabId, reason: reason.trim() }), setError);
+    const r = await runAction<any>(assignTutorSlab(tutorId, { slabId, reason: reason.trim(), ...(hasCurrent ? {} : { fromMonth }) }), setError);
     setBusy(false);
-    if (r !== null) onDone(hasCurrent ? `Slab change saved. It takes effect from ${nextMonth}.` : `Slab assigned from ${currentMonth}.`);
+    if (r !== null) onDone(hasCurrent ? `Slab change saved. It takes effect from ${nextMonth}.` : `Slab assigned from ${fmtMonth(fromMonth)}.${fromMonth < thisMonth ? ' Open Classes without a rate to price earlier classes.' : ''}`);
   };
 
   return (
@@ -173,7 +175,7 @@ function ChangeSlabDialog({ isOpen, tutorId, slabs, currentSlabId, hasCurrent, c
       title={hasCurrent ? 'Change pay slab' : 'Assign pay slab'}
       description={hasCurrent
         ? `The new slab takes effect from ${nextMonth}, the next month. Until then the tutor stays on the current slab. You can cancel the change before ${nextMonth} starts.`
-        : `This tutor has no slab. The slab starts this month (${currentMonth}) and cannot be backdated.`}
+        : 'This tutor has no slab yet. Choose the month it starts. The start month cannot be changed after you save.'}
       submitLabel={hasCurrent ? 'Save change' : 'Assign slab'}
       disabled={!slabId || reason.trim().length < 1}
       onSubmit={submit}
@@ -184,6 +186,13 @@ function ChangeSlabDialog({ isOpen, tutorId, slabs, currentSlabId, hasCurrent, c
           {slabs.filter((s) => s.id !== currentSlabId).map((s) => <option key={s.id} value={s.id}>{s.name} · {rateRange(s)}</option>)}
         </Select>
       </Field>
+      {!hasCurrent && (
+        <Field label="Starts from" required hint="Choose the month of the tutor's first unpaid class. Classes that already have a rate keep it.">
+          <Select value={fromMonth} onChange={(e) => setFromMonth(e.target.value)}>
+            {firstSlabMonths(currentMonth).map((m) => <option key={m} value={m}>{fmtMonth(m)}{m === thisMonth ? ' (this month)' : ''}</option>)}
+          </Select>
+        </Field>
+      )}
       {chosen && <RateGrid rates={gridRates(chosen.rates)} currency={chosen.currency} label={`Hourly rates of ${chosen.name}`} />}
       <Field label="Reason" required hint="Kept in the slab history with your name.">
         <textarea rows={3} maxLength={500} className={textareaClass} value={reason} onChange={(e) => setReason(e.target.value)} />

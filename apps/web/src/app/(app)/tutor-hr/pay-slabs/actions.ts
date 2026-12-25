@@ -30,7 +30,7 @@ export const recalculateClassRates = (classRecordIds: string[]) =>
   run(() => fetchApi<any>('/tutor-hr/class-rates/recalculate', post({ classRecordIds })));
 
 export const getTutorSalary = (tutorId: string) => run(() => fetchApi<any>(`${T}/${tutorId}/salary`, get));
-export const assignTutorSlab = (tutorId: string, body: { slabId: string; reason: string }) =>
+export const assignTutorSlab = (tutorId: string, body: { slabId: string; reason: string; fromMonth?: string }) =>
   run(() => fetchApi<any>(`${T}/${tutorId}/slab-assignments`, post(body)));
 export const cancelSlabChange = (tutorId: string, assignmentId: string, reason: string) =>
   run(() => fetchApi<any>(`${T}/${tutorId}/slab-assignments/${assignmentId}/cancel`, post({ reason })));

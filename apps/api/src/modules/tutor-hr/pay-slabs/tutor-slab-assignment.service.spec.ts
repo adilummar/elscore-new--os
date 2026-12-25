@@ -57,6 +57,17 @@ describe('TutorSlabAssignmentService.assign', () => {
     expect(audit.recordInTx.mock.calls[0][1].action).toBe('TUTOR_SLAB_ASSIGNED');
   });
 
+  it('starts a first slab in the earlier month HR chose, and refuses a later month or a backdated change', async () => {
+    const { svc, tx } = build({ live: [] });
+    jest.spyOn(svc, 'getSalary').mockResolvedValue({} as any);
+    await svc.assign('tp-1', { ...dto, fromMonth: '2026-10' }, 'hr-1');
+    expect(tx.tutorSlabAssignment.create.mock.calls[0][0].data).toMatchObject({ fromMonth: OCT, source: 'HR_INITIAL' });
+    await expect(svc.assign('tp-1', { ...dto, fromMonth: '2026-12' }, 'hr-1')).rejects.toThrow(/later month/);
+    await expect(svc.assign('tp-1', { ...dto, fromMonth: '2025-10' }, 'hr-1')).rejects.toThrow(/at most 12 months/);
+    const onSlab = build({ live: [{ id: 'a-1', slabId: 'slab-a', fromMonth: OCT, toMonth: null }] });
+    await expect(onSlab.svc.assign('tp-1', { ...dto, fromMonth: '2026-10' }, 'hr-1')).rejects.toThrow(/Only a first slab/);
+  });
+
   it('a change mid-month closes the current row at this month and starts the new slab NEXT month', async () => {
     const { svc, tx, audit } = build({ live: [{ id: 'a-1', slabId: 'slab-a', fromMonth: OCT, toMonth: null }] });
     jest.spyOn(svc, 'getSalary').mockResolvedValue({} as any);

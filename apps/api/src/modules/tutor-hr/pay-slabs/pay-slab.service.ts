@@ -50,7 +50,7 @@ export class PaySlabService {
     return toPaySlabView(row);
   }
 
-  /** The slab and all 13 rates are written in one transaction: either everything exists or nothing does. */
+  /** The slab and all its rates are written in one transaction: either everything exists or nothing does. */
   async create(dto: CreatePaySlabDto, actorUserId: string): Promise<PaySlabView> {
     const name = dto.name.trim();
     const rates = this.validateRates(dto);
@@ -116,13 +116,13 @@ export class PaySlabService {
     return this.get(id);
   }
 
-  /** Exactly the 13 grades KG..Grade 12, each once, each with a positive rate. */
+  /** Exactly the grades in PAY_SLAB_GRADE_CODES, each once, each with a positive rate. */
   private validateRates(dto: CreatePaySlabDto): Array<{ gradeCode: string; rate: number }> {
     const seen = new Set<string>();
     for (const r of dto.rates) {
       if (!(PAY_SLAB_GRADE_CODES as readonly string[]).includes(r.gradeCode)) {
         throw new BadRequestException(
-          `Unknown grade "${r.gradeCode}". Slabs price KG to Grade 12 only`,
+          `Unknown grade "${r.gradeCode}". Slabs price KG to Grade 12, O Level, A Level and IB only`,
         );
       }
       if (seen.has(r.gradeCode))
@@ -132,7 +132,7 @@ export class PaySlabService {
     const missing = PAY_SLAB_GRADE_CODES.filter((c) => !seen.has(c));
     if (missing.length) {
       throw new BadRequestException(
-        `A slab needs a rate for every grade KG to Grade 12. Missing: ${missing.join(', ')}`,
+        `A slab needs a rate for every grade. Missing: ${missing.join(', ')}`,
       );
     }
     return dto.rates.map((r) => ({ gradeCode: r.gradeCode, rate: r.rate }));

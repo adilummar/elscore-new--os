@@ -47,7 +47,7 @@ export class PaySlabController {
   @Post()
   @RequirePermissions(PAY_SLAB_CREATE)
   @ApiOperation({
-    summary: 'Create a slab with its 13 grade rates. It can never be edited or deleted afterwards.',
+    summary: 'Create a slab with one rate for every grade. It can never be edited or deleted afterwards.',
   })
   create(@Body() dto: CreatePaySlabDto, @CurrentUser() user: RequestUser) {
     return this.service.create(dto, user.id);

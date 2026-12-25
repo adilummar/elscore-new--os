@@ -69,7 +69,7 @@ export class ClassRateService {
     return { total, items };
   }
 
-  /** Looks the rate up again and saves it. A class that got a rate or entered a payment meanwhile is not touched. */
+  /** Looks the rate up again, at the grade saved when the class was verified, and saves it. A class that got a rate or entered a payment meanwhile is not touched. */
   async recalculate(classRecordIds: string[], actorUserId: string) {
     let updated = 0;
     const stillWithout: Array<{ id: string; businessId: string; reason: string }> = [];
@@ -118,10 +118,12 @@ export class ClassRateService {
       for (const studentId of studentIds) grades.add(await studentGradeId(db, { studentId }));
       gradeId = grades.size === 1 ? [...grades][0] : null;
     }
+    // The grade when the class was verified wins: the student may have moved up since.
+    gradeId = r.rateGradeId ?? gradeId;
     const names = await db.student.findMany({ where: { id: { in: studentIds } }, select: { firstName: true, lastName: true } });
     const rate: TutorClassRate = profile
       ? await resolveTutorClassRate(db, { tutorProfileId: profile.id, classDate, startsAt: r.scheduledStart, gradeId })
-      : { found: false, reason: 'NO_SLAB', gradeName: null };
+      : { found: false, reason: 'NO_SLAB', gradeId: null, gradeName: null };
     return { rate, classDate, students: names.map((s) => `${s.firstName} ${s.lastName ?? ''}`.trim()) };
   }
 }

@@ -1,6 +1,6 @@
 import { SLAB_GRADES, fmtRate } from '../constants';
 
-/** The 13 rates of a slab, KG to Grade 12. `rates` is a list of { code, rate } (a null rate shows as missing). */
+/** The rates of a slab, one per grade. `rates` is a list of { code, rate } (no rate shows as missing: older slabs stop at Grade 12). */
 export function RateGrid({
   rates, currency, label,
 }: { rates: Array<{ code: string; rate: string | number | null }>; currency: string; label: string }) {

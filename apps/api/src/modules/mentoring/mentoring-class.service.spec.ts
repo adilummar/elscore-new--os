@@ -371,7 +371,7 @@ describe('verification and the tutor pay record', () => {
     const assignment = w.db.seed('tutorSlabAssignment', { tutorProfileId: 'tp-meera', slabId: 'slab-1', fromMonth: day('2026-11-01'), toMonth: null, cancelledAt: null });
     await w.submit();
     await w.service.verify(w.session().id, {}, 'mentor-1', at(MON, '18:00'));
-    expect(w.db.rows('tutorClassRecord')[0]).toMatchObject({ appliedRate: '120.00', currency: 'INR', rateGrade: 'Grade 8', rateSlabId: 'slab-1' });
+    expect(w.db.rows('tutorClassRecord')[0]).toMatchObject({ appliedRate: '120.00', currency: 'INR', rateGrade: 'Grade 8', rateGradeId: expect.any(String), rateSlabId: 'slab-1' });
     assignment.cancelledAt = new Date();
     const earnings = await w.service.tutorEarnings('u-meera', MON, MON, at(MON, '19:00'));
     expect(earnings.verified[0]).toMatchObject({ estimatedAmount: 130, currency: 'INR' }); // 65 minutes at 120

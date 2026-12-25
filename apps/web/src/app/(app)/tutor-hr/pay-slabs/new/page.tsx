@@ -14,7 +14,7 @@ import { RateGrid } from '../_components/RateGrid';
 import { createPaySlab } from '../actions';
 import { CURRENCIES, createSlabBody, parseBands, saveBlocker, slabAccess } from '../constants';
 
-const EXAMPLE = 'KG-8 = 130, 9-10 = 150, +1/+2 = 170';
+const EXAMPLE = 'KG-8 = 130, 9-10 = 150, +1/+2 = 170, O/A/IB = 180';
 
 export default function NewPaySlabPage() {
   const router = useRouter();
@@ -52,7 +52,7 @@ export default function NewPaySlabPage() {
         <Link href="/tutor-hr/pay-slabs" aria-label="Back to Pay Slabs" className="mt-1.5 text-slate-500 hover:text-slate-900"><ArrowLeft className="w-5 h-5" /></Link>
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Create pay slab</h1>
-          <p className="text-sm text-slate-500 mt-1">Set the hourly rate for every grade from KG to Grade 12.</p>
+          <p className="text-sm text-slate-500 mt-1">Set the hourly rate for every grade: KG to Grade 12, O Level, A Level and IB.</p>
         </div>
       </div>
 
@@ -74,7 +74,7 @@ export default function NewPaySlabPage() {
           <Field
             label="Rates per hour"
             required
-            hint={`Type bands, separated by commas. Example: ${EXAMPLE}. Use KG, 1 to 10, +1 (Grade 11) and +2 (Grade 12).`}
+            hint={`Type bands, separated by commas. Example: ${EXAMPLE}. Use KG, 1 to 10, +1 (Grade 11), +2 (Grade 12), O (O Level), A (A Level) and IB. For separate IB rates use MYP and DP.`}
           >
             <textarea
               rows={3}
@@ -97,7 +97,7 @@ export default function NewPaySlabPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Check the 13 rates</CardTitle>
+          <CardTitle>Check the {parsed.rates.length} rates</CardTitle>
           <p className="text-xs text-slate-500">This is exactly what will be saved. It updates as you type.</p>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -113,7 +113,7 @@ export default function NewPaySlabPage() {
               disabled={!parsed.complete}
               onChange={(e) => setConfirmed(e.target.checked)}
             />
-            <span>I have checked all 13 rates and the currency. I understand this slab cannot be edited or deleted.</span>
+            <span>I have checked all {parsed.rates.length} rates and the currency. I understand this slab cannot be edited or deleted.</span>
           </label>
         </CardContent>
       </Card>

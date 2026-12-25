@@ -948,6 +948,7 @@ model Grade {
   TutorLeadGrade       TutorLeadGrade[]
   TutorLeadSubjectGrade TutorLeadSubjectGrade[]
   exceptionalRates     ExceptionalSubjectRate[]
+  tutorClassRecords    TutorClassRecord[]
 
   @@map("grades")
 }
@@ -2486,6 +2487,8 @@ model TutorClassRecord {
   rateSubject String?  @map("rate_subject")
   /// The pay slab this class was priced from. NULL = no rate yet, or priced from the older TutorRate.
   rateSlabId  String?  @map("rate_slab_id")
+  /// The student's grade at verification. Recalculate uses it. NULL on older classes or when no single grade was known.
+  rateGradeId String?  @map("rate_grade_id")
 
   submittedAt      DateTime? @map("submitted_at")
   verifiedAt       DateTime? @map("verified_at")
@@ -2501,12 +2504,14 @@ model TutorClassRecord {
 
   tutor              User                @relation("TutorClassRecords", fields: [tutorId], references: [id])
   rateSlab           TutorSalarySlab?    @relation(fields: [rateSlabId], references: [id], onDelete: Restrict)
+  gradeAtVerification Grade?             @relation(fields: [rateGradeId], references: [id], onDelete: Restrict)
   studentAttendances StudentAttendance[]
   payableItems       TutorPayableItem[]
   paymentLines       TutorPaymentLine[]
 
   @@unique([sessionId, tutorId])
   @@index([rateSlabId])
+  @@index([rateGradeId])
   @@map("tutor_class_records")
 }
 

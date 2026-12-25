@@ -14,7 +14,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 
-import { PAY_SLAB_CURRENCIES } from './pay-slab.constants';
+import { PAY_SLAB_CURRENCIES, PAY_SLAB_GRADE_CODES } from './pay-slab.constants';
 
 export class PaySlabRateDto {
   @ApiProperty({ example: 'GRADE_9' })
@@ -29,8 +29,8 @@ export class PaySlabRateDto {
 }
 
 /**
- * Salary slabs are created once and never edited or deleted. The request carries all 13 grade rates
- * (KG..Grade 12); the screen's band input (for example KG-8 = 130) is expanded before it gets here.
+ * Salary slabs are created once and never edited or deleted. The request carries one rate for every
+ * grade (KG..Grade 12, O Level, A Level, IB); the screen's band input (for example KG-8 = 130) is expanded before it gets here.
  */
 export class CreatePaySlabDto {
   @ApiProperty({ example: 'French' })
@@ -46,11 +46,11 @@ export class CreatePaySlabDto {
 
   @ApiProperty({
     type: [PaySlabRateDto],
-    description: 'Exactly one rate for each grade KG to Grade 12',
+    description: 'Exactly one rate for each grade: KG to Grade 12, O Level, A Level, IB MYP and IB Diploma',
   })
   @IsArray()
-  @ArrayMinSize(13)
-  @ArrayMaxSize(13)
+  @ArrayMinSize(PAY_SLAB_GRADE_CODES.length)
+  @ArrayMaxSize(PAY_SLAB_GRADE_CODES.length)
   @ValidateNested({ each: true })
   @Type(() => PaySlabRateDto)
   rates: PaySlabRateDto[];

@@ -9,7 +9,7 @@ import { Prisma } from '@prisma/client';
 import { AuditService } from '../../../common/audit/audit.service';
 import { PrismaService, PrismaTxClient } from '../../../common/prisma/prisma.service';
 
-import { SLAB_SOURCE } from './pay-slab.constants';
+import { FIRST_SLAB_MONTHS_BACK, SLAB_SOURCE } from './pay-slab.constants';
 import { SLAB_WITH_RATES, toPaySlabView } from './pay-slab.mapper';
 import { AssignTutorSlabDto, CancelSlabChangeDto } from './tutor-slab.dto';
 
@@ -53,10 +53,10 @@ const CONFLICT_TEXT =
 
 /**
  * Which slab a tutor is on, month by month (Pay Slab step 3). Every rule below is also enforced by the database
- * (migration 20261124110000_tutor_slab_assignments); this service gives the friendly message first and
+ * (migrations 20261124110000_tutor_slab_assignments and 20261225100000_slab_pay_fixes); this service gives the friendly message first and
  * translates the database refusal if two people race.
  *
- *  - first slab:  starts in the current month (UAE), from the demo evaluation or from HR;
+ *  - first slab:  starts in the current month (UAE) from the demo evaluation; HR may start it up to 12 months earlier;
  *  - later slab:  HR Head / HR Staff, reason required, takes effect from NEXT month only;
  *  - a waiting change can be cancelled until its month starts; history is kept (cancelled rows stay).
  */
@@ -170,7 +170,7 @@ export class TutorSlabAssignmentService {
     }));
   }
 
-  /** HR gives a tutor a slab. A tutor with none gets a first slab now; otherwise this is a change from next month. */
+  /** HR gives a tutor a slab. A tutor with none gets a first slab from this month, or an earlier one; otherwise this is a change from next month. */
   async assign(tutorProfileId: string, dto: AssignTutorSlabDto, actorUserId: string) {
     const reason = dto.reason.trim();
     if (!reason) throw new BadRequestException('A reason is required');
@@ -193,11 +193,16 @@ export class TutorSlabAssignmentService {
         const latest = live[0];
 
         if (!latest) {
+          const from = dto.fromMonth ? new Date(`${dto.fromMonth}-01T00:00:00Z`) : month;
+          if (from > month) throw new BadRequestException('A first slab cannot start in a later month');
+          if (from < addMonths(month, -FIRST_SLAB_MONTHS_BACK)) {
+            throw new BadRequestException(`A first slab can start at most ${FIRST_SLAB_MONTHS_BACK} months back`);
+          }
           const row = await tx.tutorSlabAssignment.create({
             data: {
               tutorProfileId,
               slabId: slab.id,
-              fromMonth: month,
+              fromMonth: from,
               source: SLAB_SOURCE.HR_INITIAL,
               changedByUserId: actorUserId,
               reason,
@@ -213,13 +218,16 @@ export class TutorSlabAssignmentService {
               tutorProfileId,
               slabId: slab.id,
               slabName: slab.name,
-              fromMonth: monthText(month),
+              fromMonth: monthText(from),
               reason,
             },
           });
           return;
         }
 
+        if (dto.fromMonth) {
+          throw new BadRequestException('Only a first slab can start in an earlier month. A change starts next month.');
+        }
         if (latest.fromMonth > month) {
           throw new ConflictException(
             'A slab change is already waiting for next month. Cancel it first.',

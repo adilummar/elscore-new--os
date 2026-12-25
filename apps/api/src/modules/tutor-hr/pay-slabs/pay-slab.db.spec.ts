@@ -42,12 +42,12 @@ maybe('Pay Slabs against a real database', () => {
   });
   afterAll(() => prisma.$disconnect());
 
-  it('creates a slab with exactly 13 rates and returns them KG to Grade 12', async () => {
+  it('creates a slab with one rate per grade and returns them in order', async () => {
     const slab = await svc.create(input(`Atomic ${run}`), actorId);
     expect(slab.rates.map((r) => r.gradeCode)).toEqual([...PAY_SLAB_GRADE_CODES]);
     expect(slab.rates.find((r) => r.gradeCode === 'GRADE_9')?.rate).toBe('140.50');
     expect(slab.currency).toBe('INR');
-    expect(await prisma.tutorSalarySlabRate.count({ where: { slabId: slab.id } })).toBe(13);
+    expect(await prisma.tutorSalarySlabRate.count({ where: { slabId: slab.id } })).toBe(17);
   });
 
   it('refuses a duplicate name regardless of case and writes nothing', async () => {
@@ -99,16 +99,31 @@ maybe('Pay Slabs against a real database', () => {
         /cannot be edited or deleted/,
       );
     });
-    it('adding a 14th rate row', async () => {
+    it('adding a rate later, for a grade slabs price or any other', async () => {
+      const other = await prisma.grade.create({ data: { code: `X_${run}`, name: 'Other', sortOrder: 99 } });
+      await expect(
+        prisma.tutorSalarySlabRate.create({ data: { slabId, gradeId: other.id, rate: 100 } }),
+      ).rejects.toThrow(/KG to Grade 12/);
       const olevel = await prisma.grade.findUniqueOrThrow({ where: { code: 'O_LEVEL' } });
       await expect(
         prisma.tutorSalarySlabRate.create({ data: { slabId, gradeId: olevel.id, rate: 100 } }),
-      ).rejects.toThrow(/KG to Grade 12/);
+      ).rejects.toThrow(/cannot be added later/);
+    });
+    it('a new slab without O Level, A Level and IB', async () => {
+      const grades = await prisma.grade.findMany({ where: { code: { in: PAY_SLAB_GRADE_CODES.slice(0, 13) } } });
+      // The check runs at commit. Prisma does not report a failed commit here, so look at what was kept.
+      await prisma
+        .$transaction(async (tx) => {
+          const s = await tx.tutorSalarySlab.create({ data: { name: `Short ${run}`, hourlyRate: 1 } });
+          await tx.tutorSalarySlabRate.createMany({ data: grades.map((g) => ({ slabId: s.id, gradeId: g.id, rate: 1 })) });
+        })
+        .catch(() => undefined);
+      expect(await prisma.tutorSalarySlab.count({ where: { name: `Short ${run}` } })).toBe(0);
     });
     it('is unchanged afterwards', async () => {
       const slab = await svc.get(slabId);
       expect(slab.name).toBe(`Frozen ${run}`);
-      expect(slab.rates).toHaveLength(13);
+      expect(slab.rates).toHaveLength(17);
     });
   });
 });

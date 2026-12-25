@@ -83,13 +83,14 @@ maybe('Classes without a rate against a real database', () => {
     expect(await item(id)).toMatchObject({ ready: false, reason: 'NO_SLAB', studentName: 'Rate Student' });
 
     const slab = await slabs.create(
-      { name: `Rates ${run}`, currency: 'INR', rates: PAY_SLAB_GRADE_CODES.map((gradeCode) => ({ gradeCode, rate: gradeCode === 'GRADE_9' ? 140.5 : 130 })) },
+      { name: `Rates ${run}`, currency: 'INR', rates: PAY_SLAB_GRADE_CODES.map((gradeCode) => ({ gradeCode, rate: gradeCode === 'GRADE_9' ? 140.5 : gradeCode === 'A_LEVEL' ? 200 : 130 })) },
       actorId,
     );
     await assignments.assign(profileId, { slabId: slab.id, reason: 'First slab' }, actorId);
     expect(await item(id)).toMatchObject({ ready: false, reason: 'NO_GRADE' });
-    await grade('O_LEVEL');
-    expect(await item(id)).toMatchObject({ ready: false, reason: 'GRADE_NOT_IN_SLAB', grade: 'O Level' });
+    await prisma.grade.create({ data: { code: `X_${run}`, name: 'Other', sortOrder: 99 } });
+    await grade(`X_${run}`);
+    expect(await item(id)).toMatchObject({ ready: false, reason: 'GRADE_NOT_IN_SLAB', grade: 'Other' });
     expect(await rates.recalculate([id], actorId)).toMatchObject({ updated: 0, stillWithout: [{ id }] });
 
     await grade('GRADE_9');
@@ -105,7 +106,7 @@ maybe('Classes without a rate against a real database', () => {
 
     const finance = (await statements.preview(month)).find((s) => s.tutorUserId === tutorId);
     expect(finance).toMatchObject({ currency: 'INR', estimatedAmount: '210.75' });
-    await grade('A_LEVEL');
+    await grade(`X_${run}`);
     const unpriced = await newClass();
     const draft = await payables.createDraftRun({ periodStart: `${month}-01`, periodEnd: `${month}-28` }, actorId);
     try {
@@ -118,6 +119,34 @@ maybe('Classes without a rate against a real database', () => {
     } finally {
       await payables.cancelDraftRun(draft.id, actorId);
     }
+  });
+
+  it('prices A Level, and keeps the grade from the day of verification when the student has moved up', async () => {
+    await grade('A_LEVEL');
+    const now = await newClass();
+    const nine = await prisma.grade.findUniqueOrThrow({ where: { code: 'GRADE_9' } });
+    const before = await newClass({ rateGradeId: nine.id, rateGrade: nine.name });
+    expect(await item(before)).toMatchObject({ ready: true, grade: 'Grade 9' });
+    expect(await rates.recalculate([now, before], actorId)).toMatchObject({ updated: 2 });
+    const rate = async (id: string) => (await prisma.tutorClassRecord.findUniqueOrThrow({ where: { id } })).appliedRate?.toFixed(2);
+    expect([await rate(now), await rate(before)]).toEqual(['200.00', '140.50']);
+  });
+
+  it('prices a class of an earlier month once HR starts the first slab in that month', async () => {
+    const n = `late-${run}`;
+    const department = await prisma.department.findFirstOrThrow();
+    const user = await prisma.user.create({ data: { email: `${n}@test.local`, passwordHash: 'x' } });
+    const employee = await prisma.employee.create({ data: { businessId: `EMP-${n}`, userId: user.id, departmentId: department.id, firstName: 'Late', lastName: run } });
+    const profile = await prisma.tutorProfile.create({ data: { employeeId: employee.id, tutorCode: `TUT-${n}` } });
+    await grade('GRADE_9');
+    const earlier = new Date(`${month}-01T08:00:00Z`);
+    earlier.setUTCMonth(earlier.getUTCMonth() - 2);
+    const id = await newClass({ tutorId: user.id, scheduledStart: earlier, scheduledEnd: new Date(earlier.getTime() + 60 * 60_000) });
+    expect(await item(id)).toMatchObject({ ready: false, reason: 'NO_SLAB' });
+    const slab = (await slabs.list()).find((s) => s.name === `Rates ${run}`)!;
+    await assignments.assign(profile.id, { slabId: slab.id, reason: 'Entered late', fromMonth: earlier.toISOString().slice(0, 7) }, actorId);
+    expect(await rates.recalculate([id], actorId)).toMatchObject({ updated: 1 });
+    expect((await prisma.tutorClassRecord.findUniqueOrThrow({ where: { id } })).appliedRate?.toFixed(2)).toBe('140.50');
   });
 
   it('leaves a class alone once its Finance statement is finalized, but not while the statement is open', async () => {

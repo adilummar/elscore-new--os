@@ -25,7 +25,7 @@ describe('resolveTutorClassRate', () => {
   it("uses the slab rate for the student's grade, in the slab's currency", async () => {
     const w = world();
     w.assign('A', '2026-12');
-    expect(await w.rate('2026-12-10', 'g8')).toEqual({ found: true, hourlyRate: '130.00', currency: 'INR', gradeName: 'Grade 8', slabId: 'A' });
+    expect(await w.rate('2026-12-10', 'g8')).toEqual({ found: true, hourlyRate: '130.00', currency: 'INR', gradeId: 'g8', gradeName: 'Grade 8', slabId: 'A' });
     expect(await w.rate('2026-12-10', 'g9')).toMatchObject({ hourlyRate: '140.50' });
   });
 
@@ -49,7 +49,7 @@ describe('resolveTutorClassRate', () => {
     w.assign('A', '2026-12');
     w.db.seed('tutorRate', { tutorProfileId: 't1', hourlyRate: '50.00', currency: 'AED', effectiveFrom: month('2026-01'), effectiveTo: null });
     expect(await w.rate('2026-12-10', null)).toMatchObject({ found: false, reason: 'NO_GRADE' });
-    expect(await w.rate('2026-12-10', 'ol')).toEqual({ found: false, reason: 'GRADE_NOT_IN_SLAB', gradeName: 'O Level' });
+    expect(await w.rate('2026-12-10', 'ol')).toEqual({ found: false, reason: 'GRADE_NOT_IN_SLAB', gradeId: 'ol', gradeName: 'O Level' });
   });
 
   it('uses the older tutor rate only before the first slab month', async () => {
@@ -62,7 +62,7 @@ describe('resolveTutorClassRate', () => {
   });
 
   it('saves nothing but the grade when no rate was found', () => {
-    expect(rateColumns({ found: false, reason: 'GRADE_NOT_IN_SLAB', gradeName: 'O Level' })).toEqual({ appliedRate: null, currency: null, rateGrade: 'O Level', rateSlabId: null });
+    expect(rateColumns({ found: false, reason: 'GRADE_NOT_IN_SLAB', gradeId: 'ol', gradeName: 'O Level' })).toEqual({ appliedRate: null, currency: null, rateGrade: 'O Level', rateGradeId: 'ol', rateSlabId: null });
   });
 });
 

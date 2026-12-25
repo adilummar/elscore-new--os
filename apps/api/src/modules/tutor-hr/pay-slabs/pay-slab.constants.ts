@@ -1,4 +1,7 @@
-/** The 13 grades every salary slab must price, in display order. Matches `grades.code` and the DB trigger. */
+/**
+ * The 17 grades every new salary slab must price, in display order. Matches `grades.code` and the DB trigger.
+ * Slabs created before 25 December 2026 only have the first 13 (KG to Grade 12).
+ */
 export const PAY_SLAB_GRADE_CODES = [
   'KG',
   'GRADE_1',
@@ -13,7 +16,14 @@ export const PAY_SLAB_GRADE_CODES = [
   'GRADE_10',
   'GRADE_11',
   'GRADE_12',
+  'O_LEVEL',
+  'A_LEVEL',
+  'IB_MYP',
+  'IB_DP',
 ] as const;
+
+/** How far back HR may start a tutor's first slab. Matches the DB trigger. */
+export const FIRST_SLAB_MONTHS_BACK = 12;
 
 export const PAY_SLAB_CURRENCIES = ['INR', 'AED'] as const;
 export type PaySlabCurrency = (typeof PAY_SLAB_CURRENCIES)[number];

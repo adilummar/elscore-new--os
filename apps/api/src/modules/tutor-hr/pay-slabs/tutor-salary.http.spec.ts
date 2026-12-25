@@ -122,11 +122,17 @@ describe('Tutor Salary HTTP surface', () => {
       expect(res.status).toBe(400);
     });
 
-    it('ignores fields it does not know (a client cannot choose the month or the source)', async () => {
+    it('passes the start month, and ignores fields it does not know (a client cannot choose the source)', async () => {
       await request(app.getHttpServer())
         .post(`${base}/slab-assignments`)
-        .send({ slabId: SLAB, reason: 'ok', fromMonth: '2020-01-01', source: 'DEMO_EVALUATION' });
-      expect(service.assign.mock.calls[0][1]).toEqual({ slabId: SLAB, reason: 'ok' });
+        .send({ slabId: SLAB, reason: 'ok', fromMonth: '2026-10', source: 'DEMO_EVALUATION' });
+      expect(service.assign.mock.calls[0][1]).toEqual({ slabId: SLAB, reason: 'ok', fromMonth: '2026-10' });
+    });
+
+    it.each(['2026-10-01', '2026-13', 'October'])('refuses the start month %s', async (fromMonth) => {
+      const res = await request(app.getHttpServer()).post(`${base}/slab-assignments`).send({ slabId: SLAB, reason: 'ok', fromMonth });
+      expect(res.status).toBe(400);
+      expect(service.assign).not.toHaveBeenCalled();
     });
   });
 

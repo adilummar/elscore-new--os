@@ -1,66 +1,76 @@
 import { PROFILE_TABS, visibleTabs } from '../tutors/constants';
 
 import {
-  SLAB_GRADES, SLAB_PERMISSIONS, createSlabBody, fmtMonth, historyStatus, parseBands, rateRange, saveBlocker, slabAccess,
+  SLAB_GRADES, SLAB_PERMISSIONS, createSlabBody, firstSlabMonths, fmtMonth, historyStatus, parseBands, rateRange, saveBlocker, slabAccess,
 } from './constants';
 
-const EXAMPLE = 'KG-8 = 130, 9-10 = 150, +1/+2 = 170';
+const EXAMPLE = 'KG-8 = 130, 9-10 = 150, +1/+2 = 170, O/A/IB = 180';
 const ratesOf = (text: string) => parseBands(text).rates.map((r) => r.rate);
 
 describe('band parser', () => {
-  it('expands the example into 13 grades', () => {
+  it('expands the example into every grade', () => {
     const p = parseBands(EXAMPLE);
     expect(p.complete).toBe(true);
     expect(p.errors).toEqual([]);
     expect(p.missing).toEqual([]);
     expect(p.rates.map((r) => r.code)).toEqual(SLAB_GRADES.map((g) => g.code));
-    expect(p.rates.map((r) => r.rate)).toEqual([130, 130, 130, 130, 130, 130, 130, 130, 130, 150, 150, 170, 170]);
+    expect(p.rates.map((r) => r.rate)).toEqual([130, 130, 130, 130, 130, 130, 130, 130, 130, 150, 150, 170, 170, 180, 180, 180, 180]);
   });
 
   it('puts +1 and +2 on Grades 11 and 12, and accepts them as a range or as plain numbers', () => {
-    expect(ratesOf('KG-10 = 100, +1-+2 = 120').slice(11)).toEqual([120, 120]);
-    expect(ratesOf('KG-10 = 100, 11 = 110, 12 = 120').slice(11)).toEqual([110, 120]);
+    expect(ratesOf('KG-10 = 100, +1-+2 = 120').slice(11, 13)).toEqual([120, 120]);
+    expect(ratesOf('KG-10 = 100, 11 = 110, 12 = 120').slice(11, 13)).toEqual([110, 120]);
   });
 
   it('accepts new lines, semicolons, lower case, "Grade 9", "G9" and decimals', () => {
-    const p = parseBands('kg-8 = 130.5\n9 - 10 = 150;Grade 11 = 160, G12 = 170');
+    const p = parseBands('kg-8 = 130.5\n9 - 10 = 150;Grade 11 = 160, G12 = 170; o level = 180, A-Level = 190, MYP = 200, IB Diploma = 210');
     expect(p.errors).toEqual([]);
-    expect(p.rates.map((r) => r.rate)).toEqual([130.5, 130.5, 130.5, 130.5, 130.5, 130.5, 130.5, 130.5, 130.5, 150, 150, 160, 170]);
+    expect(p.rates.map((r) => r.rate)).toEqual([130.5, 130.5, 130.5, 130.5, 130.5, 130.5, 130.5, 130.5, 130.5, 150, 150, 160, 170, 180, 190, 200, 210]);
   });
 
   it('refuses a missing grade and names it', () => {
-    const p = parseBands('KG-8 = 130, 9-10 = 150, +1 = 170');
+    const p = parseBands('KG-8 = 130, 9-10 = 150, +1 = 170, O/A/MYP = 180');
     expect(p.complete).toBe(false);
-    expect(p.missing).toEqual(['Grade 12']);
+    expect(p.missing).toEqual(['Grade 12', 'IB Diploma']);
     expect(p.rates[12].rate).toBeNull();
   });
 
   it('shows every grade as missing for empty input', () => {
     const p = parseBands('   ');
     expect(p.complete).toBe(false);
-    expect(p.missing).toHaveLength(13);
+    expect(p.missing).toHaveLength(17);
   });
 
   it('refuses a grade that is set twice instead of overwriting it', () => {
-    const p = parseBands('KG-8 = 130, 8-10 = 150, +1/+2 = 170');
+    const p = parseBands('KG-8 = 130, 8-10 = 150, +1/+2 = 170, O/A/IB = 180');
     expect(p.complete).toBe(false);
     expect(p.errors).toEqual(['Grade 8 is set twice (130 and 150)']);
     expect(p.rates[8].rate).toBe(130);
   });
 
   it.each([
-    ['an unknown grade', 'KG-8 = 130, 9-13 = 150, +1/+2 = 170'],
-    ['a backwards range', 'KG-8 = 130, 10-9 = 150, +1/+2 = 170'],
-    ['a band without a rate', 'KG-8, 9-10 = 150, +1/+2 = 170'],
-    ['a zero rate', 'KG-8 = 0, 9-10 = 150, +1/+2 = 170'],
-    ['a negative rate', 'KG-8 = -5, 9-10 = 150, +1/+2 = 170'],
-    ['a rate with 3 decimals', 'KG-8 = 130.123, 9-10 = 150, +1/+2 = 170'],
-    ['a rate that is not a number', 'KG-8 = abc, 9-10 = 150, +1/+2 = 170'],
-    ['two equals signs', 'KG-8 = 130 = 140, 9-10 = 150, +1/+2 = 170'],
+    ['an unknown grade', 'KG-8 = 130, 9-13 = 150, +1/+2 = 170, O/A/IB = 180'],
+    ['a backwards range', 'KG-8 = 130, 10-9 = 150, +1/+2 = 170, O/A/IB = 180'],
+    ['a band without a rate', 'KG-8, 9-10 = 150, +1/+2 = 170, O/A/IB = 180'],
+    ['a zero rate', 'KG-8 = 0, 9-10 = 150, +1/+2 = 170, O/A/IB = 180'],
+    ['a negative rate', 'KG-8 = -5, 9-10 = 150, +1/+2 = 170, O/A/IB = 180'],
+    ['a rate with 3 decimals', 'KG-8 = 130.123, 9-10 = 150, +1/+2 = 170, O/A/IB = 180'],
+    ['a rate that is not a number', 'KG-8 = abc, 9-10 = 150, +1/+2 = 170, O/A/IB = 180'],
+    ['two equals signs', 'KG-8 = 130 = 140, 9-10 = 150, +1/+2 = 170, O/A/IB = 180'],
   ])('is not complete with %s', (_label, text) => {
     const p = parseBands(text);
     expect(p.complete).toBe(false);
     expect(p.errors.length).toBeGreaterThan(0);
+  });
+
+  it('refuses IB set twice and a range into O Level', () => {
+    expect(parseBands('IB = 1, DP = 2').errors).toEqual(['IB Diploma is set twice (1 and 2)']);
+    expect(parseBands('9-O = 1').errors).toHaveLength(1);
+  });
+
+  it('offers this month and the 12 before it for a first slab', () => {
+    const months = firstSlabMonths('2026-02-01');
+    expect([months.length, months[0], months[1], months[2], months[12]]).toEqual([13, '2026-02', '2026-01', '2025-12', '2025-02']);
   });
 
   it('never throws on odd input', () => {
@@ -85,12 +95,13 @@ describe('the confirmation step before saving', () => {
     expect(saveBlocker({ name: 'French', parsed: ok, confirmed: true })).toBeNull();
   });
 
-  it('builds the request from the confirmed grid: trimmed name, currency, 13 rates in grade order', () => {
+  it('builds the request from the confirmed grid: trimmed name, currency, every rate in grade order', () => {
     const body = createSlabBody({ name: '  French ', currency: 'AED', parsed: ok });
     expect(body.name).toBe('French');
     expect(body.currency).toBe('AED');
-    expect(body.rates).toHaveLength(13);
+    expect(body.rates).toHaveLength(17);
     expect(body.rates[0]).toEqual({ gradeCode: 'KG', rate: 130 });
+    expect(body.rates[16]).toEqual({ gradeCode: 'IB_DP', rate: 180 });
     expect(body.rates[12]).toEqual({ gradeCode: 'GRADE_12', rate: 170 });
   });
 

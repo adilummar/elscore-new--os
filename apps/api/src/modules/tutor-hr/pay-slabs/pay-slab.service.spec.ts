@@ -43,7 +43,7 @@ function make(
     tutorSalarySlabRate: {
       createMany: opts.createManyError
         ? jest.fn().mockRejectedValue(opts.createManyError)
-        : jest.fn().mockResolvedValue({ count: 13 }),
+        : jest.fn().mockResolvedValue({ count: 17 }),
     },
   };
   const prisma = {
@@ -107,7 +107,7 @@ describe('PaySlabService', () => {
   });
 
   describe('creating a slab', () => {
-    it('writes the slab, all 13 rates and the audit row inside one transaction', async () => {
+    it('writes the slab, every rate and the audit row inside one transaction', async () => {
       const { svc, prisma, tx, audit } = make();
       const view = await svc.create(dto(), 'u1');
 
@@ -115,8 +115,8 @@ describe('PaySlabService', () => {
       expect(tx.tutorSalarySlab.create).toHaveBeenCalledTimes(1);
       expect(tx.tutorSalarySlabRate.createMany).toHaveBeenCalledTimes(1);
       const rows = tx.tutorSalarySlabRate.createMany.mock.calls[0][0].data;
-      expect(rows).toHaveLength(13);
-      expect(new Set(rows.map((r: { gradeId: string }) => r.gradeId)).size).toBe(13);
+      expect(rows).toHaveLength(17);
+      expect(new Set(rows.map((r: { gradeId: string }) => r.gradeId)).size).toBe(17);
       expect(rows.find((r: { gradeId: string }) => r.gradeId === 'g-GRADE_9').rate).toBe(140);
       expect(tx.tutorSalarySlab.create.mock.calls[0][0].data).toMatchObject({
         name: 'French',
@@ -127,9 +127,9 @@ describe('PaySlabService', () => {
         tx,
         expect.objectContaining({ action: 'PAY_SLAB_CREATED', actorUserId: 'u1' }),
       );
-      expect(view.rates).toHaveLength(13);
+      expect(view.rates).toHaveLength(17);
       expect(view.rates[0].gradeCode).toBe('KG');
-      expect(view.rates[12].gradeCode).toBe('GRADE_12');
+      expect(view.rates.slice(12).map((r) => r.gradeCode)).toEqual(['GRADE_12', 'O_LEVEL', 'A_LEVEL', 'IB_MYP', 'IB_DP']);
     });
 
     it('leaves nothing behind when the rates cannot be written (the error leaves the transaction, which rolls back)', async () => {
@@ -142,11 +142,12 @@ describe('PaySlabService', () => {
 
     it.each([
       ['12 rates (a grade missing)', fullRates().slice(0, 12)],
-      ['14 rates', [...fullRates(), { gradeCode: 'O_LEVEL', rate: 100 }]],
-      ['a duplicated grade', [...fullRates().slice(0, 12), { gradeCode: 'KG', rate: 99 }]],
+      ['only KG to Grade 12', fullRates().slice(0, 13)],
+      ['one rate too many', [...fullRates(), { gradeCode: 'KG', rate: 100 }]],
+      ['a duplicated grade', [...fullRates().slice(0, 16), { gradeCode: 'KG', rate: 99 }]],
       [
-        'a grade outside KG..Grade 12',
-        [...fullRates().slice(0, 12), { gradeCode: 'A_LEVEL', rate: 100 }],
+        'a grade slabs do not price',
+        [...fullRates().slice(0, 16), { gradeCode: 'DIPLOMA', rate: 100 }],
       ],
     ])('refuses %s and does not open a transaction', async (_label, rates) => {
       const { svc, prisma } = make();

@@ -6,12 +6,12 @@ export type NoRateReason = 'NO_SLAB' | 'NO_GRADE' | 'GRADE_NOT_IN_SLAB';
 export const NO_RATE_LABELS: Record<NoRateReason, string> = {
   NO_SLAB: 'The tutor has no pay slab for this month',
   NO_GRADE: "The student's grade is not set. Ask Sales to set it",
-  GRADE_NOT_IN_SLAB: 'Pay slabs only cover KG to Grade 12',
+  GRADE_NOT_IN_SLAB: "The tutor's pay slab has no rate for this grade",
 };
 
 export type TutorClassRate =
-  | { found: true; hourlyRate: string; currency: string; gradeName: string | null; slabId: string | null }
-  | { found: false; reason: NoRateReason; gradeName: string | null };
+  | { found: true; hourlyRate: string; currency: string; gradeId: string | null; gradeName: string | null; slabId: string | null }
+  | { found: false; reason: NoRateReason; gradeId: string | null; gradeName: string | null };
 
 export interface ClassToPrice {
   tutorProfileId: string;
@@ -24,7 +24,7 @@ export interface ClassToPrice {
 
 /**
  * The hourly rate a tutor earns for one class: the slab they are on in the month of the class, at the student's grade.
- * Slabs cannot be backdated, so a class before the tutor's first slab month uses the older tutor rate when there is one.
+ * A class before the tutor's first slab month uses the older tutor rate when there is one.
  * From the first slab month on, only the slab counts. No rate is ever guessed.
  */
 export async function resolveTutorClassRate(db: PrismaTxClient, c: ClassToPrice): Promise<TutorClassRate> {
@@ -33,18 +33,18 @@ export async function resolveTutorClassRate(db: PrismaTxClient, c: ClassToPrice)
     c.gradeId ? db.grade.findUnique({ where: { id: c.gradeId } }) : null,
     db.tutorSlabAssignment.findMany({ where: { tutorProfileId: c.tutorProfileId, cancelledAt: null } }),
   ]);
-  const gradeName = grade?.name ?? null;
+  const known = { gradeId: grade?.id ?? null, gradeName: grade?.name ?? null };
 
   // to_month is the last month the slab applies to; empty means it still does.
   const current = assignments.find((a) => a.fromMonth <= month && (!a.toMonth || a.toMonth >= month));
   if (current) {
-    if (!c.gradeId) return { found: false, reason: 'NO_GRADE', gradeName };
+    if (!c.gradeId) return { found: false, reason: 'NO_GRADE', ...known };
     const [slab, rate] = await Promise.all([
       db.tutorSalarySlab.findUnique({ where: { id: current.slabId } }),
       db.tutorSalarySlabRate.findFirst({ where: { slabId: current.slabId, gradeId: c.gradeId } }),
     ]);
-    if (!slab || !rate) return { found: false, reason: 'GRADE_NOT_IN_SLAB', gradeName };
-    return { found: true, hourlyRate: String(rate.rate), currency: slab.currency, gradeName, slabId: slab.id };
+    if (!slab || !rate) return { found: false, reason: 'GRADE_NOT_IN_SLAB', ...known };
+    return { found: true, hourlyRate: String(rate.rate), currency: slab.currency, ...known, slabId: slab.id };
   }
 
   const hadSlabBefore = assignments.some((a) => a.fromMonth <= month);
@@ -53,9 +53,9 @@ export async function resolveTutorClassRate(db: PrismaTxClient, c: ClassToPrice)
     const old = rates
       .sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime())
       .find((r) => r.effectiveFrom <= c.startsAt && (!r.effectiveTo || r.effectiveTo > c.startsAt));
-    if (old) return { found: true, hourlyRate: String(old.hourlyRate), currency: old.currency, gradeName, slabId: null };
+    if (old) return { found: true, hourlyRate: String(old.hourlyRate), currency: old.currency, ...known, slabId: null };
   }
-  return { found: false, reason: 'NO_SLAB', gradeName };
+  return { found: false, reason: 'NO_SLAB', ...known };
 }
 
 /**
@@ -86,6 +86,7 @@ export function rateColumns(r: TutorClassRate) {
     appliedRate: r.found ? r.hourlyRate : null,
     currency: r.found ? r.currency : null,
     rateGrade: r.gradeName,
+    rateGradeId: r.gradeId,
     rateSlabId: r.found ? r.slabId : null,
   };
 }

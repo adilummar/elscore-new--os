@@ -1,10 +1,14 @@
 // Shared (client + server safe) Pay Slab logic. Kept free of React so it can be unit tested.
 import type { BadgeVariant } from '../hiring/constants';
 
-/** The 13 grades every slab must price, in display order. Matches the API and the database. */
+/** The 17 grades every new slab must price, in display order. Matches the API and the database. */
 export const SLAB_GRADES = [
   { code: 'KG', short: 'KG', name: 'KG' },
   ...Array.from({ length: 12 }, (_, i) => ({ code: `GRADE_${i + 1}`, short: String(i + 1), name: `Grade ${i + 1}` })),
+  { code: 'O_LEVEL', short: 'O', name: 'O Level' },
+  { code: 'A_LEVEL', short: 'A', name: 'A Level' },
+  { code: 'IB_MYP', short: 'MYP', name: 'IB MYP' },
+  { code: 'IB_DP', short: 'DP', name: 'IB Diploma' },
 ] as const;
 export const CURRENCIES = ['INR', 'AED'] as const;
 
@@ -28,6 +32,11 @@ export function slabAccess(has: (permission: string) => boolean) {
 
 // ── Band input ──────────────────────────────────────────────────────────────────────────────────
 
+const LEVELS: Record<string, number[]> = {
+  O: [13], 'O LEVEL': [13], A: [14], 'A LEVEL': [14],
+  MYP: [15], 'IB MYP': [15], DP: [16], 'IB DP': [16], 'IB DIPLOMA': [16], IB: [15, 16],
+};
+
 /** Position of each token in the grade list: KG = 0, 1..12 = 1..12. "+1" and "+2" are Grades 11 and 12. */
 function tokenIndex(raw: string): number | null {
   const t = raw.trim().toUpperCase().replace(/^GRADE\s*/, '').replace(/^G\s*(?=\d)/, '');
@@ -48,7 +57,7 @@ export interface ParsedBands {
   missing: string[];
   /** Problems with what was typed, one sentence each. */
   errors: string[];
-  /** All 13 grades priced, no problems. */
+  /** Every grade priced, no problems. */
   complete: boolean;
 }
 
@@ -56,12 +65,12 @@ const RATE_RE = /^\d+(\.\d{1,2})?$/;
 const MAX_RATE = 99999999.99;
 
 /**
- * Turns "KG-8 = 130, 9-10 = 150, +1/+2 = 170" into one rate per grade. Bands are separated by commas, semicolons or
- * new lines; inside a band, "/" joins grades and "-" makes a range. A grade covered twice is an error, never
+ * Turns "KG-8 = 130, 9-10 = 150, +1/+2 = 170, O/A/IB = 180" into one rate per grade. Bands are separated by commas, semicolons or
+ * new lines; inside a band, "/" joins grades and "-" makes a range of school grades (O Level, A Level and IB are named one by one). A grade covered twice is an error, never
  * silently overwritten, and a missing grade keeps the form from saving.
  */
 export function parseBands(input: string): ParsedBands {
-  const rates: Array<number | null> = Array(13).fill(null);
+  const rates: Array<number | null> = Array(SLAB_GRADES.length).fill(null);
   const errors: string[] = [];
   const entries = input.split(/[,;\n]/).map((e) => e.trim()).filter(Boolean);
 
@@ -80,10 +89,15 @@ export function parseBands(input: string): ParsedBands {
     const covered: number[] = [];
     let bad = false;
     for (const part of eq[0].split('/')) {
+      const level = LEVELS[part.trim().toUpperCase().replace(/[\s-]+/g, ' ')];
+      if (level) {
+        covered.push(...level);
+        continue;
+      }
       const range = part.trim().split(/(?<=[A-Za-z0-9])\s*-\s*(?=[A-Za-z0-9+])/);
       const ends = range.map(tokenIndex);
       if (range.length > 2 || ends.some((e) => e === null)) {
-        errors.push(`"${part.trim()}" is not a grade. Use KG, 1 to 10, +1 (Grade 11) and +2 (Grade 12)`);
+        errors.push(`"${part.trim()}" is not a grade. Use KG, 1 to 10, +1 (Grade 11), +2 (Grade 12), O, A and IB`);
         bad = true;
         continue;
       }
@@ -125,6 +139,12 @@ export function saveBlocker(f: { name: string; parsed: ParsedBands; confirmed: b
 export function createSlabBody(f: { name: string; currency: string; parsed: ParsedBands }) {
   if (!f.parsed.complete) throw new Error('Slab rates are incomplete');
   return { name: f.name.trim(), currency: f.currency, rates: f.parsed.rates.map((r) => ({ gradeCode: r.code, rate: r.rate as number })) }; // complete, so no null
+}
+
+/** The months a first slab may start in: this month, then up to 12 months back. "2026-12-01" → "2026-12", "2026-11", ... */
+export function firstSlabMonths(currentMonth: string): string[] {
+  const [y, m] = currentMonth.split('-').map(Number);
+  return Array.from({ length: 13 }, (_, i) => new Date(Date.UTC(y, m - 1 - i, 1)).toISOString().slice(0, 7));
 }
 
 // ── Display helpers ─────────────────────────────────────────────────────────────────────────────

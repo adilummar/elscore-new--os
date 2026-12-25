@@ -24,7 +24,7 @@ export interface PaySlabView {
 
 const money = (v: RateRow['rate']) => Number(v.toString()).toFixed(2);
 
-/** Plain view of a slab: rates in grade order (KG..Grade 12) with fixed two decimals. */
+/** Plain view of a slab: rates in grade order (KG..IB Diploma) with fixed two decimals. */
 export function toPaySlabView(s: SlabRow): PaySlabView {
   const order = (c: string) =>
     PAY_SLAB_GRADE_CODES.indexOf(c as (typeof PAY_SLAB_GRADE_CODES)[number]);

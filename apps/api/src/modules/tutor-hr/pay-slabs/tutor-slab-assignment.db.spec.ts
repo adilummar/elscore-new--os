@@ -111,7 +111,7 @@ maybe('Tutor slab assignments against a real database', () => {
       expect(row.evaluationId).not.toBeNull();
       const salary = await svc.getSalary(tutor);
       expect(salary.current?.slabName).toContain('Assign A');
-      expect(salary.current?.slab?.rates).toHaveLength(13);
+      expect(salary.current?.slab?.rates).toHaveLength(17);
       expect(salary.pending).toBeNull();
     });
 
@@ -147,6 +147,50 @@ maybe('Tutor slab assignments against a real database', () => {
       expect(out.current?.source).toBe('HR_INITIAL');
       expect(out.current?.fromMonth).toBe(monthText(month));
       expect(out.pending).toBeNull();
+    });
+  });
+
+  describe('a first slab that starts in an earlier month', () => {
+    const text = (d: Date) => monthText(d).slice(0, 7);
+
+    it('is current now, covers the earlier months, and can be changed from next month', async () => {
+      const tutor = await newTutor();
+      const from = addMonths(month, -3);
+      const out = await svc.assign(tutor, { slabId: slabA, reason: 'Slab entered late', fromMonth: text(from) }, actorId);
+      expect(out.current).toMatchObject({ source: 'HR_INITIAL', fromMonth: monthText(from), toMonth: null });
+      const changed = await svc.assign(tutor, { slabId: slabB, reason: 'Promoted' }, actorId);
+      expect(changed.current?.fromMonth).toBe(monthText(from));
+      expect(changed.pending?.fromMonth).toBe(monthText(next));
+      const back = await svc.cancel(tutor, changed.pending!.id, { reason: 'Wrong tutor' }, actorId);
+      expect(back.current).toMatchObject({ fromMonth: monthText(from), toMonth: null });
+    });
+
+    it('goes back 12 months at most, never forward, and only for a first slab', async () => {
+      const tutor = await newTutor();
+      const give = (n: number) => svc.assign(tutor, { slabId: slabA, reason: 'x', fromMonth: text(addMonths(month, n)) }, actorId);
+      await expect(give(-13)).rejects.toThrow(/at most 12 months/);
+      await expect(give(1)).rejects.toThrow(/later month/);
+      const raw = (n: number) =>
+        prisma.tutorSlabAssignment.create({
+          data: { tutorProfileId: tutor, slabId: slabA, fromMonth: addMonths(month, n), source: 'HR_INITIAL', changedByUserId: actorId, reason: 'raw' },
+        });
+      await expect(raw(-13)).rejects.toThrow(/up to 12 months earlier/);
+      await expect(raw(1)).rejects.toThrow(/up to 12 months earlier/);
+      expect((await give(-12)).current?.fromMonth).toBe(monthText(addMonths(month, -12)));
+      await expect(
+        svc.assign(tutor, { slabId: slabB, reason: 'x', fromMonth: text(addMonths(month, -1)) }, actorId),
+      ).rejects.toThrow(/Only a first slab/);
+    });
+
+    it('is refused for the demo evaluation path', async () => {
+      const tutor = await newTutor();
+      const leadId = await evaluatedLead(slabA);
+      const evaluation = await prisma.tutorDemoEvaluation.findFirstOrThrow({ where: { tutorLeadId: leadId } });
+      await expect(
+        prisma.tutorSlabAssignment.create({
+          data: { tutorProfileId: tutor, slabId: slabA, fromMonth: addMonths(month, -1), source: 'DEMO_EVALUATION', evaluationId: evaluation.id, changedByUserId: actorId, reason: 'raw' },
+        }),
+      ).rejects.toThrow(/demo evaluation starts in the current month/);
     });
   });
 

@@ -72,6 +72,7 @@ export class AttendanceService {
           appliedRate: priced?.appliedRate ?? null,
           currency: priced?.currency ?? null,
           rateSlabId: priced?.rateSlabId ?? null,
+          rateGradeId: priced?.rateGradeId ?? null,
           rateGrade: priced?.rateGrade ?? (dto.rateGrade || null),
           rateSubject: dto.rateSubject || null,
           submittedAt: new Date(),
