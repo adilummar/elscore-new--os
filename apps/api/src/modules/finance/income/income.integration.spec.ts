@@ -569,4 +569,31 @@ describeDb('Income (real database)', () => {
       await expect(bills.create(billDto({ studentId: await newStudent(), confirmDuplicate: undefined }), seller)).resolves.toBeDefined();
     });
   });
+
+  describe('amounts recorded before the bill', () => {
+    const open = (amount: number, currency: 'AED' | 'INR' = 'AED') =>
+      prisma.unbilledOutstanding.create({ data: { businessId: `UNB-${run}-${++seq}`, studentId, amount, currency, reason: 'Extra class', responsibleDepartment: 'SALES', identifiedAt: new Date(TODAY), createdBy: exec } });
+    const state = (id: string) => prisma.unbilledOutstanding.findUniqueOrThrow({ where: { id }, select: { status: true, billedInvoiceId: true } });
+
+    it('leave Receivables with the bill that charges them, and come back when it is cancelled', async () => {
+      const [a, b] = [await open(300), await open(200)];
+      expect((await bills.openUnbilled(studentId, seller)).map((u) => u.id)).toEqual(expect.arrayContaining([a.id, b.id]));
+      const canceller = await newUser('canceller', ['finance.bill.create.sales', 'finance.bill.read.sales', 'finance.bill.cancel']);
+      const bill = await bills.create(billDto({ coversUnbilledIds: [a.id] }), canceller);
+      expect(await state(a.id)).toEqual({ status: 'BILLED', billedInvoiceId: bill.id });
+      expect((await state(b.id)).status).toBe('OPEN');
+      await expect(bills.create(billDto({ coversUnbilledIds: [a.id] }), canceller)).rejects.toBeInstanceOf(ConflictException);
+      await bills.cancel(bill.id, { reason: 'Wrong month' }, canceller);
+      expect(await state(a.id)).toEqual({ status: 'OPEN', billedInvoiceId: null });
+    });
+
+    it('make no bill when it is too small or in another currency', async () => {
+      const [big, inrOne] = [await open(5000), await open(10, 'INR')];
+      const before = await prisma.invoice.count({ where: { studentId } });
+      await expect(bills.create(billDto({ coversUnbilledIds: [big.id] }), seller)).rejects.toThrow(/less than the 5000.00 AED/);
+      await expect(bills.create(billDto({ coversUnbilledIds: [inrOne.id] }), seller)).rejects.toBeInstanceOf(ConflictException);
+      expect(await prisma.invoice.count({ where: { studentId } })).toBe(before);
+      expect((await state(big.id)).status).toBe('OPEN');
+    });
+  });
 });

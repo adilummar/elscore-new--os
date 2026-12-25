@@ -51,7 +51,25 @@ interface Access {
   readAll: boolean;
   work: boolean;
   assign: boolean;
+  /** Departments this person heads: they pick who follows up what Finance gives the department. */
+  heads: BillSourceDepartment[];
 }
+
+/**
+ * Whether someone may open a receivable. Finance sees all of them. Everyone else sees what is assigned to them; a department
+ * head also what is given to their department, what they assigned to somebody, and an unbilled amount they recorded.
+ */
+function canSee(access: Access, latest: { assignedUserId: string | null; assignedDepartment: BillSourceDepartment | null; createdBy: string } | null | undefined, recordedBy?: string): boolean {
+  if (access.readAll) return true;
+  if (!access.work) return false;
+  if (recordedBy === access.userId || latest?.assignedUserId === access.userId) return true;
+  if (!latest || !access.assign) return false;
+  return latest.createdBy === access.userId || (!!latest.assignedDepartment && access.heads.includes(latest.assignedDepartment));
+}
+
+const DEPARTMENTS = [BillSourceDepartment.SALES, BillSourceDepartment.ACADEMICS];
+/** Reading a department's bills is what makes someone its head here. */
+const HEAD_PERMISSION: Record<BillSourceDepartment, string> = { SALES: 'finance.bill.read.sales', ACADEMICS: 'finance.bill.read.academics' };
 
 const DAY = 86_400_000;
 const startOfDay = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
@@ -73,12 +91,31 @@ export class ReceivablesService {
 
   private async access(userId: string): Promise<Access> {
     const perms = await this.rbac.getPermissionsForUser(userId);
+    const assign = perms.has('finance.receivable.assign');
     return {
       userId,
       readAll: perms.has('finance.receivable.read'),
       work: perms.has('finance.receivable.work'),
-      assign: perms.has('finance.receivable.assign'),
+      assign,
+      heads: assign ? DEPARTMENTS.filter((d) => perms.has(HEAD_PERMISSION[d])) : [],
     };
+  }
+
+  /** Stops anyone acting on a receivable they may not open. */
+  private async assertCanSee(kind: ReceivableKind, id: string, access: Access) {
+    if (access.readAll) return;
+    const [latest, unbilled] = await Promise.all([
+      this.latestAssignment(kind, id),
+      kind === 'UNBILLED' ? this.prisma.unbilledOutstanding.findUnique({ where: { id }, select: { createdBy: true } }) : null,
+    ]);
+    if (!canSee(access, latest, unbilled?.createdBy)) throw new NotFoundException('Receivable not found');
+  }
+
+  private latestAssignment(kind: ReceivableKind, id: string) {
+    return this.prisma.collectionFollowUp.findFirst({
+      where: { ...(kind === 'BILLED' ? { invoiceId: id } : { unbilledId: id }), type: CollectionNoteType.ASSIGNMENT },
+      orderBy: { createdAt: 'desc' },
+    });
   }
 
   // ── Reading ─────────────────────────────────────────────────────────────────
@@ -195,6 +232,7 @@ export class ReceivablesService {
     for (const b of bills) {
       const status = paymentStatusOf(b);
       if (status === 'PAID' || status === 'CANCELLED') continue;
+      if (!canSee(access, assignments.assignment.get(b.id))) continue;
       items.push({
         kind: 'BILLED',
         id: b.id,
@@ -216,6 +254,7 @@ export class ReceivablesService {
       });
     }
     for (const u of unbilled) {
+      if (!canSee(access, assignments.assignment.get(u.id), u.createdBy)) continue;
       items.push({
         kind: 'UNBILLED',
         id: u.id,
@@ -240,8 +279,6 @@ export class ReceivablesService {
     return items
       .filter((i) => (query.status ? i.status === query.status : true))
       .filter((i) => {
-        // People who only "work" receivables see just the items assigned to them.
-        if (!access.readAll) return i.assignedTo?.userId === access.userId;
         if (query.assignedTo === 'me') return i.assignedTo?.userId === access.userId;
         if (query.assignedTo === 'unassigned') return !i.assignedTo;
         if (query.assignedTo) return i.assignedTo?.userId === query.assignedTo;
@@ -265,18 +302,34 @@ export class ReceivablesService {
 
   async get(kind: ReceivableKind, id: string, userId: string) {
     const access = await this.access(userId);
-    const items = await this.collect({ kind }, { ...access, readAll: true });
+    const items = await this.collect({ kind }, access);
     const item = items.find((i) => i.id === id);
     if (!item) throw new NotFoundException('Receivable not found');
-    if (!access.readAll && item.assignedTo?.userId !== userId) throw new NotFoundException('Receivable not found');
 
     const log = await this.prisma.collectionFollowUp.findMany({
       where: kind === 'BILLED' ? { invoiceId: id } : { unbilledId: id },
       orderBy: { createdAt: 'desc' },
     });
     const names = await this.directory.displayNames(log.flatMap((l) => [l.createdBy, l.assignedUserId ?? '']));
+    // For closing an unbilled amount: the student's live bills it may have been charged on.
+    const bills =
+      kind === 'UNBILLED' && (access.readAll || access.heads.length > 0)
+        ? await this.prisma.invoice.findMany({
+            where: {
+              studentId: item.student.id,
+              currency: item.currency,
+              billType: { not: null },
+              status: { not: InvoiceStatus.VOIDED },
+              ...(access.readAll ? {} : { sourceDepartment: { in: access.heads } }),
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 50,
+            select: { id: true, businessId: true, productName: true, total: true },
+          })
+        : [];
     return {
       item,
+      bills: bills.map((b) => ({ ...b, total: b.total.toFixed(2) })),
       log: log.map((l) => ({
         id: l.id,
         type: l.type,
@@ -335,13 +388,14 @@ export class ReceivablesService {
   }
 
   async closeUnbilled(id: string, dto: CloseUnbilledDto, userId: string) {
+    await this.assertCanSee('UNBILLED', id, await this.access(userId));
     return this.prisma.$transaction(async (tx) => {
       const row = await tx.unbilledOutstanding.findUnique({ where: { id } });
       if (!row) throw new NotFoundException('Unbilled amount not found');
       if (dto.billId) {
-        const bill = await tx.invoice.findUnique({ where: { id: dto.billId }, select: { studentId: true, status: true } });
-        if (!bill || bill.studentId !== row.studentId || bill.status === InvoiceStatus.VOIDED) {
-          throw new BadRequestException('That bill is not a live bill for the same student');
+        const bill = await tx.invoice.findUnique({ where: { id: dto.billId }, select: { studentId: true, status: true, currency: true } });
+        if (!bill || bill.studentId !== row.studentId || bill.currency !== row.currency || bill.status === InvoiceStatus.VOIDED) {
+          throw new BadRequestException('That bill is not a live bill for the same student and currency');
         }
       }
       const claimed = await tx.unbilledOutstanding.updateMany({
@@ -364,8 +418,13 @@ export class ReceivablesService {
 
   async assign(kind: ReceivableKind, id: string, dto: AssignDto, userId: string) {
     if (!dto.userId && !dto.department) throw new BadRequestException('Choose a person or a department');
+    const access = await this.access(userId);
+    await this.assertCanSee(kind, id, access);
     const target = await this.targetOrThrow(kind, id);
     if (dto.userId) await this.assertAssignable(dto.userId);
+    // A head who picks somebody keeps it with their department, so the other heads of the department still see it.
+    const current = dto.department || access.readAll ? null : await this.latestAssignment(kind, id);
+    const department = dto.department ?? (current?.assignedDepartment && access.heads.includes(current.assignedDepartment) ? current.assignedDepartment : null);
 
     await this.prisma.$transaction(async (tx) => {
       await tx.collectionFollowUp.create({
@@ -373,7 +432,7 @@ export class ReceivablesService {
           ...(kind === 'BILLED' ? { invoiceId: id } : { unbilledId: id }),
           type: CollectionNoteType.ASSIGNMENT,
           assignedUserId: dto.userId ?? null,
-          assignedDepartment: dto.department ?? null,
+          assignedDepartment: department,
           notes: dto.note?.trim() || null,
           createdBy: userId,
         },
@@ -383,17 +442,18 @@ export class ReceivablesService {
         entityId: id,
         action: 'RECEIVABLE_ASSIGNED',
         actorUserId: userId,
-        newValue: { assignedUserId: dto.userId ?? null, department: dto.department ?? null },
+        newValue: { assignedUserId: dto.userId ?? null, department },
         reason: dto.note,
       });
     });
 
     if (dto.userId) {
       await this.notifyAssignee(dto.userId, kind, id, target.label);
-    } else if (dto.department) {
-      // A department assignment goes to the people who run that department's bills, who can then pick someone.
-      const code = dto.department === BillSourceDepartment.SALES ? 'finance.bill.read.sales' : 'finance.bill.read.academics';
-      const heads = await this.directory.usersWithPermission(code);
+    }
+    if (dto.department) {
+      // A department assignment goes to the people who run that department's bills. With nobody named, they pick someone.
+      const heads = (await this.directory.usersWithPermission(HEAD_PERMISSION[dto.department])).filter((h) => h !== dto.userId);
+      const named = dto.userId ? (await this.directory.displayNames([dto.userId])).get(dto.userId) : null;
       await this.prisma.notification.createMany({
         data: heads.map((recipientUserId) => ({
           recipientUserId,
@@ -401,21 +461,17 @@ export class ReceivablesService {
           entityType: kind === 'BILLED' ? 'Invoice' : 'UnbilledOutstanding',
           entityId: id,
           action: '/finance/receivables',
-          message: `Please follow up on ${target.label}. Choose someone in your team to handle it.`,
+          message: named ? `Your department was asked to follow up on ${target.label}. ${named} will handle it.` : `Please follow up on ${target.label}. Choose someone in your team to handle it.`,
         })),
       });
     }
     return this.get(kind, id, userId);
   }
 
-  /** Record a contact. Allowed for people who see all receivables, or whoever it is currently assigned to. */
+  /** Record a contact. Allowed for anyone who can open the receivable. */
   async recordContact(kind: ReceivableKind, id: string, dto: RecordContactDto, userId: string) {
-    const access = await this.access(userId);
+    await this.assertCanSee(kind, id, await this.access(userId));
     await this.targetOrThrow(kind, id);
-    if (!access.readAll) {
-      const { assignment } = await this.latestFollowUps();
-      if (assignment.get(id)?.assignedUserId !== userId) throw new NotFoundException('Receivable not found');
-    }
     await this.prisma.$transaction(async (tx) => {
       await tx.collectionFollowUp.create({
         data: {
@@ -490,6 +546,8 @@ export class ReceivablesService {
   private async assertAssignable(userId: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { status: true } });
     if (!user || user.status !== 'ACTIVE') throw new BadRequestException('That person is not an active user');
+    const { readAll, work } = await this.access(userId);
+    if (!readAll && !work) throw new BadRequestException('That person cannot open receivables, so they cannot follow this up');
   }
 
   private async notifyAssignee(userId: string, kind: ReceivableKind | 'UNBILLED', id: string, label: string) {

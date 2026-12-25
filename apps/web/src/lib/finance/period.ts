@@ -98,7 +98,12 @@ export const DUE_PERIODS = [
 export function dueRange(period: string | undefined, from?: string, to?: string, now = businessToday()): { from?: string; to?: string } {
   const today = utc(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   if (period === 'overdue') return { to: iso(utc(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - 1)) };
-  if (period === 'today' || period === 'week' || period === 'custom') return listRange(period, from, to, now);
+  // Bills fall due later in the week too, so this one runs to Sunday instead of stopping today.
+  if (period === 'week') {
+    const monday = today.getUTCDate() - ((today.getUTCDay() + 6) % 7);
+    return { from: iso(utc(today.getUTCFullYear(), today.getUTCMonth(), monday)), to: iso(utc(today.getUTCFullYear(), today.getUTCMonth(), monday + 6)) };
+  }
+  if (period === 'today' || period === 'custom') return listRange(period, from, to, now);
   return {};
 }
 

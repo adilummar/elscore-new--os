@@ -221,6 +221,83 @@ describeDb('Receivables and Student Accounts (real database)', () => {
       expect(await prisma.notification.count({ where: { recipientUserId: head, entityId: bill.id, type: 'COLLECTION_DEPARTMENT_ASSIGNED' } })).toBe(1);
     });
 
+    describe('department heads', () => {
+      const HEAD = ['finance.receivable.work', 'finance.receivable.assign', 'finance.receivable.unbilled'];
+      let sales: string;
+      let sales2: string;
+      let academics: string;
+      let seller: string;
+      beforeAll(async () => {
+        sales = await newUser('saleshead', [...HEAD, 'finance.bill.read.sales']);
+        sales2 = await newUser('saleshead2', [...HEAD, 'finance.bill.read.sales']);
+        academics = await newUser('achead', [...HEAD, 'finance.bill.read.academics']);
+        seller = await newUser('seller', ['finance.receivable.work']);
+      });
+      const seen = async (businessId: string, userId: string) => (await recv.list({ search: businessId }, userId)).data.map((i) => i.id);
+
+      it('see what Finance gives their department, hand it to someone and keep following it', async () => {
+        const student = await newStudent('DeptSees');
+        const bill = await newBill(student.id);
+        expect(await seen(student.businessId, sales)).toEqual([]);
+        await expect(recv.assign('BILLED', bill.id, { userId: seller }, sales)).rejects.toBeInstanceOf(NotFoundException);
+
+        await recv.assign('BILLED', bill.id, { department: 'SALES' }, finance);
+        expect(await seen(student.businessId, sales)).toEqual([bill.id]);
+        expect(await seen(student.businessId, academics)).toEqual([]);
+        expect(await seen(student.businessId, seller)).toEqual([]);
+        await expect(recv.get('BILLED', bill.id, academics)).rejects.toBeInstanceOf(NotFoundException);
+
+        // Used to save and then answer "Receivable not found".
+        const detail = await recv.assign('BILLED', bill.id, { userId: seller }, sales);
+        expect(detail.item.assignedTo).toMatchObject({ userId: seller, department: 'SALES' });
+        expect(await seen(student.businessId, seller)).toEqual([bill.id]);
+        expect(await seen(student.businessId, sales2)).toEqual([bill.id]);
+        expect((await recv.list({ search: student.businessId, assignedTo: 'me' }, sales)).data).toEqual([]);
+
+        // Finance takes it away from Sales.
+        await recv.assign('BILLED', bill.id, { department: 'ACADEMICS' }, finance);
+        expect(await seen(student.businessId, sales)).toEqual([]);
+        expect(await seen(student.businessId, seller)).toEqual([]);
+        expect(await seen(student.businessId, academics)).toEqual([bill.id]);
+      });
+
+      it('open the unbilled amount they recorded, and cannot close one they cannot see', async () => {
+        const student = await newStudent('HeadUnbilled');
+        const dto = { studentId: student.id, amount: '80', currency: 'AED' as const, reason: 'Extra class', responsibleDepartment: 'SALES' as const };
+        const mine = await recv.createUnbilled(dto, sales);
+        expect((await recv.get('UNBILLED', mine.id, sales)).item.id).toBe(mine.id);
+        await expect(recv.closeUnbilled(mine.id, { reason: 'Mistake' }, academics)).rejects.toBeInstanceOf(NotFoundException);
+        const salesBill = await newBill(student.id);
+        await newBill(student.id, { sourceDepartment: 'ACADEMICS' });
+        await newBill(student.id, { currency: 'INR' });
+        expect((await recv.get('UNBILLED', mine.id, sales)).bills.map((b) => b.id)).toEqual([salesBill.id]);
+        expect((await recv.closeUnbilled(mine.id, { reason: 'Billed', billId: salesBill.id }, sales)).status).toBe('BILLED');
+      });
+    });
+
+    it('tells both the person and the department head when both are chosen, each once', async () => {
+      const student = await newStudent('Both');
+      const bill = await newBill(student.id);
+      const told = (recipientUserId: string) => prisma.notification.count({ where: { recipientUserId, entityId: bill.id } });
+      await recv.assign('BILLED', bill.id, { userId: worker, department: 'SALES' }, finance);
+      expect([await told(worker), await told(head)]).toEqual([1, 1]);
+    });
+
+    it('offers and accepts only people who can open receivables', async () => {
+      const department = await prisma.department.create({ data: { code: `IT_${run}`, name: `IT ${run}` } });
+      const named = async (label: string, code: string) => {
+        const id = await newUser(label, [code]);
+        await prisma.employee.create({ data: { businessId: `EMP-${run}-${++seq}`, userId: id, firstName: `Pick${run}`, lastName: label, departmentId: department.id } });
+        await grantViaRole(id, code, code.split('.').slice(0, 2).join('_'), code.split('.').slice(2).join('.'));
+        return id;
+      };
+      const can = await named('can', 'finance.receivable.work');
+      const cannot = await named('cannot', 'finance.expense.read');
+      expect((await recv.searchAssignees(`Pick${run}`)).map((u) => u.id)).toEqual([can]);
+      const bill = await newBill((await newStudent('Pick')).id);
+      await expect(recv.assign('BILLED', bill.id, { userId: cannot }, finance)).rejects.toThrow(/cannot open receivables/);
+    });
+
     it('keeps the follow-up log append-only at the database level', async () => {
       const student = await newStudent('Log');
       const bill = await newBill(student.id);

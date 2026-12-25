@@ -10,7 +10,7 @@ import type { AdvanceRow, PayrollRunDetail } from '@/lib/finance/payroll';
 import type { BorrowingRow } from '@/lib/finance/borrowing';
 import type { RefundRow } from '@/lib/finance/refunds';
 import type { PrepareResult, PreviewRow, TutorStatementDetail } from '@/lib/finance/tutor-payments';
-import type { Assignee, ContactOutcome, ReceivableDetail } from '@/lib/finance/receivables';
+import type { Assignee, ContactOutcome, OpenUnbilled, ReceivableDetail } from '@/lib/finance/receivables';
 import type { FinanceAccount, LedgerEntry, Paginated, ParsedCsv, Result, Statement, Transfer } from '@/lib/finance/types';
 import type { TeamMember, TeamPermissionState } from '@/lib/finance/team';
 
@@ -142,6 +142,11 @@ export async function searchStudentsAction(q: string) {
   return run(() => fetchApi<StudentOption[]>(`/finance/students/search?q=${encodeURIComponent(q)}`));
 }
 
+/** Amounts recorded for the student that no bill covers yet. */
+export async function openUnbilledAction(studentId: string) {
+  return run(() => fetchApi<OpenUnbilled[]>(`/finance/students/${encodeURIComponent(studentId)}/open-unbilled`));
+}
+
 export async function createBillAction(input: {
   studentId: string;
   department: 'SALES' | 'ACADEMICS';
@@ -154,10 +159,14 @@ export async function createBillAction(input: {
   discountAmount?: string;
   notes?: string;
   lineItems: Array<{ type: string; description: string; quantity: number; unitAmount: string }>;
+  coversUnbilledIds?: string[];
   confirmDuplicate?: boolean;
 }) {
   const result = await run(() => post<BillDetail>('/finance/bills', input));
-  if (result.ok) refreshMoneyIn();
+  if (result.ok) {
+    refreshMoneyIn();
+    if (input.coversUnbilledIds?.length) refreshReceivables();
+  }
   return result;
 }
 

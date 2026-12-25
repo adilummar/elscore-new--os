@@ -7,12 +7,13 @@ import { FileText, Plus, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { formatMoney } from '@/lib/finance/format';
 import type { BillType, Department, StudentOption } from '@/lib/finance/money-in';
+import type { OpenUnbilled } from '@/lib/finance/receivables';
 import type { Currency } from '@/lib/finance/types';
 
 import type { QuotationPrice } from '@/app/(app)/mentoring/payment-view';
 import { fmtDate } from '@/lib/time';
 
-import { createBillAction, quotationPriceAction, searchStudentsAction } from '../actions';
+import { createBillAction, openUnbilledAction, quotationPriceAction, searchStudentsAction } from '../actions';
 import { DuplicateWarning, Field, FormError, fromCents, inputClass, toCents, useDuplicateCheck } from './FormBits';
 
 interface Row {
@@ -72,6 +73,28 @@ export function CreateBillForm({ departments, start }: { departments: Department
   );
 
   const duplicate = useDuplicateCheck([student?.id, billType, month, hours, currency, discount, rows]);
+
+  // Amounts already recorded as owed: the bill must say whether it charges them, or they would be counted twice.
+  const [unbilled, setUnbilled] = React.useState<OpenUnbilled[]>([]);
+  const [covers, setCovers] = React.useState<Record<string, boolean>>({});
+  const [unbilledFailed, setUnbilledFailed] = React.useState(false);
+  React.useEffect(() => {
+    setUnbilled([]);
+    setCovers({});
+    setUnbilledFailed(false);
+    if (!student) return;
+    let current = true;
+    openUnbilledAction(student.id).then((res) => {
+      if (!current) return;
+      if (res.ok) setUnbilled(res.data);
+      else setUnbilledFailed(true);
+    });
+    return () => {
+      current = false;
+    };
+  }, [student]);
+  const askable = unbilled.filter((u) => u.currency === currency);
+  const otherCurrency = unbilled.filter((u) => u.currency !== currency);
 
   const [quote, setQuote] = React.useState<QuotationPrice | null>(null);
   const [quoteLoading, setQuoteLoading] = React.useState(false);
@@ -165,6 +188,7 @@ export function CreateBillForm({ departments, start }: { departments: Department
       errors.lines = 'Bills from the Mentoring team cannot include a registration fee. Sales collects it once with the first payment.';
     }
     if (discount.trim() && discountCents === null) errors.discount = 'Enter the discount like 100.00';
+    if (askable.some((u) => covers[u.id] === undefined)) errors.unbilled = 'Answer Yes or No for each amount';
     if (total <= 0) errors.lines = errors.lines ?? 'The total must be more than zero';
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0 || !student) return;
@@ -183,6 +207,7 @@ export function CreateBillForm({ departments, start }: { departments: Department
       discountAmount: discount.trim() ? fromCents(discountCents ?? 0) : undefined,
       notes: notes.trim() || undefined,
       lineItems: usable.map(({ r }) => ({ type: r.type, description: r.description.trim(), quantity: Number(r.quantity), unitAmount: fromCents(toCents(r.unitAmount) ?? 0) })),
+      coversUnbilledIds: askable.filter((u) => covers[u.id]).map((u) => u.id),
       confirmDuplicate: duplicate.confirmed || undefined,
     });
     setBusy(false);
@@ -315,6 +340,37 @@ export function CreateBillForm({ departments, start }: { departments: Department
           </div>
         </div>
       </section>
+
+      {(unbilled.length > 0 || unbilledFailed) && (
+        <section className="space-y-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3">
+          <div>
+            <h2 className="text-base font-medium text-slate-900">Does this bill include these amounts?</h2>
+            <p className="text-sm text-slate-600">They are recorded as owed but not billed yet. Yes takes them off Receivables, so the money is not counted twice.</p>
+          </div>
+          {unbilledFailed && <p className="text-sm text-slate-700">Could not check for amounts not billed yet. Look in Receivables before you create this bill.</p>}
+          {askable.map((u) => (
+            <fieldset key={u.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-amber-200 pt-3 text-sm">
+              <legend className="sr-only">{u.businessId}</legend>
+              <div className="min-w-0">
+                <p className="font-medium tabular-nums text-slate-900">{formatMoney(u.amount, u.currency)}</p>
+                <p className="text-xs text-slate-600">{u.businessId} · {u.reason}</p>
+              </div>
+              <div className="flex gap-4">
+                {[true, false].map((v) => (
+                  <label key={String(v)} className="flex min-h-[40px] items-center gap-2 text-slate-900">
+                    <input type="radio" name={`covers-${u.id}`} checked={covers[u.id] === v} onChange={() => setCovers((c) => ({ ...c, [u.id]: v }))} />
+                    {v ? 'Yes' : 'No'}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ))}
+          {otherCurrency.map((u) => (
+            <p key={u.id} className="border-t border-amber-200 pt-3 text-sm text-slate-700">{formatMoney(u.amount, u.currency)} ({u.businessId}) is in {u.currency}. To include it, make this bill in {u.currency}.</p>
+          ))}
+          {fieldErrors.unbilled && <p className="text-xs text-accent-red">{fieldErrors.unbilled}</p>}
+        </section>
+      )}
 
       <section className="space-y-3">
         <Field label="Notes" hint="Optional. What was agreed, who approved a discount, anything Finance should know.">

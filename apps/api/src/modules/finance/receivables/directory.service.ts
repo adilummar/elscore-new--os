@@ -35,20 +35,35 @@ export class DirectoryService {
     return map;
   }
 
+  /** People to offer for a follow-up: only those who can open it, so nobody is asked to do something they cannot see. */
   async searchAssignees(q: string) {
     const text = q.trim();
+    const code = { in: ['finance.receivable.read', 'finance.receivable.work'] };
     const users = await this.prisma.user.findMany({
       where: {
         status: UserStatus.ACTIVE,
-        ...(text
-          ? {
-              OR: [
-                { email: { contains: text, mode: 'insensitive' } },
-                { employee: { firstName: { contains: text, mode: 'insensitive' } } },
-                { employee: { lastName: { contains: text, mode: 'insensitive' } } },
-              ],
-            }
-          : {}),
+        AND: [
+          {
+            OR: [
+              { userRoles: { some: { role: { permissions: { some: { permission: { code } } } } } } },
+              { receivedPermissions: { some: { revokedAt: null, permission: { code } } } },
+              { financeOverrides: { some: { endedAt: null, effect: 'GRANT', permission: { code } } } },
+            ],
+          },
+          ...(text
+            ? [
+                {
+                  OR: [
+                    { email: { contains: text, mode: 'insensitive' as const } },
+                    { employee: { firstName: { contains: text, mode: 'insensitive' as const } } },
+                    { employee: { lastName: { contains: text, mode: 'insensitive' as const } } },
+                  ],
+                },
+              ]
+            : []),
+        ],
+        // The Finance Head took it away from this person.
+        financeOverrides: { none: { endedAt: null, effect: 'REMOVE', permission: { code } } },
         employee: { isNot: null },
       },
       take: 10,

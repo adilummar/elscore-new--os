@@ -3,7 +3,7 @@ import { BillSourceDepartment, BillType, Currency, FinanceAccountType, InvoiceLi
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
-  ArrayMinSize,
+  ArrayMinSize, ArrayUnique,
   IsArray,
   IsBoolean,
   IsDateString,
@@ -53,6 +53,8 @@ export class CreateBillDto {
   @ApiProperty({ type: [BillLineItemDto] })
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(20) @ValidateNested({ each: true }) @Type(() => BillLineItemDto)
   lineItems: BillLineItemDto[];
+  @ApiPropertyOptional({ type: [String], description: 'Unbilled amounts of this student that this bill charges. They leave Receivables, so the money is counted once.' })
+  @IsOptional() @IsArray() @ArrayMaxSize(50) @ArrayUnique() @IsString({ each: true }) coversUnbilledIds?: string[];
   @ApiPropertyOptional({ description: 'The person saw the "may be for the same thing" warning and wants the bill anyway' }) @IsOptional() @IsBoolean() confirmDuplicate?: boolean;
 }
 

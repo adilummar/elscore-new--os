@@ -61,6 +61,15 @@ export interface ClassWithoutBill {
   recorded: { id: string; businessId: string } | null;
 }
 
+/** An amount recorded for a student that no bill covers yet. */
+export interface OpenUnbilled {
+  id: string;
+  businessId: string;
+  amount: string;
+  currency: Currency;
+  reason: string;
+}
+
 export interface LogEntry {
   id: string;
   type: 'ASSIGNMENT' | 'CONTACT';
@@ -76,6 +85,8 @@ export interface LogEntry {
 export interface ReceivableDetail {
   item: ReceivableItem;
   log: LogEntry[];
+  /** Unbilled amounts only: the student's live bills in the same currency. */
+  bills: Array<{ id: string; businessId: string; productName: string | null; total: string }>;
 }
 
 export interface Assignee {

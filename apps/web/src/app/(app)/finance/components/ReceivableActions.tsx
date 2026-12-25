@@ -6,12 +6,12 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { OUTCOME_LABELS, formatMoney } from '@/lib/finance/format';
-import type { Assignee, ContactOutcome, ReceivableItem } from '@/lib/finance/receivables';
+import type { Assignee, ContactOutcome, ReceivableDetail, ReceivableItem } from '@/lib/finance/receivables';
 
 import { assignReceivableAction, closeUnbilledAction, recordContactAction, searchAssigneesAction } from '../actions';
 import { Field, FormError, inputClass, todayISO } from './FormBits';
 
-export function ReceivableActions({ item, can }: { item: ReceivableItem; can: { assign: boolean; contact: boolean; close: boolean } }) {
+export function ReceivableActions({ item, bills, can }: { item: ReceivableItem; bills: ReceivableDetail['bills']; can: { assign: boolean; contact: boolean; close: boolean } }) {
   const [dialog, setDialog] = React.useState<'assign' | 'contact' | 'close' | null>(null);
   return (
     <>
@@ -22,7 +22,7 @@ export function ReceivableActions({ item, can }: { item: ReceivableItem; can: { 
       </div>
       {dialog === 'contact' && <ContactDialog item={item} onClose={() => setDialog(null)} />}
       {dialog === 'assign' && <AssignDialog item={item} onClose={() => setDialog(null)} />}
-      {dialog === 'close' && <CloseDialog item={item} onClose={() => setDialog(null)} />}
+      {dialog === 'close' && <CloseDialog item={item} bills={bills} onClose={() => setDialog(null)} />}
     </>
   );
 }
@@ -162,7 +162,9 @@ function AssignDialog({ item, onClose }: { item: ReceivableItem; onClose: () => 
   );
 }
 
-function CloseDialog({ item, onClose }: { item: ReceivableItem; onClose: () => void }) {
+function CloseDialog({ item, bills, onClose }: { item: ReceivableItem; bills: ReceivableDetail['bills']; onClose: () => void }) {
+  const [billId, setBillId] = React.useState('');
+  const bill = bills.find((b) => b.id === billId);
   const { busy, error, setError, run } = useAction(onClose);
   const [reason, setReason] = React.useState('');
   return (
@@ -171,16 +173,24 @@ function CloseDialog({ item, onClose }: { item: ReceivableItem; onClose: () => v
         className="space-y-4 p-1"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!reason.trim()) return setError('Say why this is being closed');
-          void run(() => closeUnbilledAction(item.id, reason.trim()));
+          if (!bill && !reason.trim()) return setError('Say why this is being closed');
+          void run(() => closeUnbilledAction(item.id, reason.trim() || `Billed in ${bill?.businessId}`, bill?.id));
         }}
       >
         <div>
           <h2 className="text-lg font-semibold text-slate-900">Close {item.reference}</h2>
           <p className="mt-1 text-sm text-slate-500">Use this when the amount was billed, written off or recorded by mistake. It leaves the list and stays on record.</p>
         </div>
-        <Field label="Reason">
-          <input className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Billed in the December bill" autoFocus />
+        {bills.length > 0 && (
+          <Field label="Which bill includes it?">
+            <select className={inputClass} value={billId} onChange={(e) => setBillId(e.target.value)}>
+              <option value="">No bill: written off or a mistake</option>
+              {bills.map((b) => <option key={b.id} value={b.id}>{[b.businessId, b.productName, formatMoney(b.total, item.currency)].filter(Boolean).join(' · ')}</option>)}
+            </select>
+          </Field>
+        )}
+        <Field label="Reason" hint={bill ? 'Optional' : undefined}>
+          <input className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={bill ? `Billed in ${bill.businessId}` : 'Agreed not to charge it'} />
         </Field>
         <FormError message={error} />
         <div className="flex justify-end gap-2">

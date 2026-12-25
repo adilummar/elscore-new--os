@@ -30,7 +30,7 @@ function kindOf(value: string): ReceivableKind {
 /**
  * Receivables list / detail / contact have no single static permission: a person with
  * finance.receivable.read sees everything, one with finance.receivable.work sees only items assigned
- * to them. ReceivablesService enforces that and never returns anything outside it.
+ * to them, and a department head also those given to their department. ReceivablesService enforces that and never returns anything outside it.
  */
 @ApiTags('finance-receivables')
 @ApiBearerAuth()

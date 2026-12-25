@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { BillSourceDepartment, BillType, InvoiceStatus, Prisma, VerificationStatus } from '@prisma/client';
+import { BillSourceDepartment, BillType, Currency, InvoiceStatus, Prisma, UnbilledStatus, VerificationStatus } from '@prisma/client';
 
 import { AuditService } from '../../../common/audit/audit.service';
 import { IdGeneratorService } from '../../../common/id-generator/id-generator.service';
@@ -149,6 +149,17 @@ export class BillService {
     return quotationPrice(quotation);
   }
 
+  /** Amounts recorded in Receivables for a student that no bill covers yet, so the bill form can ask about them. */
+  async openUnbilled(studentId: string, userId: string) {
+    await this.billableStudent(studentId, userId);
+    const rows = await this.prisma.unbilledOutstanding.findMany({
+      where: { studentId, status: UnbilledStatus.OPEN },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, businessId: true, amount: true, currency: true, reason: true },
+    });
+    return rows.map((r) => ({ ...r, amount: r.amount.toFixed(2) }));
+  }
+
   /** Student picker for the bill form: only students this person may bill. */
   async searchStudents(q: string, userId: string) {
     const access = await this.accessFor(userId);
@@ -263,6 +274,7 @@ export class BillService {
           actorUserId: userId,
           newValue: { businessId, department: dto.department, total: total.toFixed(2), currency: dto.currency, student: student.businessId, ...(dto.confirmDuplicate ? { confirmedNotDuplicate: true } : {}) },
         });
+        if (dto.coversUnbilledIds?.length) await this.coverUnbilled(tx, bill, dto.coversUnbilledIds, userId);
         return bill.id;
       });
       return await this.get(id, userId);
@@ -271,6 +283,28 @@ export class BillService {
         throw new ConflictException('A bill for this student, month and product already exists');
       }
       throw e;
+    }
+  }
+
+  /** The bill now charges these amounts, so they leave Receivables and the money is counted once. */
+  private async coverUnbilled(tx: Prisma.TransactionClient, bill: { id: string; businessId: string; studentId: string; currency: Currency; total: Prisma.Decimal }, ids: string[], userId: string) {
+    const where = { id: { in: ids }, studentId: bill.studentId, currency: bill.currency, status: UnbilledStatus.OPEN };
+    const rows = await tx.unbilledOutstanding.findMany({ where });
+    const claimed = await tx.unbilledOutstanding.updateMany({
+      where,
+      data: { status: UnbilledStatus.BILLED, closedAt: new Date(), closeReason: `Billed in ${bill.businessId}`, billedInvoiceId: bill.id },
+    });
+    if (rows.length !== ids.length || claimed.count !== ids.length) {
+      throw new ConflictException('An unbilled amount was closed or billed meanwhile, or is in another currency. Reload the page and check again.');
+    }
+    const covered = rows.reduce((sum, r) => sum.add(r.amount), new Prisma.Decimal(0));
+    if (covered.gt(bill.total)) {
+      throw new BadRequestException(
+        `This bill is ${bill.total.toFixed(2)} ${bill.currency}, less than the ${covered.toFixed(2)} ${bill.currency} not billed yet that it should include. Raise the bill, or answer No and close the amount in Receivables with a reason.`,
+      );
+    }
+    for (const r of rows) {
+      await this.audit.recordInTx(tx, { entityType: 'UNBILLED_OUTSTANDING', entityId: r.id, action: 'UNBILLED_BILLED', actorUserId: userId, reason: `Billed in ${bill.businessId}` });
     }
   }
 
@@ -405,6 +439,12 @@ export class BillService {
         where: { id },
         data: { status: InvoiceStatus.VOIDED, voidedAt: new Date(), cancelReason: dto.reason, revision: { increment: 1 } },
       });
+      // Amounts this bill charged are owed without a bill again.
+      const covered = await tx.unbilledOutstanding.findMany({ where: { billedInvoiceId: id, status: UnbilledStatus.BILLED }, select: { id: true } });
+      for (const u of covered) {
+        await tx.unbilledOutstanding.update({ where: { id: u.id }, data: { status: UnbilledStatus.OPEN, closedAt: null, closeReason: null, billedInvoiceId: null } });
+        await this.audit.recordInTx(tx, { entityType: 'UNBILLED_OUTSTANDING', entityId: u.id, action: 'UNBILLED_REOPENED', actorUserId: userId, reason: `${bill.businessId} was cancelled: ${dto.reason}` });
+      }
       // The quotation it came from can be sent again.
       if (bill.quotationId) await releaseQuotation(tx, bill.quotationId, 'REJECTED', `Bill cancelled: ${dto.reason}`);
       await this.audit.recordInTx(tx, {

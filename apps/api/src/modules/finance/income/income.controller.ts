@@ -60,6 +60,12 @@ export class IncomeController {
     return this.bills.quotationPriceFor(id, user.id);
   }
 
+  @Get('students/:id/open-unbilled')
+  @ApiOperation({ summary: 'Amounts recorded for this student that no bill covers yet (for the bill form)' })
+  openUnbilled(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    return this.bills.openUnbilled(id, user.id);
+  }
+
   @Get('students/search')
   @ApiOperation({ summary: 'Students you may bill (for the bill form)' })
   searchStudents(@Query('q') q: string, @CurrentUser() user: RequestUser) {

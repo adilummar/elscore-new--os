@@ -25,7 +25,7 @@ export default async function ReceivableDetailPage({ params }: { params: { kind:
   } catch {
     notFound();
   }
-  const { item, log } = detail;
+  const { item, log, bills } = detail;
 
   return (
     <div className="space-y-8">
@@ -47,7 +47,7 @@ export default async function ReceivableDetailPage({ params }: { params: { kind:
             </p>
             {item.kind === 'UNBILLED' && item.reason && <p className="text-sm text-slate-500">{item.reason}</p>}
           </div>
-          <ReceivableActions item={item} can={{ assign: access.canAssign, contact: true, close: access.canRecordUnbilled }} />
+          <ReceivableActions item={item} bills={bills} can={{ assign: access.canAssign, contact: true, close: access.canRecordUnbilled }} />
         </div>
       </div>
 

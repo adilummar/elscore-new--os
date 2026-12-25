@@ -90,7 +90,7 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">Receivables</h1>
           <p className="mt-1 text-sm text-slate-500">
-            {access.canSeeAllReceivables ? 'Money customers still owe, billed or not.' : 'The follow-ups assigned to you.'}
+            {access.canSeeAllReceivables ? 'Money customers still owe, billed or not.' : access.canAssign ? 'Follow-ups for you and your department.' : 'The follow-ups assigned to you.'}
           </p>
         </div>
         {access.canRecordUnbilled && (
@@ -144,7 +144,7 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
           { name: 'status', label: 'Status', allLabel: 'Any status', options: STATUS_OPTIONS },
           { name: 'month', label: 'Billing month', allLabel: 'Any month', options: billingMonthOptions() },
           { name: 'department', label: 'Department', allLabel: 'All departments', options: Object.entries(DEPARTMENT_LABELS).map(([value, label]) => ({ value, label })) },
-          ...(access.canSeeAllReceivables
+          ...(access.canSeeAllReceivables || access.canAssign
             ? [{ name: 'assignedTo', label: 'Assigned to', allLabel: 'Anyone', options: [{ value: 'me', label: 'Assigned to me' }, { value: 'unassigned', label: 'Not assigned' }] }]
             : []),
         ]}
@@ -156,9 +156,9 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
 
       {page.data.length === 0 ? (
         <Card className="p-8 text-center">
-          <h2 className="text-base font-medium text-slate-900">{filtered ? 'Nothing matches' : access.canSeeAllReceivables ? 'Nothing is owed' : 'Nothing is assigned to you'}</h2>
+          <h2 className="text-base font-medium text-slate-900">{filtered ? 'Nothing matches' : access.canSeeAllReceivables ? 'Nothing is owed' : access.canAssign ? 'Nothing to follow up' : 'Nothing is assigned to you'}</h2>
           <p className="mt-2 text-sm text-slate-500">
-            {filtered ? 'Try a different due date or clear a filter.' : access.canSeeAllReceivables ? 'Bills with a balance and unbilled amounts show up here.' : 'When someone assigns you a follow-up it will appear here.'}
+            {filtered ? 'Try a different due date or clear a filter.' : access.canSeeAllReceivables ? 'Bills with a balance and unbilled amounts show up here.' : access.canAssign ? 'When Finance asks you or your department to follow something up, it will appear here.' : 'When someone assigns you a follow-up it will appear here.'}
           </p>
         </Card>
       ) : (
