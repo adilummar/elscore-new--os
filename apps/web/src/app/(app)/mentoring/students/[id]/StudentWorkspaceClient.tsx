@@ -173,7 +173,7 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
         </div>
       )}
 
-      <nav aria-label="Activation stages" className="-mx-1 overflow-x-auto px-1 pb-1">
+      <nav aria-label="Activation stages" className="relative -mx-1 overflow-x-auto px-1 pb-1">
         <ol className="grid min-w-[44rem] grid-cols-7 gap-2" data-testid="stage-stepper">
           {stages.map((s: any) => {
             const current = s.number === stage?.number;
