@@ -50,10 +50,12 @@ import { MentoringTutorService } from './mentoring-tutor.service';
 import { MentoringWorkflowController } from './mentoring-workflow.controller';
 import { MentoringWorkflowService } from './mentoring-workflow.service';
 import { TutorClassesController } from './tutor-classes.controller';
+import { TutorStudentsController } from './tutor-students.controller';
+import { TutorStudentsService } from './tutor-students.service';
 
 @Module({
   imports: [PrismaModule, AuditModule, RbacModule, BullModule.registerQueue({ name: QUEUES.MENTORING })],
-  controllers: [MentoringActivityOptionController, MentoringWorkflowController, MentoringAllocationController, MentoringCapacityController, MentoringTaskController, MentoringOperationsController, MentoringClassController, TutorClassesController, MentoringExamController, TutorExamsController, MentoringReviewController, MentoringComplaintController, MentoringDashboardController, MentoringOverviewController, MentoringStudentHubController, MentoringPaymentController, MentoringClassWorkspaceController, TutorClassWorkspaceController],
+  controllers: [MentoringActivityOptionController, MentoringWorkflowController, MentoringAllocationController, MentoringCapacityController, MentoringTaskController, MentoringOperationsController, MentoringClassController, TutorClassesController, TutorStudentsController, MentoringExamController, TutorExamsController, MentoringReviewController, MentoringComplaintController, MentoringDashboardController, MentoringOverviewController, MentoringStudentHubController, MentoringPaymentController, MentoringClassWorkspaceController, TutorClassWorkspaceController],
   providers: [
     MentoringHandoverService,
     MentoringAccessService,
@@ -71,6 +73,7 @@ import { TutorClassesController } from './tutor-classes.controller';
     MentoringReminderProcessor,
     MentoringReminderScheduler,
     MentoringClassService,
+    TutorStudentsService,
     MentoringExamService,
     MentoringReviewService,
     MentoringComplaintService,

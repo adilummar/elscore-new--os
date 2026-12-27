@@ -178,6 +178,7 @@ export function getPersonalNavItems(hasPermission: (perm: string) => boolean, is
       href: '/tutor-portal',
       icon: BookOpen,
       children: [
+        { name: 'My students', href: '/tutor-portal/students', icon: GraduationCap },
         { name: 'Class updates', href: '/tutor-portal/class-updates', icon: ClipboardList },
         { name: 'Exams', href: '/tutor-portal/exams', icon: FileText },
         { name: 'My earnings', href: '/tutor-portal/earnings', icon: Wallet },
@@ -327,7 +328,7 @@ export function isLinkActive(href: string, pathname?: string | null, view?: stri
   if (href === '/demos' && pathname === '/demos' && (DEMO_QUEUE_LINK_VIEWS as readonly string[]).includes(view ?? '')) return false;
   if (href === '/settings/employees' && (pathname === '/employees' || pathname.startsWith('/employees/'))) return true;
   if (href === '/settings/performance') return pathname === href || pathname.startsWith(href + '/');
-  // Class updates, Exams and My earnings have their own links under My classes.
+  // My students, Class updates, Exams and My earnings have their own links under My classes.
   if (href === '/tutor-portal') return pathname === href;
   return isNavItemActive(href, pathname);
 }

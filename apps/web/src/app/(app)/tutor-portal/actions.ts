@@ -5,13 +5,13 @@ import { ActionResult, toActionResult } from '@/lib/api/action-result';
 
 /**
  * Thin server-action bridge to the tutor portal API. It only forwards the signed-in user's own request, and only to the
- * tutor portal routes that read classes, exams and earnings or submit a class update, an exam receipt or an exam evaluation.
+ * tutor portal routes that read classes, students, exams and earnings or submit a class update, an exam receipt or an exam evaluation.
  * The API enforces the permission and starts every answer from who is signed in, so nothing here can name another tutor.
  */
 const DATE = '\\d{4}-\\d{2}-\\d{2}';
 const KEY = '[A-Za-z0-9-]{8,64}~\\d{4}-\\d{2}-\\d{2}~\\d{1,4}';
 const ID = '[A-Za-z0-9_-]{8,64}';
-const READ = [new RegExp(`^/tutor-portal/class-workspace/${KEY}$`), new RegExp(`^/tutor-portal/classes\\?from=${DATE}&to=${DATE}$`), new RegExp(`^/tutor-portal/earnings\\?from=${DATE}&to=${DATE}$`), new RegExp(`^/tutor-portal/exams\\?from=${DATE}&to=${DATE}$`)];
+const READ = [new RegExp(`^/tutor-portal/students(/${ID})?$`), new RegExp(`^/tutor-portal/class-workspace/${KEY}$`), new RegExp(`^/tutor-portal/classes\\?from=${DATE}&to=${DATE}$`), new RegExp(`^/tutor-portal/earnings\\?from=${DATE}&to=${DATE}$`), new RegExp(`^/tutor-portal/exams\\?from=${DATE}&to=${DATE}$`)];
 const WRITE: Array<[RegExp, 'PUT' | 'POST']> = [
   [new RegExp(`^/tutor-portal/class-workspace/${KEY}/(shares|activities|voice/shared)$`), 'POST'],
   [new RegExp(`^/tutor-portal/class-workspace/shares/${ID}/(copied|confirm)$`), 'POST'],

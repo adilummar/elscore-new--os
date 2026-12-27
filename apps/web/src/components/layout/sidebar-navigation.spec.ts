@@ -241,10 +241,10 @@ describe('sidebar-navigation', () => {
       expect(me('CEO')?.headless).toBe(false);
     });
 
-    it('keeps Class updates, Exams and My earnings under My classes, each lit only on its own page', () => {
+    it('keeps My students, Class updates, Exams and My earnings under My classes, each lit only on its own page', () => {
       const classes = getPersonalNavItems((p) => STAGING_ROLE_PERMISSIONS.TUTOR.includes(p))[0];
       const links = [classes, ...(classes.children ?? [])];
-      expect(links.map((l) => l.name)).toEqual(['My classes', 'Class updates', 'Exams', 'My earnings']);
+      expect(links.map((l) => l.name)).toEqual(['My classes', 'My students', 'Class updates', 'Exams', 'My earnings']);
       for (const at of links) expect(links.filter((l) => isLinkActive(l.href, at.href))).toEqual([at]);
     });
 
