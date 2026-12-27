@@ -94,8 +94,8 @@ export function ProfileView({ p, today }: { p: StudentProfile; today: string }) 
         <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-slate-100 pt-4 sm:grid-cols-4">
           <Fact label="Mentor">{p.mentorName ?? 'Not assigned'}</Fact>
           <Fact label="Monthly review">{p.reviewDate ? formatDate(p.reviewDate) : 'Not scheduled'}</Fact>
-          <Fact label="Teaching language">{p.language ?? 'Not set'}</Fact>
-          <Fact label="School">{p.school ?? 'Not set'}</Fact>
+          <Fact label="Teaching language">{p.language || 'Not set'}</Fact>
+          <Fact label="School">{p.school?.trim() || 'Not set'}</Fact>
         </dl>
       </header>
       {p.subjectDetails.length > 1 && <QueueTabs label="Subjects you teach" value={subject.id} onChange={setChosen} items={p.subjectDetails.map((s) => ({ key: s.id, label: s.name }))} />}

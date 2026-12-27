@@ -40,6 +40,7 @@ describe('the student profile', () => {
     const t = text(React.createElement(ProfileView, { p: profile, today: TODAY }));
     for (const part of ['Mira Mentor', 'English monthly plan', '9 Nov 2026 to 8 Dec 2026', 'Day 10 of 30', 'Tenses', 'Every Monday', 'Teaching since']) expect(t).toContain(part);
     expect(t).not.toContain('Expected outcomes'); // an empty part is left out
+    expect(text(React.createElement(ProfileView, { p: { ...profile, school: '' }, today: TODAY }))).toContain('School Not set');
   });
 
   it('has subject tabs only when the tutor teaches more than one', () => {
