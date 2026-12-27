@@ -25,7 +25,8 @@ export const PAY_SLAB_GRADE_CODES = [
 /** How far back HR may start a tutor's first slab. Matches the DB trigger. */
 export const FIRST_SLAB_MONTHS_BACK = 12;
 
-export const PAY_SLAB_CURRENCIES = ['INR', 'AED'] as const;
+/** New slabs are in INR only. */
+export const PAY_SLAB_CURRENCIES = ['INR'] as const;
 export type PaySlabCurrency = (typeof PAY_SLAB_CURRENCIES)[number];
 
 export const PAY_SLAB_READ = 'tutor_hr.pay_slab.read';

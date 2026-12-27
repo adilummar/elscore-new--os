@@ -1,12 +1,16 @@
 import type { PrismaTxClient } from '../prisma/prisma.service';
 
+/** Tutors are paid in Indian rupees, whatever currency the parent pays in. */
+export const TUTOR_PAY_CURRENCY = 'INR';
+
 /** Why a class has no rate. Shown to HR with what to do about it. */
-export type NoRateReason = 'NO_SLAB' | 'NO_GRADE' | 'GRADE_NOT_IN_SLAB';
+export type NoRateReason = 'NO_SLAB' | 'NO_GRADE' | 'GRADE_NOT_IN_SLAB' | 'RATE_NOT_INR';
 
 export const NO_RATE_LABELS: Record<NoRateReason, string> = {
   NO_SLAB: 'The tutor has no pay slab for this month',
   NO_GRADE: "The student's grade is not set. Ask Sales to set it",
   GRADE_NOT_IN_SLAB: "The tutor's pay slab has no rate for this grade",
+  RATE_NOT_INR: "The tutor's rate is not in INR. Give them a pay slab for this month",
 };
 
 export type TutorClassRate =
@@ -25,7 +29,7 @@ export interface ClassToPrice {
 /**
  * The hourly rate a tutor earns for one class: the slab they are on in the month of the class, at the student's grade.
  * A class before the tutor's first slab month uses the older tutor rate when there is one.
- * From the first slab month on, only the slab counts. No rate is ever guessed.
+ * From the first slab month on, only the slab counts. No rate is ever guessed, and a rate in another currency is never read as INR.
  */
 export async function resolveTutorClassRate(db: PrismaTxClient, c: ClassToPrice): Promise<TutorClassRate> {
   const month = new Date(`${c.classDate.slice(0, 7)}-01T00:00:00Z`);
@@ -44,6 +48,7 @@ export async function resolveTutorClassRate(db: PrismaTxClient, c: ClassToPrice)
       db.tutorSalarySlabRate.findFirst({ where: { slabId: current.slabId, gradeId: c.gradeId } }),
     ]);
     if (!slab || !rate) return { found: false, reason: 'GRADE_NOT_IN_SLAB', ...known };
+    if (slab.currency !== TUTOR_PAY_CURRENCY) return { found: false, reason: 'RATE_NOT_INR', ...known };
     return { found: true, hourlyRate: String(rate.rate), currency: slab.currency, ...known, slabId: slab.id };
   }
 
@@ -53,6 +58,7 @@ export async function resolveTutorClassRate(db: PrismaTxClient, c: ClassToPrice)
     const old = rates
       .sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime())
       .find((r) => r.effectiveFrom <= c.startsAt && (!r.effectiveTo || r.effectiveTo > c.startsAt));
+    if (old && old.currency !== TUTOR_PAY_CURRENCY) return { found: false, reason: 'RATE_NOT_INR', ...known };
     if (old) return { found: true, hourlyRate: String(old.hourlyRate), currency: old.currency, ...known, slabId: null };
   }
   return { found: false, reason: 'NO_SLAB', ...known };

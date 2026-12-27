@@ -28,6 +28,12 @@ export function CreateExpenseForm({ departments, submitting }: { departments: Ex
 
   const duplicate = useDuplicateCheck([date, category, description, payee, amount, currency, proof]);
 
+  // Tutors are paid in INR, so choosing tutor payments picks it. It can still be changed.
+  function pickCategory(value: string) {
+    setCategory(value);
+    if (value === 'TUTOR_PAYMENTS') setCurrency('INR');
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const errors: Record<string, string> = {};
@@ -79,7 +85,7 @@ export function CreateExpenseForm({ departments, submitting }: { departments: Ex
           </select>
         </Field>
         <Field label="Category">
-          <select className={inputClass} value={category} onChange={(e) => setCategory(e.target.value)}>
+          <select className={inputClass} value={category} onChange={(e) => pickCategory(e.target.value)}>
             {Object.entries(EXPENSE_CATEGORY_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </Field>

@@ -3,7 +3,7 @@ import { FINANCE_STAGE, fmtDay, fmtHours, fmtMoney, fmtPeriod, groupByTutor, RUN
 describe('tutor payables constants', () => {
   it('formats money with currency and two decimals', () => {
     expect(fmtMoney(1234.5, 'AED')).toBe('AED 1,234.50');
-    expect(fmtMoney(null)).toBe('AED 0.00');
+    expect(fmtMoney(null)).toBe('INR 0.00');
   });
   it('formats minutes as hours', () => {
     expect(fmtHours(90)).toBe('1.50 h');

@@ -51,7 +51,7 @@ function world(opts: { rate?: boolean; extraDays?: boolean } = {}) {
     db.seed('tutorSubject', { tutorProfileId: `tp-${key}`, subjectId: 'sub-en' });
     db.seed('tutorGrade', { tutorProfileId: `tp-${key}`, gradeId: 'g-8' });
     for (const d of [1, 2, 3, 4, 5]) db.seed('tutorAvailabilitySlot', { tutorProfileId: `tp-${key}`, dayOfWeek: d, startTime: slot('14:00'), endTime: slot('20:00') });
-    if (opts.rate !== false) db.seed('tutorRate', { id: `rate-${key}`, tutorProfileId: `tp-${key}`, hourlyRate: '50.00', currency: 'AED', effectiveFrom: new Date('2026-01-01T00:00:00Z'), effectiveTo: null, isActive: true });
+    if (opts.rate !== false) db.seed('tutorRate', { id: `rate-${key}`, tutorProfileId: `tp-${key}`, hourlyRate: '50.00', currency: 'INR', effectiveFrom: new Date('2026-01-01T00:00:00Z'), effectiveTo: null, isActive: true });
   };
   tutor('meera', 'Meera', 'Thomas');
   tutor('rahul', 'Rahul', 'Nair');
@@ -312,7 +312,7 @@ describe('verification and the tutor pay record', () => {
     const record = w.db.rows('tutorClassRecord')[0];
     expect(record).toMatchObject({
       businessId: 'TCR-0000001', sessionId: w.session().id, tutorId: 'u-meera', status: 'VERIFIED', cancellation: 'NOT_CANCELLED', workedMinutes: 65, isPayrollReady: true, verifiedByUserId: 'mentor-1',
-      appliedRate: '50.00', currency: 'AED', rateSubject: 'English',
+      appliedRate: '50.00', currency: 'INR', rateSubject: 'English',
     });
     expect(record.scheduledStart.toISOString()).toBe(at(MON, '15:00').toISOString());
     expect(record.scheduledEnd.toISOString()).toBe(at(MON, '16:00').toISOString());

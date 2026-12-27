@@ -117,7 +117,7 @@ describe('Pay Slab HTTP surface', () => {
         'a rate with three decimals',
         body({ rates: [{ gradeCode: 'KG', rate: 1.234 }, ...rates.slice(1)] }),
       ],
-      ['a currency outside INR and AED', body({ currency: 'USD' })],
+      ['a currency other than INR', body({ currency: 'AED' })],
       ['an empty name', body({ name: '   ' })],
     ])('rejects %s with 400 and never calls the service', async (_l, payload) => {
       const res = await request(app.getHttpServer()).post('/tutor-hr/pay-slabs').send(payload);

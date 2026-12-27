@@ -25,7 +25,7 @@ export const FINANCE_STAGE: Record<string, { label: string; variant: 'default' |
   PAID: { label: 'Paid', variant: 'success' },
 };
 
-export const fmtMoney = (v: unknown, currency = 'AED') => `${currency} ${Number(v ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export const fmtMoney = (v: unknown, currency = 'INR') => `${currency} ${Number(v ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** Money per currency. INR and AED are never added together. */
 export const fmtTotals = (totals?: Array<{ currency: string; amount: string }>) => (totals?.length ? totals.map((t) => fmtMoney(t.amount, t.currency)).join(' + ') : '—');
 export const fmtHours = (minutes: number) => `${(minutes / 60).toFixed(2)} h`;

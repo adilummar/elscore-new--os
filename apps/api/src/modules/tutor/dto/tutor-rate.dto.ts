@@ -12,7 +12,7 @@ import {
 } from 'class-validator';
 
 export class SetTutorRateDto {
-  @ApiProperty({ description: 'Hourly rate amount in AED' })
+  @ApiProperty({ description: 'Hourly rate amount in INR' })
   @Type(() => Number)
   @IsNumber()
   @IsPositive()
@@ -31,7 +31,7 @@ export class SetTutorRateDto {
 }
 
 export class RequestTutorRateChangeDto {
-  @ApiProperty({ description: 'Requested hourly rate in AED', example: 75 })
+  @ApiProperty({ description: 'Requested hourly rate in INR', example: 800 })
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @IsPositive()

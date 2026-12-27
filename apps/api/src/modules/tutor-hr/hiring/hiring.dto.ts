@@ -66,7 +66,7 @@ export class UpdateCandidateDetailsDto {
   @ApiPropertyOptional() @IsOptional() @IsArray() @IsUUID('all', { each: true }) curriculumIds?: string[];
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(MAX_EXPERIENCE_MONTHS) onlineTeachingExperience?: number; // months
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(MAX_EXPERIENCE_MONTHS) offlineTeachingExperience?: number; // months
-  @ApiPropertyOptional({ description: 'Free text, e.g. "40 AED/hr, negotiable"' }) @IsOptional() @IsString() @MaxLength(EXPECTED_RATE_MAX) expectedHourlyRate?: string | null;
+  @ApiPropertyOptional({ description: 'Free text, e.g. "800 INR/hr, negotiable"' }) @IsOptional() @IsString() @MaxLength(EXPECTED_RATE_MAX) expectedHourlyRate?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(30) additionalPhone?: string;
   /** Becomes the tutor's login ID at Ready for Assignment. */
   @ApiPropertyOptional() @IsOptional() @IsEmail() @MaxLength(254) email?: string;

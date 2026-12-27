@@ -95,10 +95,15 @@ describe('the confirmation step before saving', () => {
     expect(saveBlocker({ name: 'French', parsed: ok, confirmed: true })).toBeNull();
   });
 
+  it('refuses a rate typed in AED instead of reading it as INR', () => {
+    expect(parseBands('KG-8 = INR 130').errors).toEqual([]);
+    expect(parseBands('KG-8 = AED 130').errors).toHaveLength(1);
+  });
+
   it('builds the request from the confirmed grid: trimmed name, currency, every rate in grade order', () => {
-    const body = createSlabBody({ name: '  French ', currency: 'AED', parsed: ok });
+    const body = createSlabBody({ name: '  French ', currency: 'INR', parsed: ok });
     expect(body.name).toBe('French');
-    expect(body.currency).toBe('AED');
+    expect(body.currency).toBe('INR');
     expect(body.rates).toHaveLength(17);
     expect(body.rates[0]).toEqual({ gradeCode: 'KG', rate: 130 });
     expect(body.rates[16]).toEqual({ gradeCode: 'IB_DP', rate: 180 });

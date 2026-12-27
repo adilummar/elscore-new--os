@@ -27,6 +27,7 @@ import { ExpenseService } from '../finance/expenses/expense.service';
 import { CreateTutorPayableRunDto } from './dto/create-tutor-payable-run.dto';
 import { RecordPaymentDto } from './dto/record-payment.dto';
 import { EXPENSE_SELECT, financeExpenseStatus, payableExpenseReference } from './payroll-finance';
+import { TUTOR_PAY_CURRENCY } from '../../common/tutor-pay/tutor-class-rate';
 
 export const PAY_IN_FINANCE_MESSAGE =
   'This tutor pay was sent to Finance as an expense when the run was finalized. Finance checks it and pays it from a cash or bank account in Finance → Money out, so the money reaches the books.';
@@ -191,7 +192,7 @@ export class TutorPayableService {
         }
 
         const hourlyRate = record.appliedRate as Prisma.Decimal;
-        const currency = record.currency || 'AED';
+        const currency = record.currency || TUTOR_PAY_CURRENCY;
         // A class priced from the older tutor rate keeps its link to that rate.
         const tutorRate = record.rateSlabId
           ? undefined
@@ -240,7 +241,7 @@ export class TutorPayableService {
           businessId,
           periodStart: dto.periodStart,
           periodEnd: dto.periodEnd,
-          currency: 'AED',
+          currency: TUTOR_PAY_CURRENCY,
           status: PayrollRunStatus.DRAFT,
           totalAmount,
           totalHours,
@@ -321,7 +322,7 @@ export class TutorPayableService {
           _sum: { amount: true },
         })
       : [];
-    // Slabs can be in INR or AED, and the two are never added together.
+    // New pay is in INR. Older items can be in AED, and the two are never added together.
     return runs.map((r) => ({
       ...r,
       totals: sums

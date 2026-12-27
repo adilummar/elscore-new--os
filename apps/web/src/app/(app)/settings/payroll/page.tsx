@@ -38,6 +38,7 @@ import {
   cancelTutorPayableRunAction,
   recordTutorPayablePaymentAction,
 } from '../actions';
+import { fmtMoney, fmtTotals } from '../../tutor-hr/payables/constants';
 
 export default function PayrollManagementPage() {
   const { hasPermission } = usePermissions();
@@ -313,7 +314,7 @@ export default function PayrollManagementPage() {
             Payroll & Financial Calculation Engine
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            Manage employee payroll cycles (INR) and tutor teaching payables (AED) with audit-grade snapshots.
+            Manage employee payroll cycles (INR) and tutor teaching payables (INR) with audit-grade snapshots.
           </p>
         </div>
 
@@ -355,7 +356,7 @@ export default function PayrollManagementPage() {
           }`}
         >
           <BookOpen className="w-4 h-4" />
-          Tutor Payables (AED)
+          Tutor Payables (INR)
         </button>
       </div>
 
@@ -500,7 +501,7 @@ export default function PayrollManagementPage() {
                               {run.classCount} Classes ({Number(run.totalHours)}h)
                             </span>
                             <span className="font-bold text-slate-900 dark:text-slate-100">
-                              AED {Number(run.totalAmount).toLocaleString()}
+                              {fmtTotals(run.totals)}
                             </span>
                           </>
                         )}
@@ -609,7 +610,7 @@ export default function PayrollManagementPage() {
                         <div className="p-3 bg-emerald-50 dark:bg-emerald-950/30 rounded-lg border border-emerald-100 dark:border-emerald-900/40">
                           <span className="text-xs text-emerald-700 dark:text-emerald-400 block font-medium">Total Payables</span>
                           <p className="text-base font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
-                            AED {Number(selectedRun.totalAmount).toLocaleString()}
+                            {fmtTotals(selectedRun.totals)}
                           </p>
                         </div>
                         <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-lg">
@@ -702,13 +703,13 @@ export default function PayrollManagementPage() {
                                 </div>
                               </td>
                               <td className="py-3 px-4 text-slate-700 dark:text-slate-300">
-                                <div>AED {Number(item.hourlyRate)}/h</div>
+                                <div>{fmtMoney(item.hourlyRate, item.currency)}/h</div>
                                 <div className="text-xs text-slate-500 dark:text-slate-400">
                                   {(item.workedMinutes / 60).toFixed(1)} hrs ({item.workedMinutes}m)
                                 </div>
                               </td>
                               <td className="py-3 px-4 font-bold text-emerald-600 dark:text-emerald-400">
-                                AED {Number(item.amount).toLocaleString()}
+                                {fmtMoney(item.amount, item.currency)}
                               </td>
                             </>
                           )}
@@ -792,7 +793,7 @@ export default function PayrollManagementPage() {
                     <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                       {activeTab === 'payroll'
                         ? 'Every employee in Active or Probation status must have an approved compensation profile configured with base salary, currency, and payment details.'
-                        : 'Tutors must have active AED hourly rates configured in their Tutor Profile before teaching payables can be calculated.'}
+                        : 'Tutors must have an INR pay slab assigned before teaching payables can be calculated.'}
                     </p>
                     {activeTab === 'payroll' && (
                       <Link

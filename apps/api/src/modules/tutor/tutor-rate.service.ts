@@ -16,6 +16,7 @@ import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.servic
 import { isValidCalendarDate } from '../../common/utils/calendar-date.util';
 
 import { RequestTutorRateChangeDto, ReviewTutorRateChangeDto } from './dto/tutor-rate.dto';
+import { TUTOR_PAY_CURRENCY } from '../../common/tutor-pay/tutor-class-rate';
 
 @Injectable()
 export class TutorRateService {
@@ -168,7 +169,7 @@ export class TutorRateService {
       data: {
         tutorProfileId: req.tutorProfileId,
         hourlyRate: req.requestedHourlyRate,
-        currency: req.currency || 'AED',
+        currency: req.currency || TUTOR_PAY_CURRENCY,
         effectiveFrom: effectiveDateTimestamp,
         isActive: true,
         notes: req.reason,
@@ -310,7 +311,7 @@ export class TutorRateService {
           tutorProfileId,
           currentHourlyRate: current ? current.hourlyRate : null,
           requestedHourlyRate: dto.requestedHourlyRate,
-          currency: 'AED',
+          currency: TUTOR_PAY_CURRENCY,
           effectiveDate: dto.effectiveDate,
           reason: dto.reason.trim(),
           status: CompensationRequestStatus.PENDING,
@@ -321,7 +322,7 @@ export class TutorRateService {
       // 5. Notify CEO
       await this.notifyCeoUsers(
         tx,
-        `Tutor rate change requested for Tutor ${profile.employee.businessId} (${profile.employee.firstName} ${profile.employee.lastName}): Requested ${dto.requestedHourlyRate} AED/hr effective ${dto.effectiveDate}. Pending CEO review.`,
+        `Tutor rate change requested for Tutor ${profile.employee.businessId} (${profile.employee.firstName} ${profile.employee.lastName}): Requested ${dto.requestedHourlyRate} ${TUTOR_PAY_CURRENCY}/hr effective ${dto.effectiveDate}. Pending CEO review.`,
         newRequest.id,
       );
 
@@ -449,7 +450,7 @@ export class TutorRateService {
           tx,
           request.requestedByUserId,
           'TUTOR_RATE_CHANGE_ACTIVATED',
-          `Tutor rate change request for Tutor ${request.tutorProfile.employee.businessId} was approved by CEO and is now active (${request.requestedHourlyRate} AED/hr).`,
+          `Tutor rate change request for Tutor ${request.tutorProfile.employee.businessId} was approved by CEO and is now active (${request.requestedHourlyRate} ${request.currency}/hr).`,
           requestId,
         );
       } else {

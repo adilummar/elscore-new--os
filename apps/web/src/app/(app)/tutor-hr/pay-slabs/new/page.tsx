@@ -7,12 +7,11 @@ import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
-import { Select } from '@/components/ui/Select';
 import { usePermissions } from '@/components/providers/AuthProvider';
 import { ErrorNote, Field, NoAccess, textareaClass } from '../../hiring/_components/kit';
 import { RateGrid } from '../_components/RateGrid';
 import { createPaySlab } from '../actions';
-import { CURRENCIES, createSlabBody, parseBands, saveBlocker, slabAccess } from '../constants';
+import { SLAB_CURRENCY, createSlabBody, parseBands, saveBlocker, slabAccess } from '../constants';
 
 const EXAMPLE = 'KG-8 = 130, 9-10 = 150, +1/+2 = 170, O/A/IB = 180';
 
@@ -21,7 +20,6 @@ export default function NewPaySlabPage() {
   const { hasPermission } = usePermissions();
   const { canCreate } = slabAccess(hasPermission);
   const [name, setName] = useState('');
-  const [currency, setCurrency] = useState<string>('INR');
   const [text, setText] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -34,13 +32,12 @@ export default function NewPaySlabPage() {
 
   // Any change to the rates un-ticks the confirmation: what was confirmed must be what is saved.
   const editRates = (v: string) => { setText(v); setConfirmed(false); };
-  const editCurrency = (v: string) => { setCurrency(v); setConfirmed(false); };
   const editName = (v: string) => { setName(v); setConfirmed(false); setError(null); };
 
   const save = async () => {
     if (blocker) return;
     setBusy(true); setError(null);
-    const r = await createPaySlab(createSlabBody({ name, currency, parsed }));
+    const r = await createPaySlab(createSlabBody({ name, currency: SLAB_CURRENCY, parsed }));
     setBusy(false);
     if (r.ok) router.push(`/tutor-hr/pay-slabs/${r.data.id}`);
     else setError(r.message);
@@ -64,10 +61,8 @@ export default function NewPaySlabPage() {
                 <Input maxLength={80} value={name} onChange={(e) => editName(e.target.value)} />
               </Field>
             </div>
-            <Field label="Currency" required>
-              <Select value={currency} onChange={(e) => editCurrency(e.target.value)}>
-                {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
-              </Select>
+            <Field label="Currency">
+              <Input value={SLAB_CURRENCY} readOnly className="bg-slate-50" />
             </Field>
           </div>
 
@@ -101,7 +96,7 @@ export default function NewPaySlabPage() {
           <p className="text-xs text-slate-500">This is exactly what will be saved. It updates as you type.</p>
         </CardHeader>
         <CardContent className="space-y-4">
-          <RateGrid rates={parsed.rates} currency={currency} label="Rates that will be saved" />
+          <RateGrid rates={parsed.rates} currency={SLAB_CURRENCY} label="Rates that will be saved" />
           <div role="note" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
             <strong>A slab can never be edited or deleted.</strong> If a rate is wrong later, a new slab has to be created.
           </div>

@@ -16,8 +16,8 @@ type ClassRow = Prisma.TutorClassRecordGetPayload<object>;
 const ZERO = new Prisma.Decimal(0);
 const OPEN: TutorStatementStatus[] =[TutorStatementStatus.PENDING_REVIEW, TutorStatementStatus.RETURNED];
 
-/** Classes with no usable currency are grouped with AED so they still show up (as "no rate") instead of vanishing. */
-const currencyOf = (c: ClassRow): Currency => (c.currency === 'INR' ? Currency.INR : Currency.AED);
+/** Classes with no usable currency are grouped with INR so they still show up (as "no rate") instead of vanishing. */
+const currencyOf = (c: ClassRow): Currency => (c.currency === 'AED' ? Currency.AED : Currency.INR);
 
 /**
  * Tutor Payments. Verified class records become one statement per tutor, month and currency. Finance

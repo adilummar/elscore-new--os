@@ -52,7 +52,7 @@ export class CreateTutorLeadDto {
   @Max(MAX_EXPERIENCE_MONTHS)
   offlineTeachingExperience?: number;
 
-  @ApiPropertyOptional({ description: 'Free text, e.g. "40 AED/hr, negotiable"' })
+  @ApiPropertyOptional({ description: 'Free text, e.g. "800 INR/hr, negotiable"' })
   @IsOptional()
   @IsString()
   @MaxLength(EXPECTED_RATE_MAX)

@@ -17,7 +17,7 @@ import { tutorConsumed } from '../mentoring/consumption-view';
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500';
 /** A moment in business time, 12-hour, with India time beside it. */
 const when = (iso: string | null | undefined) => (iso ? fmtDateTime(iso) : '');
-const money = (n: number | null, currency: string | null) => (n === null ? 'No rate set' : `${currency ?? 'AED'} ${n.toFixed(2)}`);
+const money = (n: number | null, currency: string | null) => (n === null ? 'No rate set' : `${currency ?? 'INR'} ${n.toFixed(2)}`);
 
 // ─── The update form ─────────────────────────────────────────────────────────────────────────────────────────────
 interface FormProps { c: ClassItem; draft: UpdateDraft; busy?: boolean; error?: string | null; onChange: (d: UpdateDraft) => void; onSubmit: () => void; onCancel: () => void }
@@ -195,7 +195,7 @@ export function EarningsView({ data }: { data: EarningsData }) {
   return (
     <div className="space-y-3" data-testid="earnings">
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {([['Consumed teaching time', hoursText(t.verifiedMinutes)], ['Not consumed yet', hoursText(t.pendingMinutes)], ['Estimated amount', t.estimatedAmount.toFixed(2)], ['Classes with no rate set', String(t.classesWithoutRate)]] as Array<[string, string]>).map(([k, v]) => (
+        {([['Consumed teaching time', hoursText(t.verifiedMinutes)], ['Not consumed yet', hoursText(t.pendingMinutes)], ['Estimated amount', money(t.estimatedAmount, data.verified.find((v) => v.currency)?.currency ?? null)], ['Classes with no rate set', String(t.classesWithoutRate)]] as Array<[string, string]>).map(([k, v]) => (
           <div key={k} className="rounded-md border border-slate-200 bg-white px-3 py-2"><dt className="text-xs text-slate-600">{k}</dt><dd className="text-sm font-semibold text-slate-900">{v}</dd></div>
         ))}
       </dl>

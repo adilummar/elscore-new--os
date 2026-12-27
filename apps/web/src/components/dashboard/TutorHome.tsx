@@ -55,7 +55,7 @@ export default function TutorHome() {
   const todo = tutorTodo(data.classes ?? [], data.exams ?? []);
   const updatesOwed = todo.filter((t) => !t.id.startsWith('receipt-') && !t.id.startsWith('evaluate-')).length;
   const examsOwed = todo.length - updatesOwed;
-  const currency = data.earnings?.verified.find((v) => v.currency)?.currency ?? 'AED';
+  const currency = data.earnings?.verified.find((v) => v.currency)?.currency ?? 'INR';
   const show = (v: number | string, part: unknown) => (part === null ? '–' : v);
 
   return (

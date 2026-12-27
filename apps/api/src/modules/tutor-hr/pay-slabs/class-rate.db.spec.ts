@@ -152,7 +152,7 @@ maybe('Classes without a rate against a real database', () => {
   it('leaves a class alone once its Finance statement is finalized, but not while the statement is open', async () => {
     await grade('GRADE_8');
     const id = await newClass();
-    const statement = await prisma.tutorPaymentStatement.create({ data: { businessId: `TPS-R${run}`, tutorUserId: tutorId, period: month, currency: 'AED', preparedBy: actorId } });
+    const statement = await prisma.tutorPaymentStatement.create({ data: { businessId: `TPS-R${run}`, tutorUserId: tutorId, period: month, currency: 'INR', preparedBy: actorId } });
     await prisma.tutorPaymentLine.create({ data: { statementId: statement.id, classRecordId: id, classDate: new Date(), hours: 1.5, amount: 0, issue: 'NO_RATE' } });
     expect(await item(id)).toMatchObject({ ready: true });
     await prisma.$executeRaw`UPDATE tutor_payment_statements SET status = 'CANCELLED' WHERE id = ${statement.id}`;

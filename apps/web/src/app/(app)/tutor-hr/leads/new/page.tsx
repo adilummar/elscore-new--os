@@ -122,7 +122,7 @@ export default function NewLeadPage() {
                   <label className="text-sm font-medium text-slate-700">Expected Rate (/hr)</label>
                   <Input 
                     maxLength={200}
-                    placeholder="e.g. 40 AED per hour, negotiable"
+                    placeholder="e.g. 800 INR per hour, negotiable"
                     value={formData.expectedHourlyRate}
                     onChange={e => setFormData({...formData, expectedHourlyRate: e.target.value})}
                   />

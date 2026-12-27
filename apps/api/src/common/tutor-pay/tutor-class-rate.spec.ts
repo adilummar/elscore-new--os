@@ -9,7 +9,7 @@ function world() {
   db.seed('grade', { id: 'g8', code: 'GRADE_8', name: 'Grade 8' });
   db.seed('grade', { id: 'g9', code: 'GRADE_9', name: 'Grade 9' });
   db.seed('grade', { id: 'ol', code: 'O_LEVEL', name: 'O Level' });
-  for (const [id, currency, g8, g9] of [['A', 'INR', '130.00', '140.50'], ['B', 'AED', '60.00', '70.00']] as const) {
+  for (const [id, currency, g8, g9] of [['A', 'INR', '130.00', '140.50'], ['B', 'INR', '60.00', '70.00']] as const) {
     db.seed('tutorSalarySlab', { id, name: id, currency });
     db.seed('tutorSalarySlabRate', { slabId: id, gradeId: 'g8', rate: g8 });
     db.seed('tutorSalarySlabRate', { slabId: id, gradeId: 'g9', rate: g9 });
@@ -34,7 +34,7 @@ describe('resolveTutorClassRate', () => {
     w.assign('A', '2026-11', '2026-12');
     w.assign('B', '2027-01');
     expect(await w.rate('2026-12-31')).toMatchObject({ slabId: 'A' });
-    expect(await w.rate('2027-01-01')).toMatchObject({ slabId: 'B', currency: 'AED' });
+    expect(await w.rate('2027-01-01')).toMatchObject({ slabId: 'B', currency: 'INR' });
   });
 
   it('ignores a cancelled change', async () => {
@@ -47,7 +47,7 @@ describe('resolveTutorClassRate', () => {
   it('gives a reason, never a guess, when the grade is missing or has no slab rate', async () => {
     const w = world();
     w.assign('A', '2026-12');
-    w.db.seed('tutorRate', { tutorProfileId: 't1', hourlyRate: '50.00', currency: 'AED', effectiveFrom: month('2026-01'), effectiveTo: null });
+    w.db.seed('tutorRate', { tutorProfileId: 't1', hourlyRate: '50.00', currency: 'INR', effectiveFrom: month('2026-01'), effectiveTo: null });
     expect(await w.rate('2026-12-10', null)).toMatchObject({ found: false, reason: 'NO_GRADE' });
     expect(await w.rate('2026-12-10', 'ol')).toEqual({ found: false, reason: 'GRADE_NOT_IN_SLAB', gradeId: 'ol', gradeName: 'O Level' });
   });
@@ -55,10 +55,19 @@ describe('resolveTutorClassRate', () => {
   it('uses the older tutor rate only before the first slab month', async () => {
     const w = world();
     expect(await w.rate('2026-11-10')).toMatchObject({ found: false, reason: 'NO_SLAB' });
-    w.db.seed('tutorRate', { tutorProfileId: 't1', hourlyRate: '50.00', currency: 'AED', effectiveFrom: month('2026-01'), effectiveTo: null });
+    w.db.seed('tutorRate', { tutorProfileId: 't1', hourlyRate: '50.00', currency: 'INR', effectiveFrom: month('2026-01'), effectiveTo: null });
     w.assign('A', '2026-12');
-    expect(await w.rate('2026-11-30')).toMatchObject({ found: true, hourlyRate: '50.00', currency: 'AED', slabId: null });
+    expect(await w.rate('2026-11-30')).toMatchObject({ found: true, hourlyRate: '50.00', currency: 'INR', slabId: null });
     expect(await w.rate('2026-12-01')).toMatchObject({ slabId: 'A' });
+  });
+
+  it('never pays from a rate that is not in INR', async () => {
+    const w = world();
+    w.db.seed('tutorRate', { tutorProfileId: 't1', hourlyRate: '100.00', currency: 'AED', effectiveFrom: month('2026-01'), effectiveTo: null });
+    expect(await w.rate('2026-11-30')).toMatchObject({ found: false, reason: 'RATE_NOT_INR' });
+    w.db.rows('tutorSalarySlab').find((s) => s.id === 'B')!.currency = 'AED';
+    w.assign('B', '2026-12');
+    expect(await w.rate('2026-12-10')).toMatchObject({ found: false, reason: 'RATE_NOT_INR' });
   });
 
   it('saves nothing but the grade when no rate was found', () => {

@@ -10,7 +10,8 @@ export const SLAB_GRADES = [
   { code: 'IB_MYP', short: 'MYP', name: 'IB MYP' },
   { code: 'IB_DP', short: 'DP', name: 'IB Diploma' },
 ] as const;
-export const CURRENCIES = ['INR', 'AED'] as const;
+/** Tutors are paid in INR. */
+export const SLAB_CURRENCY = 'INR';
 
 export const SLAB_PERMISSIONS = {
   read: 'tutor_hr.pay_slab.read',
@@ -80,7 +81,7 @@ export function parseBands(input: string): ParsedBands {
       errors.push(`"${entry}" is not a band. Write it like KG-8 = 130`);
       continue;
     }
-    const rateText = eq[1].trim().replace(/^(INR|AED)\s*/i, '');
+    const rateText = eq[1].trim().replace(/^INR\s*/i, '');
     if (!RATE_RE.test(rateText) || Number(rateText) <= 0 || Number(rateText) > MAX_RATE) {
       errors.push(`"${eq[1].trim()}" is not a valid rate (a positive amount with at most 2 decimals)`);
       continue;

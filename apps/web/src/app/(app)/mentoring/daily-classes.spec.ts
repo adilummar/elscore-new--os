@@ -262,9 +262,9 @@ describe('my completed classes and earnings', () => {
   const data: EarningsData = {
     from: '2026-11-09', to: '2026-11-11',
     verified: [
-      { sessionId: 's1', date: '2026-11-09', subject: 'English', scheduledMinutes: 60, actualMinutes: 60, verifiedMinutes: 60, estimatedAmount: 50, currency: 'AED', payroll: null, adjustments: [] },
+      { sessionId: 's1', date: '2026-11-09', subject: 'English', scheduledMinutes: 60, actualMinutes: 60, verifiedMinutes: 60, estimatedAmount: 50, currency: 'INR', payroll: null, adjustments: [] },
       { sessionId: 's2', date: '2026-11-10', subject: 'English', scheduledMinutes: 60, actualMinutes: 60, verifiedMinutes: 60, estimatedAmount: null, currency: null,
-        payroll: { period: '2026-11-01 to 2026-11-30', runStatus: 'FINALIZED', paymentStatus: 'PAID', amount: 50, currency: 'AED', paidAt: '2026-12-05T00:00:00.000Z' }, adjustments: [{ at: '2026-11-20T00:00:00.000Z', deltaMinutes: -15, reason: 'Ended early', appliedToRecord: false }] },
+        payroll: { period: '2026-11-01 to 2026-11-30', runStatus: 'FINALIZED', paymentStatus: 'PAID', amount: 50, currency: 'INR', paidAt: '2026-12-05T00:00:00.000Z' }, adjustments: [{ at: '2026-11-20T00:00:00.000Z', deltaMinutes: -15, reason: 'Ended early', appliedToRecord: false }] },
     ],
     pending: [{ sessionId: 's3', date: '2026-11-11', subject: 'English', scheduledMinutes: 90, actualMinutes: 90, status: 'AWAITING_MENTOR_VERIFICATION', pendingMinutes: 90 }],
     totals: { verifiedMinutes: 120, pendingMinutes: 90, estimatedAmount: 50, classesWithoutRate: 1 },
@@ -279,8 +279,8 @@ describe('my completed classes and earnings', () => {
   });
 
   it('shows the estimate as an estimate, a class with no rate as having none, and what payroll did', () => {
-    expect(view).toContain('Estimated amount 50.00');
-    expect(view).toContain('AED 50.00');
+    expect(view).toContain('Estimated amount INR 50.00');
+    expect(view).toContain('INR 50.00');
     expect(view).toContain('No rate set');
     expect(view).toContain('Classes with no rate set 1');
     expect(view).toContain('estimate from the hourly rate');
