@@ -35,7 +35,7 @@ const submitted = (over: Partial<ClassItem> = {}) => item({
     conducted: true, actualStartMinute: 905, actualEndMinute: 970, actualMinutes: 65, subjectCovered: 'English', topicsCovered: 'Tenses', attendance: 'PRESENT', participation: 'GOOD', classNotes: 'Calm class',
     notConductedReason: null, activities: ['QUIZ', 'OTHER'], otherActivity: 'Role play', evaluationRemarks: 'Attentive, needs practice', coveredRemarks: 'Chapter 3, exercise 2', voice: { sentAt: '2026-11-09T11:30:00.000Z', receivedAt: null, remarks: null }, submittedAt: '2026-11-09T11:35:00.000Z',
   },
-  warnings: ['The tutor voice update has not been confirmed as received.'], ...over,
+  warnings: ['The tutor has not confirmed sharing the voice recording.'], ...over,
 });
 
 describe('the Mentor class card', () => {
@@ -99,7 +99,7 @@ describe('the Mentor review of a class', () => {
   it('shows the checklist, the warnings before verifying, and every decision the Mentor can make', () => {
     const t = text(review(submitted()));
     expect(t).toContain('Before you verify');
-    expect(t).toContain('The tutor voice update has not been confirmed as received.');
+    expect(t).toContain('The tutor has not confirmed sharing the voice recording.');
     for (const a of ['Verify class', 'Return to tutor for correction', 'Mark incomplete', 'Save remarks', 'Confirm the voice update arrived', 'Verified minutes']) expect(t).toContain(a);
   });
 
@@ -184,7 +184,7 @@ describe('the tutor class update form', () => {
   it('lets several activities be chosen, with all thirteen on offer, and asks for a description when Other is ticked', () => {
     expect(ACTIVITIES).toHaveLength(13);
     const markup = form({ ...good, activities: ['QUIZ', 'REVISION'] });
-    expect((markup.match(/type="checkbox"/g) ?? []).length).toBe(13 + 1); // thirteen activities and the voice update
+    expect((markup.match(/type="checkbox"/g) ?? []).length).toBe(13); // thirteen activities
     expect((markup.match(/checked=""/g) ?? []).length).toBeGreaterThanOrEqual(2);
     expect(text(markup)).not.toContain('Describe the other activity');
     expect(text(form({ ...good, activities: ['OTHER'] }))).toContain('Describe the other activity required');
@@ -193,10 +193,9 @@ describe('the tutor class update form', () => {
     expect(toggleActivity(['QUIZ', 'REVISION'], 'QUIZ')).toEqual(['REVISION']);
   });
 
-  it('treats the voice update as a checklist statement, not a recording', () => {
+  it('leaves the voice recording to the class workspace, so it is ticked in one place', () => {
     const t = text(form(good));
-    expect(t).toContain('I have sent my voice update to the Mentor.');
-    expect(t).toContain('Nothing is recorded or stored here.');
+    expect(t).not.toMatch(/voice/i);
     expect(form(good)).not.toContain('type="file"');
     expect(form(good)).not.toContain('audio');
   });
@@ -209,17 +208,17 @@ describe('the tutor class update form', () => {
   });
 
   it('turns the draft into the request the server expects', () => {
-    expect(payloadOfUpdate({ ...good, activities: ['QUIZ', 'OTHER'], otherActivity: 'Role play', evaluationRemarks: 'Fine', coveredRemarks: 'Ch 3', voiceSent: true })).toEqual({
+    expect(payloadOfUpdate({ ...good, activities: ['QUIZ', 'OTHER'], otherActivity: 'Role play', evaluationRemarks: 'Fine', coveredRemarks: 'Ch 3'})).toEqual({
       conducted: true, actualStart: '15:05', actualEnd: '16:10', subjectCovered: undefined, topicsCovered: 'Tenses', attendance: 'PRESENT', participation: 'GOOD', classNotes: 'None',
       portionsCompleted: 'Chapter 3', homework: 'Worksheet 4', chapters: [],
-      activities: ['QUIZ', 'OTHER'], otherActivity: 'Role play', evaluationRemarks: 'Fine', coveredRemarks: 'Ch 3', voiceSent: true,
+      activities: ['QUIZ', 'OTHER'], otherActivity: 'Role play', evaluationRemarks: 'Fine', coveredRemarks: 'Ch 3',
     });
-    expect(payloadOfUpdate({ ...empty, conducted: 'no', notConductedReason: 'Unwell' })).toEqual({ conducted: false, notConductedReason: 'Unwell', voiceSent: false });
+    expect(payloadOfUpdate({ ...empty, conducted: 'no', notConductedReason: 'Unwell' })).toEqual({ conducted: false, notConductedReason: 'Unwell' });
   });
 
   it('shows a correction of an earlier update with what was submitted', () => {
     const d = draftFromClass(submitted());
-    expect(d).toMatchObject({ conducted: 'yes', actualStart: '15:05', actualEnd: '16:10', topicsCovered: 'Tenses', attendance: 'PRESENT', activities: ['QUIZ', 'OTHER'], otherActivity: 'Role play', voiceSent: true });
+    expect(d).toMatchObject({ conducted: 'yes', actualStart: '15:05', actualEnd: '16:10', topicsCovered: 'Tenses', attendance: 'PRESENT', activities: ['QUIZ', 'OTHER'], otherActivity: 'Role play' });
   });
 
   it('shows a server refusal beside the form', () => {
@@ -249,9 +248,9 @@ describe('when a class is consumed for the tutor', () => {
   const verified = { status: 'VERIFIED', state: 'VERIFIED', stateLabel: 'Verified', consumption: 'CONSUMED', verified: { at: '2026-11-09T12:00:00.000Z', minutes: 60 } } as Partial<ClassItem>;
 
   it('is not consumed while the tutor has steps left, even after the Mentor verified', () => {
-    const t = card({ ...verified, tutorPay: 'WAITING_FOR_TUTOR', blockers: ['The tutor voice recording has not been uploaded.'] });
+    const t = card({ ...verified, tutorPay: 'WAITING_FOR_TUTOR', blockers: ['Sharing the voice recording in the group has not been confirmed.'] });
     expect(t).toContain('Finish your steps');
-    expect(t).toContain('Upload voice recording');
+    expect(t).toContain('Tick voice recording shared');
     expect(t).not.toContain('Consumed');
   });
 
@@ -286,7 +285,7 @@ describe('when a class is consumed for the tutor', () => {
     const api = readFileSync(join(__dirname, '../../../../../api/src/modules/mentoring/class-workspace.ts'), 'utf8');
     const steps = [...(api.match(/export function verificationBlockers[\s\S]*?return out;\s*}\s*/)?.[0] ?? '').matchAll(/out\.push\(['`](.+?)['`]\);/g)]
       .map((m) => m[1].replace('${MIN_ACTIVITIES}', '3').replace(/\$\{f\.\w+\}/, '1')).filter((m) => !m.startsWith('The class has not been recorded'));
-    expect(steps.map(shortStep)).toEqual(['Send class update', 'Upload voice recording', 'Confirm voice shared in group', 'Add activities (1 of 3)', 'Confirm activities shared (1 of 3)']);
+    expect(steps.map(shortStep)).toEqual(['Send class update', 'Tick voice recording shared', 'Add activities (1 of 3)', 'Confirm activities shared (1 of 3)']);
     expect(shortStep('Something new.')).toBe('Something new.');
   });
 });

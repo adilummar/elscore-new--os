@@ -89,10 +89,6 @@ export function ClassUpdateForm({ c, draft, busy = false, error = null, onChange
           <textarea id={id('resubmit')} rows={2} className={AREA} value={draft.resubmitReason} onChange={(e) => set('resubmitReason', e.target.value)} /></label>
       )}
 
-      {draft.conducted !== '' && (
-        <label className="mt-3 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={draft.voiceSent} onChange={(e) => set('voiceSent', e.target.checked)} /><span>I have sent my voice update to the Mentor. <span className="text-slate-600">The Mentor confirms when it arrives. Nothing is recorded or stored here.</span></span></label>
-      )}
-
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" isLoading={busy} disabled={busy || problems.length > 0} onClick={onSubmit}>Submit class update</Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>

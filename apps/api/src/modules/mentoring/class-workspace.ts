@@ -218,11 +218,13 @@ export function checkTemplate(raw: unknown): Checked<{ name: string; body: strin
 }
 
 export type Rendered = { ok: true; text: string; used: string[] } | { ok: false; missing: string[]; message: string };
-const FIELD_NAMES: Record<string, string> = { studentName: 'the student name', tutorName: 'the tutor name', classDate: 'the class date', classTime: 'the class time', subject: 'the subject', duration: 'the duration', topicsCovered: 'the topics covered', practiceWork: 'the practice work', meetLink: 'the Meet link', activityList: 'the activities', mentorName: 'the Mentor name' };
+const FIELD_NAMES: Record<string, string> = { studentName: 'the student name', tutorName: 'the tutor name', classDate: 'the class date', classTime: 'the class time', subject: 'the subject', duration: 'the duration', topicsCovered: 'the topics covered', practiceWork: 'the activities', meetLink: 'the Meet link', activityList: 'the activities', mentorName: 'the Mentor name' };
 /** Fills a template from the class. A field with no value is never made up: the message is refused and says what to complete. */
 export function renderTemplate(body: string, values: Record<string, string | null | undefined>): Rendered {
   const used = placeholdersIn(body);
   const missing = used.filter((p) => !(values[p] ?? '').toString().trim());
+  // Practice work is the list of activities, so both mean the same next step.
+  if (missing.length && missing.every((m) => m === 'practiceWork' || m === 'activityList')) return { ok: false, missing, message: 'Add an activity first.' };
   if (missing.length) return { ok: false, missing, message: `Complete ${missing.map((m) => FIELD_NAMES[m] ?? m).join(', ')} first.` };
   return { ok: true, used, text: body.replace(/\{\{\s*([A-Za-z]+)\s*\}\}/g, (_, p: string) => String(values[p]).trim()) };
 }
@@ -231,7 +233,7 @@ export function renderTemplate(body: string, values: Record<string, string | nul
 export interface VerifyFacts {
   conducted: boolean | null;
   tutorSubmitted: boolean;
-  voiceUploaded: boolean;
+  /** The tutor ticked that the voice recording was shared in the group. No file is needed. */
   voiceShared: boolean;
   activitiesCreated: number;
   activitiesShared: number;
@@ -248,16 +250,15 @@ export function verificationBlockers(f: VerifyFacts): string[] {
   if (f.conducted !== true) out.push('The class has not been recorded as conducted.');
   if (!f.tutorSubmitted) out.push('The tutor class update has not been submitted.');
   if (f.exceptionApproved) return out;
-  if (!f.voiceUploaded) out.push('The tutor voice recording has not been uploaded.');
-  else if (!f.voiceShared) out.push('Sharing the voice recording in the group has not been confirmed.');
+  if (!f.voiceShared) out.push('Sharing the voice recording in the group has not been confirmed.');
   if (f.activitiesCreated < MIN_ACTIVITIES) out.push(`At least ${MIN_ACTIVITIES} post-class activities are needed. ${f.activitiesCreated} created.`);
   else if (f.activitiesShared < MIN_ACTIVITIES) out.push(`Sharing at least ${MIN_ACTIVITIES} activities in the group has not been confirmed. ${f.activitiesShared} confirmed.`);
   return out;
 }
 
 /**
- * What the tutor still has to do for a class before their pay for it is recorded: the update, the recording uploaded and shared in
- * the group, and three activities created and shared, unless the Mentoring Head approved an exception (which lifts the recording and
+ * What the tutor still has to do for a class before their pay for it is recorded: the update, the recording shared in
+ * the group (a tick), and three activities created and shared, unless the Mentoring Head approved an exception (which lifts the recording and
  * the activities, never the update). It never stops the Mentor verifying: the Mentor decides consumption, the tutor's steps decide pay.
  */
 export function tutorStepsMissing(f: Omit<VerifyFacts, 'conducted'>): string[] {
@@ -315,7 +316,7 @@ export type ClassCardKey = (typeof CLASS_CARD_KEYS)[number];
 export interface CardClass {
   date: string; status: string; state: string; moved: boolean;
   update: { conducted: boolean | null } | null;
-  voice: { uploaded: boolean; shared: boolean };
+  voice: { shared: boolean };
   activityCounts: { created: number; shared: number };
   exception: { status: string | null };
 }
@@ -332,7 +333,7 @@ export function classCardsOf(k: CardClass, today: string): ClassCardKey[] {
   const closed = k.state === 'VERIFIED' || k.state === 'NOT_CONDUCTED' || k.state === 'CANCELLED';
   const waived = k.exception.status === 'APPROVED';
   if (k.update?.conducted) out.push('classes_conducted');
-  if (k.update?.conducted && !closed && !waived && !(k.voice.uploaded && k.voice.shared)) out.push('classes_voice_pending');
+  if (k.update?.conducted && !closed && !waived && !k.voice.shared) out.push('classes_voice_pending');
   if (k.update?.conducted && !closed && !waived && !(k.activityCounts.created >= MIN_ACTIVITIES && k.activityCounts.shared >= MIN_ACTIVITIES)) out.push('classes_awaiting_activities');
   if (k.state === 'CANCELLED') out.push('classes_cancelled');
   return out;
@@ -360,21 +361,21 @@ export const DOCUMENTATION_LABELS: Record<DocumentationStatus, string> = {
   NOT_REQUIRED: 'Not required', NOT_STARTED: 'Not started', IN_PROGRESS: 'In progress', RETURNED: 'Returned for correction', COMPLETE: 'Complete',
 };
 export interface DocumentationFacts {
-  status: string; conducted: boolean | null; tutorSubmitted: boolean; voiceUploaded: boolean; voiceShared: boolean;
+  status: string; conducted: boolean | null; tutorSubmitted: boolean; voiceShared: boolean;
   activitiesCreated: number; activitiesShared: number; exceptionApproved: boolean;
 }
 /**
- * Whether the paperwork is complete: the tutor update submitted, the voice recording uploaded and its sharing confirmed, and three
+ * Whether the paperwork is complete: the tutor update submitted, sharing the voice recording confirmed, and three
  * activities created and their sharing confirmed, unless the Mentoring Head approved an exception (which lifts only the voice and
  * activity items, never the tutor update). It does not depend on whether the class was conducted, except that a class that was not
  * conducted or was cancelled needs no documentation. It is not the same as verification, which stays the Mentor's action.
  */
 export function documentationStatus(f: DocumentationFacts): { status: DocumentationStatus; missing: string[] } {
   if (f.status === 'CANCELLED' || f.conducted === false || f.status === 'NOT_CONDUCTED') return { status: 'NOT_REQUIRED', missing: [] };
-  const missing = verificationBlockers({ conducted: true, tutorSubmitted: f.tutorSubmitted, voiceUploaded: f.voiceUploaded, voiceShared: f.voiceShared, activitiesCreated: f.activitiesCreated, activitiesShared: f.activitiesShared, exceptionApproved: f.exceptionApproved });
+  const missing = verificationBlockers({ conducted: true, tutorSubmitted: f.tutorSubmitted, voiceShared: f.voiceShared, activitiesCreated: f.activitiesCreated, activitiesShared: f.activitiesShared, exceptionApproved: f.exceptionApproved });
   if (f.status === 'RETURNED_FOR_CORRECTION') return { status: 'RETURNED', missing };
   if (f.tutorSubmitted && missing.length === 0) return { status: 'COMPLETE', missing };
-  const started = f.tutorSubmitted || f.voiceUploaded || f.activitiesCreated > 0;
+  const started = f.tutorSubmitted || f.voiceShared || f.activitiesCreated > 0;
   return { status: started ? 'IN_PROGRESS' : 'NOT_STARTED', missing };
 }
 

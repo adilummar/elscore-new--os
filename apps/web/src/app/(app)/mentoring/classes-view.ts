@@ -64,8 +64,8 @@ export function voiceCell(r: Row): Cell {
   if (closed(r) || r.update?.conducted === false) return { tone: 'none', text: 'Not needed' };
   const v = r.update?.voice;
   if (v?.receivedAt) return { tone: 'done', text: 'Received' };
-  if (v?.sentAt) return { tone: 'waiting', text: 'Sent, not confirmed' };
-  return { tone: 'waiting', text: 'Not sent' };
+  if (v?.sentAt) return { tone: 'done', text: 'Shared' };
+  return { tone: 'waiting', text: 'Not shared' };
 }
 
 export function checklistCell(r: Row): Cell {

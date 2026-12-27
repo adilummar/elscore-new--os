@@ -27,7 +27,7 @@ const todayIso = () => {
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const CARD_LABELS: Record<string, string> = {
   classes_today: "Today's scheduled classes", classes_upcoming: 'Upcoming classes', classes_awaiting_update: 'Waiting for the tutor update', classes_awaiting_verification: 'Waiting for the Mentor verification', classes_verified: 'Verified classes',
-  classes_not_conducted: 'Classes not conducted', classes_rescheduled: 'Classes rescheduled', classes_voice_pending: 'Waiting for the voice recording', classes_conducted: 'Classes conducted', classes_awaiting_activities: 'Waiting for post-class activities', classes_cancelled: 'Classes cancelled',
+  classes_not_conducted: 'Classes not conducted', classes_rescheduled: 'Classes rescheduled', classes_voice_pending: 'Voice recording not shared', classes_conducted: 'Classes conducted', classes_awaiting_activities: 'Waiting for post-class activities', classes_cancelled: 'Classes cancelled',
 };
 
 const TONE_STYLE = { done: 'text-emerald-800', waiting: 'text-slate-700', attention: 'font-medium text-amber-900', none: 'text-slate-500' } as const;

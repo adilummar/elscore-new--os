@@ -48,7 +48,8 @@ export interface WorkspaceData {
   mentorName: string | null;
   before: { targetAt: string; leadMinutes: number; meetLink: string | null; meetLinkSource?: 'SUBJECT' | 'CLASS' | null; warning: { level: 'amber' | 'red'; text: string } | null; done: boolean; message: MessagePreview };
   after: {
-    voice: VoiceInfo | null; earlierVoice: number; activities: ActivityInfo[]; minimumActivities: number; messages: MessagePreview[]; canEdit: boolean;
+    /** When the tutor ticked that the recording was shared. `voice` is a file from before it was a tick. */
+    voiceSharedAt?: string | null; voice: VoiceInfo | null; earlierVoice: number; activities: ActivityInfo[]; minimumActivities: number; messages: MessagePreview[]; canEdit: boolean;
     activityCounts?: { created: number; shared: number }; activityOptions?: ActivityOptions; versions?: VersionInfo[];
   };
   review: {
@@ -79,21 +80,10 @@ export function listQuery(f: ListFilters, page = 1): string {
 export const workspaceBase = (role: WorkspaceRole) => (role === 'TUTOR' ? '/tutor-portal/class-workspace' : '/mentoring/class-workspace');
 /** Where a recording plays: a signed-in route in this app that passes the user's own session on to the API. */
 export const audioUrl = (role: WorkspaceRole, attachmentId: string) => `/web-api/class-audio/${role === 'TUTOR' ? 'tutor' : 'mentoring'}/${encodeURIComponent(attachmentId)}`;
-export const voiceUploadUrl = (key: string) => `/web-api/class-voice/${encodeURIComponent(key)}`;
 
 export const SHARE_STATE = (s: ShareInfo | null): string => (!s ? 'Not prepared' : s.confirmedAt ? 'Shared, confirmed' : s.copiedAt ? 'Copied, not yet confirmed as shared' : 'Prepared, not copied');
 
 export const fileSizeText = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
-export const AUDIO_ACCEPT = 'audio/mpeg,audio/mp4,audio/x-m4a,audio/ogg,audio/webm,audio/wav,audio/aac,audio/amr,.mp3,.m4a,.ogg,.webm,.wav,.aac,.amr';
-export const MAX_AUDIO_MB = 15;
-
-/** Problems a file has before it is sent. The server checks the real content again, so this only saves a round trip. */
-export function audioProblem(file: { name: string; size: number } | null): string | null {
-  if (!file) return 'Choose a recording first.';
-  if (file.size === 0) return 'That file is empty.';
-  if (file.size > MAX_AUDIO_MB * 1024 * 1024) return `The recording is larger than ${MAX_AUDIO_MB} MB.`;
-  return null;
-}
 
 export interface ActivityDraft {
   title: string; type: string; typeDescription: string; topic: string; instructions: string; dueDate: string;

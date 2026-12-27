@@ -100,7 +100,7 @@ export function ClassesTab({ activationId }: { activationId: string }) {
                           {tutorStepsPending(r) && <span className="font-medium text-amber-900" data-testid="tutor-steps-pending"> · Tutor steps pending</span>}
                           {r.moved ? ' · Moved from its original time' : ''}
                           {r.tutorSubmitted ? ' · Tutor update sent' : ''}
-                          {r.voiceUploaded ? ' · Voice recording uploaded' : ''}
+                          {r.voiceShared ? ' · Voice recording shared' : ''}
                           {r.returned ? ` · Returned: ${r.returned.reason}` : ''}
                           {r.cancelled ? ` · Cancelled: ${r.cancelled.reason}` : ''}
                         </span>
@@ -279,7 +279,7 @@ function Summary({ d }: { d: Detail }) {
           : <p className="text-slate-500">Nothing submitted yet.</p>}
         {d.voice.uploaded && d.voice.attachmentId
           ? <div className="mt-2"><p className="text-xs text-slate-500">Voice recording{d.voice.fileName ? `: ${d.voice.fileName}` : ''}{d.voice.shared ? ' · shared in the group' : ''}</p><audio controls preload="none" className="mt-1 w-full" src={audioUrl('MENTOR', d.voice.attachmentId)} /></div>
-          : <p className="mt-2 text-xs text-slate-500">No voice recording uploaded.</p>}
+          : <p className="mt-2 text-xs text-slate-500">{d.voice.shared ? 'Voice recording shared in the group.' : 'Voice recording not shared yet.'}</p>}
       </section>
       <section aria-label="Mentor verification"><h3 className="mb-1 font-semibold">Mentor verification</h3>
         <dl className="grid grid-cols-2 gap-2">

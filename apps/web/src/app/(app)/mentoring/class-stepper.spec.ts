@@ -263,7 +263,7 @@ describe('Verification', () => {
     const lines = evidenceLines(w());
     expect(lines.map((l) => l.label)).toEqual(['Before-class checklist', 'Reminder shared in the group', 'After-class checklist', 'Activities given', 'Tutor update', 'Voice recording', 'Scheduled time', 'Actual time']);
     expect(lines.find((l) => l.label === 'Before-class checklist')).toMatchObject({ ok: false, value: 'Not submitted by the Mentor' });
-    expect(lines.find((l) => l.label === 'Voice recording')).toMatchObject({ ok: false, value: 'Not uploaded' });
+    expect(lines.find((l) => l.label === 'Voice recording')).toMatchObject({ ok: false, value: 'Not shared yet' });
   });
   it('offers Return for Correction and Mark Incomplete only to the Mentor while the class waits, each needing a reason', () => {
     const waiting = w({ class: { status: 'AWAITING_MENTOR_VERIFICATION', update: upd } });

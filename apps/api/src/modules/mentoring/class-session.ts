@@ -251,7 +251,7 @@ export interface ChecklistInput {
   coveredRemarks: string | null;
   status: ClassStatus;
   /** What the class workspace has recorded. When present it replaces the older voice and activity flags. */
-  workspace?: { voiceUploaded: boolean; voiceShared: boolean; activitiesCreated: number; activitiesShared: number; exceptionStatus: string | null };
+  workspace?: { voiceShared: boolean; activitiesCreated: number; activitiesShared: number; exceptionStatus: string | null };
 }
 export interface ChecklistItem { key: string; label: string; done: boolean; detail: string }
 
@@ -262,7 +262,7 @@ export function checklistOf(s: ChecklistInput, reminder: { status: ReminderState
     { key: 'REMINDER', label: 'Tutor class reminder', done: reminderDone, detail: reminder.status === 'ACKNOWLEDGED' ? 'Sent and acknowledged by the tutor' : reminderDone ? 'Sent, not yet acknowledged' : reminder.status === 'PREPARED' ? 'Prepared, not sent' : 'Not prepared' },
     { key: 'UPDATE', label: 'Class update from the tutor', done: s.tutorSubmittedAt !== null, detail: s.tutorSubmittedAt ? 'Submitted' : 'Not submitted' },
     s.workspace
-      ? { key: 'VOICE', label: 'Tutor voice update', done: s.workspace.voiceUploaded && s.workspace.voiceShared, detail: !s.workspace.voiceUploaded ? 'Not uploaded' : s.workspace.voiceShared ? 'Uploaded and shared in the group' : 'Uploaded, sharing in the group not confirmed' }
+      ? { key: 'VOICE', label: 'Tutor voice update', done: s.workspace.voiceShared, detail: s.workspace.voiceShared ? 'Shared in the group' : 'Not shared yet' }
       : { key: 'VOICE', label: 'Tutor voice update', done: s.voiceReceivedAt !== null, detail: s.voiceReceivedAt ? 'Received, confirmed by the Mentor' : s.voiceSentAt ? 'The tutor says it was sent. The Mentor has not confirmed it.' : 'Not received' },
     s.workspace
       ? { key: 'ACTIVITIES', label: 'Post-class activities', done: s.workspace.activitiesCreated >= 3 && s.workspace.activitiesShared >= 3, detail: s.workspace.activitiesCreated < 3 ? `${s.workspace.activitiesCreated} of 3 created` : s.workspace.activitiesShared < 3 ? `${s.workspace.activitiesCreated} created, ${s.workspace.activitiesShared} confirmed shared` : `${s.workspace.activitiesCreated} created and shared` }
@@ -276,7 +276,7 @@ export function checklistOf(s: ChecklistInput, reminder: { status: ReminderState
 /** What the Mentor should notice before verifying. None of these blocks verification except a missing update. */
 export function verificationWarnings(s: ChecklistInput, hasRate: boolean): string[] {
   const out: string[] = [];
-  if (!s.voiceReceivedAt) out.push('The tutor voice update has not been confirmed as received.');
+  if (!s.voiceSentAt && !s.voiceReceivedAt && !s.workspace?.voiceShared) out.push('The tutor has not confirmed sharing the voice recording.');
   if (s.activities.length === 0) out.push('No post-class activities are recorded.');
   if (!s.evaluationRemarks) out.push('The class evaluation remarks are empty.');
   if (!s.coveredRemarks) out.push('The topics covered remarks are empty.');

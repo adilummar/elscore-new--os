@@ -109,7 +109,8 @@ describe('message templates', () => {
   it('refuses to make up a missing value and says what to complete', () => {
     const t = DEFAULT_TEMPLATES.find((x) => x.key === 'CLASS_UPDATE')!;
     const r = renderTemplate(t.body, { studentName: 'Asha', tutorName: 'Meera', classDate: 'Monday', subject: 'English', duration: '1 h', topicsCovered: '', practiceWork: null });
-    expect(r).toEqual({ ok: false, missing: ['topicsCovered', 'practiceWork'], message: 'Complete the topics covered, the practice work first.' });
+    expect(r).toEqual({ ok: false, missing: ['topicsCovered', 'practiceWork'], message: 'Complete the topics covered, the activities first.' });
+    expect(renderTemplate('{{studentName}} {{practiceWork}} {{activityList}}', { studentName: 'Asha' })).toMatchObject({ ok: false, message: 'Add an activity first.' });
   });
 
   it('lets a template be edited with known fields only, and at least one', () => {
@@ -122,7 +123,7 @@ describe('message templates', () => {
 });
 
 describe('verifying a class', () => {
-  const ready: VerifyFacts = { conducted: true, tutorSubmitted: true, voiceUploaded: true, voiceShared: true, activitiesCreated: 3, activitiesShared: 3, exceptionApproved: false };
+  const ready: VerifyFacts = { conducted: true, tutorSubmitted: true, voiceShared: true, activitiesCreated: 3, activitiesShared: 3, exceptionApproved: false };
   const blockers = (over: Partial<VerifyFacts>) => verificationBlockers({ ...ready, ...over });
 
   it('is allowed only when the class was conducted, the update is in, the voice is uploaded and shared, and three activities are created and shared', () => {
@@ -134,15 +135,15 @@ describe('verifying a class', () => {
     expect(blockers({ conducted: null })).toEqual(['The class has not been recorded as conducted.']);
     expect(blockers({ conducted: false })).toEqual(['The class has not been recorded as conducted.']);
     expect(blockers({ tutorSubmitted: false })).toEqual(['The tutor class update has not been submitted.']);
-    expect(blockers({ voiceUploaded: false, voiceShared: false })).toEqual(['The tutor voice recording has not been uploaded.']);
+    expect(blockers({ voiceShared: false })).toEqual(['Sharing the voice recording in the group has not been confirmed.']);
     expect(blockers({ voiceShared: false })).toEqual(['Sharing the voice recording in the group has not been confirmed.']);
     expect(blockers({ activitiesCreated: 2, activitiesShared: 2 })).toEqual(['At least 3 post-class activities are needed. 2 created.']);
     expect(blockers({ activitiesShared: 2 })).toEqual(['Sharing at least 3 activities in the group has not been confirmed. 2 confirmed.']);
-    expect(blockers({ conducted: null, tutorSubmitted: false, voiceUploaded: false, voiceShared: false, activitiesCreated: 0, activitiesShared: 0 })).toHaveLength(4);
+    expect(blockers({ conducted: null, tutorSubmitted: false, voiceShared: false, activitiesCreated: 0, activitiesShared: 0 })).toHaveLength(4);
   });
 
   it('lets an approved exception lift the voice and activity conditions, and nothing else', () => {
-    expect(blockers({ exceptionApproved: true, voiceUploaded: false, voiceShared: false, activitiesCreated: 0, activitiesShared: 0 })).toEqual([]);
+    expect(blockers({ exceptionApproved: true, voiceShared: false, activitiesCreated: 0, activitiesShared: 0 })).toEqual([]);
     expect(blockers({ exceptionApproved: true, tutorSubmitted: false })).toEqual(['The tutor class update has not been submitted.']);
     expect(blockers({ exceptionApproved: true, conducted: null })).toEqual(['The class has not been recorded as conducted.']);
   });
@@ -224,7 +225,7 @@ describe('video is not accepted as a voice recording', () => {
 });
 
 describe('the daily class cards, from one definition', () => {
-  const base: CardClass = { date: '2026-11-09', status: 'SCHEDULED', state: 'SCHEDULED', moved: false, update: null, voice: { uploaded: false, shared: false }, activityCounts: { created: 0, shared: 0 }, exception: { status: null } };
+  const base: CardClass = { date: '2026-11-09', status: 'SCHEDULED', state: 'SCHEDULED', moved: false, update: null, voice: { shared: false }, activityCounts: { created: 0, shared: 0 }, exception: { status: null } };
   const cards = (over: Partial<CardClass>, today = '2026-11-09') => classCardsOf({ ...base, ...over }, today);
 
   it('puts a plain scheduled class in today or upcoming, and nothing else', () => {
@@ -236,8 +237,8 @@ describe('the daily class cards, from one definition', () => {
   it('puts a reported class in conducted, the voice and activity cards until they are done, and keeps a closed class out of them', () => {
     const reported = { update: { conducted: true }, status: 'AWAITING_MENTOR_VERIFICATION', state: 'AWAITING_MENTOR_VERIFICATION' };
     expect(cards(reported)).toEqual(expect.arrayContaining(['classes_awaiting_verification', 'classes_conducted', 'classes_voice_pending', 'classes_awaiting_activities']));
-    expect(cards({ ...reported, voice: { uploaded: true, shared: false } })).toContain('classes_voice_pending');
-    expect(cards({ ...reported, voice: { uploaded: true, shared: true } })).not.toContain('classes_voice_pending');
+    expect(cards({ ...reported, voice: { shared: false } })).toContain('classes_voice_pending');
+    expect(cards({ ...reported, voice: { shared: true } })).not.toContain('classes_voice_pending');
     expect(cards({ ...reported, activityCounts: { created: 3, shared: 2 } })).toContain('classes_awaiting_activities');
     expect(cards({ ...reported, activityCounts: { created: 3, shared: 3 } })).not.toContain('classes_awaiting_activities');
     expect(cards({ ...reported, exception: { status: 'APPROVED' } })).not.toEqual(expect.arrayContaining(['classes_voice_pending']));
@@ -262,7 +263,7 @@ describe('the daily class cards, from one definition', () => {
 
 // ─── Stage 1 rules ───────────────────────────────────────────────────────────────────────────────────────────────
 describe('classConduct and documentationStatus (two independent statuses)', () => {
-  const docs = (over: object = {}) => ({ status: 'AWAITING_MENTOR_VERIFICATION', conducted: true as boolean | null, tutorSubmitted: true, voiceUploaded: true, voiceShared: true, activitiesCreated: 3, activitiesShared: 3, exceptionApproved: false, ...over });
+  const docs = (over: object = {}) => ({ status: 'AWAITING_MENTOR_VERIFICATION', conducted: true as boolean | null, tutorSubmitted: true, voiceShared: true, activitiesCreated: 3, activitiesShared: 3, exceptionApproved: false, ...over });
 
   it('reads the class status only from what was recorded about the class', () => {
     expect(classConduct({ status: 'SCHEDULED', conducted: null, state: 'SCHEDULED' })).toBe('SCHEDULED');
@@ -279,7 +280,7 @@ describe('classConduct and documentationStatus (two independent statuses)', () =
   it('is complete only with the update, the voice and its sharing, and three shared activities, whatever the class status', () => {
     expect(documentationStatus(docs())).toEqual({ status: 'COMPLETE', missing: [] });
     expect(documentationStatus(docs({ conducted: null }))).toEqual({ status: 'COMPLETE', missing: [] }); // paperwork does not depend on conduct
-    for (const [over, status] of [[{ voiceUploaded: false, voiceShared: false }, 'IN_PROGRESS'], [{ voiceShared: false }, 'IN_PROGRESS'], [{ activitiesCreated: 2 }, 'IN_PROGRESS'], [{ activitiesShared: 2 }, 'IN_PROGRESS'], [{ tutorSubmitted: false }, 'IN_PROGRESS']] as const) {
+    for (const [over, status] of [[{ voiceShared: false }, 'IN_PROGRESS'], [{ voiceShared: false }, 'IN_PROGRESS'], [{ activitiesCreated: 2 }, 'IN_PROGRESS'], [{ activitiesShared: 2 }, 'IN_PROGRESS'], [{ tutorSubmitted: false }, 'IN_PROGRESS']] as const) {
       const r = documentationStatus(docs(over));
       expect(r.status).toBe(status);
       expect(r.missing.length).toBeGreaterThan(0);
@@ -287,16 +288,16 @@ describe('classConduct and documentationStatus (two independent statuses)', () =
   });
 
   it('is not started until something is done, in progress after the first thing, returned when sent back, and not required for a class that did not happen', () => {
-    expect(documentationStatus(docs({ tutorSubmitted: false, voiceUploaded: false, voiceShared: false, activitiesCreated: 0, activitiesShared: 0 })).status).toBe('NOT_STARTED');
-    expect(documentationStatus(docs({ tutorSubmitted: false, voiceUploaded: false, voiceShared: false, activitiesCreated: 1, activitiesShared: 0 })).status).toBe('IN_PROGRESS');
+    expect(documentationStatus(docs({ tutorSubmitted: false, voiceShared: false, activitiesCreated: 0, activitiesShared: 0 })).status).toBe('NOT_STARTED');
+    expect(documentationStatus(docs({ tutorSubmitted: false, voiceShared: false, activitiesCreated: 1, activitiesShared: 0 })).status).toBe('IN_PROGRESS');
     expect(documentationStatus(docs({ status: 'RETURNED_FOR_CORRECTION' })).status).toBe('RETURNED');
-    expect(documentationStatus(docs({ status: 'RETURNED_FOR_CORRECTION', voiceUploaded: false })).missing).toEqual(['The tutor voice recording has not been uploaded.']);
+    expect(documentationStatus(docs({ status: 'RETURNED_FOR_CORRECTION', voiceShared: false })).missing).toEqual(['Sharing the voice recording in the group has not been confirmed.']);
     for (const over of [{ status: 'CANCELLED' }, { conducted: false }, { status: 'NOT_CONDUCTED' }]) expect(documentationStatus(docs(over))).toEqual({ status: 'NOT_REQUIRED', missing: [] });
   });
 
   it('lets an approved exception lift the voice and activity items but never the tutor update', () => {
-    expect(documentationStatus(docs({ voiceUploaded: false, voiceShared: false, activitiesCreated: 0, activitiesShared: 0, exceptionApproved: true }))).toEqual({ status: 'COMPLETE', missing: [] });
-    expect(documentationStatus(docs({ tutorSubmitted: false, voiceUploaded: false, voiceShared: false, activitiesCreated: 0, activitiesShared: 0, exceptionApproved: true }))).toEqual({ status: 'NOT_STARTED', missing: ['The tutor class update has not been submitted.'] });
+    expect(documentationStatus(docs({ voiceShared: false, activitiesCreated: 0, activitiesShared: 0, exceptionApproved: true }))).toEqual({ status: 'COMPLETE', missing: [] });
+    expect(documentationStatus(docs({ tutorSubmitted: false, voiceShared: false, activitiesCreated: 0, activitiesShared: 0, exceptionApproved: true }))).toEqual({ status: 'NOT_STARTED', missing: ['The tutor class update has not been submitted.'] });
   });
 
   it('has a label for every value', () => {

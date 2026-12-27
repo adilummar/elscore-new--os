@@ -229,7 +229,7 @@ export class TutorClassWorkspaceController {
 
   @Post(':key/voice/shared')
   @RequirePermissions('tutor.portal.read')
-  voiceShared(@Param('key') key: string, @CurrentUser() user: RequestUser) {
-    return this.workspace.confirmVoiceShared(user.id, key);
+  voiceShared(@Param('key') key: string, @Body() body: Body_, @CurrentUser() user: RequestUser) {
+    return this.workspace.confirmVoiceShared(user.id, key, body?.shared ?? true);
   }
 }

@@ -103,7 +103,7 @@ function world() {
   /** Voice uploaded and shared, three activities created and shared. */
   const prepare = async (key = KEY, user = 'u-meera') => {
     await ws.uploadVoice(user, key, audio(), AFTER);
-    await ws.confirmVoiceShared(user, key, AFTER);
+    await ws.confirmVoiceShared(user, key, true, AFTER);
     for (const i of [1, 2, 3]) await ws.shareActivity(user, (await ws.addActivity(user, key, activity(i), AFTER)).activityId, AFTER);
   };
   return { db, ws, classes, access, scope, session, events, submit, prepare, storage };
@@ -356,22 +356,47 @@ describe('after class: the voice recording', () => {
     expect(w.db.rows('mentoringClassAttachment')).toHaveLength(0);
   });
 
-  it('keeps uploaded, shared in the group and verified by the Mentor as three separate facts', async () => {
+  it('is a tick that needs no file, can be taken back until the pay is recorded, and belongs to the tutor of the class', async () => {
     const w = world();
-    await expect(w.ws.confirmVoiceShared('u-meera', KEY, AFTER)).rejects.toThrow('Upload the voice recording first');
-    await w.ws.uploadVoice('u-meera', KEY, audio(), AFTER);
-    let v = (await w.ws.tutorWorkspace('u-meera', KEY, AFTER)).after.voice!;
-    expect(v).toMatchObject({ sharedAt: null, mentorVerifiedAt: null, uploadedBy: 'Meera Thomas' });
-    await w.ws.confirmVoiceShared('u-meera', KEY, at(MON, '17:10'));
-    v = (await w.ws.tutorWorkspace('u-meera', KEY, AFTER)).after.voice!;
-    expect(v).toMatchObject({ sharedAt: at(MON, '17:10').toISOString(), sharedBy: 'Meera Thomas', mentorVerifiedAt: null });
-    await expect(w.ws.confirmVoiceShared('u-rahul', KEY, AFTER)).rejects.toBeInstanceOf(ForbiddenException);
+    const sharedAt = async () => (await w.ws.tutorWorkspace('u-meera', KEY, AFTER)).after.voiceSharedAt;
+    expect(await sharedAt()).toBeNull();
+    await expect(w.ws.confirmVoiceShared('u-meera', KEY, true, at(MON, '17:10'))).resolves.toMatchObject({ shared: true, already: false });
+    expect(await sharedAt()).toBe(at(MON, '17:10').toISOString());
+    expect(w.db.rows('mentoringClassAttachment')).toHaveLength(0);
+    await expect(w.ws.confirmVoiceShared('u-meera', KEY, true, at(MON, '17:20'))).resolves.toMatchObject({ already: true, sharedAt: at(MON, '17:10').toISOString() });
+    await w.ws.confirmVoiceShared('u-meera', KEY, false, at(MON, '17:30'));
+    expect(await sharedAt()).toBeNull();
+    await expect(w.ws.confirmVoiceShared('u-meera', KEY, 'yes', AFTER)).rejects.toThrow('Say whether');
+    await expect(w.ws.confirmVoiceShared('u-meera', KEY, true, at('2026-11-08', '10:00'))).rejects.toThrow('has not happened yet');
+    await expect(w.ws.confirmVoiceShared('u-rahul', KEY, true, AFTER)).rejects.toBeInstanceOf(ForbiddenException);
   });
 
-  it('a newer recording replaces the old one, which stays on record, and sharing has to be confirmed again', async () => {
+  it('takes back the sharing of a recording that was uploaded before it was a tick', async () => {
+    const w = world();
+    const { attachmentId } = await w.ws.uploadVoice('u-meera', KEY, audio(), AFTER);
+    w.db.rows('mentoringClassAttachment').find((a) => a.id === attachmentId)!.sharedAt = AFTER;
+    expect((await w.ws.tutorWorkspace('u-meera', KEY, AFTER)).after.voiceSharedAt).toBe(AFTER.toISOString());
+    await w.ws.confirmVoiceShared('u-meera', KEY, false, AFTER);
+    expect((await w.ws.tutorWorkspace('u-meera', KEY, AFTER)).after.voiceSharedAt).toBeNull();
+  });
+
+  it('records the pay when the tick is the last step, and is closed after that', async () => {
+    const w = world();
+    await w.submit();
+    await w.prepare();
+    await w.ws.confirmVoiceShared('u-meera', KEY, false, AFTER);
+    finishStages(w.db, w.session().id);
+    await expect(w.classes.verify(w.session().id, {}, 'mentor-1', at(MON, '18:00'))).resolves.toMatchObject({ tutorPay: { recorded: false } });
+    expect(w.db.rows('tutorClassRecord')).toHaveLength(0);
+    await w.ws.confirmVoiceShared('u-meera', KEY, true, at(MON, '18:10'));
+    expect(w.db.rows('tutorClassRecord')).toHaveLength(1);
+    await expect(w.ws.confirmVoiceShared('u-meera', KEY, false, at(MON, '18:20'))).rejects.toThrow('is verified');
+  });
+
+  it('a newer recording replaces the old one, which stays on record', async () => {
     const w = world();
     await w.ws.uploadVoice('u-meera', KEY, audio(), AFTER);
-    await w.ws.confirmVoiceShared('u-meera', KEY, AFTER);
+    await w.ws.confirmVoiceShared('u-meera', KEY, true, AFTER);
     await w.ws.uploadVoice('u-meera', KEY, audio({ originalname: 'second.mp3' }), at(MON, '17:30'));
     const rows = w.db.rows('mentoringClassAttachment');
     expect(rows).toHaveLength(2);
@@ -421,10 +446,9 @@ describe('strict verification', () => {
     const w = world();
     await w.submit();
     const missing = async () => (await w.ws.mentorWorkspace(await w.scope('mentor-1'), KEY, AFTER)).review.blockers.join(' ');
-    expect(await missing()).toBe('The tutor voice recording has not been uploaded. At least 3 post-class activities are needed. 0 created.');
-    await w.ws.uploadVoice('u-meera', KEY, audio(), AFTER);
+    expect(await missing()).toBe('Sharing the voice recording in the group has not been confirmed. At least 3 post-class activities are needed. 0 created.');
     expect(await missing()).toContain('Sharing the voice recording in the group has not been confirmed.');
-    await w.ws.confirmVoiceShared('u-meera', KEY, AFTER);
+    await w.ws.confirmVoiceShared('u-meera', KEY, true, AFTER);
     for (const i of [1, 2]) await w.ws.addActivity('u-meera', KEY, activity(i), AFTER);
     expect(await missing()).toBe('At least 3 post-class activities are needed. 2 created.');
     await w.ws.addActivity('u-meera', KEY, activity(3), AFTER);
@@ -1174,10 +1198,10 @@ describe('H2: the daily class list opens exactly what a card counted', () => {
 describe('legacy classes (no voice upload, no activities) with strict verification', () => {
   it('lets the Mentor verify it, says exactly what the tutor still has to do, and records the pay only once they have', async () => {
     const w = world();
-    // A class reported under the old flow: the update is in, the old voice tick is set, and nothing exists in the new tables.
+    // A class reported under the old flow: the update is in, the voice tick is set, and nothing exists in the new tables.
     await w.submit();
     Object.assign(w.session(), { voiceSentAt: at(MON, '17:00'), voiceReceivedAt: at(MON, '17:30'), activities: ['WORKSHEET', 'QUIZ', 'READING'] });
-    const missing = ['The tutor voice recording has not been uploaded.', 'At least 3 post-class activities are needed. 0 created.'];
+    const missing = ['At least 3 post-class activities are needed. 0 created.'];
     finishStages(w.db, w.session().id);
     expect((await w.ws.mentorWorkspace(await w.scope('mentor-1'), KEY, at(MON, '18:00'))).review).toMatchObject({ canVerify: true, blockers: missing });
     await expect(w.classes.verify(w.session().id, {}, 'mentor-1', at(MON, '18:00'))).resolves.toMatchObject({ status: 'VERIFIED', tutorPay: { recorded: false, missing } });
@@ -1611,11 +1635,11 @@ describe('Stage 1: the class status and the documentation status are independent
     const w = world();
     await w.submit();
     expect(both(await view(w))).toEqual(['CONDUCTED', 'IN_PROGRESS']);
-    expect((await view(w)).documentation.missing).toEqual(['The tutor voice recording has not been uploaded.', 'At least 3 post-class activities are needed. 0 created.']);
+    expect((await view(w)).documentation.missing).toEqual(['Sharing the voice recording in the group has not been confirmed.', 'At least 3 post-class activities are needed. 0 created.']);
     // Paperwork done with no tutor report: documentation is still not complete, and the class is not conducted.
     const other = world();
     await other.ws.uploadVoice('u-meera', KEY, audio(), at(MON, '17:00'));
-    await other.ws.confirmVoiceShared('u-meera', KEY, at(MON, '17:00'));
+    await other.ws.confirmVoiceShared('u-meera', KEY, true, at(MON, '17:00'));
     await other.prepare();
     const c = await view(other, at(MON, '17:00'));
     expect(c.classStatus).toBe('PENDING_REPORT');
@@ -1789,7 +1813,7 @@ describe('Stage 1: activity topic, grade, level and option groups', () => {
     const w = world();
     await w.submit();
     await w.ws.uploadVoice('u-meera', KEY, audio(), AFTER);
-    await w.ws.confirmVoiceShared('u-meera', KEY, AFTER);
+    await w.ws.confirmVoiceShared('u-meera', KEY, true, AFTER);
     const ids: string[] = [];
     for (const label of ['A', 'B', 'C']) ids.push((await add(w, 1, { optionGroupKey: 'Practice', optionLabel: `Option ${label}` })).activityId);
     for (const id of ids) await w.ws.shareActivity('u-meera', id, AFTER);

@@ -127,7 +127,6 @@ export interface UpdateDraft {
   otherActivity: string;
   evaluationRemarks: string;
   coveredRemarks: string;
-  voiceSent: boolean;
   portionsCompleted: string;
   homework: string;
   /** One chapter to a line. */
@@ -155,7 +154,6 @@ export function draftFromClass(c: Pick<ClassItem, 'update'>): UpdateDraft {
     otherActivity: u?.otherActivity ?? '',
     evaluationRemarks: u?.evaluationRemarks ?? '',
     coveredRemarks: u?.coveredRemarks ?? '',
-    voiceSent: u?.voice.sentAt != null,
     portionsCompleted: u?.portionsCompleted ?? '',
     homework: u?.homework ?? '',
     chapters: (u?.chapters ?? []).join('\n'),
@@ -185,13 +183,13 @@ export function updateProblems(d: UpdateDraft): string[] {
 
 export function payloadOfUpdate(d: UpdateDraft): Record<string, unknown> {
   const again = { ...(d.resubmitting ? { resubmitReason: d.resubmitReason } : {}), ...(d.expectedVersion !== null ? { expectedVersion: d.expectedVersion } : {}) };
-  if (d.conducted === 'no') return { conducted: false, notConductedReason: d.notConductedReason, voiceSent: d.voiceSent, ...again };
+  if (d.conducted === 'no') return { conducted: false, notConductedReason: d.notConductedReason, ...again };
   return {
     ...again,
     portionsCompleted: d.portionsCompleted, homework: d.homework, chapters: d.chapters.split('\n').map((c) => c.trim()).filter(Boolean),
     conducted: true, actualStart: d.actualStart, actualEnd: d.actualEnd, subjectCovered: d.subjectCovered || undefined, topicsCovered: d.topicsCovered, attendance: d.attendance,
     participation: d.participation || undefined, classNotes: d.classNotes, activities: d.activities, otherActivity: d.activities.includes('OTHER') ? d.otherActivity : undefined,
-    evaluationRemarks: d.evaluationRemarks || undefined, coveredRemarks: d.coveredRemarks || undefined, voiceSent: d.voiceSent,
+    evaluationRemarks: d.evaluationRemarks || undefined, coveredRemarks: d.coveredRemarks || undefined,
   };
 }
 

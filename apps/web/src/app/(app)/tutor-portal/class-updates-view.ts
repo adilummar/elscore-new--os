@@ -23,8 +23,7 @@ export const canUpdate = (c: ClassItem) =>
 
 const SHORT: Array<[RegExp, (n: string) => string]> = [
   [/^The tutor class update has not been submitted/, () => 'Send class update'],
-  [/^The tutor voice recording has not been uploaded/, () => 'Upload voice recording'],
-  [/^Sharing the voice recording in the group/, () => 'Confirm voice shared in group'],
+  [/^Sharing the voice recording in the group/, () => 'Tick voice recording shared'],
   [/^At least (\d+) post-class activities are needed\. (\d+) created/, (n) => `Add activities (${n})`],
   [/^Sharing at least (\d+) activities in the group has not been confirmed\. (\d+) confirmed/, (n) => `Confirm activities shared (${n})`],
 ];

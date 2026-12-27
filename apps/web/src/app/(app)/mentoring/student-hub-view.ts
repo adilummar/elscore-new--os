@@ -70,7 +70,7 @@ export interface ClassRecord {
   tutorPay?: TutorPay;
   verifiedMinutes: number | null;
   tutorSubmitted: boolean;
-  voiceUploaded: boolean;
+  voiceShared: boolean;
   returned: { reason: string; kind: string } | null;
   cancelled: { at: string; reason: string } | null;
 }

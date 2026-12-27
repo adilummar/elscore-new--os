@@ -44,8 +44,8 @@ describe('Classes: the tutor update, voice and checklist cells', () => {
     expect(updateCell(row({ update: { submittedAt: '2026-11-12T10:00:00Z', version: 2 } })).text).toBe('Submitted again');
     expect(updateCell(row({ state: 'RETURNED_FOR_CORRECTION', update: { submittedAt: 'x' } })).tone).toBe('attention');
   });
-  it('shows the voice as received only when the API says so', () => {
-    expect(voiceCell(row({ update: { voice: { sentAt: '2026-11-12', receivedAt: null } } })).text).toBe('Sent, not confirmed');
+  it('shows the voice as shared once the tutor ticks it, and as received when the Mentor confirms it', () => {
+    expect(voiceCell(row({ update: { voice: { sentAt: '2026-11-12', receivedAt: null } } })).text).toBe('Shared');
     expect(voiceCell(row({ update: { voice: { sentAt: '2026-11-12', receivedAt: '2026-11-12' } } })).tone).toBe('done');
     expect(voiceCell(row({ update: { conducted: false, voice: {} } })).tone).toBe('none');
   });

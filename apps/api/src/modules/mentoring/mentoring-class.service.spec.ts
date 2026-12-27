@@ -237,18 +237,15 @@ describe('the tutor class update', () => {
 });
 
 describe('the Mentor review', () => {
-  it('the voice item is done only for a recording that was uploaded and shared, not for a tutor saying it was sent or the Mentor confirming it arrived', async () => {
+  it('the voice item is done when the tutor says it was shared, and not because the Mentor confirmed it arrived', async () => {
     const w = world();
-    await w.submit(MON, { ...good, voiceSent: true });
+    await w.submit(MON, { ...good });
     const voice = async (now: string) => (await w.service.detail(w.session().id, MENTOR, at(MON, now))).checklist.find((i) => i.key === 'VOICE')!;
-    expect(await voice('17:30')).toMatchObject({ done: false, detail: 'Not uploaded' });
     await w.service.mentorNotes(w.session().id, { voiceReceived: true, voiceRemarks: 'Clear and complete' }, 'mentor-1', at(MON, '17:40'));
-    expect(await voice('17:45')).toMatchObject({ done: false, detail: 'Not uploaded' });
-    w.db.seed('mentoringClassAttachment', { sessionId: w.session().id, kind: 'VOICE', fileKey: 'k1', fileName: 'v.mp3', fileSize: 10, mimeType: 'audio/mpeg', uploadedByUserId: 'u-meera' });
-    expect(await voice('17:50')).toMatchObject({ done: false, detail: 'Uploaded, sharing in the group not confirmed' });
-    w.db.rows('mentoringClassAttachment')[0].sharedAt = at(MON, '17:55');
-    expect(await voice('18:00')).toMatchObject({ done: true, detail: 'Uploaded and shared in the group' });
+    expect(await voice('17:45')).toMatchObject({ done: false, detail: 'Not shared yet' });
     expect(w.session()).toMatchObject({ voiceReceivedByUserId: 'mentor-1', voiceRemarks: 'Clear and complete' });
+    w.session().voiceSentAt = at(MON, '17:50');
+    expect(await voice('18:00')).toMatchObject({ done: true, detail: 'Shared in the group' });
   });
 
   it('lets the Mentor add remarks, activities and the two remarks, each on its own, until the class is verified', async () => {
@@ -389,7 +386,7 @@ describe('verification and the tutor pay record', () => {
     const w = world();
     await w.submit();
     const detail = await w.service.detail(w.session().id, MENTOR, at(MON, '17:30'));
-    expect(detail.warnings).toEqual(expect.arrayContaining(['The tutor voice update has not been confirmed as received.', 'No post-class activities are recorded.', 'The class evaluation remarks are empty.', 'The topics covered remarks are empty.']));
+    expect(detail.warnings).toEqual(expect.arrayContaining(['The tutor has not confirmed sharing the voice recording.', 'No post-class activities are recorded.', 'The class evaluation remarks are empty.', 'The topics covered remarks are empty.']));
     await expect(w.service.verify(w.session().id, {}, 'mentor-1', at(MON, '18:00'))).resolves.toMatchObject({ status: 'VERIFIED' });
   });
 

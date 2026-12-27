@@ -11,7 +11,7 @@ import {
 } from './class-workspace';
 import { TUTOR_CAN_UPDATE } from './class-session';
 import { MentoringAccessService, MentoringScope } from './mentoring-access.service';
-import { ClassView, MentoringClassService, SessionRow } from './mentoring-class.service';
+import { ClassView, MentoringClassService, SessionRow, voiceSharedAt } from './mentoring-class.service';
 import { loadLockedActivation } from './mentoring-guards';
 import { MentoringHistoryService } from './mentoring-history.service';
 import { localMomentOf, zonedInstant } from './mentoring-sla';
@@ -196,7 +196,7 @@ export class MentoringClassWorkspaceService {
     const versions = await this.versionsOf(db, session.id, nm);
     const followUps = await this.followUpsOf(db, session, role, scope, now, nm);
     // What the tutor still has to do before their pay is recorded. It never stops the Mentor verifying.
-    const blockers = view.tutorPay === 'RECORDED' || view.tutorPay === 'NONE' ? [] : tutorStepsMissing({ tutorSubmitted: !!session.tutorSubmittedAt, voiceUploaded: !!current, voiceShared: !!current?.sharedAt, activitiesCreated: counted.created, activitiesShared: counted.shared, exceptionApproved: session.exceptionStatus === 'APPROVED' });
+    const blockers = view.tutorPay === 'RECORDED' || view.tutorPay === 'NONE' ? [] : tutorStepsMissing({ tutorSubmitted: !!session.tutorSubmittedAt, voiceShared: view.voice.shared, activitiesCreated: counted.created, activitiesShared: counted.shared, exceptionApproved: session.exceptionStatus === 'APPROVED' });
     const scopeOk = role === 'MENTOR' && !!scope;
     // The Mentor's own first three stages. All three are needed to verify a class that took place; one that did not is closed with a reason.
     const missingStages = role === 'MENTOR' ? await this.classes.verifyStagesMissing(db, session) : [];
@@ -214,6 +214,7 @@ export class MentoringClassWorkspaceService {
       after: {
         update: view.update,
         voice: current ? { id: current.id, fileName: current.fileName, size: current.fileSize, mimeType: current.mimeType, uploadedAt: current.createdAt.toISOString(), uploadedBy: nm(current.uploadedByUserId), sharedAt: current.sharedAt?.toISOString() ?? null, sharedBy: nm(current.sharedByUserId), mentorVerifiedAt: current.mentorVerifiedAt?.toISOString() ?? null, mentorVerifiedBy: nm(current.mentorVerifiedByUserId) } : null,
+        voiceSharedAt: view.voice.sharedAt,
         earlierVoice: attachments.filter((a) => a.supersededAt).length,
         activities: sorted.map((a) => ({
           id: a.id, position: a.position, title: a.title, type: a.type, typeLabel: ACTIVITY_TYPE_LABELS[a.type as keyof typeof ACTIVITY_TYPE_LABELS] ?? a.type, typeDescription: a.typeDescription, topic: a.topic, instructions: a.instructions, dueDate: dayOf(a.dueDate),
@@ -505,18 +506,21 @@ export class MentoringClassWorkspaceService {
     }
   }
 
-  /** The tutor says they posted the recording in the existing group. Uploading alone never means this. */
-  async confirmVoiceShared(userId: string, key: string, now: Date = new Date()) {
+  /** The tutor ticks (or unticks) that they shared the voice recording in the group. It is their word: no file is needed. */
+  async confirmVoiceShared(userId: string, key: string, shared: unknown = true, now: Date = new Date()) {
+    if (typeof shared !== 'boolean') throw new BadRequestException('Say whether the voice recording was shared.');
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const { session } = await this.tutorCtx(tx, userId, key);
       this.open(session);
-      const att = (await tx.mentoringClassAttachment.findMany({ where: { sessionId: session.id, supersededAt: null } }))[0];
-      if (!att) throw new ConflictException('Upload the voice recording first.');
-      if (att.sharedAt) return { attachmentId: att.id, sharedAt: att.sharedAt.toISOString(), already: true };
-      await tx.mentoringClassAttachment.update({ where: { id: att.id }, data: { sharedAt: now, sharedByUserId: userId } });
-      await this.classes.logEvent(tx, session.id, 'VOICE_SHARED', userId, { payload: { attachmentId: att.id } });
-      await this.classes.settleTutorPay(tx, session.id, userId, now);
-      return { attachmentId: att.id, sharedAt: now.toISOString(), already: false };
+      await this.reached(tx, session, now);
+      const att = (await tx.mentoringClassAttachment.findMany({ where: { sessionId: session.id, supersededAt: null } }))[0] ?? null;
+      const before = voiceSharedAt(session, att);
+      if (shared === !!before) return { shared, sharedAt: before?.toISOString() ?? null, already: true };
+      await tx.mentoringClassSession.update({ where: { id: session.id }, data: { voiceSentAt: shared ? now : null } });
+      if (!shared && att?.sharedAt) await tx.mentoringClassAttachment.update({ where: { id: att.id }, data: { sharedAt: null, sharedByUserId: null } });
+      await this.classes.logEvent(tx, session.id, shared ? 'VOICE_SHARED' : 'VOICE_SHARING_WITHDRAWN', userId, {});
+      if (shared) await this.classes.settleTutorPay(tx, session.id, userId, now);
+      return { shared, sharedAt: shared ? now.toISOString() : null, already: false };
     });
   }
 

@@ -63,7 +63,7 @@ export interface ClassView {
   /** Whether the class took place. Independent of the documentation status below. */
   classStatus: ClassConduct;
   classStatusLabel: string;
-  /** Whether the paperwork is complete: update, voice recording and sharing, and three shared activities. Independent of the class status. */
+  /** Whether the paperwork is complete: update, voice recording shared, and three shared activities. Independent of the class status. */
   documentation: { status: DocumentationStatus; label: string; missing: string[] };
   reminder: { status: ReminderState; sentAt: string | null; acknowledgedAt: string | null } | null;
   /** Whether the tutor has acknowledged the reminder. */
@@ -78,7 +78,7 @@ export interface ClassView {
   /** The common Meet link of the class, when one was set. */
   meetLink: string | null;
   cancelled: { at: string; reason: string } | null;
-  /** The voice recording, in three separate facts: uploaded, shared in the group (a person's word), and verified by the Mentor. */
+  /** Whether the tutor ticked that the voice recording was shared in the group. A file exists only for classes from before it was a tick. */
   voice: { uploaded: boolean; shared: boolean; sharedAt: string | null; attachmentId: string | null; fileName: string | null; uploadedAt: string | null; mentorVerifiedAt: string | null };
   activityCounts: { created: number; shared: number; completed: number };
   exception: { status: string | null; reason: string | null; decisionNote: string | null };
@@ -114,6 +114,9 @@ export interface UpdateView {
   /** How many times the update was submitted. Every version is kept whole in the class history. */
   version: number;
 }
+
+/** When the tutor said the voice recording was shared in the group: their tick, or a recording uploaded and shared before it was a tick. */
+export const voiceSharedAt = (s: { voiceSentAt?: Date | null } | null | undefined, att: { sharedAt?: Date | null } | null | undefined): Date | null => s?.voiceSentAt ?? att?.sharedAt ?? null;
 
 /** The version of the update on a class: stored, or 1 for an update submitted before versions were counted. */
 export const versionOf = (s: { updateVersion?: number | null; tutorSubmittedAt?: Date | null }) => Math.max(s.updateVersion ?? 0, s.tutorSubmittedAt ? 1 : 0);
@@ -252,13 +255,14 @@ export class MentoringClassService {
       const att = s ? attachments.find((x) => x.sessionId === s.id) ?? null : null;
       const acts = s ? activityRows.filter((x) => x.sessionId === s.id) : [];
       const counted = countActivities(acts);
-      const workspace = { voiceUploaded: !!att, voiceShared: !!att?.sharedAt, activitiesCreated: counted.created, activitiesShared: counted.shared, exceptionStatus: s?.exceptionStatus ?? null };
+      const sharedAt = voiceSharedAt(s, att);
+      const workspace = { voiceShared: !!sharedAt, activitiesCreated: counted.created, activitiesShared: counted.shared, exceptionStatus: s?.exceptionStatus ?? null };
       const conduct = classConduct({ status, conducted: s?.conducted ?? null, state });
-      const docs = documentationStatus({ status, conducted: s?.conducted ?? null, tutorSubmitted: !!s?.tutorSubmittedAt, voiceUploaded: workspace.voiceUploaded, voiceShared: workspace.voiceShared, activitiesCreated: workspace.activitiesCreated, activitiesShared: workspace.activitiesShared, exceptionApproved: s?.exceptionStatus === 'APPROVED' });
+      const docs = documentationStatus({ status, conducted: s?.conducted ?? null, tutorSubmitted: !!s?.tutorSubmittedAt, voiceShared: workspace.voiceShared, activitiesCreated: workspace.activitiesCreated, activitiesShared: workspace.activitiesShared, exceptionApproved: s?.exceptionStatus === 'APPROVED' });
       const closed = status === 'CANCELLED' || status === 'NOT_CONDUCTED';
       const paid = !!s?.tutorClassRecordId;
       const blockers = s && !closed && !paid && (status === 'VERIFIED' || !!s.tutorSubmittedAt)
-        ? tutorStepsMissing({ tutorSubmitted: !!s.tutorSubmittedAt, voiceUploaded: workspace.voiceUploaded, voiceShared: workspace.voiceShared, activitiesCreated: workspace.activitiesCreated, activitiesShared: workspace.activitiesShared, exceptionApproved: s.exceptionStatus === 'APPROVED' })
+        ? tutorStepsMissing({ tutorSubmitted: !!s.tutorSubmittedAt, voiceShared: workspace.voiceShared, activitiesCreated: workspace.activitiesCreated, activitiesShared: workspace.activitiesShared, exceptionApproved: s.exceptionStatus === 'APPROVED' })
         : [];
       const tutorPay = paid ? 'RECORDED' as const : closed ? 'NONE' as const : status === 'VERIFIED' ? ((s?.verifiedMinutes ?? 0) > 0 ? 'WAITING_FOR_TUTOR' as const : 'NONE' as const) : 'WAITING_FOR_MENTOR' as const;
       out.push({
@@ -280,7 +284,7 @@ export class MentoringClassService {
         sla: sla ? { state: sla.state, label: sla.label, dueAt: item?.dueAt.toISOString() ?? '', overdueMinutes: sla.overdueMinutes } : null,
         meetLink: s?.meetLink ?? null,
         cancelled: s?.cancelledAt && s.cancelReason ? { at: s.cancelledAt.toISOString(), reason: s.cancelReason } : null,
-        voice: { uploaded: !!att, shared: !!att?.sharedAt, sharedAt: att?.sharedAt?.toISOString() ?? null, attachmentId: att?.id ?? null, fileName: att?.fileName ?? null, uploadedAt: att?.createdAt.toISOString() ?? null, mentorVerifiedAt: att?.mentorVerifiedAt?.toISOString() ?? null },
+        voice: { uploaded: !!att, shared: !!sharedAt, sharedAt: sharedAt?.toISOString() ?? null, attachmentId: att?.id ?? null, fileName: att?.fileName ?? null, uploadedAt: att?.createdAt.toISOString() ?? null, mentorVerifiedAt: att?.mentorVerifiedAt?.toISOString() ?? null },
         activityCounts: { created: workspace.activitiesCreated, shared: workspace.activitiesShared, completed: acts.filter((x) => x.completion === 'COMPLETED').length },
         exception: { status: s?.exceptionStatus ?? null, reason: s?.exceptionReason ?? null, decisionNote: s?.exceptionDecisionNote ?? null },
         consumption: status === 'VERIFIED' && (s?.verifiedMinutes ?? 0) > 0 ? 'CONSUMED' : 'NOT_CONSUMED',
@@ -914,11 +918,11 @@ export class MentoringClassService {
   }
 
   /** What the class workspace has recorded for this class: the voice and the activities, as separate facts. */
-  async workspaceFacts(tx: PrismaTxClient, session: { id: string }) {
+  async workspaceFacts(tx: PrismaTxClient, session: { id: string; voiceSentAt?: Date | null }) {
     const att = (await tx.mentoringClassAttachment.findMany({ where: { sessionId: session.id, supersededAt: null } }))[0] ?? null;
     const acts = await tx.mentoringClassActivity.findMany({ where: { sessionId: session.id, removedAt: null } });
     const counted = countActivities(acts);
-    return { voiceUploaded: !!att, voiceShared: !!att?.sharedAt, activitiesCreated: counted.created, activitiesShared: counted.shared };
+    return { voiceShared: !!voiceSharedAt(session, att), activitiesCreated: counted.created, activitiesShared: counted.shared };
   }
 
   // ─── Cancelling a class ─────────────────────────────────────────────────────────────────────────────────────────

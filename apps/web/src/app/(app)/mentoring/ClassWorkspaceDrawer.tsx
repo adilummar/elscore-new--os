@@ -9,8 +9,8 @@ import { mentoringApi } from './mentoring-client';
 import { Banner, ListSkeleton, ToneBadge } from './mentoring-ui';
 import { longDayLabel } from './timetable-view';
 import {
-  TUTOR_PAY_TEXT, ACTIVITY_CHOICES, ActivityDraft, ActivityInfo, ActivityOptions, AUDIO_ACCEPT, COMPLETION_CHOICES, MessagePreview, SHARE_STATE, WorkspaceData, WorkspaceRole, activityProblems, audioProblem, audioUrl, copyText, draftOfActivity, emptyActivity,
-  exceptionKind, fileSizeText, payloadOfActivity, verifyHint, voiceUploadUrl, workspaceBase,
+  TUTOR_PAY_TEXT, ACTIVITY_CHOICES, ActivityDraft, ActivityInfo, ActivityOptions, COMPLETION_CHOICES, MessagePreview, SHARE_STATE, WorkspaceData, WorkspaceRole, activityProblems, audioUrl, copyText, draftOfActivity, emptyActivity,
+  exceptionKind, fileSizeText, payloadOfActivity, verifyHint, workspaceBase,
 } from './workspace-view';
 import { FollowUps, StatusStrip, VersionHistory } from './ClassWorkspaceExtras';
 import { classHref } from './classes-view';
@@ -141,51 +141,27 @@ function ActivityRow({ a, role, busy, canEdit, canRespond, run, options }: { a: 
 // ─── The voice recording ─────────────────────────────────────────────────────────────────────────────────────────
 function VoicePanel({ role, classKey, w, busy, run }: { role: WorkspaceRole; classKey: string; w: WorkspaceData; busy: boolean; run: (label: string, fn: () => Promise<unknown>, done: string) => void }) {
   const v = w.after.voice;
-  const [file, setFile] = React.useState<File | null>(null);
-  const [problem, setProblem] = React.useState<string | null>(null);
-  const upload = () => {
-    const p = audioProblem(file);
-    setProblem(p);
-    if (p || !file) return;
-    run('upload', async () => {
-      const form = new FormData();
-      form.set('file', file);
-      const res = await fetch(voiceUploadUrl(classKey), { method: 'POST', body: form });
-      if (!res.ok || res.redirected) { // redirected: the session ended and this is the sign-in page
-        let message = 'The recording could not be uploaded.';
-        try { const j = await res.json(); if (j && typeof j.message === 'string') message = j.message; } catch { /* keep the plain message */ }
-        throw new Error(message);
-      }
-      setFile(null);
-    }, 'Uploaded. Share it in the group, then confirm.');
-  };
+  const sharedAt = w.after.voiceSharedAt ?? null;
+  const canTick = role === 'TUTOR' && w.after.canEdit;
   return (
     <section aria-label="Voice recording" className="rounded-md border border-slate-200 bg-white p-3" data-testid="voice-panel">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <h4 className="mr-auto text-sm font-semibold text-slate-900">Voice recording</h4>
-        <ToneBadge variant={v ? 'success' : 'warning'}>{v ? 'Uploaded' : 'Not uploaded'}</ToneBadge>
-        <ToneBadge variant={v?.sharedAt ? 'success' : 'warning'}>{v?.sharedAt ? 'Shared in the group' : 'Sharing not confirmed'}</ToneBadge>
-        <ToneBadge variant={v?.mentorVerifiedAt ? 'success' : 'default'}>{v?.mentorVerifiedAt ? 'Verified by the Mentor' : 'Not verified by the Mentor'}</ToneBadge>
+        <ToneBadge variant={sharedAt ? 'success' : 'warning'}>{sharedAt ? 'Shared' : 'Not shared yet'}</ToneBadge>
       </div>
-      {v && (
-        <div className="space-y-1">
-          <p className="text-sm text-slate-800">{v.fileName}, {fileSizeText(v.size)}. Uploaded by {v.uploadedBy ?? 'a user'} on {when(v.uploadedAt)}.</p>
-          <audio controls preload="none" src={audioUrl(role, v.id)} className="w-full" aria-label="Voice recording player" />
-          {v.sharedAt && <p className="text-xs text-slate-600">Shared by {v.sharedBy ?? 'a user'} on {when(v.sharedAt)}.</p>}
-          {v.mentorVerifiedAt && <p className="text-xs text-slate-600">Verified by {v.mentorVerifiedBy ?? 'the Mentor'} on {when(v.mentorVerifiedAt)}.</p>}
-          {w.after.earlierVoice > 0 && <p className="text-xs text-slate-600">{w.after.earlierVoice} earlier recording kept on record.</p>}
-        </div>
+      {canTick && (
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-slate-900">
+          <input type="checkbox" className="h-5 w-5 rounded border-slate-300 text-brand-600 focus:ring-brand-500" checked={!!sharedAt} disabled={busy} onChange={(e) => { const shared = e.target.checked; run('voice-shared', () => call(role, `/${classKey}/voice/shared`, 'POST', { shared }), shared ? 'Recorded that you shared the voice recording.' : 'The tick was removed.'); }} />
+          <span>I shared the voice recording in the group</span>
+        </label>
       )}
-      {role === 'TUTOR' && w.after.canEdit && (
-        <div className="mt-2 space-y-2">
-          <label className="block text-sm"><span className="mb-1 block text-slate-700">{v ? 'Upload a new recording' : 'Choose the recording'} (up to 15 MB)</span>
-            <input type="file" accept={AUDIO_ACCEPT} className="block w-full text-sm" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setProblem(null); }} />
-          </label>
-          {problem && <p role="alert" className="text-xs font-medium text-red-700">{problem}</p>}
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" variant="outline" disabled={busy || !file} onClick={upload}>Upload recording</Button>
-            <Button type="button" size="sm" disabled={busy || !v || !!v.sharedAt} onClick={() => run('voice-shared', () => call(role, `/${classKey}/voice/shared`, 'POST'), 'Recorded that you shared the recording.')}>I shared the recording in the group</Button>
-          </div>
+      {sharedAt && <p className="text-xs text-slate-600">Ticked by the tutor on {when(sharedAt)}.</p>}
+      {!sharedAt && !canTick && <p className="text-sm text-slate-700">The tutor has not ticked this yet.</p>}
+      {/* Classes from before this was a tick can still have a recording to play. */}
+      {v && (
+        <div className="mt-2 space-y-1">
+          <p className="text-xs text-slate-600">{v.fileName}, {fileSizeText(v.size)}</p>
+          <audio controls preload="none" src={audioUrl(role, v.id)} className="w-full" aria-label="Voice recording player" />
         </div>
       )}
     </section>
@@ -320,27 +296,34 @@ export function ClassWorkspaceDrawer({ role, classKey, onClose, onChanged, layou
   const closedAfter = w ? !w.after.canEdit : false;
   const cancelled = w?.class.status === 'CANCELLED';
   const panelProps = { classKey, busy, canWork, run, go };
-  /** What was prepared, uploaded and shared after the class, shown for the Mentor to read next to the After Class checklist. */
+  /** The messages come after the activities, because they list them. */
+  const groupMessages = w && (
+    <section aria-label="Messages for the group" className="space-y-2">
+      <h4 className="text-sm font-semibold text-slate-900">Messages for the group</h4>
+      {w.after.messages.map((m) => <MessageBlock key={m.key} role={role} classKey={classKey} m={m} busy={busy} canAct={canWork && w.after.canEdit} run={run} />)}
+    </section>
+  );
+  /** What was prepared and shared after the class, shown for the Mentor to read next to the After Class checklist. */
   const afterEvidence = w && !cancelled ? (
     <>
       <StatusStrip c={w.class} />
-      <div className="space-y-2">{w.after.messages.map((m) => <MessageBlock key={m.key} role={role} classKey={classKey} m={m} busy={busy} canAct={canWork && w.after.canEdit} run={run} />)}</div>
       <VoicePanel role={role} classKey={classKey} w={w} busy={busy} run={run} />
       <section aria-label="Post-class activities" className="space-y-2">
         <h4 className="text-sm font-semibold text-slate-900">Post-class activities ({w.after.activityCounts?.created ?? w.after.activities.length} created, {w.after.activityCounts?.shared ?? w.after.activities.filter((a) => a.sharedAt).length} shared)</h4>
         <ul className="space-y-2" aria-label="Activities">{w.after.activities.map((a) => <ActivityRow key={a.id} a={a} role={role} busy={busy} canEdit={false} canRespond={canWork} run={run} options={w.after.activityOptions} />)}</ul>
       </section>
+      {groupMessages}
       <VersionHistory versions={w.after.versions ?? []} />
     </>
   ) : null;
   return (
     <section aria-label="Class workspace" className={sections ? '' : 'rounded-md border border-brand-200 bg-white p-3 shadow-sm'} data-testid="class-workspace">
-      {!sections && <div className="mb-2 flex items-start justify-between gap-2">
+      {!sections && <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="text-sm font-semibold text-slate-900">{w ? `${w.class.subjectName}, ${w.student.name}` : 'Class'}</h3>
           {w && <p className="text-xs text-slate-600">{longDayLabel(w.class.date)}, {timeLabel(w.class)}. Tutor: {w.tutorName}.{w.mentorName ? ` Mentor: ${w.mentorName}.` : ''}</p>}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {w && <ToneBadge variant={STATE_TONE[w.class.state] ?? 'default'}>{w.class.stateLabel}</ToneBadge>}
           {w && role === 'MENTOR' && <ToneBadge variant={studentConsumed(w.class) ? 'success' : 'default'} data-testid="consumption-badge">{studentConsumptionText(w.class)}</ToneBadge>}
           {w && <ToneBadge variant={tutorConsumed(w.class) ? 'success' : tutorStepsPending(w.class) ? 'warning' : 'default'} data-testid="tutor-consumption-badge">{tutorConsumptionText(w.class)}</ToneBadge>}
@@ -373,7 +356,6 @@ export function ClassWorkspaceDrawer({ role, classKey, onClose, onChanged, layou
           {!cancelled && (
             <>
               <StatusStrip c={w.class} />
-              <div className="space-y-2">{w.after.messages.map((m) => <MessageBlock key={m.key} role={role} classKey={classKey} m={m} busy={busy} canAct={canWork && w.after.canEdit} run={run} />)}</div>
               <VoicePanel role={role} classKey={classKey} w={w} busy={busy} run={run} />
               <section aria-label="Post-class activities" className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -385,6 +367,7 @@ export function ClassWorkspaceDrawer({ role, classKey, onClose, onChanged, layou
                   ? <ActivityForm initial={emptyActivity(w.after.activityOptions?.studentGradeId ?? null)} options={w.after.activityOptions} busy={busy} submitLabel="Add activity" onCancel={() => setAdding(false)} onSave={(d) => { setAdding(false); run('add-activity', () => call(role, `/${classKey}/activities`, 'POST', payloadOfActivity(d)), 'The activity was added.'); }} />
                   : <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setAdding(true)}>Add an activity</Button>)}
               </section>
+              {groupMessages}
               <VersionHistory versions={w.after.versions ?? []} />
               {role === 'TUTOR' && <FollowUps role="TUTOR" classKey={classKey} items={w.review.followUps ?? []} busy={busy} canWork run={run} />}
             </>

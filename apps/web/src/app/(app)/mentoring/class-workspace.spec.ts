@@ -14,7 +14,7 @@ import { CardGrid } from './dashboard/DashboardClient';
 import { ACTIVITIES, STATE_CHOICES, STATE_TONE, draftFromClass, payloadOfUpdate, updateProblems } from './class-view';
 import { recordLabel } from './timetable-view';
 import {
-  ACTIVITY_CHOICES, FollowUpInfo, VersionInfo, emptyFollowUp, followUpProblems, payloadOfFollowUp, MessagePreview, ShareInfo, SHARE_STATE, WorkspaceData, exceptionKind, activityProblems, audioProblem, audioUrl, draftOfActivity, emptyActivity, emptyListFilters, fileSizeText, listQuery, payloadOfActivity, verifyHint, voiceUploadUrl, workspaceBase,
+  ACTIVITY_CHOICES, FollowUpInfo, VersionInfo, emptyFollowUp, followUpProblems, payloadOfFollowUp, MessagePreview, ShareInfo, SHARE_STATE, WorkspaceData, exceptionKind, activityProblems, audioUrl, draftOfActivity, emptyActivity, emptyListFilters, fileSizeText, listQuery, payloadOfActivity, verifyHint, workspaceBase,
 } from './workspace-view';
 import { tutorPortalApiAction } from '../tutor-portal/actions';
 
@@ -31,7 +31,6 @@ describe('the class workspace request helpers', () => {
     expect(workspaceBase('MENTOR')).toBe('/mentoring/class-workspace');
     expect(audioUrl('TUTOR', 'abc-123')).toBe('/web-api/class-audio/tutor/abc-123');
     expect(audioUrl('MENTOR', 'a b')).toBe('/web-api/class-audio/mentoring/a%20b');
-    expect(voiceUploadUrl(KEY)).toBe(`/web-api/class-voice/${encodeURIComponent(KEY)}`);
   });
 
   it('builds the list query from the filters, leaving empty ones out and encoding the rest', () => {
@@ -50,12 +49,8 @@ describe('the class workspace request helpers', () => {
   });
 });
 
-describe('the voice file checks before upload', () => {
-  it('stops an empty file, a file over 15 MB and no file, and lets a normal one through', () => {
-    expect(audioProblem(null)).toBe('Choose a recording first.');
-    expect(audioProblem({ name: 'a.mp3', size: 0 })).toBe('That file is empty.');
-    expect(audioProblem({ name: 'a.mp3', size: 15 * 1024 * 1024 + 1 })).toBe('The recording is larger than 15 MB.');
-    expect(audioProblem({ name: 'a.mp3', size: 2 * 1024 * 1024 })).toBeNull();
+describe('the size of an old recording', () => {
+  it('reads in KB or MB', () => {
     expect(fileSizeText(2 * 1024 * 1024)).toBe('2.0 MB');
     expect(fileSizeText(10)).toBe('1 KB');
   });
@@ -73,7 +68,7 @@ describe('the activity form', () => {
 
   it('shows what the tutor still has to do as a condition of their pay, never of verifying', () => {
     const review = (blockers: string[]) => ({ blockers } as WorkspaceData['review']);
-    expect(verifyHint(review(['The tutor voice recording has not been uploaded.', 'At least 3 post-class activities are needed. 1 created.']))).toBe('The tutor is paid for this class only after these steps: The tutor voice recording has not been uploaded. At least 3 post-class activities are needed. 1 created.');
+    expect(verifyHint(review(['Sharing the voice recording in the group has not been confirmed.', 'At least 3 post-class activities are needed. 1 created.']))).toBe('The tutor is paid for this class only after these steps: Sharing the voice recording in the group has not been confirmed. At least 3 post-class activities are needed. 1 created.');
     expect(verifyHint(review([]))).toBe('The tutor has completed their steps for this class.');
   });
 });
@@ -149,7 +144,6 @@ describe('the tutor portal bridge for the class workspace', () => {
 
 describe('the recording routes', () => {
   const audio = read('../../api/class-audio/[scope]/[id]/route.ts');
-  const upload = read('../../api/class-voice/[key]/route.ts');
 
   it('play only for a signed-in user, only audio, with no sniffing and no caching, and hide a refusal as not found', () => {
     expect(audio).toContain("cookies().get('accessToken')");
@@ -161,16 +155,19 @@ describe('the recording routes', () => {
     expect(audio).toMatch(/ROUTES: Record<string, string> = \{ tutor: '\/tutor-portal\/class-workspace\/audio', mentoring: '\/mentoring\/class-workspace\/audio' \}/);
   });
 
-  it('upload only for a signed-in user, to the tutor route, with the class key checked and the size capped', () => {
-    expect(upload).toContain("cookies().get('accessToken')");
-    expect(upload).toContain('/tutor-portal/class-workspace/');
-    expect(upload).toContain('const KEY = /^[A-Za-z0-9-]{8,64}~');
-    expect(upload).toContain('15 * 1024 * 1024');
-    expect(upload).toContain('status: 413');
+  it('takes the voice recording as one tick, with no file, and puts the group messages after the activities they list', () => {
+    const drawer = read('ClassWorkspaceDrawer.tsx');
+    expect(drawer).toContain('I shared the voice recording in the group');
+    expect(drawer).not.toContain('type="file"');
+    const tutor = drawer.slice(drawer.indexOf('id="ws-panel-after"'));
+    const at = ['<VoicePanel', 'aria-label="Post-class activities"', '{groupMessages}'].map((s) => tutor.indexOf(s));
+    expect(at[0]).toBeGreaterThan(0);
+    expect(at[1]).toBeGreaterThan(at[0]);
+    expect(at[2]).toBeGreaterThan(at[1]);
   });
 
   it('never put the user, the token or a file path in an address', () => {
-    for (const source of [audio, upload]) expect(source).not.toMatch(/\?token=|searchParams|path\.join|readFile/);
+    expect(audio).not.toMatch(/\?token=|searchParams|path\.join|readFile/);
   });
 });
 
@@ -208,7 +205,7 @@ describe('C1: the exception form and what it says, from the contract the API sen
   const review = (exception: Partial<WorkspaceData['review']['exception']>, over: Partial<WorkspaceData> = {}) => ({
     class: { sessionId: 'sess-1', status: 'AWAITING_MENTOR_VERIFICATION', checklist: [], subjectName: 'English', studentName: 'Asha', date: '2026-11-09', startMinute: 900, endMinute: 960 },
     review: {
-      blockers: ['The tutor voice recording has not been uploaded.'], canVerify: false, mentorRemarks: null, cancelled: null, consumption: 'NOT_CONSUMED', minutes: { scheduled: 60, reported: 65, verified: null, consumed: 0 },
+      blockers: ['Sharing the voice recording in the group has not been confirmed.'], canVerify: false, mentorRemarks: null, cancelled: null, consumption: 'NOT_CONSUMED', minutes: { scheduled: 60, reported: 65, verified: null, consumed: 0 },
       exception: { status: null, reason: null, requestedBy: null, requestedAt: null, decidedBy: null, decidedAt: null, decisionNote: null, ...exception },
     },
     canWork: true, canDecideException: false, ...over,
@@ -315,7 +312,7 @@ describe('H2: dashboard cards open the Daily classes page with their dates, card
 
   it('renders each daily class card as a link to that address and every other card as a button', () => {
     const cards = [
-      { key: 'classes_cancelled', group: 'classes', label: 'Classes cancelled', count: 2 }, { key: 'classes_voice_pending', group: 'classes', label: 'Waiting for the voice recording', count: 1 },
+      { key: 'classes_cancelled', group: 'classes', label: 'Classes cancelled', count: 2 }, { key: 'classes_voice_pending', group: 'classes', label: 'Voice recording not shared', count: 1 },
       { key: 'exams_upcoming', group: 'exams', label: 'Upcoming exams', count: 3 },
     ];
     const out = renderToStaticMarkup(React.createElement(CardGrid, { summary: { asOf: '', ...summary, cards, notRecorded: [] } as never, selected: null, onOpen: jest.fn(), filters: { ...emptyFilters(), classState: 'CANCELLED' } }));
@@ -328,7 +325,7 @@ describe('H2: dashboard cards open the Daily classes page with their dates, card
   it('opens the list on the card, the dates and the filters it was given, and shows what it is showing', () => {
     const out = renderToStaticMarkup(React.createElement(ClassListClient, { initialFrom: '2026-11-09', initialTo: '2026-11-15', initialCard: 'classes_voice_pending', initialState: 'AWAITING_MENTOR_VERIFICATION', initialMentor: 'mentor-1', initialStudent: 'asha' }));
     expect(out).toContain('data-testid="card-banner"');
-    expect(out).toContain('Showing: Waiting for the voice recording.');
+    expect(out).toContain('Showing: Voice recording not shared.');
     expect(out).toContain('Show one day instead');
     expect(out).toContain('Clear the filters');
     expect(out).toContain('value="asha"');
@@ -449,7 +446,7 @@ describe('legacy classes in the review screen', () => {
 
 // ─── Stage 1 screens ─────────────────────────────────────────────────────────────────────────────────────────────
 describe('Stage 1: the two statuses, side by side', () => {
-  const cls = (over: object = {}) => ({ classStatus: 'CONDUCTED', classStatusLabel: 'Conducted', documentation: { status: 'IN_PROGRESS', label: 'In progress', missing: ['The tutor voice recording has not been uploaded.'] }, ...over } as unknown as WorkspaceData['class']);
+  const cls = (over: object = {}) => ({ classStatus: 'CONDUCTED', classStatusLabel: 'Conducted', documentation: { status: 'IN_PROGRESS', label: 'In progress', missing: ['Sharing the voice recording in the group has not been confirmed.'] }, ...over } as unknown as WorkspaceData['class']);
   const html = (c: WorkspaceData['class']) => renderToStaticMarkup(React.createElement(StatusStrip, { c }));
 
   it('shows whether the class took place and whether its paperwork is complete as separate facts, with what is missing', () => {
@@ -458,7 +455,7 @@ describe('Stage 1: the two statuses, side by side', () => {
     expect(out).toContain('Conducted');
     expect(out).toContain('data-testid="documentation-status"');
     expect(out).toContain('In progress');
-    expect(out).toContain('The tutor voice recording has not been uploaded.');
+    expect(out).toContain('Sharing the voice recording in the group has not been confirmed.');
   });
 
   it('shows a conducted class with complete paperwork, and a class that was not conducted with none required, without a list of missing things', () => {
@@ -506,7 +503,7 @@ describe('Stage 1: the update form', () => {
     expect(payloadOfUpdate(again)).toMatchObject({ resubmitReason: 'Fixed the end time', expectedVersion: 3, chapters: ['Tenses', 'Nouns'], portionsCompleted: 'Chapter 3', homework: 'Worksheet 4', classNotes: 'None' });
     expect(payloadOfUpdate(good)).not.toHaveProperty('resubmitReason');
     expect(payloadOfUpdate(good)).not.toHaveProperty('expectedVersion');
-    expect(payloadOfUpdate({ ...again, conducted: 'no', notConductedReason: 'Ill' })).toEqual({ conducted: false, notConductedReason: 'Ill', voiceSent: false, resubmitReason: 'Fixed the end time', expectedVersion: 3 });
+    expect(payloadOfUpdate({ ...again, conducted: 'no', notConductedReason: 'Ill' })).toEqual({ conducted: false, notConductedReason: 'Ill', resubmitReason: 'Fixed the end time', expectedVersion: 3 });
   });
 
   it('shows the new fields in the tutor form and the review, in the words of the requirement', () => {

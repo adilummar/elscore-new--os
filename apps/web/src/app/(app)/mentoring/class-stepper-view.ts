@@ -222,7 +222,6 @@ export function evidenceLines(w: Pick<WorkspaceData, 'class' | 'before' | 'after
   const b = submissionOf(w, 'BEFORE');
   const a = submissionOf(w, 'AFTER');
   const u = w.class.update;
-  const voice = w.after.voice;
   const given = a?.checklist.activities?.length ? a.checklist.activities.map((x) => (x.code === 'OTHER' && a.checklist.otherDescription ? `Other: ${a.checklist.otherDescription}` : x.label)).join(', ') : null;
   const mentor = w.workflow?.mentorActual ?? null;
   const confirmed = w.workflow?.confirmedSchedule ?? null;
@@ -232,7 +231,7 @@ export function evidenceLines(w: Pick<WorkspaceData, 'class' | 'before' | 'after
     { label: 'After-class checklist', ok: !!a, value: a ? (submissionNote(a) as string) : 'Not submitted by the Mentor' },
     { label: 'Activities given', ok: !!given, value: given ?? 'None recorded' },
     { label: 'Tutor update', ok: !!u?.submittedAt, value: u?.submittedAt ? `Submitted ${u.submittedAt.slice(0, 10)}` : 'The tutor has not submitted it' },
-    { label: 'Voice recording', ok: !!voice?.sharedAt, value: voice ? (voice.sharedAt ? 'Uploaded and recorded as shared' : 'Uploaded, sharing not recorded') : 'Not uploaded' },
+    { label: 'Voice recording', ok: !!w.after.voiceSharedAt, value: w.after.voiceSharedAt ? 'Shared by the tutor' : 'Not shared yet' },
     { label: 'Scheduled time', ok: true, value: `${timeLabel(w.class)}, ${hoursText(w.class.scheduledMinutes)}` },
     {
       label: 'Actual time',

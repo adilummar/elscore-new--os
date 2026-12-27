@@ -39,7 +39,7 @@ export function afterChecklist(w: Pick<WorkspaceData, 'class' | 'after'>): Check
   const acts = find('ACTIVITIES');
   return [
     { key: 'CHECKLIST_SHARED', label: 'After-class checklist shared', done: !!post?.share?.confirmedAt, detail: post ? SHARE_STATE(post.share) : 'Not prepared' },
-    { key: 'VOICE', label: 'Voice recording shared', done: !!voice?.done, detail: voice?.detail ?? 'Not uploaded' },
+    { key: 'VOICE', label: 'Voice recording shared', done: !!voice?.done, detail: voice?.detail ?? 'Not shared yet' },
     { key: 'ACTIVITIES', label: 'Activities given', done: !!acts?.done, detail: acts?.detail ?? 'None recorded' },
   ];
 }

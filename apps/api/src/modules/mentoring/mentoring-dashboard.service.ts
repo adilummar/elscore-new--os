@@ -35,7 +35,7 @@ export const CARDS: ReadonlyArray<{ key: CardKey; group: Group; label: string }>
   { key: 'classes_verified', group: 'classes', label: 'Classes verified and consumed' },
   { key: 'classes_not_conducted', group: 'classes', label: 'Classes not conducted' },
   { key: 'classes_rescheduled', group: 'classes', label: 'Classes rescheduled' },
-  { key: 'classes_voice_pending', group: 'classes', label: 'Waiting for the voice recording' },
+  { key: 'classes_voice_pending', group: 'classes', label: 'Voice recording not shared' },
   { key: 'classes_conducted', group: 'classes', label: 'Classes conducted' },
   { key: 'classes_awaiting_activities', group: 'classes', label: 'Waiting for post-class activities' },
   { key: 'classes_cancelled', group: 'classes', label: 'Classes cancelled' },
