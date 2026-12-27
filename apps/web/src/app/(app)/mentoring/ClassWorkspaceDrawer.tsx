@@ -187,7 +187,7 @@ export function ReviewPanel({ w, classKey, busy, run, canWork, onClosed, stepsHr
       </dl>
       <p className="text-sm text-slate-700" data-testid="consumption">{studentConsumed(r) ? 'Consumed for the student' : 'Not consumed until the Mentor verifies it'}</p>
       <ul className="space-y-0.5 text-sm" aria-label="Review checklist">{w.class.checklist.map((i) => <li key={i.key} data-done={i.done}><span className="font-medium">{i.label}</span>: {i.detail}</li>)}</ul>
-      {!paid && r.tutorPay !== 'NONE' && <p className={`rounded-md px-3 py-2 text-sm ${r.blockers.length ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'}`} data-testid="verify-hint">{verifyHint(r)}</p>}
+      {!paid && r.tutorPay !== 'NONE' && <p className={`rounded-md px-3 py-2 text-sm ${r.blockers.length ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'}`} data-testid="verify-hint">{verifyHint(r, w.class.update?.conducted === false)}</p>}
       {r.tutorPay && r.tutorPay !== 'WAITING_FOR_MENTOR' && <p className="text-sm text-slate-700" data-testid="tutor-pay">{TUTOR_PAY_TEXT[r.tutorPay]}</p>}
       <FollowUps role="MENTOR" classKey={classKey} items={r.followUps ?? []} busy={busy} canWork={canWork} run={run} />
       {r.cancelled && <p className="rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-800">Cancelled by {r.cancelled.by ?? 'a user'} on {when(r.cancelled.at)}. Reason: {r.cancelled.reason}</p>}

@@ -70,6 +70,7 @@ describe('the activity form', () => {
     const review = (blockers: string[]) => ({ blockers } as WorkspaceData['review']);
     expect(verifyHint(review(['Sharing the voice recording in the group has not been confirmed.', 'At least 3 post-class activities are needed. 1 created.']))).toBe('The tutor is paid for this class only after these steps: Sharing the voice recording in the group has not been confirmed. At least 3 post-class activities are needed. 1 created.');
     expect(verifyHint(review([]))).toBe('The tutor has completed their steps for this class.');
+    expect(verifyHint(review([]), true)).toBe('The tutor says this class was not conducted.');
   });
 });
 

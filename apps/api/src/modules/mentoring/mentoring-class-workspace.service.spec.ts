@@ -1195,6 +1195,34 @@ describe('H2: the daily class list opens exactly what a card counted', () => {
   });
 });
 
+describe('a class the tutor reports as not conducted', () => {
+  const notHeld = { conducted: false, notConductedReason: 'Student unwell' };
+  const views = async (w: ReturnType<typeof world>, now: Date) => ({
+    card: (await w.classes.tutorClasses('u-meera', MON, MON, now)).find((c) => c.key === KEY),
+    review: (await w.ws.mentorWorkspace(await w.scope('mentor-1'), KEY, now)).review,
+  });
+
+  it('asks the tutor for no recording and no activities', async () => {
+    const w = world();
+    await w.classes.tutorSubmitUpdate('u-meera', KEY, notHeld, AFTER);
+    const v = await views(w, AFTER);
+    expect(v.card).toMatchObject({ blockers: [], tutorPay: 'WAITING_FOR_MENTOR' });
+    expect(v.review.blockers).toEqual([]);
+  });
+
+  it('asks for them again, and holds the pay, when the Mentor verifies that it was held', async () => {
+    const w = world();
+    await w.classes.tutorSubmitUpdate('u-meera', KEY, notHeld, AFTER);
+    finishStages(w.db, w.session().id);
+    await expect(w.classes.verify(w.session().id, { conducted: true, verifiedMinutes: 60, reason: 'The parent confirmed it' }, 'mentor-1', at(MON, '18:00'))).resolves.toMatchObject({ status: 'VERIFIED', tutorPay: { recorded: false } });
+    expect(w.db.rows('tutorClassRecord')).toHaveLength(0);
+    const v = await views(w, at(MON, '18:10'));
+    expect(v.card).toMatchObject({ tutorPay: 'WAITING_FOR_TUTOR' });
+    expect(v.card?.blockers).toHaveLength(2);
+    expect(v.review.blockers).toHaveLength(2);
+  });
+});
+
 describe('legacy classes (no voice upload, no activities) with strict verification', () => {
   it('lets the Mentor verify it, says exactly what the tutor still has to do, and records the pay only once they have', async () => {
     const w = world();

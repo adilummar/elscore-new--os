@@ -152,7 +152,7 @@ export const COMPLETION_CHOICES: Array<[string, string]> = [['PENDING', 'Not yet
 
 /** Plain words for what stops a class being verified, counted as the API counted them. */
 /** The Mentor decides consumption, so nothing here stops verifying. The tutor's steps only decide when their pay is recorded. */
-export const verifyHint = (r: WorkspaceData['review']) => (r.blockers.length ? `The tutor is paid for this class only after these steps: ${r.blockers.join(' ')}` : 'The tutor has completed their steps for this class.');
+export const verifyHint = (r: WorkspaceData['review'], notHeld = false) => (notHeld && !r.blockers.length ? 'The tutor says this class was not conducted.' : r.blockers.length ? `The tutor is paid for this class only after these steps: ${r.blockers.join(' ')}` : 'The tutor has completed their steps for this class.');
 
 /** One line about the tutor's pay for a class, for the tutor and the Mentor. */
 export const TUTOR_PAY_TEXT: Record<'RECORDED' | 'WAITING_FOR_TUTOR' | 'WAITING_FOR_MENTOR' | 'NONE', string> = {

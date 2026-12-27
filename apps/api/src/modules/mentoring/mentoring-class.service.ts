@@ -12,7 +12,7 @@ import {
   occurrencesBetween, parseClassKey, payableAmount, verificationWarnings, MAX_CLASS_MINUTES, CAN_RESCHEDULE,
  OverrideRow, RuleRow } from './class-session';
 import { stageList, stagesMissing } from './class-stage';
-import { CLASS_CONDUCT_LABELS, ClassConduct, DOCUMENTATION_LABELS, DocumentationStatus, checkReason, classConduct, countActivities, documentationStatus, tutorStepsMissing, verificationBlockers } from './class-workspace';
+import { CLASS_CONDUCT_LABELS, ClassConduct, DOCUMENTATION_LABELS, DocumentationStatus, checkReason, classConduct, countActivities, documentationStatus, reportedNotHeld, tutorStepsMissing, verificationBlockers } from './class-workspace';
 import { MentoringAccessService, MentoringScope } from './mentoring-access.service';
 import { MentoringAllocationService } from './mentoring-allocation.service';
 import { loadLockedActivation } from './mentoring-guards';
@@ -261,7 +261,7 @@ export class MentoringClassService {
       const docs = documentationStatus({ status, conducted: s?.conducted ?? null, tutorSubmitted: !!s?.tutorSubmittedAt, voiceShared: workspace.voiceShared, activitiesCreated: workspace.activitiesCreated, activitiesShared: workspace.activitiesShared, exceptionApproved: s?.exceptionStatus === 'APPROVED' });
       const closed = status === 'CANCELLED' || status === 'NOT_CONDUCTED';
       const paid = !!s?.tutorClassRecordId;
-      const blockers = s && !closed && !paid && (status === 'VERIFIED' || !!s.tutorSubmittedAt)
+      const blockers = s && !closed && !paid && !reportedNotHeld(s) && (status === 'VERIFIED' || !!s.tutorSubmittedAt)
         ? tutorStepsMissing({ tutorSubmitted: !!s.tutorSubmittedAt, voiceShared: workspace.voiceShared, activitiesCreated: workspace.activitiesCreated, activitiesShared: workspace.activitiesShared, exceptionApproved: s.exceptionStatus === 'APPROVED' })
         : [];
       const tutorPay = paid ? 'RECORDED' as const : closed ? 'NONE' as const : status === 'VERIFIED' ? ((s?.verifiedMinutes ?? 0) > 0 ? 'WAITING_FOR_TUTOR' as const : 'NONE' as const) : 'WAITING_FOR_MENTOR' as const;

@@ -7,7 +7,7 @@ import { formatRange } from '../tutor/tutor-availability';
 import { isDateString } from '../tutor/tutor-calendar';
 
 import {
-  ACTIVITY_TYPE_LABELS, CLASS_CARD_KEYS, LEARNING_LEVEL_LABELS, MAX_OPTIONS_PER_GROUP, countActivities, COMPLETION_LABELS, DEFAULT_TEMPLATES, MIN_ACTIVITIES, TEMPLATE_KEYS, checkActivity, checkAudio, checkMeetLink, checkReason, checkResponse, checkFollowUp, checkFollowUpDecision, checkFollowUpProgress, checkTemplate, classCardsOf, parseRange, renderTemplate, safeFileName, tutorStepsMissing,
+  ACTIVITY_TYPE_LABELS, CLASS_CARD_KEYS, LEARNING_LEVEL_LABELS, MAX_OPTIONS_PER_GROUP, countActivities, COMPLETION_LABELS, DEFAULT_TEMPLATES, MIN_ACTIVITIES, TEMPLATE_KEYS, checkActivity, checkAudio, checkMeetLink, checkReason, checkResponse, checkFollowUp, checkFollowUpDecision, checkFollowUpProgress, checkTemplate, classCardsOf, parseRange, renderTemplate, safeFileName, reportedNotHeld, tutorStepsMissing,
 } from './class-workspace';
 import { TUTOR_CAN_UPDATE } from './class-session';
 import { MentoringAccessService, MentoringScope } from './mentoring-access.service';
@@ -196,7 +196,7 @@ export class MentoringClassWorkspaceService {
     const versions = await this.versionsOf(db, session.id, nm);
     const followUps = await this.followUpsOf(db, session, role, scope, now, nm);
     // What the tutor still has to do before their pay is recorded. It never stops the Mentor verifying.
-    const blockers = view.tutorPay === 'RECORDED' || view.tutorPay === 'NONE' ? [] : tutorStepsMissing({ tutorSubmitted: !!session.tutorSubmittedAt, voiceShared: view.voice.shared, activitiesCreated: counted.created, activitiesShared: counted.shared, exceptionApproved: session.exceptionStatus === 'APPROVED' });
+    const blockers = view.tutorPay === 'RECORDED' || view.tutorPay === 'NONE' || reportedNotHeld(session) ? [] : tutorStepsMissing({ tutorSubmitted: !!session.tutorSubmittedAt, voiceShared: view.voice.shared, activitiesCreated: counted.created, activitiesShared: counted.shared, exceptionApproved: session.exceptionStatus === 'APPROVED' });
     const scopeOk = role === 'MENTOR' && !!scope;
     // The Mentor's own first three stages. All three are needed to verify a class that took place; one that did not is closed with a reason.
     const missingStages = role === 'MENTOR' ? await this.classes.verifyStagesMissing(db, session) : [];

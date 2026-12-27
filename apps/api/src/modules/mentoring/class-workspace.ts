@@ -265,6 +265,12 @@ export function tutorStepsMissing(f: Omit<VerifyFacts, 'conducted'>): string[] {
   return verificationBlockers({ ...f, conducted: true });
 }
 
+/**
+ * The tutor says the class did not take place and the Mentor has not verified otherwise, so there is no recording or activity to ask
+ * for. This only decides what is shown. Pay always checks tutorStepsMissing itself, so a class verified as held still needs every step.
+ */
+export const reportedNotHeld = (s: { status: string; conducted: boolean | null }) => s.conducted === false && s.status !== 'VERIFIED';
+
 export interface CheckedReason { reason: string }
 export function checkReason(raw: unknown, what: string): Checked<string> {
   const v = raw && typeof raw === 'object' && !Array.isArray(raw) ? text((raw as Record<string, unknown>).reason) : typeof raw === 'string' ? raw.trim() : undefined;
