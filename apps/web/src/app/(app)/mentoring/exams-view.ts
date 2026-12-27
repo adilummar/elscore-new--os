@@ -5,6 +5,7 @@
  */
 import type { ExamItem, ExamState } from './exam-view';
 import { hoursText } from './class-view';
+import { dateText } from './student-hub-view';
 
 export interface DueRow {
   activationId: string;
@@ -59,11 +60,10 @@ export const tabCount = (t: PrimaryExamTab, counts: Record<string, number>, dueC
   return (t.states ?? []).reduce((n, s) => n + (counts[s] ?? 0), 0);
 };
 
-/** Why an exam is due, or how far off it is, in words. Nothing here is a separate figure: it is the API's own. */
+/** How far off the exam is and when the last one was. The verified hours stand beside it as a bar, so they are not repeated here. */
 export function dueReason(r: Pick<DueRow, 'verifiedMinutes' | 'thresholdMinutes' | 'remainingMinutes' | 'due' | 'lastConductedDate'>): string {
-  const since = r.lastConductedDate ? `since the exam on ${r.lastConductedDate}` : 'and no exam has been conducted yet';
-  const hours = `${hoursText(r.verifiedMinutes)} of verified classes ${since}`;
-  return r.due ? `Due: ${hours}.` : `${hoursText(r.remainingMinutes)} more to go: ${hours}.`;
+  const last = r.lastConductedDate ? `Last exam ${dateText(r.lastConductedDate)}` : 'No exam yet';
+  return r.due ? last : `${hoursText(r.remainingMinutes)} to go · ${last}`;
 }
 
 export type DueStatus = 'due' | 'due-scheduled' | 'scheduled' | 'counting';
@@ -73,7 +73,7 @@ export function dueStatus(r: Pick<DueRow, 'due' | 'scheduledExam'>): DueStatus {
   return r.scheduledExam ? 'scheduled' : 'counting';
 }
 export const DUE_STATUS_TEXT: Record<DueStatus, string> = {
-  due: 'Exam Due — Schedule Now', 'due-scheduled': 'Due, scheduled', scheduled: 'Scheduled early', counting: 'Not due yet',
+  due: 'Exam due', 'due-scheduled': 'Due, scheduled', scheduled: 'Scheduled early', counting: 'Not due yet',
 };
 
 export const dueQuery = (f: { subjectId: string; student: string }) => {

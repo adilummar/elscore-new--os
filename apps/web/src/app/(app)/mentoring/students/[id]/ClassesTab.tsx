@@ -77,7 +77,6 @@ export function ClassesTab({ activationId }: { activationId: string }) {
           </ul>
         </div>
       </div>
-      <p className="text-xs text-slate-500">{data.note}</p>
 
       {data.records.length === 0
         ? <p className="rounded-md border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600" data-testid="classes-empty">{view === 'all' ? 'No class records yet.' : 'No class records in this period.'}</p>

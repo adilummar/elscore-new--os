@@ -318,7 +318,7 @@ export function ExamsWorkspaceClient() {
               <caption className="sr-only">Students and subjects, with verified class time toward the next exam</caption>
               <thead className={THEAD}>
                 <tr>
-                  {['Student', 'Subject', 'Verified class time', 'Status', 'Why', ''].map((h, i) => (
+                  {['Student', 'Subject', 'Verified class time', 'Status', 'Last exam', ''].map((h, i) => (
                     <th key={`${h}-${i}`} scope="col" className={TH}>{h || <span className="sr-only">Actions</span>}</th>
                   ))}
                 </tr>

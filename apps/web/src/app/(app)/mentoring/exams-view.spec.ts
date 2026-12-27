@@ -52,16 +52,16 @@ describe('Exams: queues', () => {
 describe('Exams: why it is due', () => {
   const base = { verifiedMinutes: 180, thresholdMinutes: 180, remainingMinutes: 0, due: true, lastConductedDate: '2026-11-05' };
   it('says what the verified hours are and since when', () => {
-    expect(dueReason(base)).toBe('Due: 3 h of verified classes since the exam on 2026-11-05.');
-    expect(dueReason({ ...base, verifiedMinutes: 100, remainingMinutes: 80, due: false })).toBe('1 h 20 min more to go: 1 h 40 min of verified classes since the exam on 2026-11-05.');
-    expect(dueReason({ ...base, lastConductedDate: null })).toContain('no exam has been conducted yet');
+    expect(dueReason(base)).toBe('Last exam 5 Nov 2026');
+    expect(dueReason({ ...base, verifiedMinutes: 100, remainingMinutes: 80, due: false })).toBe('1 h 20 min to go · Last exam 5 Nov 2026');
+    expect(dueReason({ ...base, lastConductedDate: null })).toBe('No exam yet');
   });
   it('tells due-and-unscheduled from the others', () => {
     expect(dueStatus({ due: true, scheduledExam: null })).toBe('due');
     expect(dueStatus({ due: true, scheduledExam: { id: 'x', date: '2026-11-20' } })).toBe('due-scheduled');
     expect(dueStatus({ due: false, scheduledExam: { id: 'x', date: '2026-11-20' } })).toBe('scheduled');
     expect(dueStatus({ due: false, scheduledExam: null })).toBe('counting');
-    expect(DUE_STATUS_TEXT.due).toBe('Exam Due — Schedule Now');
+    expect(DUE_STATUS_TEXT.due).toBe('Exam due');
   });
 });
 
