@@ -5,7 +5,7 @@ import {
   HubRow, TABS, TONES, TONE_ORDER, daysUntil, isAuditEvent, profileModeOf, shiftAnchor, untilText, windowOf, TAB_FOR_PANEL, dateText, emptyListFilters, filtersFromParams, initialsOf, listQuery, minutesText, rowHref, studentsHref, tabOf, wantsActivationWorkflow, whenText,
 } from './student-hub-view';
 import { StudentListClient } from './students/StudentListClient';
-import { groupByDate } from './students/[id]/ClassesTab';
+import { drawerHeading, groupByDate } from './students/[id]/ClassesTab';
 import { isNavItemActive } from '@/components/layout/sidebar-navigation';
 
 jest.mock('./mentoring-client', () => ({ mentoringApi: jest.fn().mockResolvedValue({}) }));
@@ -139,5 +139,14 @@ describe('navigation active state', () => {
     expect(isNavItemActive('/mentoring/students', '/mentoring/students/abc')).toBe(true);
     expect(isNavItemActive('/mentoring/students', '/mentoring/classes')).toBe(false);
     expect(isNavItemActive('/mentoring', '/mentoring/classes')).toBe(true);
+  });
+});
+
+describe('the heading of an open class', () => {
+  const record = { date: '2026-12-22', startMinute: 1188, endMinute: 1248, stateLabel: 'Awaiting tutor update', tone: 'amber' } as unknown as Parameters<typeof drawerHeading>[0];
+
+  it('follows the class to its new date after it is rescheduled, even when the list still has the old one', () => {
+    expect(drawerHeading(record, null)).toMatchObject({ when: '22 Dec 2026, 7:48 PM to 8:48 PM', stateLabel: 'Awaiting tutor update' });
+    expect(drawerHeading(record, { date: '2026-12-30', startMinute: 1200, endMinute: 1260, stateLabel: 'Rescheduled' })).toMatchObject({ when: '30 Dec 2026, 8:00 PM to 9:00 PM', stateLabel: 'Rescheduled' });
   });
 });

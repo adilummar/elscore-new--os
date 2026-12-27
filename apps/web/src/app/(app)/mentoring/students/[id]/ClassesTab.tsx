@@ -113,7 +113,7 @@ export function ClassesTab({ activationId }: { activationId: string }) {
           </ol>
         )}
       {data.truncated && <p className="text-xs text-amber-800">Only the 500 most recent records are shown.</p>}
-      {open && <ClassDrawer record={open} canVerify={data.canVerify} onClose={() => setOpen(null)} onChanged={() => setReload((n) => n + 1)} />}
+      {open && <ClassDrawer record={data.records.find((r) => r.key === open.key) ?? open} canVerify={data.canVerify} onClose={() => setOpen(null)} onChanged={() => setReload((n) => n + 1)} />}
     </div>
   );
 }
@@ -197,6 +197,12 @@ interface Detail {
   adjustments: Array<{ at: string; previousMinutes: number; newMinutes: number; deltaMinutes: number; reason: string; appliedToRecord: boolean }>;
 }
 
+/** The drawer's heading. The class as just loaded wins, because the list may no longer hold it after it was moved to another month. */
+export function drawerHeading(record: ClassRecord, d: Pick<Detail, 'date' | 'startMinute' | 'endMinute' | 'stateLabel'> | null) {
+  const at = d ?? record;
+  return { when: `${dateText(at.date)}, ${clock(at.startMinute)} to ${clock(at.endMinute)}`, stateLabel: at.stateLabel, chip: at.stateLabel === record.stateLabel ? TONES[record.tone].chip : 'bg-slate-100 text-slate-800' };
+}
+
 /**
  * The right-side drawer. The assigned Mentor opens a class to work through its steps and verify it, so for them Verify and manage comes first and is
  * open on arrival; Details is the second tab. Everyone else reads the class, so Details comes first for them.
@@ -209,12 +215,15 @@ export function ClassDrawer({ record, canVerify, onClose, onChanged }: { record:
     : ([['summary', 'Details'], ['workspace', canVerify ? 'Verify and manage' : 'Class workspace']] as const);
   const [d, setD] = React.useState<Detail | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  /** Goes up after every change made in the drawer, so the heading and the details are loaded again. */
+  const [version, setVersion] = React.useState(0);
+  const heading = drawerHeading(record, d);
   React.useEffect(() => {
     if (!record.sessionId) return;
     let live = true;
-    mentoringApi(`/mentoring/classes/${record.sessionId}`).then((x: Detail) => { if (live) setD(x); }).catch((e: unknown) => { if (live) setError(e instanceof Error && e.message ? e.message : 'The class could not be opened.'); });
+    mentoringApi(`/mentoring/classes/${record.sessionId}`).then((x: Detail) => { if (live) { setD(x); setError(null); } }).catch((e: unknown) => { if (live) setError(e instanceof Error && e.message ? e.message : 'The class could not be opened.'); });
     return () => { live = false; };
-  }, [record.sessionId]);
+  }, [record.sessionId, version]);
   React.useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', esc);
@@ -227,9 +236,9 @@ export function ClassDrawer({ record, canVerify, onClose, onChanged }: { record:
         <div className="mb-3 flex items-start gap-3">
           <div className="mr-auto">
             <h2 className="text-lg font-semibold text-slate-900">{record.subjectName}</h2>
-            <p className="text-sm text-slate-600">{dateText(record.date)}, {clock(record.startMinute)} to {clock(record.endMinute)} · {record.tutorName}</p>
+            <p className="text-sm text-slate-600">{heading.when} · {record.tutorName}</p>
           </div>
-          <Badge className={TONES[record.tone].chip}>{record.stateLabel}</Badge>
+          <Badge className={heading.chip}>{heading.stateLabel}</Badge>
           <button type="button" className="rounded border px-2 py-1 text-sm" onClick={onClose} aria-label="Close class details">Close</button>
         </div>
         <div role="tablist" className="mb-3 flex gap-1 border-b border-slate-200">
@@ -239,7 +248,7 @@ export function ClassDrawer({ record, canVerify, onClose, onChanged }: { record:
         </div>
         {!canVerify && <p className="mb-3 rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-700">View only. The assigned Mentor verifies this class.</p>}
         {tab === 'summary' && (error ? <p role="alert" className="text-sm text-red-700">{error}</p> : !d ? <p className="text-sm text-slate-500">Loading the class</p> : <Summary d={d} />)}
-        {tab === 'workspace' && record.sessionId && <ClassWorkspaceDrawer role="MENTOR" classKey={record.key} layout="sections" onClose={onClose} onChanged={onChanged} />}
+        {tab === 'workspace' && record.sessionId && <ClassWorkspaceDrawer role="MENTOR" classKey={record.key} layout="sections" onClose={onClose} onChanged={() => { setVersion((n) => n + 1); onChanged(); }} />}
       </aside>
     </div>
   );
