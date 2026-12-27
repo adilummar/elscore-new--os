@@ -4,9 +4,9 @@ import * as React from 'react';
 import { Input } from '@/components/ui/Input';
 import { addDays, todayIso } from '../tutors/[id]/TutorTimetable';
 
-/** A tutor page that lists something for a range of dates: the title, the two dates, and the list below. */
-export function DateRangePage({ title, daysBack, daysAhead, children }: { title: string; daysBack: number; daysAhead: number; children: (from: string, to: string) => React.ReactNode }) {
-  const [range, setRange] = React.useState(() => ({ from: addDays(todayIso(), -daysBack), to: addDays(todayIso(), daysAhead) }));
+/** A tutor page that lists something for a range of dates: the title, the two dates, and the list below. day opens it on that one day. */
+export function DateRangePage({ title, daysBack, daysAhead, day, children }: { title: string; daysBack: number; daysAhead: number; day?: string; children: (from: string, to: string) => React.ReactNode }) {
+  const [range, setRange] = React.useState(() => (day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? { from: day, to: day } : { from: addDays(todayIso(), -daysBack), to: addDays(todayIso(), daysAhead) }));
   return (
     <div className="mx-auto max-w-5xl space-y-4 p-4">
       <header className="flex flex-wrap items-center gap-2">

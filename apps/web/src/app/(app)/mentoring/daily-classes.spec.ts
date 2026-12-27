@@ -4,7 +4,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { fetchApi } from '@/lib/api/client';
 
 import { tutorPortalApiAction } from '../tutor-portal/actions';
-import { ClassUpdateForm, EarningsView, MyClassCard } from '../tutor-portal/TutorClasses';
+import { ClassUpdateForm, MyClassCard } from '../tutor-portal/TutorClasses';
+import { EarningsView } from '../tutor-portal/TutorEarnings';
+import { firstDay, leadingBlanks, monthOf, payEntries, shiftMonth } from '../tutor-portal/earnings-view';
 
 import {
   ACTIVITIES, ClassItem, EarningsData, STATE_CHOICES, STATE_TONE, TUTOR_CONFIRMATION_LABELS, UpdateDraft, VERIFICATION_LABELS, draftFromClass, hoursText, payloadOfUpdate, toggleActivity, updateProblems,
@@ -272,28 +274,45 @@ describe('my completed classes and earnings', () => {
   };
   const view = text(renderToStaticMarkup(React.createElement(EarningsView, { data })));
 
-  it('shows verified time and pending time apart, as in the example: 2 hours verified, 1.5 hours pending', () => {
-    expect(view).toContain('Consumed teaching time 2 h');
-    expect(view).toContain('Not consumed yet 1 h 30 min');
-    expect(view).toContain('Nov, English, 1 h 30 min. Waiting for the Mentor.'.replace('Nov, ', ''));
+  const html = renderToStaticMarkup(React.createElement(EarningsView, { data }));
+
+  it('shows consumed time, time waiting on the tutor and time waiting on the Mentor apart', () => {
+    expect(view).toContain('Consumed 2 h INR 50.00');
+    expect(view).toContain('Finish your steps 0 min');
+    expect(view).toContain('With your Mentor 1 h 30 min');
+    expect(view).toContain('Classes with no rate set: 1.');
   });
 
-  it('shows the estimate as an estimate, a class with no rate as having none, and what payroll did', () => {
-    expect(view).toContain('Estimated amount INR 50.00');
-    expect(view).toContain('INR 50.00');
-    expect(view).toContain('No rate set');
-    expect(view).toContain('Classes with no rate set 1');
-    expect(view).toContain('estimate from the hourly rate');
-    expect(view).toContain('2026-11-01 to 2026-11-30');
-    expect(view).toContain('Paid');
-    expect(view).toContain('Not in a payroll run yet');
-    expect(view).toContain('Correction -15 min: Ended early');
+  it('names each day with a class in words, so colour is never the only sign', () => {
+    expect(html).toContain('aria-label="Monday, 9 November 2026: 1 h consumed"');
+    expect(html).toContain('aria-label="Wednesday, 11 November 2026: 1 h 30 min with your mentor"');
   });
 
-  it('says plainly when nothing is verified or pending', () => {
+  it('opens on the latest class when nothing waits on the tutor, and on the first day that does otherwise', () => {
+    expect(firstDay(payEntries(data))).toBe('2026-11-11');
+    const waiting = { ...data, pending: ['2026-11-12', '2026-11-10'].map((date, n) => ({ ...data.pending[0], sessionId: `w${n}`, date, status: n ? 'WAITING_FOR_TUTOR_STEPS' : 'RETURNED_FOR_CORRECTION' })) };
+    expect(firstDay(payEntries(waiting))).toBe('2026-11-10');
+    expect(renderToStaticMarkup(React.createElement(EarningsView, { data: waiting }))).toContain('href="/tutor-portal/class-updates?date=2026-11-10"');
+    expect(firstDay([])).toBeNull();
+  });
+
+  it('shows what payroll did with a class, a missing rate and a correction on the chosen day', () => {
+    const day = (i: number) => text(renderToStaticMarkup(React.createElement(EarningsView, { data: { ...data, verified: [data.verified[i]], pending: [] } })));
+    expect(day(0)).toContain('INR 50.00 estimate. Not in payroll yet');
+    expect(day(1)).toContain('No rate set. Paid Sat 5 Dec, INR 50.00 (2026-11-01 to 2026-11-30)');
+    expect(day(1)).toContain('Correction -15 min: Ended early');
+  });
+
+  it('says plainly when the month has no classes', () => {
     const none = text(renderToStaticMarkup(React.createElement(EarningsView, { data: { ...data, verified: [], pending: [], totals: { verifiedMinutes: 0, pendingMinutes: 0, estimatedAmount: 0, classesWithoutRate: 0 } } })));
-    expect(none).toContain('No class is consumed in these dates.');
-    expect(none).toContain('Nothing is waiting.');
+    expect(none).toContain('No classes to show this month.');
+  });
+
+  it('moves by whole months, over a year end and a leap February', () => {
+    expect(monthOf('2026-12-27')).toEqual({ from: '2026-12-01', to: '2026-12-31' });
+    expect(monthOf('2028-02-10')).toEqual({ from: '2028-02-01', to: '2028-02-29' });
+    expect([shiftMonth('2026-12-01', 1), shiftMonth('2027-01-01', -1), shiftMonth('2027-01-31', 1)]).toEqual(['2027-01-01', '2026-12-01', '2027-02-01']);
+    expect([leadingBlanks('2026-12-01'), leadingBlanks('2026-11-01')]).toEqual([1, 6]);
   });
 });
 

@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import {
-  ACTIVITIES, ATTENDANCE_CHOICES, ClassItem, EarningsData, PARTICIPATION_CHOICES, STATE_TONE, UpdateDraft, draftFromClass, hoursText, payloadOfUpdate, timeLabel, toggleActivity, updateProblems,
+  ACTIVITIES, ATTENDANCE_CHOICES, ClassItem, PARTICIPATION_CHOICES, STATE_TONE, UpdateDraft, draftFromClass, hoursText, payloadOfUpdate, timeLabel, toggleActivity, updateProblems,
 } from '../mentoring/class-view';
 import { dayLabel, longDayLabel } from '../mentoring/timetable-view';
 
@@ -17,7 +17,6 @@ import { tutorConsumed } from '../mentoring/consumption-view';
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500';
 /** A moment in business time, 12-hour, with India time beside it. */
 const when = (iso: string | null | undefined) => (iso ? fmtDateTime(iso) : '');
-const money = (n: number | null, currency: string | null) => (n === null ? 'No rate set' : `${currency ?? 'INR'} ${n.toFixed(2)}`);
 
 // ─── The update form ─────────────────────────────────────────────────────────────────────────────────────────────
 interface FormProps { c: ClassItem; draft: UpdateDraft; busy?: boolean; error?: string | null; onChange: (d: UpdateDraft) => void; onSubmit: () => void; onCancel: () => void }
@@ -184,86 +183,6 @@ export function MyClasses({ from, to }: { from: string; to: string }) {
           {open === c.key && draft && <ClassUpdateForm c={c} draft={draft} busy={busy} error={formError} onChange={setDraft} onSubmit={() => void submit(c)} onCancel={() => setOpen(null)} />}
         </div>
       ))}
-    </section>
-  );
-}
-
-// ─── My completed classes and earnings ───────────────────────────────────────────────────────────────────────────
-export function EarningsView({ data }: { data: EarningsData }) {
-  const t = data.totals;
-  return (
-    <div className="space-y-3" data-testid="earnings">
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {([['Consumed teaching time', hoursText(t.verifiedMinutes)], ['Not consumed yet', hoursText(t.pendingMinutes)], ['Estimated amount', money(t.estimatedAmount, data.verified.find((v) => v.currency)?.currency ?? null)], ['Classes with no rate set', String(t.classesWithoutRate)]] as Array<[string, string]>).map(([k, v]) => (
-          <div key={k} className="rounded-md border border-slate-200 bg-white px-3 py-2"><dt className="text-xs text-slate-600">{k}</dt><dd className="text-sm font-semibold text-slate-900">{v}</dd></div>
-        ))}
-      </dl>
-      <p className="text-xs text-slate-600">{data.note}</p>
-
-      <section aria-label="Consumed classes" className="rounded-md border border-slate-200 bg-white">
-        <h2 className="border-b border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900">Consumed classes</h2>
-        {data.verified.length === 0 ? <p className="px-3 py-3 text-sm text-slate-600">No class is consumed in these dates.</p> : (
-          <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="text-left text-xs text-slate-600"><tr><th className="px-3 py-1.5 font-medium">Date</th><th className="px-3 py-1.5 font-medium">Subject</th><th className="px-3 py-1.5 font-medium">Consumed</th><th className="px-3 py-1.5 font-medium">Estimate</th><th className="px-3 py-1.5 font-medium">Payroll</th></tr></thead>
-            <tbody>
-              {data.verified.map((v) => (
-                <tr key={v.sessionId} className="border-t border-slate-100 align-top" data-testid="verified-row">
-                  <td className="px-3 py-1.5">{dayLabel(v.date)}</td>
-                  <td className="px-3 py-1.5">{v.subject}</td>
-                  <td className="px-3 py-1.5">{hoursText(v.verifiedMinutes)}<span className="block text-xs text-slate-600">{hoursText(v.scheduledMinutes)} scheduled{v.actualMinutes != null ? `, ${hoursText(v.actualMinutes)} reported` : ''}</span></td>
-                  <td className="px-3 py-1.5">{money(v.estimatedAmount, v.currency)}</td>
-                  <td className="px-3 py-1.5">{v.payroll ? <>{v.payroll.period ?? 'Payroll run'}<span className="block text-xs text-slate-600">{v.payroll.paymentStatus === 'PAID' ? `Paid${v.payroll.paidAt ? ` ${dayLabel(v.payroll.paidAt.slice(0, 10))}` : ''}` : 'Unpaid'}, {money(v.payroll.amount, v.payroll.currency)}</span></>
-                    : v.finance ? <>Tutor statement {v.finance.statementNumber}<span className="block text-xs text-slate-600">{v.finance.period}, {v.finance.paymentStatus === 'PAID' ? 'Paid' : v.finance.paymentStatus === 'PART_PAID' ? 'Part paid' : 'Unpaid'}, {money(v.finance.amount, v.finance.currency)}</span></>
-                    : <span className="text-slate-600">Not in a payroll run yet</span>}
-                    {v.adjustments.map((a) => <span key={a.at} className="block text-xs text-amber-800">Correction {a.deltaMinutes > 0 ? '+' : ''}{a.deltaMinutes} min: {a.reason}</span>)}</td>
-                </tr>
-              ))}
-            </tbody></table></div>
-        )}
-      </section>
-
-      <section aria-label="Not consumed yet" className="rounded-md border border-slate-200 bg-white">
-        <h2 className="border-b border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900">Not consumed yet</h2>
-        {data.pending.length === 0 ? <p className="px-3 py-3 text-sm text-slate-600">Nothing is waiting.</p> : (
-          <ul className="divide-y divide-slate-100 text-sm">
-            {data.pending.map((p) => <li key={p.sessionId} className="px-3 py-1.5" data-testid="pending-row">{dayLabel(p.date)}, {p.subject}, {hoursText(p.pendingMinutes)}. {p.status === 'RETURNED_FOR_CORRECTION' ? 'Returned to you for correction.' : p.status === 'WAITING_FOR_TUTOR_STEPS' ? 'Your Mentor verified it. Finish your steps.' : 'Waiting for the Mentor.'}</li>)}
-          </ul>
-        )}
-      </section>
-    </div>
-  );
-}
-
-const monthRange = () => {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = now.getMonth();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return { from: `${y}-${pad(m + 1)}-01`, to: `${y}-${pad(m + 1)}-${pad(new Date(y, m + 1, 0).getDate())}` };
-};
-
-/** The signed-in tutor's own verified classes and earnings for a month. */
-export function MyEarnings() {
-  const [range, setRange] = React.useState(monthRange);
-  const [data, setData] = React.useState<EarningsData | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  React.useEffect(() => {
-    let cancelled = false;
-    tutorPortalApi(`/tutor-portal/earnings?from=${range.from}&to=${range.to}`)
-      .then((d: EarningsData) => !cancelled && (setData(d), setError(null)))
-      .catch((e: unknown) => !cancelled && setError(e instanceof Error && e.message ? e.message : 'Your earnings could not be loaded.'));
-    return () => { cancelled = true; };
-  }, [range]);
-  return (
-    <section aria-label="My earnings" className="space-y-2" data-testid="my-earnings">
-      <div className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-xl font-semibold text-slate-900">My earnings</h1>
-        <div className="flex gap-2">
-          <label className="text-sm"><span className="sr-only">From</span><Input type="date" className="h-9" value={range.from} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} /></label>
-          <label className="text-sm"><span className="sr-only">To</span><Input type="date" className="h-9" value={range.to} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} /></label>
-        </div>
-      </div>
-      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-      {data && <EarningsView data={data} />}
     </section>
   );
 }
