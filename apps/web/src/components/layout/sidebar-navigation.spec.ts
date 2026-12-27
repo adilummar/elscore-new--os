@@ -234,6 +234,12 @@ describe('sidebar-navigation', () => {
       expect(menuOf('TUTOR').menu).toEqual({ Me: ['My classes', 'My availability', 'My demos', 'My performance'] });
     });
 
+    it('opens the tutor\'s own numbers from My performance, and the HR reviews for everyone else', () => {
+      const href = (role: string) => getPersonalNavItems((p) => STAGING_ROLE_PERMISSIONS[role].includes(p)).find((i) => i.name === 'My performance')?.href;
+      expect(href('TUTOR')).toBe('/tutor-portal/performance');
+      expect(href('SALES_COUNSELLOR')).toBe('/settings/performance');
+    });
+
     it('puts a tutor\'s links straight under Dashboard, with no Me heading; everyone else keeps it', () => {
       const me = (role: string) => getNavSections((p) => STAGING_ROLE_PERMISSIONS[role].includes(p), { isCeo: role === 'CEO', roles: [role] }).find((s) => s.key === 'me');
       expect(me('TUTOR')?.headless).toBe(true);

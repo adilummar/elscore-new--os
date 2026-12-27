@@ -2,16 +2,15 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { Button } from '@/components/ui/Button';
 import { CLASS_UPDATES_HREF, hoursOf } from '@/components/dashboard/tutor-home-view';
 import { cn } from '@/lib/utils';
 import { EarningsData, hoursText } from '../mentoring/class-view';
 import { InfoTip } from '../mentoring/mentoring-ui';
 import { datesOf, dayLabel, longDayLabel } from '../mentoring/timetable-view';
 import { todayIso } from '../tutors/[id]/TutorTimetable';
+import { MonthPicker } from './MonthPicker';
 import { tutorPortalApi } from './client';
-import { PAY_STATES, PayEntry, firstDay, leadingBlanks, minutesIn, monthOf, payEntries, shiftMonth } from './earnings-view';
+import { PAY_STATES, PayEntry, firstDay, leadingBlanks, minutesIn, monthOf, payEntries } from './earnings-view';
 import { LOOK } from './pay-look';
 
 const money = (n: number | null, currency: string | null) => (n === null ? 'No rate set' : `${currency ?? 'INR'} ${n.toFixed(2)}`);
@@ -133,17 +132,12 @@ export function MyEarnings() {
       .catch((e: unknown) => !cancelled && setError(e instanceof Error && e.message ? e.message : 'Your earnings could not be loaded.'));
     return () => { cancelled = true; };
   }, [month]);
-  const title = longDayLabel(month).replace(/^\w+, 1 /, '');
   return (
     <section aria-label="My earnings" className="space-y-4" data-testid="my-earnings">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="text-xl font-semibold text-slate-900">My earnings</h1>
         <InfoTip about="the amount">{data?.note ?? 'The amount is an estimate. The amount that is paid comes from the payroll run.'}</InfoTip>
-        <div role="group" aria-label="Month" className="flex items-center gap-1 sm:ml-auto">
-          <Button type="button" variant="outline" className="h-11 w-11 p-0" aria-label="Previous month" onClick={() => setMonth(shiftMonth(month, -1))}><ChevronLeft className="h-4 w-4" aria-hidden="true" /></Button>
-          <span className="w-36 text-center text-sm font-semibold text-slate-900" aria-live="polite">{title}</span>
-          <Button type="button" variant="outline" className="h-11 w-11 p-0" aria-label="Next month" onClick={() => setMonth(shiftMonth(month, 1))}><ChevronRight className="h-4 w-4" aria-hidden="true" /></Button>
-        </div>
+        <MonthPicker month={month} onChange={setMonth} />
       </div>
       {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {!data && !error && <p role="status" className="h-96 text-sm text-slate-600">Loading your earnings</p>}

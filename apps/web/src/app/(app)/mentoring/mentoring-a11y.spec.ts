@@ -40,7 +40,7 @@ describe('Mentoring text contrast and motion', () => {
   const files = [
     'src/app/(app)/mentoring/ExamDetailDrawer.tsx', 'src/app/(app)/mentoring/ClassWorkspaceDrawer.tsx', 'src/app/(app)/mentoring/ClassWorkspaceExtras.tsx', 'src/app/(app)/mentoring/complaints/ComplaintsWorkspaceClient.tsx',
     'src/app/(app)/mentoring/dashboard/DashboardClient.tsx', 'src/app/(app)/mentoring/allocation/AllocationClient.tsx', 'src/app/(app)/mentoring/tasks/TaskBoardClient.tsx', 'src/app/(app)/tutor-portal/TutorClasses.tsx',
-    'src/app/(app)/tutor-portal/TutorExams.tsx', 'src/app/(app)/tutor-portal/TutorStudents.tsx', 'src/app/(app)/tutor-portal/TutorStudentProfile.tsx', 'src/app/(app)/dashboard/MentoringOverview.tsx', 'src/components/dashboard/MentorDashboard.tsx',
+    'src/app/(app)/tutor-portal/TutorExams.tsx', 'src/app/(app)/tutor-portal/TutorPerformance.tsx', 'src/app/(app)/tutor-portal/TutorStudents.tsx', 'src/app/(app)/tutor-portal/TutorStudentProfile.tsx', 'src/app/(app)/dashboard/MentoringOverview.tsx', 'src/components/dashboard/MentorDashboard.tsx',
   ];
   it.each(files)('%s keeps text at AA contrast and moves only when allowed', (f) => {
     const src = read(f);

@@ -200,7 +200,8 @@ export function getPersonalNavItems(hasPermission: (perm: string) => boolean, is
     items.push({ name: 'Leaves', href: '/leaves', icon: Calendar });
   }
   if (hasPermission('performance.read.own') && !seesTeamPerformance(hasPermission, isCeo)) {
-    items.push({ name: 'My performance', href: '/settings/performance', icon: Award });
+    // A tutor's page counts their own classes and exams, and links to the HR reviews that everyone else opens here.
+    items.push({ name: 'My performance', href: isTutor(hasPermission, isCeo) ? '/tutor-portal/performance' : '/settings/performance', icon: Award });
   }
   return items;
 }
