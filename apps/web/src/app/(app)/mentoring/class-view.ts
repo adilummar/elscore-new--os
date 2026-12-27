@@ -102,8 +102,8 @@ export const ACTIVITIES: Array<[string, string]> = [
   ['HOMEWORK', 'Homework'], ['PROJECT_WORK', 'Project work'], ['OTHER', 'Other'],
 ];
 export const activityLabel = (code: string) => ACTIVITIES.find((a) => a[0] === code)?.[1] ?? code;
-export const ATTENDANCE_CHOICES: Array<[string, string]> = [['PRESENT', 'Present'], ['LATE', 'Late'], ['ABSENT', 'Absent'], ['EXCUSED', 'Excused']];
-export const PARTICIPATION_CHOICES: Array<[string, string]> = [['EXCELLENT', 'Excellent'], ['GOOD', 'Good'], ['FAIR', 'Fair'], ['POOR', 'Poor']];
+/** The first question of the class update. Each answer decides which fields follow. */
+export const HELD_CHOICES: Array<[Exclude<UpdateDraft['held'], ''>, string]> = [['ON_TIME', 'Yes, on time'], ['OTHER_TIME', 'Yes, at a different time'], ['NOT_HELD', 'No, not conducted']];
 
 export const timeLabel = (c: Pick<ClassItem, 'startMinute' | 'endMinute'>) => formatRange(c.startMinute, c.endMinute);
 export const hoursText = (minutes: number) => {
@@ -114,49 +114,42 @@ export const hoursText = (minutes: number) => {
 
 // ─── The tutor's update, as it is being typed ────────────────────────────────────────────────────────────────────
 export interface UpdateDraft {
-  conducted: 'yes' | 'no' | '';
+  /** On time takes the scheduled times. Only a different time asks for the actual ones. */
+  held: 'ON_TIME' | 'OTHER_TIME' | 'NOT_HELD' | '';
   actualStart: string;
   actualEnd: string;
-  subjectCovered: string;
   topicsCovered: string;
-  attendance: string;
-  participation: string;
-  classNotes: string;
   notConductedReason: string;
   activities: string[];
   otherActivity: string;
-  evaluationRemarks: string;
-  coveredRemarks: string;
+  /** The one remark. The API keeps it as the evaluation remarks, which the monthly review reads. */
+  remarks: string;
   portionsCompleted: string;
   homework: string;
-  /** One chapter to a line. */
-  chapters: string;
   /** Why the update is sent again. Needed when an update was already submitted. */
   resubmitReason: string;
   resubmitting: boolean;
   expectedVersion: number | null;
 }
 
+/** An older update kept three remarks. They are joined into the one field, so nothing the tutor wrote is lost. */
+const joinedRemarks = (u: ClassUpdate) => [...new Set([u.evaluationRemarks, u.coveredRemarks, u.classNotes].map((r) => r?.trim() ?? '').filter((r) => r && !/^none\.?$/i.test(r)))].join('\n');
+
 /** A draft from what was already submitted, or an empty one. Nothing is filled in on the tutor's behalf. */
-export function draftFromClass(c: Pick<ClassItem, 'update'>): UpdateDraft {
+export function draftFromClass(c: Pick<ClassItem, 'update' | 'startMinute' | 'endMinute'>): UpdateDraft {
   const u = c.update;
+  const onTime = u?.actualStartMinute === c.startMinute && u?.actualEndMinute === c.endMinute;
   return {
-    conducted: u?.conducted === true ? 'yes' : u?.conducted === false ? 'no' : '',
-    actualStart: u?.actualStartMinute != null ? minutesToClock(u.actualStartMinute) : '',
-    actualEnd: u?.actualEndMinute != null ? minutesToClock(u.actualEndMinute) : '',
-    subjectCovered: u?.subjectCovered ?? '',
+    held: u?.conducted === true ? (onTime ? 'ON_TIME' : 'OTHER_TIME') : u?.conducted === false ? 'NOT_HELD' : '',
+    actualStart: u?.actualStartMinute != null && !onTime ? minutesToClock(u.actualStartMinute) : '',
+    actualEnd: u?.actualEndMinute != null && !onTime ? minutesToClock(u.actualEndMinute) : '',
     topicsCovered: u?.topicsCovered ?? '',
-    attendance: u?.attendance ?? '',
-    participation: u?.participation ?? '',
-    classNotes: u?.classNotes ?? '',
     notConductedReason: u?.notConductedReason ?? '',
     activities: u?.activities ?? [],
     otherActivity: u?.otherActivity ?? '',
-    evaluationRemarks: u?.evaluationRemarks ?? '',
-    coveredRemarks: u?.coveredRemarks ?? '',
+    remarks: u ? joinedRemarks(u) : '',
     portionsCompleted: u?.portionsCompleted ?? '',
     homework: u?.homework ?? '',
-    chapters: (u?.chapters ?? []).join('\n'),
     resubmitReason: '',
     resubmitting: !!u,
     expectedVersion: u ? u.version ?? 1 : null,
@@ -165,31 +158,32 @@ export function draftFromClass(c: Pick<ClassItem, 'update'>): UpdateDraft {
 
 /** What is plainly missing, so the button can say so before asking the server. The server still decides. */
 export function updateProblems(d: UpdateDraft): string[] {
-  if (d.conducted === '') return ['say whether the class was conducted'];
-  if (d.conducted === 'no') return d.notConductedReason.trim() ? [] : ['say why it was not conducted'];
+  if (d.held === '') return ['say whether the class was conducted'];
   const out: string[] = [];
-  if (!d.actualStart || !d.actualEnd) out.push('the actual start and end times');
-  else if (d.actualEnd <= d.actualStart) out.push('an end time after the start time');
-  if (!d.topicsCovered.trim()) out.push('the topics covered');
-  if (!d.portionsCompleted.trim()) out.push('the portions completed');
-  if (!d.attendance) out.push('attendance');
-  if (!d.participation) out.push('student participation');
-  if (!d.homework.trim()) out.push('the homework, or None');
-  if (!d.classNotes.trim()) out.push('your additional remarks, or None');
-  if (d.activities.includes('OTHER') && !d.otherActivity.trim()) out.push('a description of the other activity');
+  if (d.held === 'NOT_HELD') {
+    if (!d.notConductedReason.trim()) out.push('say why it was not conducted');
+  } else {
+    if (d.held === 'OTHER_TIME') {
+      if (!d.actualStart || !d.actualEnd) out.push('the actual start and end times');
+      else if (d.actualEnd <= d.actualStart) out.push('an end time after the start time');
+    }
+    if (!d.topicsCovered.trim()) out.push('the topics covered');
+    if (!d.portionsCompleted.trim()) out.push('the portions completed');
+    if (!d.homework.trim()) out.push('the homework, or None');
+    if (d.activities.includes('OTHER') && !d.otherActivity.trim()) out.push('a description of the other activity');
+    if (!d.remarks.trim()) out.push('your remarks');
+  }
   if (d.resubmitting && !d.resubmitReason.trim()) out.push('what you changed');
   return out;
 }
 
-export function payloadOfUpdate(d: UpdateDraft): Record<string, unknown> {
+export function payloadOfUpdate(d: UpdateDraft, c: Pick<ClassItem, 'startMinute' | 'endMinute'>): Record<string, unknown> {
   const again = { ...(d.resubmitting ? { resubmitReason: d.resubmitReason } : {}), ...(d.expectedVersion !== null ? { expectedVersion: d.expectedVersion } : {}) };
-  if (d.conducted === 'no') return { conducted: false, notConductedReason: d.notConductedReason, ...again };
+  if (d.held === 'NOT_HELD') return { conducted: false, notConductedReason: d.notConductedReason, ...again };
+  const times = d.held === 'ON_TIME' ? { actualStart: minutesToClock(c.startMinute), actualEnd: minutesToClock(c.endMinute) } : { actualStart: d.actualStart, actualEnd: d.actualEnd };
   return {
-    ...again,
-    portionsCompleted: d.portionsCompleted, homework: d.homework, chapters: d.chapters.split('\n').map((c) => c.trim()).filter(Boolean),
-    conducted: true, actualStart: d.actualStart, actualEnd: d.actualEnd, subjectCovered: d.subjectCovered || undefined, topicsCovered: d.topicsCovered, attendance: d.attendance,
-    participation: d.participation || undefined, classNotes: d.classNotes, activities: d.activities, otherActivity: d.activities.includes('OTHER') ? d.otherActivity : undefined,
-    evaluationRemarks: d.evaluationRemarks || undefined, coveredRemarks: d.coveredRemarks || undefined,
+    ...again, conducted: true, ...times, topicsCovered: d.topicsCovered, portionsCompleted: d.portionsCompleted, homework: d.homework,
+    activities: d.activities, otherActivity: d.activities.includes('OTHER') ? d.otherActivity : undefined, evaluationRemarks: d.remarks,
   };
 }
 

@@ -123,7 +123,10 @@ export type Checked<T> = { ok: true; value: T } | { ok: false; message: string }
 const str = (v: unknown): string | undefined => (v === undefined || v === null ? '' : typeof v === 'string' ? v.trim() : undefined);
 const tooLong = (label: string, v: string, max = TEXT_LIMIT) => (v.length > max ? `The ${label} must be ${max} characters or fewer.` : null);
 
-/** Checks a tutor's class update. A class that was not conducted needs only the reason. */
+/**
+ * Checks a tutor's class update. A class that was not conducted needs only the reason. The form asks for one remark, kept as the
+ * evaluation remarks. The subject, chapters, attendance, participation and older remarks are no longer asked for, but are checked when sent.
+ */
 export function checkTutorUpdate(raw: unknown, ctx: { subjectName: string; resubmitting?: boolean }): Checked<CheckedUpdate> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, message: 'Send the class update.' };
   const r = raw as Record<string, unknown>;
@@ -168,18 +171,17 @@ export function checkTutorUpdate(raw: unknown, ctx: { subjectName: string; resub
   if ([homework, portions].some((v) => v === undefined)) return { ok: false, message: 'The homework and the portions completed must be text.' };
   if (!portions) return { ok: false, message: 'Say which portions were completed.' };
   if (!homework) return { ok: false, message: 'Write the homework or assignments given, or write None.' };
-  if (!notes) return { ok: false, message: 'Write your additional remarks, or write None.' };
-  if (!r.participation) return { ok: false, message: 'Record the student participation: excellent, good, fair or poor.' };
+  if (!evaluation && !notes) return { ok: false, message: 'Write your remarks about the class.' };
   const chapterList = r.chapters === undefined || r.chapters === null ? [] : Array.isArray(r.chapters) ? r.chapters : null;
   if (chapterList === null || chapterList.some((c) => typeof c !== 'string')) return { ok: false, message: 'The chapters must be a list of text.' };
   const chapters = [...new Set((chapterList as string[]).map((c) => c.trim()).filter(Boolean))];
   if (chapters.length > MAX_CHAPTERS) return { ok: false, message: `List at most ${MAX_CHAPTERS} chapters.` };
   if (chapters.some((c) => c.length > 200)) return { ok: false, message: 'Each chapter must be 200 characters or fewer.' };
-  for (const [label, v, max] of [['portions completed', portions, TEXT_LIMIT], ['homework', homework ?? '', TEXT_LIMIT], ['topics covered', topics, TEXT_LIMIT], ['subject covered', subject ?? '', 200], ['class notes', notes ?? '', TEXT_LIMIT], ['evaluation remarks', evaluation ?? '', TEXT_LIMIT], ['topics covered remarks', covered ?? '', TEXT_LIMIT]] as const) {
+  for (const [label, v, max] of [['portions completed', portions, TEXT_LIMIT], ['homework', homework ?? '', TEXT_LIMIT], ['topics covered', topics, TEXT_LIMIT], ['subject covered', subject ?? '', 200], ['class notes', notes ?? '', TEXT_LIMIT], ['remarks', evaluation ?? '', TEXT_LIMIT], ['topics covered remarks', covered ?? '', TEXT_LIMIT]] as const) {
     const long = tooLong(label, v, max);
     if (long) return { ok: false, message: long };
   }
-  if (typeof r.attendance !== 'string' || !(ATTENDANCE as readonly string[]).includes(r.attendance)) return { ok: false, message: 'Record whether the student was present, late, absent or excused.' };
+  if (r.attendance !== undefined && r.attendance !== null && r.attendance !== '' && !(ATTENDANCE as readonly string[]).includes(r.attendance as string)) return { ok: false, message: 'Record whether the student was present, late, absent or excused.' };
   if (r.participation !== undefined && r.participation !== null && r.participation !== '' && !(PARTICIPATION as readonly string[]).includes(r.participation as string)) return { ok: false, message: 'Choose excellent, good, fair or poor for participation.' };
 
   const acts = Array.isArray(r.activities) ? r.activities : r.activities === undefined || r.activities === null ? [] : null;
@@ -191,7 +193,7 @@ export function checkTutorUpdate(raw: unknown, ctx: { subjectName: string; resub
   return {
     ok: true,
     value: {
-      ...blank, actualStartMinute: start, actualEndMinute: end, actualMinutes: end - start, subjectCovered: subject || ctx.subjectName, topicsCovered: topics, attendance: r.attendance as CheckedUpdate['attendance'],
+      ...blank, actualStartMinute: start, actualEndMinute: end, actualMinutes: end - start, subjectCovered: subject || ctx.subjectName, topicsCovered: topics, attendance: r.attendance ? (r.attendance as CheckedUpdate['attendance']) : null,
       participation: r.participation ? (r.participation as CheckedUpdate['participation']) : null, classNotes: notes || null, activities, otherActivity: activities.includes('OTHER') ? other ?? null : null,
       evaluationRemarks: evaluation || null, coveredRemarks: covered || null, homework, portionsCompleted: portions, chapters,
     },
@@ -255,6 +257,9 @@ export interface ChecklistInput {
 }
 export interface ChecklistItem { key: string; label: string; done: boolean; detail: string }
 
+/** Older updates kept two remarks apart, so either one counts. */
+const hasRemarks = (s: Pick<ChecklistInput, 'evaluationRemarks' | 'coveredRemarks'>) => !!s.evaluationRemarks || !!s.coveredRemarks;
+
 /** The class checklist. An item is done only when what it names has really been recorded; nothing here ticks itself. */
 export function checklistOf(s: ChecklistInput, reminder: { status: ReminderState; sentAt: Date | null; acknowledgedAt: Date | null }): ChecklistItem[] {
   const reminderDone = reminder.status === 'SENT' || reminder.status === 'ACKNOWLEDGED';
@@ -267,8 +272,7 @@ export function checklistOf(s: ChecklistInput, reminder: { status: ReminderState
     s.workspace
       ? { key: 'ACTIVITIES', label: 'Post-class activities', done: s.workspace.activitiesCreated >= 3 && s.workspace.activitiesShared >= 3, detail: s.workspace.activitiesCreated < 3 ? `${s.workspace.activitiesCreated} of 3 created` : s.workspace.activitiesShared < 3 ? `${s.workspace.activitiesCreated} created, ${s.workspace.activitiesShared} confirmed shared` : `${s.workspace.activitiesCreated} created and shared` }
       : { key: 'ACTIVITIES', label: 'Post-class activities', done: s.activities.length > 0, detail: s.activities.length ? `${s.activities.length} selected` : 'None selected' },
-    { key: 'EVALUATION', label: 'Remarks, class evaluation', done: !!s.evaluationRemarks, detail: s.evaluationRemarks ? 'Written' : 'Not written' },
-    { key: 'COVERED', label: 'Remarks, topics covered in class', done: !!s.coveredRemarks, detail: s.coveredRemarks ? 'Written' : 'Not written' },
+    { key: 'REMARKS', label: 'Remarks', done: hasRemarks(s), detail: hasRemarks(s) ? 'Written' : 'Not written' },
     { key: 'MENTOR', label: 'Mentor verification', done: s.status === 'VERIFIED' || s.status === 'NOT_CONDUCTED', detail: s.status === 'VERIFIED' ? 'Verified' : s.status === 'NOT_CONDUCTED' ? 'Confirmed not conducted' : s.status === 'CANCELLED' ? 'Cancelled' : 'Not verified' },
   ];
 }
@@ -278,8 +282,7 @@ export function verificationWarnings(s: ChecklistInput, hasRate: boolean): strin
   const out: string[] = [];
   if (!s.voiceSentAt && !s.voiceReceivedAt && !s.workspace?.voiceShared) out.push('The tutor has not confirmed sharing the voice recording.');
   if (s.activities.length === 0) out.push('No post-class activities are recorded.');
-  if (!s.evaluationRemarks) out.push('The class evaluation remarks are empty.');
-  if (!s.coveredRemarks) out.push('The topics covered remarks are empty.');
+  if (!hasRemarks(s)) out.push('The remarks are empty.');
   if (!hasRate) out.push('No hourly rate is set for this tutor on this date. Payroll cannot include the class until HR sets one.');
   return out;
 }

@@ -386,7 +386,7 @@ describe('verification and the tutor pay record', () => {
     const w = world();
     await w.submit();
     const detail = await w.service.detail(w.session().id, MENTOR, at(MON, '17:30'));
-    expect(detail.warnings).toEqual(expect.arrayContaining(['The tutor has not confirmed sharing the voice recording.', 'No post-class activities are recorded.', 'The class evaluation remarks are empty.', 'The topics covered remarks are empty.']));
+    expect(detail.warnings).toEqual(expect.arrayContaining(['The tutor has not confirmed sharing the voice recording.', 'No post-class activities are recorded.', 'The remarks are empty.']));
     await expect(w.service.verify(w.session().id, {}, 'mentor-1', at(MON, '18:00'))).resolves.toMatchObject({ status: 'VERIFIED' });
   });
 

@@ -106,7 +106,7 @@ export function ClassReview({ c, canWork, busy = false, error = null, onClose, o
           {field('Class conducted', u.conducted ? 'Yes' : 'No')}
           {field('Reason not conducted', u.notConductedReason)}
           {field('Actual time', u.actualStartMinute != null && u.actualEndMinute != null ? `${timeLabel({ startMinute: u.actualStartMinute, endMinute: u.actualEndMinute })} (${hoursText(u.actualMinutes ?? 0)})` : null)}
-          {field('Subject covered', u.subjectCovered)}
+          {field('Subject covered', u.subjectCovered === c.subjectName ? null : u.subjectCovered)}
           {field('Topics covered', u.topicsCovered)}
           {field('Chapters', (u.chapters ?? []).length ? (u.chapters ?? []).join(', ') : null)}
           {field('Portions completed', u.portionsCompleted)}
@@ -114,8 +114,8 @@ export function ClassReview({ c, canWork, busy = false, error = null, onClose, o
           {field('Attendance', u.attendance ? u.attendance.charAt(0) + u.attendance.slice(1).toLowerCase() : null)}
           {field('Participation', u.participation ? u.participation.charAt(0) + u.participation.slice(1).toLowerCase() : null)}
           {field('Post-class activities', u.activities.length ? u.activities.map((a) => (a === 'OTHER' && u.otherActivity ? `Other: ${u.otherActivity}` : activityLabel(a))).join(', ') : null)}
-          {field('Remarks, class evaluation', u.evaluationRemarks)}
-          {field('Remarks, topics covered in class', u.coveredRemarks)}
+          {field('Remarks', u.evaluationRemarks)}
+          {field('Topics covered remarks', u.coveredRemarks)}
           {field('Additional remarks', u.classNotes)}
           {field('Update version', u.version ? String(u.version) : null)}
         </dl>

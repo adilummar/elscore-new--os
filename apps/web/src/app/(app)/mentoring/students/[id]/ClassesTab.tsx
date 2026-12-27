@@ -265,7 +265,7 @@ function Summary({ d }: { d: Detail }) {
         {d.update
           ? <dl className="grid grid-cols-2 gap-2">
               <Row k="Actual time" v={d.update.actualStartMinute !== null && d.update.actualEndMinute !== null ? `${clock(d.update.actualStartMinute)} to ${clock(d.update.actualEndMinute)} (${minutesText(d.update.actualMinutes)})` : null} />
-              <Row k="Attendance" v={d.update.attendance} /><Row k="Participation" v={d.update.participation} />
+              {d.update.attendance && <Row k="Attendance" v={d.update.attendance} />}{d.update.participation && <Row k="Participation" v={d.update.participation} />}
               {d.update.notConductedReason && <Row k="Not conducted because" v={d.update.notConductedReason} />}
             </dl>
           : <p className="text-slate-500">The tutor has not reported this class.</p>}
@@ -274,7 +274,7 @@ function Summary({ d }: { d: Detail }) {
         {d.update
           ? <dl className="grid grid-cols-2 gap-2">
               <Row k="Topics covered" v={d.update.topicsCovered} /><Row k="Portions completed" v={d.update.portionsCompleted} /><Row k="Homework" v={d.update.homework} />
-              <Row k="Class evaluation" v={d.update.evaluationRemarks} /><Row k="Notes" v={d.update.classNotes} /><Row k="Version" v={`${d.update.version}`} />
+              <Row k="Remarks" v={d.update.evaluationRemarks} />{d.update.classNotes && <Row k="Additional remarks" v={d.update.classNotes} />}<Row k="Version" v={`${d.update.version}`} />
             </dl>
           : <p className="text-slate-500">Nothing submitted yet.</p>}
         {d.voice.uploaded && d.voice.attachmentId

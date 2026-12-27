@@ -131,7 +131,7 @@ describe('who can reach a class workspace', () => {
     const mentor = await w.ws.mentorWorkspace(await w.scope('mentor-1'), KEY, AFTER);
     expect(mentor.review.blockers.length).toBe(2); // the tutor's steps still missing: the voice and the activities
     expect(mentor.review.canVerify).toBe(true); // they decide the tutor's pay, never whether the Mentor can verify
-    expect(mentor.class.checklist.map((c) => c.key)).toEqual(['REMINDER', 'UPDATE', 'VOICE', 'ACTIVITIES', 'EVALUATION', 'COVERED', 'MENTOR']);
+    expect(mentor.class.checklist.map((c) => c.key)).toEqual(['REMINDER', 'UPDATE', 'VOICE', 'ACTIVITIES', 'REMARKS', 'MENTOR']);
   });
 });
 
@@ -1719,9 +1719,9 @@ describe('Stage 1: the tutor class update fields and its versions', () => {
     expect(update).toMatchObject({ homework: 'Worksheet 4', portionsCompleted: 'Chapters 1 and 2', chapters: expect.arrayContaining(['Nouns', 'Tenses']), version: 1 });
   });
 
-  it('needs the homework, the portions, the additional remarks and the participation, and accepts None', async () => {
+  it('needs the homework, the portions and the remarks, and accepts None', async () => {
     const w = world();
-    for (const [field, message] of [['homework', 'homework or assignments given'], ['portionsCompleted', 'Say which portions were completed'], ['classNotes', 'additional remarks'], ['participation', 'student participation']] as const) {
+    for (const [field, message] of [['homework', 'homework or assignments given'], ['portionsCompleted', 'Say which portions were completed'], ['classNotes', 'Write your remarks']] as const) {
       await expect(w.classes.tutorSubmitUpdate('u-meera', KEY, { ...good, [field]: '' }, AFTER)).rejects.toThrow(message);
       await expect(w.classes.tutorSubmitUpdate('u-meera', KEY, { ...good, [field]: undefined }, AFTER)).rejects.toBeInstanceOf(BadRequestException);
     }

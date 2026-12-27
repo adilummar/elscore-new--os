@@ -5,7 +5,7 @@ import { CalendarClock, Circle, CircleSlash, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import {
-  ACTIVITIES, ATTENDANCE_CHOICES, ClassItem, PARTICIPATION_CHOICES, UpdateDraft, draftFromClass, hoursText, payloadOfUpdate, timeLabel, toggleActivity, updateProblems,
+  ACTIVITIES, ClassItem, HELD_CHOICES, UpdateDraft, draftFromClass, hoursText, payloadOfUpdate, timeLabel, toggleActivity, updateProblems,
 } from '../mentoring/class-view';
 import { dayLabel, longDayLabel } from '../mentoring/timetable-view';
 
@@ -23,46 +23,37 @@ interface FormProps { c: ClassItem; draft: UpdateDraft; busy?: boolean; error?: 
 export function ClassUpdateForm({ c, draft, busy = false, error = null, onChange, onSubmit, onCancel }: FormProps) {
   const set = <K extends keyof UpdateDraft>(k: K, v: UpdateDraft[K]) => onChange({ ...draft, [k]: v });
   const problems = updateProblems(draft);
-  const conducted = draft.conducted === 'yes';
+  const conducted = draft.held === 'ON_TIME' || draft.held === 'OTHER_TIME';
   const id = (k: string) => `update-${c.key}-${k}`;
   return (
     <section aria-label="Class update" className="rounded-md border border-slate-200 bg-slate-50 p-3" data-testid="update-form">
       <h3 className="mb-2 text-sm font-semibold text-slate-900">Class update, {c.subjectName}, {longDayLabel(c.date)}, {timeLabel(c)}</h3>
       <fieldset className="mb-2">
         <legend className="mb-1 text-sm font-medium text-slate-700">Was the class conducted?</legend>
-        <div className="flex gap-4 text-sm">
-          {([['yes', 'Yes, it was conducted'], ['no', 'No, it was not conducted']] as const).map(([v, label]) => (
-            <label key={v} className="flex items-center gap-1.5"><input type="radio" name={id('conducted')} checked={draft.conducted === v} onChange={() => set('conducted', v)} />{label}</label>
+        <div className="grid gap-2 text-sm sm:grid-cols-3">
+          {HELD_CHOICES.map(([v, label]) => (
+            <label key={v} className={cn('flex min-h-[44px] cursor-pointer items-center gap-2 rounded-md border bg-white px-3 py-2 text-slate-900', draft.held === v ? 'border-brand-500 ring-1 ring-brand-500' : 'border-slate-300')}><input type="radio" name={id('held')} checked={draft.held === v} onChange={() => set('held', v)} />{label}</label>
           ))}
         </div>
       </fieldset>
 
-      {draft.conducted === 'no' && (
+      {draft.held === 'NOT_HELD' && (
         <label className="block text-sm" htmlFor={id('reason')}><span className="mb-1 block font-medium text-slate-700">Why was it not conducted? <span className="text-red-600">required</span></span><textarea id={id('reason')} rows={2} className={AREA} value={draft.notConductedReason} onChange={(e) => set('notConductedReason', e.target.value)} /></label>
       )}
 
       {conducted && (
         <div className="space-y-3">
-          <div className="grid gap-2 sm:grid-cols-3">
+          {draft.held === 'OTHER_TIME' && <div className="grid gap-2 sm:grid-cols-3">
             <label className="block text-sm" htmlFor={id('start')}><span className="mb-1 block font-medium text-slate-700">Actual start time <span className="text-red-600">required</span></span><Input id={id('start')} type="time" value={draft.actualStart} onChange={(e) => set('actualStart', e.target.value)} /></label>
             <label className="block text-sm" htmlFor={id('end')}><span className="mb-1 block font-medium text-slate-700">Actual end time <span className="text-red-600">required</span></span><Input id={id('end')} type="time" value={draft.actualEnd} onChange={(e) => set('actualEnd', e.target.value)} /></label>
             <div className="text-sm"><span className="mb-1 block font-medium text-slate-700">Actual teaching duration</span><p className="rounded-md bg-white px-3 py-2 text-slate-900" data-testid="actual-duration">{draft.actualStart && draft.actualEnd && draft.actualEnd > draft.actualStart ? hoursText(minutesBetween(draft.actualStart, draft.actualEnd)) : 'Worked out from the times'}</p></div>
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <label className="block text-sm" htmlFor={id('subject')}><span className="mb-1 block font-medium text-slate-700">Subject covered</span><Input id={id('subject')} value={draft.subjectCovered} placeholder={c.subjectName} onChange={(e) => set('subjectCovered', e.target.value)} /></label>
+          </div>}
+          <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-sm" htmlFor={id('topics')}><span className="mb-1 block font-medium text-slate-700">Topics covered <span className="text-red-600">required</span></span><Input id={id('topics')} value={draft.topicsCovered} onChange={(e) => set('topicsCovered', e.target.value)} /></label>
-            <label className="block text-sm" htmlFor={id('attendance')}><span className="mb-1 block font-medium text-slate-700">Attendance <span className="text-red-600">required</span></span>
-              <select id={id('attendance')} className={AREA} value={draft.attendance} onChange={(e) => set('attendance', e.target.value)}><option value="">Choose</option>{ATTENDANCE_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-            <label className="block text-sm" htmlFor={id('participation')}><span className="mb-1 block font-medium text-slate-700">Student participation <span className="text-red-600">required</span></span>
-              <select id={id('participation')} className={AREA} value={draft.participation} onChange={(e) => set('participation', e.target.value)}><option value="">Choose</option>{PARTICIPATION_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+            <label className="block text-sm" htmlFor={id('portions')}><span className="mb-1 block font-medium text-slate-700">Portions completed <span className="text-red-600">required</span></span><Input id={id('portions')} value={draft.portionsCompleted} onChange={(e) => set('portionsCompleted', e.target.value)} /></label>
           </div>
-
-          <label className="block text-sm" htmlFor={id('chapters')}><span className="mb-1 block font-medium text-slate-700">Chapters covered, one to a line</span>
-            <textarea id={id('chapters')} rows={2} className={AREA} value={draft.chapters} placeholder="Each chapter on its own line. A weekly exam chooses its chapters from these." onChange={(e) => set('chapters', e.target.value)} /></label>
-          <label className="block text-sm" htmlFor={id('portions')}><span className="mb-1 block font-medium text-slate-700">Portions completed <span className="text-red-600">required</span></span>
-            <textarea id={id('portions')} rows={2} className={AREA} value={draft.portionsCompleted} onChange={(e) => set('portionsCompleted', e.target.value)} /></label>
           <label className="block text-sm" htmlFor={id('homework')}><span className="mb-1 block font-medium text-slate-700">Homework or assignments given <span className="text-red-600">required, write None if there is none</span></span>
-            <textarea id={id('homework')} rows={2} className={AREA} value={draft.homework} onChange={(e) => set('homework', e.target.value)} /></label>
+            <Input id={id('homework')} value={draft.homework} onChange={(e) => set('homework', e.target.value)} /></label>
 
           <fieldset>
             <legend className="mb-1 text-sm font-medium text-slate-700">Post-class activities (choose as many as apply)</legend>
@@ -76,11 +67,8 @@ export function ClassUpdateForm({ c, draft, busy = false, error = null, onChange
             )}
           </fieldset>
 
-          <label className="block text-sm" htmlFor={id('evaluation')}><span className="mb-1 block font-medium text-slate-700">Remarks, class evaluation</span>
-            <textarea id={id('evaluation')} rows={3} className={AREA} value={draft.evaluationRemarks} placeholder="Understanding, attention and participation, progress, difficulties, how effective the class was, what to improve" onChange={(e) => set('evaluationRemarks', e.target.value)} /></label>
-          <label className="block text-sm" htmlFor={id('covered')}><span className="mb-1 block font-medium text-slate-700">Remarks, topics covered in class</span>
-            <textarea id={id('covered')} rows={3} className={AREA} value={draft.coveredRemarks} placeholder="Topics taught, chapters, exercises done, activities, homework given, topics remaining" onChange={(e) => set('coveredRemarks', e.target.value)} /></label>
-          <label className="block text-sm" htmlFor={id('notes')}><span className="mb-1 block font-medium text-slate-700">Additional remarks <span className="text-red-600">required, write None if there are none</span></span><textarea id={id('notes')} rows={2} className={AREA} value={draft.classNotes} onChange={(e) => set('classNotes', e.target.value)} /></label>
+          <label className="block text-sm" htmlFor={id('remarks')}><span className="mb-1 block font-medium text-slate-700">Remarks <span className="text-red-600">required</span></span>
+            <textarea id={id('remarks')} rows={3} className={AREA} value={draft.remarks} placeholder="How the student did, and what to improve" onChange={(e) => set('remarks', e.target.value)} /></label>
         </div>
       )}
 
@@ -183,7 +171,7 @@ export function MyClasses({ from, to }: { from: string; to: string }) {
     setBusy(true);
     setFormError(null);
     try {
-      await tutorPortalApi(`/tutor-portal/classes/${c.key}/update`, 'PUT', payloadOfUpdate(draft));
+      await tutorPortalApi(`/tutor-portal/classes/${c.key}/update`, 'PUT', payloadOfUpdate(draft, c));
       setNotice('Your class update was sent to your Mentor.');
       setOpen(null);
       await load();

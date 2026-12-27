@@ -65,7 +65,8 @@ describe('Class page: what the tutor submitted', () => {
     const rows = tutorUpdateRows({ class: cls({ update: { submittedAt: 'x', conducted: true, topicsCovered: 'Tenses', activities: ['WORKSHEET', 'OTHER'], otherActivity: 'Role play', evaluationRemarks: '' } }) } as never);
     const by = Object.fromEntries(rows.map((r) => [r.label, r.value]));
     expect(by['Topics covered']).toBe('Tenses');
-    expect(by['Class evaluation remarks']).toBe('Not written');
+    expect(by.Remarks).toBe('Not written');
+    expect(Object.keys(by)).not.toEqual(expect.arrayContaining(['Attendance']));
     expect(by['Activities given']).toBe('Worksheet, Other: Role play');
   });
   it('shows only the reason for a class that was not conducted', () => {

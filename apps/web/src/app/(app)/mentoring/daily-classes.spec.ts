@@ -91,9 +91,9 @@ describe('the Mentor class card', () => {
 describe('the Mentor review of a class', () => {
   const review = (c: ClassItem, canWork = true) => renderToStaticMarkup(React.createElement(ClassReview, { c, canWork, onClose: noop, onNotes: noop, onVerify: noop, onReturn: noop, onAdjust: noop }));
 
-  it("shows the tutor's update, the activities, and the two remarks as separate fields", () => {
+  it("shows the tutor's update, the activities, and the remarks an older update kept apart", () => {
     const t = text(review(submitted()));
-    for (const part of ['Class conducted Yes', 'Actual time 3:05 PM to 4:10 PM (1 h 5 min)', 'Topics covered Tenses', 'Attendance Present', 'Participation Good', 'Quiz, Other: Role play', 'Remarks, class evaluation Attentive, needs practice', 'Remarks, topics covered in class Chapter 3, exercise 2', 'Additional remarks Calm class']) expect(t).toContain(part);
+    for (const part of ['Class conducted Yes', 'Actual time 3:05 PM to 4:10 PM (1 h 5 min)', 'Topics covered Tenses', 'Attendance Present', 'Participation Good', 'Quiz, Other: Role play', 'Remarks Attentive, needs practice', 'Topics covered remarks Chapter 3, exercise 2', 'Additional remarks Calm class']) expect(t).toContain(part);
   });
 
   it('shows the checklist, the warnings before verifying, and every decision the Mentor can make', () => {
@@ -145,40 +145,40 @@ describe('the reschedule form', () => {
 });
 
 describe('the tutor class update form', () => {
-  const empty = draftFromClass({ update: null });
+  const empty = draftFromClass(item());
   const form = (d: UpdateDraft, error: string | null = null) => renderToStaticMarkup(React.createElement(ClassUpdateForm, { c: item(), draft: d, error, onChange: noop, onSubmit: noop, onCancel: noop }));
-  const good: UpdateDraft = { ...empty, conducted: 'yes', actualStart: '15:05', actualEnd: '16:10', topicsCovered: 'Tenses', attendance: 'PRESENT', participation: 'GOOD', portionsCompleted: 'Chapter 3', homework: 'Worksheet 4', classNotes: 'None' };
+  const good: UpdateDraft = { ...empty, held: 'OTHER_TIME', actualStart: '15:05', actualEnd: '16:10', topicsCovered: 'Tenses', portionsCompleted: 'Chapter 3', homework: 'Worksheet 4', remarks: 'Did well' };
 
   it('starts empty and asks first whether the class was conducted, filling nothing in for the tutor', () => {
-    expect(empty).toMatchObject({ conducted: '', actualStart: '', actualEnd: '', topicsCovered: '', activities: [] });
+    expect(empty).toMatchObject({ held: '', actualStart: '', actualEnd: '', topicsCovered: '', activities: [] });
     const markup = form(empty);
-    expect(text(markup)).toContain('Was the class conducted?');
+    expect(text(markup)).toContain('Was the class conducted? Yes, on time Yes, at a different time No, not conducted');
     expect(text(markup)).not.toContain('Actual start time');
     expect(markup).toMatch(/<button[^>]*\sdisabled=""[^>]*>Submit class update/);
     expect(text(markup)).toContain('Still needed: say whether the class was conducted.');
   });
 
   it('asks only for a reason when the class was not conducted', () => {
-    const markup = form({ ...empty, conducted: 'no' });
+    const markup = form({ ...empty, held: 'NOT_HELD' });
     expect(text(markup)).toContain('Why was it not conducted? required');
     expect(text(markup)).not.toContain('Actual start time');
-    expect(form({ ...empty, conducted: 'no', notConductedReason: 'Student unwell' })).not.toMatch(/<button[^>]*\sdisabled=""[^>]*>Submit class update/);
+    expect(form({ ...empty, held: 'NOT_HELD', notConductedReason: 'Student unwell' })).not.toMatch(/<button[^>]*\sdisabled=""[^>]*>Submit class update/);
   });
 
-  it('for a conducted class shows every field, with the duration worked out from the times', () => {
+  it('asks for the times only when the class ran at a different time', () => {
     const t = text(form(good));
-    for (const part of ['Actual start time', 'Actual end time', 'Actual teaching duration 1 h 5 min', 'Subject covered', 'Topics covered', 'Attendance', 'Student participation', 'Post-class activities', 'Additional remarks', 'Portions completed', 'Homework or assignments given', 'Chapters covered']) expect(t).toContain(part);
-    expect(form(good)).not.toMatch(/<button[^>]*\sdisabled=""[^>]*>Submit class update/);
+    for (const part of ['Actual start time', 'Actual end time', 'Actual teaching duration 1 h 5 min']) expect(t).toContain(part);
+    const onTime = { ...good, held: 'ON_TIME' as const, actualStart: '', actualEnd: '' };
+    expect(text(form(onTime))).not.toMatch(/Actual (start|end|teaching)/);
+    expect(updateProblems(onTime)).toEqual([]);
+    expect(form(onTime)).not.toMatch(/<button[^>]*\sdisabled=""[^>]*>Submit class update/);
   });
 
-  it('keeps the two remarks as separate fields with their own labels and prompts', () => {
-    const markup = form(good);
-    expect(markup).toContain('id="update-as-class-1~2026-11-09~900-evaluation"');
-    expect(markup).toContain('id="update-as-class-1~2026-11-09~900-covered"');
-    expect(text(markup)).toContain('Remarks, class evaluation');
-    expect(text(markup)).toContain('Remarks, topics covered in class');
-    expect(markup).toContain('Understanding, attention and participation');
-    expect(markup).toContain('Topics taught, chapters, exercises done');
+  it('keeps the form short, with one remark', () => {
+    const t = text(form(good));
+    for (const part of ['Topics covered', 'Portions completed', 'Homework or assignments given', 'Post-class activities', 'Remarks']) expect(t).toContain(part);
+    for (const gone of ['Subject covered', 'Attendance', 'participation', 'Chapters', 'evaluation', 'Additional remarks']) expect(t).not.toContain(gone);
+    expect((t.match(/Remarks/g) ?? []).length).toBe(1);
   });
 
   it('lets several activities be chosen, with all thirteen on offer, and asks for a description when Other is ticked', () => {
@@ -202,23 +202,26 @@ describe('the tutor class update form', () => {
 
   it('says what is still missing, and what submitting does and does not do', () => {
     expect(updateProblems({ ...good, actualEnd: '15:00' })).toEqual(['an end time after the start time']);
-    expect(updateProblems({ ...good, topicsCovered: ' ', attendance: '' })).toEqual(['the topics covered', 'attendance']);
+    expect(updateProblems({ ...good, topicsCovered: ' ', remarks: '' })).toEqual(['the topics covered', 'your remarks']);
     expect(updateProblems({ ...good, actualStart: '' })).toEqual(['the actual start and end times', 'the topics covered'].slice(0, 1));
     expect(text(form(good))).toContain('The Mentor decides whether the class counts. You are paid once it is verified and your steps are done.');
   });
 
   it('turns the draft into the request the server expects', () => {
-    expect(payloadOfUpdate({ ...good, activities: ['QUIZ', 'OTHER'], otherActivity: 'Role play', evaluationRemarks: 'Fine', coveredRemarks: 'Ch 3'})).toEqual({
-      conducted: true, actualStart: '15:05', actualEnd: '16:10', subjectCovered: undefined, topicsCovered: 'Tenses', attendance: 'PRESENT', participation: 'GOOD', classNotes: 'None',
-      portionsCompleted: 'Chapter 3', homework: 'Worksheet 4', chapters: [],
-      activities: ['QUIZ', 'OTHER'], otherActivity: 'Role play', evaluationRemarks: 'Fine', coveredRemarks: 'Ch 3',
-    });
-    expect(payloadOfUpdate({ ...empty, conducted: 'no', notConductedReason: 'Unwell' })).toEqual({ conducted: false, notConductedReason: 'Unwell' });
+    const sent = { conducted: true, topicsCovered: 'Tenses', portionsCompleted: 'Chapter 3', homework: 'Worksheet 4', activities: ['QUIZ', 'OTHER'], otherActivity: 'Role play', evaluationRemarks: 'Did well' };
+    const filled = { ...good, activities: ['QUIZ', 'OTHER'], otherActivity: 'Role play' };
+    expect(payloadOfUpdate(filled, item())).toEqual({ ...sent, actualStart: '15:05', actualEnd: '16:10' });
+    // On time sends the scheduled times, whatever was typed before the answer changed.
+    expect(payloadOfUpdate({ ...filled, held: 'ON_TIME' }, item())).toEqual({ ...sent, actualStart: '15:00', actualEnd: '16:00' });
+    expect(payloadOfUpdate({ ...empty, held: 'NOT_HELD', notConductedReason: 'Unwell' }, item())).toEqual({ conducted: false, notConductedReason: 'Unwell' });
   });
 
   it('shows a correction of an earlier update with what was submitted', () => {
     const d = draftFromClass(submitted());
-    expect(d).toMatchObject({ conducted: 'yes', actualStart: '15:05', actualEnd: '16:10', topicsCovered: 'Tenses', attendance: 'PRESENT', activities: ['QUIZ', 'OTHER'], otherActivity: 'Role play' });
+    expect(d).toMatchObject({ held: 'OTHER_TIME', actualStart: '15:05', actualEnd: '16:10', topicsCovered: 'Tenses', remarks: 'Attentive, needs practice\nChapter 3, exercise 2\nCalm class', activities: ['QUIZ', 'OTHER'], otherActivity: 'Role play' });
+    const update = submitted().update!;
+    expect(draftFromClass(item({ update: { ...update, actualStartMinute: 900, actualEndMinute: 960, coveredRemarks: null, classNotes: 'None' } }))).toMatchObject({ held: 'ON_TIME', actualStart: '', actualEnd: '', remarks: 'Attentive, needs practice' });
+    expect(draftFromClass(item({ update: { ...update, conducted: false } })).held).toBe('NOT_HELD');
   });
 
   it('shows a server refusal beside the form', () => {

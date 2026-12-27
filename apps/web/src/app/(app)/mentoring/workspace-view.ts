@@ -134,7 +134,7 @@ export const FOLLOW_UP_STATUS_LABELS: Record<string, string> = { OPEN: 'Open', I
 export const UPDATE_FIELD_LABELS: Record<string, string> = {
   conducted: 'Class conducted', actualStartMinute: 'Actual start', actualEndMinute: 'Actual end', actualMinutes: 'Actual duration', subjectCovered: 'Subject covered', topicsCovered: 'Topics covered', chapters: 'Chapters',
   portionsCompleted: 'Portions completed', attendance: 'Attendance', participation: 'Participation', homework: 'Homework', classNotes: 'Additional remarks', notConductedReason: 'Reason not conducted',
-  activities: 'Activity kinds', otherActivity: 'Other activity', evaluationRemarks: 'Class evaluation remarks', coveredRemarks: 'Topics covered remarks', voiceSent: 'Voice update sent',
+  activities: 'Activity kinds', otherActivity: 'Other activity', evaluationRemarks: 'Remarks', coveredRemarks: 'Topics covered remarks', voiceSent: 'Voice update sent',
 };
 
 /**

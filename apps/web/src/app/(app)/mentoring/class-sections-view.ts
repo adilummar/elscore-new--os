@@ -49,16 +49,16 @@ export function tutorUpdateRows(w: Pick<WorkspaceData, 'class'>): Array<{ label:
   const u = w.class.update;
   if (!u || !u.submittedAt) return [];
   const some = (v: string | null | undefined) => (v && v.trim() ? v : 'Not written');
+  // The form no longer asks for these, so they show only on updates that have them.
+  const older = (label: string, v: string | null | undefined) => (v && v.trim() ? [{ label, value: v }] : []);
   return [
     { label: 'Class conducted', value: u.conducted === true ? 'Yes' : u.conducted === false ? 'No' : 'Not stated' },
     ...(u.conducted === false ? [{ label: 'Reason not conducted', value: some(u.notConductedReason) }] : [
-      { label: 'Subject covered', value: some(u.subjectCovered) },
       { label: 'Topics covered', value: some(u.topicsCovered) },
-      { label: 'Attendance', value: some(u.attendance) },
-      { label: 'Participation', value: some(u.participation) },
+      ...older('Attendance', u.attendance), ...older('Participation', u.participation),
       { label: 'Activities given', value: u.activities.length ? u.activities.map((a) => (a === 'OTHER' && u.otherActivity ? `Other: ${u.otherActivity}` : activityLabel(a))).join(', ') : 'None selected' },
-      { label: 'Class evaluation remarks', value: some(u.evaluationRemarks) },
-      { label: 'Additional remarks', value: some(u.classNotes) },
+      { label: 'Remarks', value: some(u.evaluationRemarks) },
+      ...older('Topics covered remarks', u.coveredRemarks), ...older('Additional remarks', u.classNotes),
     ]),
   ];
 }

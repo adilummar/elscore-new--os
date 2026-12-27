@@ -483,32 +483,33 @@ describe('Stage 1: the two statuses, side by side', () => {
 });
 
 describe('Stage 1: the update form', () => {
-  const empty = draftFromClass({ update: null });
-  const good = { ...empty, conducted: 'yes' as const, actualStart: '15:05', actualEnd: '16:10', topicsCovered: 'Tenses', attendance: 'PRESENT', participation: 'GOOD', portionsCompleted: 'Chapter 3', homework: 'Worksheet 4', classNotes: 'None' };
+  const slot = { startMinute: 900, endMinute: 960 };
+  const empty = draftFromClass({ update: null, ...slot });
+  const good = { ...empty, held: 'OTHER_TIME' as const, actualStart: '15:05', actualEnd: '16:10', topicsCovered: 'Tenses', portionsCompleted: 'Chapter 3', homework: 'Worksheet 4', remarks: 'Did well' };
 
-  it('asks for the portions, the participation, the homework and the additional remarks, and takes None', () => {
+  it('asks for the portions, the homework and the remarks', () => {
     expect(updateProblems(good)).toEqual([]);
     expect(updateProblems({ ...good, portionsCompleted: ' ' })).toEqual(['the portions completed']);
-    expect(updateProblems({ ...good, participation: '' })).toEqual(['student participation']);
     expect(updateProblems({ ...good, homework: '' })).toEqual(['the homework, or None']);
-    expect(updateProblems({ ...good, classNotes: '' })).toEqual(['your additional remarks, or None']);
+    expect(updateProblems({ ...good, remarks: '' })).toEqual(['your remarks']);
   });
 
   it('asks what changed when an update was already submitted, and sends the version the tutor was looking at', () => {
-    const submitted = draftFromClass({ update: { conducted: true, actualStartMinute: 905, actualEndMinute: 970, actualMinutes: 65, subjectCovered: null, topicsCovered: 'Tenses', attendance: 'PRESENT', participation: 'GOOD', classNotes: 'None', notConductedReason: null, activities: [], otherActivity: null, evaluationRemarks: null, coveredRemarks: null, voice: { sentAt: null, receivedAt: null, remarks: null }, submittedAt: '2026-11-09T10:00:00Z', homework: 'Worksheet 4', portionsCompleted: 'Chapter 3', chapters: ['Tenses', 'Nouns'], version: 3 } });
-    expect(submitted).toMatchObject({ resubmitting: true, expectedVersion: 3, homework: 'Worksheet 4', portionsCompleted: 'Chapter 3', chapters: 'Tenses\nNouns', resubmitReason: '' });
+    const submitted = draftFromClass({ ...slot, update: { conducted: true, actualStartMinute: 905, actualEndMinute: 970, actualMinutes: 65, subjectCovered: null, topicsCovered: 'Tenses', attendance: 'PRESENT', participation: 'GOOD', classNotes: 'None', notConductedReason: null, activities: [], otherActivity: null, evaluationRemarks: 'Did well', coveredRemarks: null, voice: { sentAt: null, receivedAt: null, remarks: null }, submittedAt: '2026-11-09T10:00:00Z', homework: 'Worksheet 4', portionsCompleted: 'Chapter 3', chapters: ['Tenses', 'Nouns'], version: 3 } });
+    expect(submitted).toMatchObject({ resubmitting: true, expectedVersion: 3, homework: 'Worksheet 4', portionsCompleted: 'Chapter 3', remarks: 'Did well', resubmitReason: '' });
     expect(updateProblems(submitted)).toEqual(['what you changed']);
     const again = { ...submitted, resubmitReason: 'Fixed the end time' };
     expect(updateProblems(again)).toEqual([]);
-    expect(payloadOfUpdate(again)).toMatchObject({ resubmitReason: 'Fixed the end time', expectedVersion: 3, chapters: ['Tenses', 'Nouns'], portionsCompleted: 'Chapter 3', homework: 'Worksheet 4', classNotes: 'None' });
-    expect(payloadOfUpdate(good)).not.toHaveProperty('resubmitReason');
-    expect(payloadOfUpdate(good)).not.toHaveProperty('expectedVersion');
-    expect(payloadOfUpdate({ ...again, conducted: 'no', notConductedReason: 'Ill' })).toEqual({ conducted: false, notConductedReason: 'Ill', resubmitReason: 'Fixed the end time', expectedVersion: 3 });
+    expect(payloadOfUpdate(again, slot)).toMatchObject({ resubmitReason: 'Fixed the end time', expectedVersion: 3, portionsCompleted: 'Chapter 3', homework: 'Worksheet 4', evaluationRemarks: 'Did well' });
+    expect(payloadOfUpdate(good, slot)).not.toHaveProperty('resubmitReason');
+    expect(payloadOfUpdate(good, slot)).not.toHaveProperty('expectedVersion');
+    expect(updateProblems({ ...submitted, held: 'NOT_HELD', notConductedReason: 'Ill' })).toEqual(['what you changed']);
+    expect(payloadOfUpdate({ ...again, held: 'NOT_HELD', notConductedReason: 'Ill' }, slot)).toEqual({ conducted: false, notConductedReason: 'Ill', resubmitReason: 'Fixed the end time', expectedVersion: 3 });
   });
 
   it('shows the new fields in the tutor form and the review, in the words of the requirement', () => {
     const form = read('../tutor-portal/TutorClasses.tsx');
-    for (const label of ['Chapters covered, one to a line', 'Portions completed', 'Homework or assignments given', 'Additional remarks', 'What did you change?']) expect(form).toContain(label);
+    for (const label of ['Portions completed', 'Homework or assignments given', 'Remarks', 'What did you change?']) expect(form).toContain(label);
     const review = read('students/[id]/DailyClassesPanel.tsx');
     for (const label of ['Portions completed', 'Homework or assignments', 'Additional remarks', 'Update version']) expect(review).toContain(label);
   });

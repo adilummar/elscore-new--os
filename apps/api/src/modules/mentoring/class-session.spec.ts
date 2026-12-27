@@ -68,12 +68,12 @@ describe('the tutor class update: Stage 1 fields', () => {
   const ctx = { subjectName: 'English' };
   const base = { conducted: true, actualStart: '15:05', actualEnd: '16:10', topicsCovered: 'Tenses', attendance: 'PRESENT', participation: 'GOOD', portionsCompleted: 'Chapter 3', homework: 'Worksheet 4', classNotes: 'None' };
 
-  it('needs the portions completed, the homework, the additional remarks and the participation, and takes None', () => {
+  it('needs the portions completed, the homework and one remark, and takes None for the homework', () => {
     expect(checkTutorUpdate(base, ctx)).toMatchObject({ ok: true, value: { homework: 'Worksheet 4', portionsCompleted: 'Chapter 3', classNotes: 'None', participation: 'GOOD', chapters: [], resubmitReason: null, expectedVersion: null } });
     expect(checkTutorUpdate({ ...base, portionsCompleted: ' ' }, ctx)).toMatchObject({ ok: false, message: 'Say which portions were completed.' });
     expect(checkTutorUpdate({ ...base, homework: '' }, ctx)).toMatchObject({ ok: false, message: 'Write the homework or assignments given, or write None.' });
-    expect(checkTutorUpdate({ ...base, classNotes: undefined }, ctx)).toMatchObject({ ok: false, message: 'Write your additional remarks, or write None.' });
-    expect(checkTutorUpdate({ ...base, participation: undefined }, ctx)).toMatchObject({ ok: false, message: 'Record the student participation: excellent, good, fair or poor.' });
+    expect(checkTutorUpdate({ ...base, classNotes: undefined }, ctx)).toMatchObject({ ok: false, message: 'Write your remarks about the class.' });
+    expect(checkTutorUpdate({ ...base, classNotes: undefined, evaluationRemarks: 'Did well' }, ctx)).toMatchObject({ ok: true, value: { evaluationRemarks: 'Did well', classNotes: null } });
     expect(checkTutorUpdate({ ...base, participation: 'AWFUL' }, ctx)).toMatchObject({ ok: false });
     expect(checkTutorUpdate({ ...base, homework: 5 }, ctx)).toMatchObject({ ok: false });
     expect(checkTutorUpdate({ ...base, homework: 'h'.repeat(2001) }, ctx)).toMatchObject({ ok: false });
@@ -115,7 +115,12 @@ describe('the tutor class update', () => {
     });
   });
 
-  it('keeps the two remarks apart: evaluation is never merged with topics covered', () => {
+  it('takes the short form, with no attendance, participation, subject or chapters', () => {
+    const short = { conducted: true, actualStart: '15:00', actualEnd: '16:00', topicsCovered: 'Tenses', portionsCompleted: 'Chapter 3', homework: 'None', evaluationRemarks: 'Did well', activities: [], resubmitReason: 'Corrected as asked' };
+    expect(checkTutorUpdate(short, ctx)).toMatchObject({ ok: true, value: { attendance: null, participation: null, chapters: [], classNotes: null, coveredRemarks: null, subjectCovered: 'English', evaluationRemarks: 'Did well', actualMinutes: 60 } });
+  });
+
+  it('keeps the two remarks of an older form apart: evaluation is never merged with topics covered', () => {
     const r = checkTutorUpdate({ ...good, evaluationRemarks: 'Struggled with attention', coveredRemarks: 'Chapter 3' }, ctx);
     expect(r.ok && [r.value.evaluationRemarks, r.value.coveredRemarks]).toEqual(['Struggled with attention', 'Chapter 3']);
     const onlyOne = checkTutorUpdate({ ...good, evaluationRemarks: 'Fine' }, ctx);
@@ -203,7 +208,7 @@ describe('the class checklist', () => {
 
   it('has nothing ticked on a class where nothing has happened', () => {
     expect(done(checklistOf(base, none))).toEqual([]);
-    expect(checklistOf(base, none).map((i) => i.key)).toEqual(['REMINDER', 'UPDATE', 'VOICE', 'ACTIVITIES', 'EVALUATION', 'COVERED', 'MENTOR']);
+    expect(checklistOf(base, none).map((i) => i.key)).toEqual(['REMINDER', 'UPDATE', 'VOICE', 'ACTIVITIES', 'REMARKS', 'MENTOR']);
   });
 
   it('a reminder is done only once it is sent, and says whether it was acknowledged', () => {
@@ -217,16 +222,17 @@ describe('the class checklist', () => {
     expect(checklistOf({ ...base, voiceSentAt: new Date(), voiceReceivedAt: new Date() }, none)[2]).toMatchObject({ done: true });
   });
 
-  it('activities, the two remarks and the update each tick only when recorded, and the Mentor item only when decided', () => {
+  it('activities, the remarks and the update each tick only when recorded, and the Mentor item only when decided', () => {
     const full = { ...base, tutorSubmittedAt: new Date(), activities: ['QUIZ'], evaluationRemarks: 'x', coveredRemarks: 'y' };
-    expect(done(checklistOf(full, none))).toEqual(['UPDATE', 'ACTIVITIES', 'EVALUATION', 'COVERED']);
+    expect(done(checklistOf(full, none))).toEqual(['UPDATE', 'ACTIVITIES', 'REMARKS']);
     expect(done(checklistOf({ ...full, status: 'AWAITING_MENTOR_VERIFICATION' }, none))).not.toContain('MENTOR');
     expect(done(checklistOf({ ...full, status: 'VERIFIED' }, none))).toContain('MENTOR');
-    expect(done(checklistOf({ ...base, evaluationRemarks: 'only this' }, none))).toEqual(['EVALUATION']);
+    expect(done(checklistOf({ ...base, evaluationRemarks: 'only this' }, none))).toEqual(['REMARKS']);
+    expect(done(checklistOf({ ...base, coveredRemarks: 'an older update' }, none))).toEqual(['REMARKS']);
   });
 
   it('warns about what is missing before verification, and about a missing rate, without blocking', () => {
-    expect(verificationWarnings(base, true)).toHaveLength(4);
+    expect(verificationWarnings(base, true)).toHaveLength(3);
     expect(verificationWarnings({ ...base, voiceReceivedAt: new Date(), activities: ['QUIZ'], evaluationRemarks: 'x', coveredRemarks: 'y' }, true)).toEqual([]);
     expect(verificationWarnings({ ...base, voiceReceivedAt: new Date(), activities: ['QUIZ'], evaluationRemarks: 'x', coveredRemarks: 'y' }, false)).toEqual([expect.stringContaining('No hourly rate is set')]);
   });
