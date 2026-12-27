@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { fmt, pretty, statusVariant } from '../../labels';
 import { mentoringApi } from '../../mentoring-client';
 import { GROUP_ORDER, GROUP_TITLES, ProfileField, SOURCE_LABELS, auditLine, displayOf } from '../../profile-form';
-import { TABS, TONES, TabKey, profileModeOf, WorkspaceData, clock, dateText, initialsOf, isAuditEvent, minutesText, untilText, whenText } from '../../student-hub-view';
+import { TONES, TabKey, profileModeOf, WorkspaceData, clock, dateText, initialsOf, isAuditEvent, minutesText, untilText, whenText } from '../../student-hub-view';
 import { ClassesTab } from './ClassesTab';
 import { ComplaintsPanel } from './ComplaintsPanel';
 import { ExamsPanel } from './ExamsPanel';
@@ -22,6 +22,7 @@ import { PaidBalance } from '../../paid-balance-view';
 import { PaymentData } from '../../payment-view';
 import { ActiveSubjects } from './ActiveSubjects';
 import { StudentStatusCard } from './StudentStatusCard';
+import { StudentTabs, tabLabelId } from './StudentTabs';
 import { StudentWorkspaceClient } from './StudentWorkspaceClient';
 import { TimetablePanel } from './TimetablePanel';
 
@@ -71,20 +72,21 @@ export function StudentHubWorkspace({ activationId, initialTab, initialPanel }: 
   const tabCount = (k: TabKey): number => (k === 'classes' ? ws.cards.awaitingMentorVerification : k === 'complaints' ? ws.cards.openComplaints : 0);
   return (
     <div className="mx-auto max-w-6xl space-y-5" data-testid="student-workspace">
-      <header className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" data-testid="student-header">
-        <div className="flex flex-wrap items-start gap-4 p-5">
+      <header className="rounded-xl border border-slate-200 bg-white shadow-sm [&>*:last-child]:rounded-b-xl" data-testid="student-header">
+        <StudentStatusCard activationId={activationId} onChanged={() => setReload((n) => n + 1)}>{(statusMenu) => (<>
+        <div className="flex flex-wrap items-start gap-x-4 gap-y-3 px-5 py-4">
           {h.photoUrl
             // eslint-disable-next-line @next/next/no-img-element
-            ? <img src={h.photoUrl} alt="" className="h-16 w-16 rounded-full object-cover ring-2 ring-white" />
-            : <span aria-hidden="true" className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xl font-semibold text-brand-700">{initialsOf(h.name)}</span>}
-          <div className="mr-auto min-w-0 space-y-1.5">
+            ? <img src={h.photoUrl} alt="" className="hidden h-12 w-12 rounded-full sm:block object-cover ring-2 ring-white" />
+            : <span aria-hidden="true" className="hidden h-12 w-12 shrink-0 sm:flex items-center justify-center rounded-full bg-brand-50 text-base font-semibold text-brand-700">{initialsOf(h.name)}</span>}
+          <div className="mr-auto min-w-0 flex-1 basis-64 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-bold leading-tight text-slate-900">{h.name}</h1>
+              <h1 className="text-xl font-bold leading-tight text-slate-900">{h.name}</h1>
               <span className="rounded-md bg-slate-100 px-2 py-0.5 text-sm font-medium text-slate-700">{h.studentId ?? 'n/a'}</span>
               <Badge variant={statusVariant(h.status)}>{h.statusLabel}</Badge>
               {ws.viewer.readOnly && <Badge>Read only</Badge>}
             </div>
-            <p className="text-base text-slate-700">{[h.grade, h.level, h.curriculum].filter(Boolean).join(' · ') || 'Grade n/a'}{h.school ? ` · ${h.school}` : ''}</p>
+            <p className="text-sm text-slate-700">{[h.grade, h.level === h.grade ? null : h.level, h.curriculum].filter(Boolean).join(' · ') || 'Grade n/a'}{h.school ? ` · ${h.school}` : ''}</p>
             <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-slate-700">
               <div className="flex gap-1.5"><dt className="text-slate-600">Mentor</dt><dd className="font-medium text-slate-900">{h.mentor.name ?? 'n/a'}</dd></div>
               <div className="flex gap-1.5"><dt className="text-slate-600">Activated</dt><dd className="font-medium text-slate-900">{h.activatedAt ? dateText(h.activatedAt) : 'n/a'}</dd></div>
@@ -95,15 +97,18 @@ export function StudentHubWorkspace({ activationId, initialTab, initialPanel }: 
               </div>
             </dl>
           </div>
-          {ws.viewer.canEditProfile && <Button type="button" size="sm" variant="outline" onClick={() => { choose('profile'); setEditing(true); }} className="min-h-11 gap-1.5" data-testid="edit-profile-button"><Pencil aria-hidden="true" className="h-4 w-4" />Edit profile</Button>}
+          <div className="flex items-center gap-1">
+            {ws.viewer.canEditProfile && <Button type="button" size="sm" variant="outline" onClick={() => { choose('profile'); setEditing(true); }} className="min-h-11 gap-1.5" data-testid="edit-profile-button"><Pencil aria-hidden="true" className="h-4 w-4" />Edit profile</Button>}
+            {statusMenu}
+          </div>
         </div>
-        <ul className="grid grid-cols-2 divide-x divide-y divide-slate-100 border-t border-slate-100 bg-slate-50 lg:grid-cols-4 lg:divide-y-0" aria-label="At a glance" data-testid="header-glance">
+        <ul className="grid grid-cols-2 divide-x divide-y divide-slate-100 border-t border-slate-100 bg-slate-50 md:grid-cols-4 md:divide-y-0" aria-label="At a glance" data-testid="header-glance">
           <Glance label="Hours left this month" value={ws.balance.over ? `${minutesText(Math.abs(ws.balance.remainingMinutes ?? 0))} over` : minutesText(ws.balance.remainingMinutes)} tone={ws.balance.over ? 'bad' : 'normal'} onClick={() => choose('overview')} />
-          <Glance label="Next class" value={ws.cards.nextClass ? `${dateText(ws.cards.nextClass.date)}, ${clock(ws.cards.nextClass.startMinute)}` : 'None in two weeks'} onClick={() => choose('timetable')} />
+          <Glance label="Next class" value={ws.cards.nextClass ? `${dateText(ws.cards.nextClass.date).replace(/ \d{4}$/, '')}, ${clock(ws.cards.nextClass.startMinute)}` : 'None in two weeks'} onClick={() => choose('timetable')} />
           <Glance label="To verify" value={String(ws.cards.awaitingMentorVerification)} tone={ws.cards.awaitingMentorVerification > 0 ? 'warn' : 'normal'} onClick={() => choose('classes')} />
           <Glance label="Open complaints" value={String(ws.cards.openComplaints)} tone={ws.cards.openComplaints > 0 ? 'warn' : 'normal'} onClick={() => choose('complaints')} />
         </ul>
-        <StudentStatusCard activationId={activationId} onChanged={() => setReload((n) => n + 1)} />
+        </>)}</StudentStatusCard>
         {balance && tab !== 'payment' && <PaidBalanceStrip balance={balance} onOpen={() => choose('payment')} />}
         {ws.cards.pendingWorkflow && (
           <p role="status" className="border-t border-amber-100 bg-amber-50 px-5 py-2.5 text-sm text-amber-900">
@@ -112,17 +117,9 @@ export function StudentHubWorkspace({ activationId, initialTab, initialPanel }: 
         )}
       </header>
 
-      <div className="sticky top-0 z-10 -mx-1 bg-slate-50/95 px-1 backdrop-blur">
-      <div role="tablist" aria-label="Student workspace" className="flex gap-1 overflow-x-auto border-b border-slate-200 [scrollbar-width:thin]">
-        {TABS.map(([k, label]) => (
-          <button key={k} type="button" role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls={`panel-${k}`} onClick={() => choose(k)}
-            ref={(el) => { if (el && tab === k) el.scrollIntoView?.({ inline: 'center', block: 'nearest' }); }}
-            className={`inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap px-3.5 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${tab === k ? 'border-b-2 border-brand-600 font-semibold text-brand-700' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'}`}>{label}{tabCount(k) > 0 && <span className="rounded-full bg-amber-100 px-1.5 text-xs font-semibold text-amber-900" aria-label={`${tabCount(k)} need attention`}>{tabCount(k)}</span>}</button>
-        ))}
-      </div>
-      </div>
+      <StudentTabs value={tab} onChange={choose} countOf={tabCount} />
 
-      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={tabLabelId(tab)}>
         {tab === 'overview' && <Overview ws={ws} onOpen={choose} />}
         {tab === 'classes' && <ClassesTab activationId={activationId} />}
         {tab === 'timetable' && <TimetableTab activationId={activationId} ws={ws} />}
@@ -143,9 +140,9 @@ export function StudentHubWorkspace({ activationId, initialTab, initialPanel }: 
 function Glance({ label, value, tone = 'normal', onClick }: { label: string; value: string; tone?: 'normal' | 'warn' | 'bad'; onClick: () => void }) {
   return (
     <li>
-      <button type="button" onClick={onClick} className="flex min-h-11 w-full flex-col items-start px-5 py-3 text-left transition-colors hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500">
+      <button type="button" onClick={onClick} className="flex min-h-11 w-full flex-col items-start px-5 py-2 text-left transition-colors hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500">
         <span className="text-xs font-medium text-slate-600">{label}</span>
-        <span className={`text-lg font-semibold leading-tight ${tone === 'bad' ? 'text-red-800' : tone === 'warn' ? 'text-amber-800' : 'text-slate-900'}`}>{value}</span>
+        <span className={`text-base font-semibold leading-tight ${tone === 'bad' ? 'text-red-800' : tone === 'warn' ? 'text-amber-800' : 'text-slate-900'}`}>{value}</span>
       </button>
     </li>
   );

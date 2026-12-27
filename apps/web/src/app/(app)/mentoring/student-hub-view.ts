@@ -171,10 +171,14 @@ export const isHeldStatus = (status: string): boolean => status === 'STUDENT_PAU
 /** A student still being onboarded opens on the activation workflow; an active one opens on the journey. */
 export const rowHref = (r: Pick<HubRow, 'activationId' | 'status'>): string => `/mentoring/students/${r.activationId}${r.status === 'ACTIVATED' || isHeldStatus(r.status) ? '' : '?panel=checklist'}`;
 
-export const TABS = [
-  ['overview', 'Overview'], ['classes', 'Classes'], ['timetable', 'Timetable'], ['exams', 'Exams'], ['complaints', 'Complaints'], ['profile', 'Profile Details'],
-  ['tutors', 'Subjects and Tutors'], ['plan', 'Learning Plan'], ['payment', 'Payment'], ['communication', 'Communication'], ['activation', 'Activation History'], ['audit', 'Audit History'],
+/** The sections a Mentor opens daily stand in the row; the rest are under More. */
+export const MAIN_TABS = [
+  ['overview', 'Overview'], ['classes', 'Classes'], ['timetable', 'Timetable'], ['exams', 'Exams'], ['tutors', 'Subjects'], ['payment', 'Payment'], ['plan', 'Learning Plan'],
 ] as const;
+export const MORE_TABS = [
+  ['complaints', 'Complaints'], ['profile', 'Profile Details'], ['communication', 'Communication'], ['activation', 'Activation History'], ['audit', 'Audit History'],
+] as const;
+export const TABS = [...MAIN_TABS, ...MORE_TABS] as const;
 export type TabKey = (typeof TABS)[number][0];
 export const tabOf = (value: unknown): TabKey => (TABS.find(([k]) => k === value)?.[0] ?? 'overview');
 

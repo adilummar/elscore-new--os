@@ -1,10 +1,12 @@
 "use client";
 
 import * as React from 'react';
+import { MoreVertical } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
+import { ActionMenu } from '../../ActionMenu';
 import { mentoringApi } from '../../mentoring-client';
 import { dateText } from '../../student-hub-view';
 import { ACTION_LABELS, REASONS, StatusAction, StudentStatus, actionEffect, emptyStatusDraft, periodLine, statusBody, statusDraftProblem } from '../../student-status-view';
@@ -12,8 +14,10 @@ import { ACTION_LABELS, REASONS, StatusAction, StudentStatus, actionEffect, empt
 /**
  * Active, Paused or Stopped, with the reason, and the buttons to change it. The API sends only the buttons this person may use. A person who
  * can see the student but not change it sees the same status without buttons.
+ *
+ * Given children, Pause and Stop go in a small menu that the children place, and only Restart keeps a button of its own.
  */
-export function StudentStatusCard({ activationId, onChanged }: { activationId: string; onChanged: () => void }) {
+export function StudentStatusCard({ activationId, onChanged, children }: { activationId: string; onChanged: () => void; children?: (menu: React.ReactNode) => React.ReactNode }) {
   const [data, setData] = React.useState<StudentStatus | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [action, setAction] = React.useState<StatusAction | null>(null);
@@ -27,11 +31,18 @@ export function StudentStatusCard({ activationId, onChanged }: { activationId: s
   }, [activationId]);
   React.useEffect(() => { void load(); }, [load]);
 
-  if (error) return <p role="alert" className="border-t border-slate-100 px-5 py-2.5 text-sm text-red-700">{error} <button type="button" className="underline" onClick={() => void load()}>Try again</button></p>;
-  if (!data) return null;
+  if (error) return <>{children?.(null)}<p role="alert" className="border-t border-slate-100 px-5 py-2.5 text-sm text-red-700">{error} <button type="button" className="underline" onClick={() => void load()}>Try again</button></p></>;
+  if (!data) return <>{children?.(null)}</>;
+  const inMenu: StatusAction[] = children ? data.actions.filter((a) => a !== 'RESTART') : [];
   return (
     <>
-      <StatusSummary data={data} onAction={setAction} />
+      {children?.(inMenu.length > 0 && (
+        <ActionMenu label="More actions" items={inMenu.map((a) => ({ key: a, label: ACTION_LABELS[a], danger: a === 'STOP' }))} onSelect={(a) => setAction(a as StatusAction)}
+          className="inline-flex h-11 w-11 items-center justify-center rounded-md text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+          <MoreVertical className="h-5 w-5" aria-hidden="true" />
+        </ActionMenu>
+      ))}
+      <StatusSummary data={{ ...data, actions: data.actions.filter((a) => !inMenu.includes(a)) }} onAction={setAction} />
       {action && (
         <Modal isOpen onClose={() => setAction(null)} size="md">
           <StatusForm action={action} data={data} onCancel={() => setAction(null)}

@@ -152,7 +152,7 @@ export function MeetLinkDisplay({ link, source }: { link: string | null; source?
         ? <a href={safe} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block break-all font-medium text-brand-700 underline underline-offset-2 hover:text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">{safe}<span className="sr-only"> (opens in a new tab)</span></a>
         : <p className="mt-1 font-medium text-amber-800">Not added yet</p>}
       {safe && source === 'CLASS' && <p className="mt-1 text-xs text-slate-600">Saved on this class only.</p>}
-      {!safe && <p className="mt-1 text-xs text-slate-600">Add it under Subjects and Tutors.</p>}
+      {!safe && <p className="mt-1 text-xs text-slate-600">Add it in the student’s Subjects tab.</p>}
     </div>
   );
 }
