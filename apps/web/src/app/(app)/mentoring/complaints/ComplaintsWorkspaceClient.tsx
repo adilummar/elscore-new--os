@@ -26,7 +26,7 @@ import {
   whoOf,
 } from '../complaint-view';
 import { mentoringApi } from '../mentoring-client';
-import { ListSkeleton, Overlay, StatusChip, chipTone } from '../mentoring-ui';
+import { ListSkeleton, Overlay, PageHeader, StatusChip, chipTone } from '../mentoring-ui';
 import { Call, ComplaintDetailView, ComplaintForm, confirmClose } from '../students/[id]/ComplaintsPanel';
 import { dayLabel } from '../timetable-view';
 import { pretty } from '../labels';
@@ -178,7 +178,7 @@ export function ComplaintsWorkspaceClient({
     void act(
       'create',
       () => mentoringApi(`/mentoring/students/${selectedActivationId}/complaints`, 'POST', payloadOfComplaint(creating)),
-      creating.raisedBy === 'MENTOR' ? 'The complaint is raised. The Mentoring Head has 2 working hours to acknowledge it.' : 'The complaint is logged. The 2-hour acknowledgement clock is running.',
+      creating.raisedBy === 'MENTOR' ? 'The complaint is raised.' : 'The complaint is logged. Acknowledge it within 2 working hours.',
       () => {
         setCreating(null);
         setSelectedActivationId('');
@@ -254,6 +254,7 @@ export function ComplaintsWorkspaceClient({
 
   return (
     <div className="space-y-6" data-testid="complaints-workspace">
+      <PageHeader title="Complaints" tip="Acknowledge each complaint within 2 working hours. The Mentoring Head answers those a Mentor raises." />
       {/* Top action bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">

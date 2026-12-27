@@ -100,7 +100,7 @@ export function MeetingsWorkspaceClient() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-5" data-testid="meetings-workspace">
-      <PageHeader title="Meetings" subtitle="Monthly parent reviews. Each one reviews the student's current learning plan, and completing it starts the next plan." />
+      <PageHeader title="Meetings" />
 
       <section aria-label="Filters" className={`${PANEL} p-4`}>
         <div className="grid gap-3 sm:grid-cols-3">
@@ -116,7 +116,7 @@ export function MeetingsWorkspaceClient() {
       {!data && !error && <ListSkeleton rows={3} label="Loading the meetings" />}
       {data && data.rows.length === 0 && (
         <Empty title={filtered ? 'No meetings match these filters' : 'No meetings to show yet'} testId="no-meetings">
-          {filtered ? 'Clear a filter or choose another queue.' : 'A student appears here once their learning plan is running.'}
+          {filtered ? 'Clear a filter or choose another queue.' : null}
         </Empty>
       )}
 
@@ -179,7 +179,7 @@ export function MeetingsWorkspaceClient() {
           </ul>
         </>
       )}
-      {data && data.pages > 1 && <p className="text-sm text-slate-700">Showing the first {data.rows.length} of {data.total} meetings. Narrow the list with a student name or a queue.</p>}
+      {data && data.pages > 1 && <p className="text-sm text-slate-700">Showing the first {data.rows.length} of {data.total} meetings. Search to narrow the list.</p>}
     </div>
   );
 }

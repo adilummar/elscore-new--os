@@ -72,7 +72,7 @@ describe('the Mentoring shell', () => {
   });
 
   it('says so to someone who can view but not work, and stays quiet for a Mentor', () => {
-    expect(readOnlyNotice(has('mentoring.student.read-all'))).toContain('You can view Mentoring records');
+    expect(readOnlyNotice(has('mentoring.student.read-all'))).toContain('View only.');
     expect(readOnlyNotice(has('mentoring.student.read-assigned', 'mentoring.stage.work'))).toBeNull();
     expect(readOnlyNotice(has())).toBeNull();
   });

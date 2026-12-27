@@ -80,7 +80,7 @@ export function ClassesTab({ activationId }: { activationId: string }) {
       <p className="text-xs text-slate-500">{data.note}</p>
 
       {data.records.length === 0
-        ? <p className="rounded-md border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600" data-testid="classes-empty">{view === 'all' ? 'No class records yet. A record appears when something happens to a scheduled class, such as a reminder or the tutor’s update.' : 'No class records in this period.'}</p>
+        ? <p className="rounded-md border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600" data-testid="classes-empty">{view === 'all' ? 'No class records yet.' : 'No class records in this period.'}</p>
         : (
           <ol className="space-y-4" aria-label="Class timeline">
             {groupByDate(data.records).map(([date, records]) => (
@@ -130,11 +130,11 @@ function HoursPanel({ b, period, overScheduled, awaitingYou }: { b: ClassesData[
   const consumedPct = pct(b.consumedMinutes);
   const pendingPct = Math.min(100 - consumedPct, pct(b.pendingMinutes));
   const month = new Date(`${period.from}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-  const Stat = ({ id, label, value, hint, tone = 'plain' }: { id: string; label: string; value: string; hint: string; tone?: 'plain' | 'warn' }) => (
+  const Stat = ({ id, label, value, hint, tone = 'plain' }: { id: string; label: string; value: string; hint?: string; tone?: 'plain' | 'warn' }) => (
     <div data-testid={`balance-${id}`} className="min-w-0">
       <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
       <p className={`mt-0.5 text-xl font-semibold tabular-nums ${tone === 'warn' ? 'text-amber-700' : 'text-slate-900'}`}>{value}</p>
-      <p className={`text-xs ${tone === 'warn' ? 'text-amber-800' : 'text-slate-500'}`}>{hint}</p>
+      {hint && <p className={`text-xs ${tone === 'warn' ? 'text-amber-800' : 'text-slate-500'}`}>{hint}</p>}
     </div>
   );
   return (
@@ -161,11 +161,11 @@ function HoursPanel({ b, period, overScheduled, awaitingYou }: { b: ClassesData[
         </ul>
       )}
       <div className="mt-4 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4 sm:grid-cols-3 lg:grid-cols-5">
-        <Stat id="allocated" label="Allocated" value={hrs(a)} hint={a === null ? 'Add monthly hours to the subjects' : 'Monthly hours on the subjects'} tone={a === null ? 'warn' : 'plain'} />
-        <Stat id="scheduled" label="Scheduled" value={hrs(b.scheduledMinutes)} hint={overScheduled ? `${hrs((b.scheduledMinutes ?? 0) - (a ?? 0))} more than allocated` : 'Class time on the timetable'} tone={overScheduled ? 'warn' : 'plain'} />
+        <Stat id="allocated" label="Allocated" value={hrs(a)} hint={a === null ? 'Add monthly hours to the subjects' : undefined} tone={a === null ? 'warn' : 'plain'} />
+        <Stat id="scheduled" label="Scheduled" value={hrs(b.scheduledMinutes)} hint={overScheduled ? `${hrs((b.scheduledMinutes ?? 0) - (a ?? 0))} more than allocated` : undefined} tone={overScheduled ? 'warn' : 'plain'} />
         <Stat id="consumed" label="Consumed" value={hrs(b.consumedMinutes)} hint={`${b.consumedClasses} verified class${b.consumedClasses === 1 ? '' : 'es'}`} />
-        <Stat id="pending" label="Awaiting verification" value={hrs(b.pendingMinutes)} hint={awaitingYou > 0 ? `${awaitingYou} waiting for you` : 'Classes held, not yet verified'} tone={awaitingYou > 0 ? 'warn' : 'plain'} />
-        <Stat id="remaining" label="Remaining" value={hrs(b.remainingMinutes)} hint={a === null ? 'Needs allocated hours' : b.over ? 'More than allocated is consumed' : 'Allocated minus consumed'} tone={b.over ? 'warn' : 'plain'} />
+        <Stat id="pending" label="Awaiting verification" value={hrs(b.pendingMinutes)} hint={awaitingYou > 0 ? `${awaitingYou} waiting for you` : undefined} tone={awaitingYou > 0 ? 'warn' : 'plain'} />
+        <Stat id="remaining" label="Remaining" value={hrs(b.remainingMinutes)} hint={a === null ? 'Needs allocated hours' : b.over ? 'Over the allocated hours' : undefined} tone={b.over ? 'warn' : 'plain'} />
       </div>
     </section>
   );
@@ -233,7 +233,7 @@ export function ClassDrawer({ record, canVerify, onClose, onChanged }: { record:
             <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`px-3 py-1.5 text-sm ${tab === k ? 'border-b-2 border-brand-600 font-semibold text-brand-700' : 'text-slate-600'}`}>{label}</button>
           ))}
         </div>
-        {!canVerify && <p className="mb-3 rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-700">You can read this class. Only the assigned Mentor verifies, returns or adjusts it.</p>}
+        {!canVerify && <p className="mb-3 rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-700">View only. The assigned Mentor verifies this class.</p>}
         {tab === 'summary' && (error ? <p role="alert" className="text-sm text-red-700">{error}</p> : !d ? <p className="text-sm text-slate-500">Loading the class</p> : <Summary d={d} />)}
         {tab === 'workspace' && record.sessionId && <ClassWorkspaceDrawer role="MENTOR" classKey={record.key} layout="sections" onClose={onClose} onChanged={onChanged} />}
       </aside>
@@ -286,8 +286,8 @@ function Summary({ d }: { d: Detail }) {
         </dl>
       </section>
       <section aria-label="Consumption and compensation"><h3 className="mb-1 font-semibold">Consumption and compensation</h3>
-        <p data-testid="drawer-consumption">{d.consumption === 'CONSUMED' ? `Consumed: ${minutesText(d.verified?.minutes ?? 0)}` : 'Not consumed. A class counts only after the Mentor verifies it.'}</p>
-        {d.adjustments.length > 0 && <ul className="mt-1 space-y-1 text-xs text-slate-600">{d.adjustments.map((a, i) => <li key={i}>{dateText(a.at)}: {minutesText(a.previousMinutes)} to {minutesText(a.newMinutes)}. {a.reason}{a.appliedToRecord ? '' : ' (payroll had already taken this class, so the correction is a separate record)'}</li>)}</ul>}
+        <p data-testid="drawer-consumption">{d.consumption === 'CONSUMED' ? `Consumed: ${minutesText(d.verified?.minutes ?? 0)}` : 'Not consumed until the Mentor verifies it.'}</p>
+        {d.adjustments.length > 0 && <ul className="mt-1 space-y-1 text-xs text-slate-600">{d.adjustments.map((a, i) => <li key={i}>{dateText(a.at)}: {minutesText(a.previousMinutes)} to {minutesText(a.newMinutes)}. {a.reason}{a.appliedToRecord ? '' : ' (already in payroll, recorded separately)'}</li>)}</ul>}
       </section>
     </div>
   );

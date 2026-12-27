@@ -61,7 +61,7 @@ export function EditProfileDialog({ activationId, fields, onClose, onSaved }: { 
         <div className="flex items-start gap-3 border-b border-slate-200 p-4">
           <div className="mr-auto">
             <h2 id="edit-profile-title" className="text-lg font-semibold text-slate-900">Edit profile</h2>
-            <p className="text-sm text-slate-600">Fields marked * are required. Each change keeps the original Sales value and is recorded in the audit history.</p>
+            <p className="text-sm text-slate-600">Fields marked * are required.</p>
           </div>
           <button type="button" onClick={requestClose} aria-label="Close the editor" className="min-h-11 min-w-11 rounded-md border border-slate-300 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">Close</button>
         </div>

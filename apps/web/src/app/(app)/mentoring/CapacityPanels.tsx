@@ -85,7 +85,7 @@ export function MentorCapacityCard({ capacity, compact = false }: { capacity: Ow
       </dl>
       <UsageBar percent={capacity.utilizationPercent} state={capacity.state} label="Monthly hours used" />
       {warning && <Banner tone={capacity.state === 'OVER' ? 'error' : 'warning'}>{warning}</Banner>}
-      <p className={`text-xs ${MUTED}`}>Each student&apos;s full monthly hours count here, however their hours are shared between tutors. Only the Mentoring Head can change your limit.</p>
+      <p className={`text-xs ${MUTED}`}>Only the Mentoring Head can change your limit.</p>
       <div>
         <h3 className="text-sm font-medium text-slate-800">Students using your hours ({capacity.students.length})</h3>
         {capacity.students.length === 0 ? <p className={`mt-1 text-sm ${MUTED}`}>No students are assigned to you.</p> : (
@@ -121,7 +121,7 @@ function LimitEditor({ mentor, onSaved, onError }: { mentor: TeamMentor; onSaved
         try {
           await mentoringApi(`/mentoring/capacity/mentors/${mentor.mentorUserId}/limit`, 'PUT', { monthlyHourLimit: parsed, reason: reason.trim() || undefined });
           setReason('');
-          setDone(`${mentor.name}'s limit changed from ${hoursText(mentor.limitHours)} h to ${hoursText(parsed)} h. The change is in the limit history with your name and the time.`);
+          setDone(`${mentor.name}'s limit changed from ${hoursText(mentor.limitHours)} h to ${hoursText(parsed)} h.`);
           onSaved();
         } catch (err) {
           onError(err instanceof Error ? err.message : 'The limit could not be saved.');
@@ -251,7 +251,7 @@ export function TeamCapacityCompact({ team, canManage }: { team: TeamCapacity; c
                 <StatusChip tone={STATE_TONE[m.state]}>{STATE_LABEL[m.state]}</StatusChip>
               </div>
               <p className={`mb-1 text-xs ${MUTED}`}>{hoursText(m.allocatedHours)} of {hoursText(m.limitHours)} h, {m.studentCount} {m.studentCount === 1 ? 'student' : 'students'}</p>
-              {(m.studentsWithoutHours ?? 0) > 0 && <p className="mb-1 text-xs font-medium text-amber-900" data-testid="capacity-missing-hours">Hours not set for {m.studentsWithoutHours} {m.studentsWithoutHours === 1 ? 'student' : 'students'}, so the total looks lower than it is.</p>}
+              {(m.studentsWithoutHours ?? 0) > 0 && <p className="mb-1 text-xs font-medium text-amber-900" data-testid="capacity-missing-hours">Hours not set for {m.studentsWithoutHours} {m.studentsWithoutHours === 1 ? 'student' : 'students'}.</p>}
               <UsageBar percent={m.utilizationPercent} state={m.state} label={`${m.name} utilization`} />
             </li>
           ))}

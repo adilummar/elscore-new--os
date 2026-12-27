@@ -8,7 +8,7 @@ import { usePermissions } from '@/components/providers/AuthProvider';
 import { getQuotationBuilderAction } from '@/app/(app)/leads/actions';
 import { GenerateQuotationDialog } from '@/app/(app)/leads/[id]/components/GenerateQuotationDialog';
 import { StudentQuotationList } from '@/app/(app)/leads/[id]/components/LeadQuotations';
-import { PANEL, MUTED, Section } from '../../mentoring-ui';
+import { PANEL, InfoTip, Section } from '../../mentoring-ui';
 
 /**
  * From the second payment on, the Mentor quotes and bills their own students (owner decision 2026-12-15):
@@ -45,12 +45,9 @@ export function MentorBilling({ studentId, activationId }: { studentId: string; 
   const billHref = `/finance/money-in/new?student=${encodeURIComponent(studentId)}&from=${encodeURIComponent(`/mentoring/students/${activationId}?tab=payment`)}`;
 
   return (
-    <Section title="Quotations and bills">
+    <Section title="Quotations and bills" aside={<InfoTip about="quotations and bills">When the parent pays, send the quotation to Finance: the monthly bill is made from it. New hours in a quotation become the agreed hours. Do not add a registration fee.</InfoTip>}>
       <div className={`${PANEL} overflow-hidden`} data-testid="mentor-billing">
-        <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className={`text-sm ${MUTED}`}>
-            From the second payment on, quote this student here. When the parent pays, send the quotation to Finance: the monthly bill is made from it. No registration fee: Sales collected it with the first payment. If the hours change, enter them in the quotation: they become the student&apos;s agreed hours.
-          </p>
+        {(canQuote || canBill) && <div className="border-b border-slate-100 px-4 py-3">
           <div className="flex flex-wrap gap-2">
             {canQuote && (
               <Button size="sm" className="gap-1.5" onClick={openBuilder} disabled={opening} aria-busy={opening}>
@@ -68,7 +65,7 @@ export function MentorBilling({ studentId, activationId }: { studentId: string; 
               </Link>
             )}
           </div>
-        </div>
+        </div>}
         {error && <p role="alert" className="px-4 pt-3 text-sm text-red-700">{error}</p>}
         <StudentQuotationList student={{ id: studentId }} leadId={leadId} canCreate={canQuote} mentoring refreshKey={refreshKey} />
       </div>

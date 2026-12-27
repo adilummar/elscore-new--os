@@ -150,8 +150,8 @@ function TutorCard({ tutor, tools, busy, onSelect, onUpdateHours }: CardProps) {
         )}
         {(needsHrText || (!tutor.canAssign && tutor.verdict !== 'NOT_ELIGIBLE')) && (
           <span className="text-xs text-slate-700">
-            {needsHrText ? 'HR staff or the tutor can add the missing working hours. ' : ''}
-            {!tutor.canAssign && tutor.verdict !== 'NOT_ELIGIBLE' ? 'Every session must be available before this tutor can be selected.' : ''}
+            {needsHrText ? 'Ask HR or the tutor to add working hours. ' : ''}
+            {!needsHrText && !tutor.canAssign && tutor.verdict !== 'NOT_ELIGIBLE' ? 'Not free for every session.' : ''}
           </span>
         )}
       </div>
@@ -182,9 +182,9 @@ export function TutorChoices({ data, tools, busy, onSelect, onUpdateHours }: Cho
   return (
     <div className="space-y-3" data-testid="tutor-choices">
       <p className="text-xs text-slate-600">
-        Matched against the saved schedule: {data.sessions.map((s) => s.label).join('; ')}. A tutor can be selected only when every session is available.
+        Class times: {data.sessions.map((s) => s.label).join('; ')}
       </p>
-      {data.tutors.length === 0 && <p className="text-sm text-slate-600">No active tutor teaches {data.subjectName} yet. HR staff can add the subject to a tutor profile.</p>}
+      {data.tutors.length === 0 && <p className="text-sm text-slate-600">No active tutor teaches {data.subjectName} yet. Ask HR.</p>}
       {recommended.length > 0 && (
         <div>
           <h4 className="text-sm font-semibold text-slate-900">Recommended ({recommended.length})</h4>
@@ -194,12 +194,11 @@ export function TutorChoices({ data, tools, busy, onSelect, onUpdateHours }: Cho
         </div>
       )}
       {recommended.length === 0 && data.tutors.length > 0 && (
-        <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">No tutor is available for every session. Update the working hours of a tutor, change the schedule, or choose another time.</p>
+        <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">No tutor is free for every session. Change the schedule or a tutor’s hours.</p>
       )}
       {others.length > 0 && (
         <div>
           <h4 className="text-sm font-semibold text-slate-900">Other tutors ({others.length})</h4>
-          <p className="text-xs text-slate-700">Not free for every session yet. Open a card to see which times stop them.</p>
           <ul role="list" className="mt-1 space-y-2">
             {others.map((t) => <TutorCard key={t.tutorProfileId} tutor={t} tools={tools} busy={busy} onSelect={onSelect} onUpdateHours={onUpdateHours} />)}
           </ul>
@@ -342,12 +341,12 @@ export function SubjectMeetLink({ subjectId, link, tools }: { subjectId: string;
               className="min-w-[14rem] flex-1 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500" />
             <Button type="button" size="sm" variant="outline" disabled={busy || value.trim() === (link ?? '')} onClick={save}>Save link</Button>
           </div>
-          <p id={`${id}-hint`} className="mt-1 text-xs text-slate-600">Every class of this subject and every class reminder uses this link. Leave it empty and save to remove it.</p>
+          <p id={`${id}-hint`} className="mt-1 text-xs text-slate-600">Used for every class and reminder.</p>
         </>
       ) : (
         <>
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Google Meet link</p>
-          {link ? <a href={link} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block break-all text-sm font-medium text-brand-700 underline">{link}</a> : <p className="mt-1 text-sm text-slate-600">No Google Meet link has been added for this subject.</p>}
+          {link ? <a href={link} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block break-all text-sm font-medium text-brand-700 underline">{link}</a> : <p className="mt-1 text-sm text-slate-600">Not added yet</p>}
         </>
       )}
       {error && <p role="alert" className="mt-1 text-xs font-medium text-red-600">{error}</p>}
@@ -403,7 +402,6 @@ function LiveSuggestions({ subjectId, draft, tools }: { subjectId: string; draft
           </li>
         ))}
       </ul>
-      <p className="mt-1 text-xs text-slate-600">Only a tutor who is free for every session can be chosen. Save the schedule to choose.</p>
     </div>
   );
 }
@@ -455,7 +453,7 @@ export function AssignedTutor({ subjectId, subjectName, tools, saved, draft }: A
                 <p className="font-medium">This tutor no longer fits the schedule.</p>
                 {current.reviewDetail?.reason && <p>{current.reviewDetail.reason}</p>}
                 {(current.reviewDetail?.sessions ?? []).map((s) => <p key={s.key}>{s.label}: {s.reason}</p>)}
-                <p className="mt-1">The earlier booking stays until you choose another tutor, remove this one, or the hours or schedule are fixed.</p>
+                <p className="mt-1">The booking stays until you change the tutor or the schedule.</p>
               </div>
             )}
           </div>
@@ -468,7 +466,7 @@ export function AssignedTutor({ subjectId, subjectName, tools, saved, draft }: A
       {current && <SubjectMeetLink subjectId={subjectId} link={current.meetLink ?? null} tools={tools} />}
 
       {!saved && tools.canAssign && <LiveSuggestions subjectId={subjectId} draft={draft} tools={tools} />}
-      {!saved && tools.canAssign && <p className="mt-2 text-xs text-slate-600">Save the schedule to {current ? 're-check this tutor' : 'choose a tutor'}. Tutors are matched against the saved schedule.</p>}
+      {!saved && tools.canAssign && <p className="mt-2 text-xs text-slate-600">Save the schedule to {current ? 're-check this tutor' : 'choose a tutor'}.</p>}
       {error && <p role="alert" className="mt-2 text-xs font-medium text-red-600">{error}</p>}
 
       <TutorSelectionModal subjectId={subjectId} subjectName={subjectName} tools={tools} open={open} onClose={() => setOpen(false)} onChanged={() => undefined} />

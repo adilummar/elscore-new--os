@@ -136,7 +136,7 @@ describe('the requirements inside a group', () => {
   it('an action cannot be marked unavailable: the status list leaves out unavailable and not applicable, and says why', () => {
     const source = readFileSync(join(__dirname, 'students/[id]/ChecklistPanel.tsx'), 'utf8');
     expect(source).toContain("item.allowsUnavailable === false ? STATE_CHOICES.filter(");
-    expect(source).toContain('This requirement cannot be marked unavailable. Complete it, or ask the Mentoring Head to authorise an exception.');
+    expect(source).toContain('Complete this, or ask the Mentoring Head for an exception.');
     expect(source).toContain("reason.trim().length < 5");
   });
 

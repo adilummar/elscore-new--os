@@ -15,11 +15,11 @@ export const ACTION_LABELS: Record<StatusAction, string> = { PAUSE: 'Pause stude
 
 /** What happens, said before the person confirms. */
 export function actionEffect(action: StatusAction, status: string): string {
-  if (action === 'PAUSE') return 'Classes stop from now until you restart the student. Tutors keep their times, and classes already taught can still be verified.';
-  if (action === 'STOP') return 'Classes end from now. The tutors\' times and the Mentor\'s hours become free. All records are kept, and you can restart the student later.';
+  if (action === 'PAUSE') return 'Classes stop until you restart the student. Tutors keep their times.';
+  if (action === 'STOP') return 'Classes end now, and tutors\' times become free. Records are kept. You can restart later.';
   return status === 'STUDENT_STOPPED'
-    ? 'Classes start again from now. Each tutor is checked again, because they may have taken other classes since.'
-    : 'Classes start again from now, with the same timetable and tutors.';
+    ? 'Classes start again now. Each tutor is checked again first.'
+    : 'Classes start again now, with the same timetable and tutors.';
 }
 
 export interface StatusDraft { reasonCode: string; details: string; expectedReturnOn: string }

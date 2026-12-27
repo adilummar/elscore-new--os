@@ -80,7 +80,7 @@ describe('logging a complaint', () => {
   it('has every field of the specification and says what is missing', () => {
     const html = render(React.createElement(ComplaintForm, { draft: emptyComplaintDraft(), onChange: noop, onSubmit: noop, onCancel: noop }));
     const t = text(html);
-    for (const part of ['Complaint title', 'Parent', 'Category', 'Priority', 'How the parent made it', 'When the parent made it', 'What the parent complained about', 'Supporting material, if any', 'working hours from the time the parent made the complaint']) expect(t).toContain(part);
+    for (const part of ['Complaint title', 'Parent', 'Category', 'Priority', 'How the parent made it', 'When the parent made it', 'What the parent complained about', 'Supporting material, if any', 'Leave the time empty if it is now.']) expect(t).toContain(part);
     expect(t).toContain('Still needed: a title, the category, what the parent complained about, the name of the parent, how the parent made the complaint');
     expect(html).toMatch(/<button[^>]*\sdisabled=""[^>]*>[^<]*Log the complaint/);
     expect(html).toContain('Files are not stored here');
@@ -99,7 +99,7 @@ describe('logging a complaint', () => {
   it('a mentor can raise a complaint of their own, with no channel, time or parent to fill in', () => {
     const draft = { ...emptyComplaintDraft(), raisedBy: 'MENTOR' as const, title: 'No reply', category: 'TUTOR', description: 'Messages are not answered.' };
     const t = text(render(React.createElement(ComplaintForm, { draft, onChange: noop, onSubmit: noop, onCancel: noop })));
-    for (const part of ['A mentor', 'Raise a complaint as a mentor', 'Parent it is about, if any', 'What the complaint is about', 'This goes to the Mentoring Head', 'Raise the complaint']) expect(t).toContain(part);
+    for (const part of ['A mentor', 'Raise a complaint as a mentor', 'Parent it is about, if any', 'What the complaint is about', 'Goes to the Mentoring Head only.', 'Raise the complaint']) expect(t).toContain(part);
     for (const part of ['How the', 'When the', 'Still needed']) expect(t).not.toContain(part);
     expect(payloadOfComplaint(draft)).toMatchObject({ raisedBy: 'MENTOR', channel: undefined, receivedAt: undefined });
     expect(complaintProblems({ ...draft, category: 'PARENT' })).toEqual(['the name of the parent it is about']);

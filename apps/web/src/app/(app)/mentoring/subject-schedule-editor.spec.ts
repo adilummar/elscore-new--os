@@ -103,7 +103,7 @@ describe('the subject schedule editor', () => {
     expect(t).toContain('Weekly: 7 hours per week across 2 subjects');
     expect(t).toContain('Bi-weekly: 4 hours per two-week cycle across 1 subject');
     expect(t).toContain('Monthly: 6 hours per month across 1 subject');
-    expect(t).toContain('About 42 hours a month in all, counting a month as four weeks.');
+    expect(t).toContain('About 42 hours a month in all (4 weeks).');
   });
 
   it('lets the Mentor edit the class lengths, and restore an equal split once they are custom', () => {
@@ -144,7 +144,7 @@ describe('the subject schedule editor', () => {
 
   it('shows what the parent pays for beside what the schedule gives, and no warning when it fits exactly', () => {
     const markup = render(handover(plan(maths()))); // 3 hours a week against 12 a month
-    expect(text(markup)).toContain('Parent pays for 12 hours per month This schedule gives 12 hours per month The schedule matches what the parent pays for.');
+    expect(text(markup)).toContain('Parent pays for 12 hours per month This schedule gives 12 hours per month Matches the agreed hours.');
     expect(markup).not.toContain('data-testid="agreed-hours-problem"');
     expect(markup).not.toContain('data-testid="schedule-not-ready"');
   });
@@ -155,7 +155,7 @@ describe('the subject schedule editor', () => {
     expect(t).toContain('Parent pays for 12 hours per month This schedule gives 16 hours per month');
     expect(t).toMatch(/4 hours per month too many\. Up to 3 hours per week fits\./);
     expect(t).toContain('Change to 3 hours');
-    expect(t).toContain('stays as it is until you change it');
+    expect(t).toContain('The saved schedule stays until you change it.');
     expect(t).not.toContain('Not ready to save');
   });
 
@@ -187,7 +187,7 @@ describe('the subject schedule editor', () => {
 
   it('adding a subject to the master list is offered only when the API said it is allowed', () => {
     const without = text(render(handover(plan(english()))));
-    expect(without).toContain('can be added by someone with access to reference data');
+    expect(without).not.toContain('Subject not in the list?');
     expect(without).not.toContain('Add to subject list');
     const allowed = text(render(handover(plan(english()), { meta: scheduleMeta({ canAddSubject: true }) }), { onCreateSubject: async () => undefined }));
     expect(allowed).toContain('Add to subject list');

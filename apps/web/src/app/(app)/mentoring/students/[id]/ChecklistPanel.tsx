@@ -128,7 +128,7 @@ function ItemRow({ item, editable, canAuthorizeException, busy, onUpdate, onAuth
   };
 
   const saveDetails = () => {
-    if (needsReason && reason.trim().length < 5) { setError('A reason is required when an item is unavailable or not applicable. Say why in a few words.'); return; }
+    if (needsReason && reason.trim().length < 5) { setError('Say why in a few words.'); return; }
     return run(
       () => onUpdate(item.key, { state, note: note.trim() || null, evidenceRef: evidence.trim() || null, ...(needsReason ? { reason: reason.trim() } : {}) }),
       () => setOpen(false),
@@ -188,7 +188,7 @@ function ItemRow({ item, editable, canAuthorizeException, busy, onUpdate, onAuth
           <Input aria-label={`${item.label} evidence link or reference`} placeholder="Evidence link or reference (optional)" value={evidence} onChange={(e) => setEvidence(e.target.value)} />
           <textarea aria-label={`${item.label} comment`} rows={2} placeholder="Comment (optional)" className={`${AREA_CLASS} md:col-span-2`} value={note} onChange={(e) => setNote(e.target.value)} />
           {needsReason && <Input aria-label={`${item.label} reason`} placeholder="Reason (required)" value={reason} onChange={(e) => setReason(e.target.value)} />}
-          {item.allowsUnavailable === false && <p className="text-xs text-slate-600 md:col-span-2">This requirement cannot be marked unavailable. Complete it, or ask the Mentoring Head to authorise an exception.</p>}
+          {item.allowsUnavailable === false && <p className="text-xs text-slate-600 md:col-span-2">Complete this, or ask the Mentoring Head for an exception.</p>}
           {error && <p role="alert" className="text-xs font-medium text-red-600 md:col-span-2">{error}</p>}
           <div className="flex gap-2 md:col-span-2">
             <Button type="button" size="sm" isLoading={saving} onClick={saveDetails}>Save</Button>
@@ -199,7 +199,7 @@ function ItemRow({ item, editable, canAuthorizeException, busy, onUpdate, onAuth
 
       {exceptionOpen && canAuthorizeException && (
         <div className="ml-7 space-y-2 rounded-md bg-amber-50 p-2">
-          <p className="text-xs text-amber-900">An exception lets this stage be verified without completing the item. It is recorded with your name, the time and the reason.</p>
+          <p className="text-xs text-amber-900">The stage can then be verified without this item.</p>
           <textarea aria-label={`${item.label} exception reason`} rows={2} placeholder="Reason for the exception (required)" className={AREA_CLASS} value={exceptionReason} onChange={(e) => setExceptionReason(e.target.value)} />
           {error && !open && <p role="alert" className="text-xs font-medium text-red-600">{error}</p>}
           <div className="flex gap-2">
@@ -314,7 +314,7 @@ export function ChecklistPanel({ items, summary, ...rest }: PanelProps) {
           <p className="text-xs text-slate-600" data-testid="groups-complete">{summary.groupsComplete} of {summary.groupsTotal} groups complete{summary.complete ? '. Every group is complete.' : ''}</p>
         )}
         <p className="text-xs text-slate-500">
-          {outstanding > 0 ? `${outstanding} still to resolve before the stage can be completed` : 'Every requirement is resolved'}
+          {outstanding > 0 ? `${outstanding} still to resolve` : 'Every requirement is resolved'}
           {progress.resolvedOther - progress.exceptions > 0 ? `, ${progress.resolvedOther - progress.exceptions} marked unavailable or not applicable` : ''}
           {progress.exceptions > 0 ? `, ${progress.exceptions} authorised as an exception` : ''}
         </p>

@@ -55,14 +55,13 @@ function QuotationPriceCard({ q }: { q: NonNullable<PaymentData['quotation']> })
           </table>
         </div>
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3">
-          <span className="text-sm font-medium text-slate-700">Monthly fee{hasOffer ? ' with offer' : ''}</span>
+          <span className="text-sm font-medium text-slate-700">Monthly fee{hasOffer ? ' with offer' : ''}, without registration fee</span>
           <span className="text-lg font-semibold tabular-nums text-slate-900">
             {m(q.offerMonthly ?? q.normalMonthly)}
             {hasOffer && <s className="ml-2 text-sm font-normal text-slate-500">{m(q.normalMonthly)}</s>}
           </span>
         </div>
       </div>
-      <p className={`mt-2 text-xs ${MUTED}`}>Registration fee is not included: Sales collects it once with the first payment.</p>
     </Section>
   );
 }
@@ -82,14 +81,14 @@ export function PaymentTab({ data, activationId }: { data: PaymentData; activati
       <section aria-label="Paid time" className={`${PANEL} space-y-1 p-5`}>
         <h2 className="text-base font-semibold text-slate-900">When the paid time finishes</h2>
         <p className="text-sm text-slate-900" data-testid="payment-headline">{headline(data)}</p>
-        {data.hourlyRate === null && data.paid > 0 && <p className={`text-sm ${MUTED}`}>Generate the student&apos;s quotation to record the price per hour. The hours follow from it.</p>}
+        {data.hourlyRate === null && data.paid > 0 && <p className={`text-sm ${MUTED}`}>Generate the quotation to record the price per hour.</p>}
       </section>
 
       <ul className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 xl:grid-cols-4" aria-label="Payment figures">
         <li><Tile label="Paid" value={money$(data.paid)} hint={data.billed > 0 ? `of ${money$(data.billed)} billed${data.outstanding > 0 ? `, ${money$(data.outstanding)} still to pay` : ', fully paid'}` : 'Nothing billed yet'} tone={data.overdueAmount > 0 ? 'warn' : 'normal'} /></li>
         <li><Tile label="Class time paid for" value={data.paidMinutes === null ? 'n/a' : minutesText(data.paidMinutes)} hint={data.hourlyRate ? `${money$(data.tuitionPaid)} at ${money$(data.hourlyRate)} an hour (${RATE_WORDS[data.rateSource ?? 'NORMAL']})${data.registrationFee > 0 ? `, after ${money$(data.registrationFee)} registration fee` : ''}` : 'No price per hour on record'} /></li>
-        <li><Tile label="Class time used" value={minutesText(data.consumedMinutes)} hint={data.waitingMinutes > 0 ? `${minutesText(data.waitingMinutes)} more waiting for verification` : 'Verified classes only'} /></li>
-        <li><Tile label="Class time left" value={left === null ? 'n/a' : left < 0 ? `${minutesText(-left)} over` : minutesText(left)} hint={left === null ? undefined : left < 0 ? 'Taken beyond what was paid for' : data.waitingMinutes > 0 ? `${minutesText(Math.min(data.waitingMinutes, left))} of it is already taken by classes waiting for verification` : 'Paid for and not yet used'} tone={left !== null && left < 0 ? 'bad' : left === 0 ? 'warn' : 'normal'} /></li>
+        <li><Tile label="Class time used" value={minutesText(data.consumedMinutes)} hint={data.waitingMinutes > 0 ? `${minutesText(data.waitingMinutes)} more waiting for verification` : undefined} /></li>
+        <li><Tile label="Class time left" value={left === null ? 'n/a' : left < 0 ? `${minutesText(-left)} over` : minutesText(left)} hint={left === null ? undefined : left < 0 ? 'More than was paid for' : data.waitingMinutes > 0 ? `${minutesText(Math.min(data.waitingMinutes, left))} already taken, not verified` : undefined} tone={left !== null && left < 0 ? 'bad' : left === 0 ? 'warn' : 'normal'} /></li>
       </ul>
 
       {segments.length > 0 && (
@@ -140,13 +139,14 @@ export function PaymentTab({ data, activationId }: { data: PaymentData; activati
       <details className={`${PANEL} p-4 text-sm text-slate-800`} data-testid="payment-how">
         <summary className="cursor-pointer font-medium text-brand-700">How this is worked out</summary>
         <ul className="mt-2 list-disc space-y-1 pl-5">
-          <li>Paid is every payment received on the student&apos;s issued invoices, less refunds that were carried out. A reversed payment counts for nothing.</li>
-          <li>The registration fee is paid first, so it is taken off before the money is turned into class time.</li>
-          <li>Class time paid for is the tuition paid divided by the price per hour in the student&apos;s quotation.</li>
-          <li>Class time used counts only classes the Mentor has verified. A class that was held but not verified yet is shown as waiting.</li>
-          <li>Paid classes are the same time counted in the student&apos;s usual class length. The balance is low at 3 classes left, and from the 16th when it will not cover the rest of the month. After the paid classes, 3 extra classes are allowed, and they come off the next payment first.</li>
-          <li>The paid time finishes on the class that uses the last of it, counting the waiting classes first and then the classes in the timetable. Past the last scheduled class the date is an estimate from the weekly pace.</li>
-          <li>As of {dateText(data.asOf)}, looking ahead to {dateText(data.horizonEnd)}. Nothing here changes a payment.</li>
+          <li>Paid: payments received, less refunds. Reversed payments do not count.</li>
+          <li>The registration fee comes off first.</li>
+          <li>Class time paid for: tuition paid ÷ price per hour in the quotation.</li>
+          <li>Class time used: verified classes only. Held but not verified shows as waiting.</li>
+          <li>Low balance: 3 classes left, or from the 16th when the month is not covered.</li>
+          <li>3 extra classes are allowed, taken off the next payment.</li>
+          <li>Finish date: waiting classes first, then the timetable. After the last scheduled class it is an estimate.</li>
+          <li>As of {dateText(data.asOf)}, looking ahead to {dateText(data.horizonEnd)}.</li>
         </ul>
       </details>
     </div>

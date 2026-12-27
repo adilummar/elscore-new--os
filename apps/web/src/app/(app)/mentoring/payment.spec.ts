@@ -29,10 +29,10 @@ describe('the words at the top say when the paid time finishes', () => {
     expect(headline({ ...base, runOut: { kind: 'BEYOND', coveredUntil: '2027-06-05', classesCovered: 30, estimatedEnd: '2027-08-01' } })).toContain('about 1 Aug 2027');
   });
   it('says used up, over, or unknown in plain words', () => {
-    expect(headline({ ...base, runOut: { kind: 'EXHAUSTED' } })).toContain('All the paid class time has been used');
-    expect(headline({ ...base, runOut: { kind: 'OVERDRAWN', minutesOver: 90 } })).toContain('1 h 30 min more have been taken than were paid for');
-    expect(headline({ ...base, paid: 0, runOut: { kind: 'UNKNOWN' } })).toBe('No payment is recorded for this student yet.');
-    expect(headline({ ...base, runOut: { kind: 'UNKNOWN' } })).toContain('no price per hour on record');
+    expect(headline({ ...base, runOut: { kind: 'EXHAUSTED' } })).toContain('All the paid class time is used');
+    expect(headline({ ...base, runOut: { kind: 'OVERDRAWN', minutesOver: 90 } })).toContain('1 h 30 min taken beyond what was paid.');
+    expect(headline({ ...base, paid: 0, runOut: { kind: 'UNKNOWN' } })).toBe('No payment yet.');
+    expect(headline({ ...base, runOut: { kind: 'UNKNOWN' } })).toContain('No price per hour on record');
   });
 });
 
@@ -65,9 +65,8 @@ describe('the Payment tab', () => {
     expect(t).toContain('Next payment: AED 500 due 15 Dec 2026.');
     expect(t).toContain('Reversed, not counted');
   });
-  it('explains the rules, and says nothing here changes a payment', () => {
+  it('explains the rules behind the figures', () => {
     expect(t).toContain('How this is worked out');
-    expect(t).toContain('Nothing here changes a payment.');
   });
   it('marks an overdrawn student in words as well as colour', () => {
     const out = text(render({ ...base, balance: { ...balance, state: 'PENDING', usedClasses: 25, leftClasses: 0, extraClasses: 1 }, remainingMinutes: -90, runOut: { kind: 'OVERDRAWN', minutesOver: 90 } }));
@@ -76,7 +75,7 @@ describe('the Payment tab', () => {
   });
   it('asks for a quotation when there is money but no price per hour', () => {
     const out = text(render({ ...base, hourlyRate: null, rateSource: null, paidMinutes: null, remainingMinutes: null, runOut: { kind: 'UNKNOWN' }, balance: { ...balance, state: 'UNKNOWN', unknownReason: 'NO_PRICE' } }));
-    expect(out).toContain('Generate the student');
+    expect(out).toContain('Generate the quotation');
     expect(out).toContain('n/a');
   });
 });

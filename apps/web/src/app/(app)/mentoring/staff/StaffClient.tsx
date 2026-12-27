@@ -35,12 +35,12 @@ export function StaffClient() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
-      <PageHeader title="Mentors and counselors" subtitle="A person must already hold the Mentor or Demo Counselor role (assign roles in Settings, Users). Here you set whether they receive students and each Mentor's monthly hour limit." />
+      <PageHeader title="Mentors and counselors" tip="Give someone the Mentor or Demo Counselor role in Settings, Users first. They then appear here." />
       {error && <Banner tone="error">{error}</Banner>}
       {notice && <Banner tone="success">{notice}</Banner>}
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <Button size="sm" onClick={syncMentors}>Add missing Mentors</Button>
-        <span className={MUTED}>Creates the staff profile for every Mentor in the Mentoring department who does not have one yet. New Mentors get theirs automatically.</span>
+        <span className={MUTED}>For Mentors who are not in this list yet.</span>
       </div>
 
       <DashboardCapacity />

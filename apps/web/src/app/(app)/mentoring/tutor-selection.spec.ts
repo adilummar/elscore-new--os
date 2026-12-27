@@ -64,7 +64,7 @@ const choices = (data: CandidateList, t: TutorTools = tools()) =>
 describe('the tutor list for a subject', () => {
   it('shows the recommended tutor first, then every other tutor, with the schedule they were matched against', () => {
     const t = text(choices(list()));
-    expect(t).toContain('Matched against the saved schedule: Monday, 4:00 PM to 5:00 PM; Wednesday, 4:00 PM to 5:00 PM.');
+    expect(t).toContain('Class times: Monday, 4:00 PM to 5:00 PM; Wednesday, 4:00 PM to 5:00 PM');
     expect(t.indexOf('Recommended')).toBeLessThan(t.indexOf('Rahul Menon'));
     expect(t.indexOf('Rahul Menon')).toBeLessThan(t.indexOf('Other tutors'));
     expect(t.indexOf('Other tutors')).toBeLessThan(t.indexOf('Anjali Nair'));
@@ -113,7 +113,7 @@ describe('the tutor list for a subject', () => {
       return attrs === undefined ? null : /\sdisabled=""/.test(attrs);
     });
     expect(selectDisabled).toEqual([false, true, true, true]);
-    expect(text(markup)).toContain('Every session must be available before this tutor can be selected.');
+    expect(text(markup)).toContain('Ask HR or the tutor to add working hours.');
   });
 
   it('a tutor who cannot be selected for the level is never offered for selection and gets no availability action', () => {
@@ -126,7 +126,7 @@ describe('the tutor list for a subject', () => {
     expect(text(choices(list(), tools({ canManageAvailability: true })))).toContain('Update tutor availability');
     const asMentor = text(choices(list(), tools({ canManageAvailability: false })));
     expect(asMentor).not.toContain('Update tutor availability');
-    expect(asMentor).toContain('HR staff or the tutor can add the missing working hours.');
+    expect(asMentor).toContain('Ask HR or the tutor to add working hours.');
   });
 
   it('an occupied time cannot be fixed by adding hours, so it offers no availability action on its own', () => {
@@ -146,7 +146,7 @@ describe('the tutor list for a subject', () => {
   });
 
   it('tells the Mentor when nobody is free for every session, so there is no recommended tutor', () => {
-    expect(text(choices(list({ tutors: [anjali, meera] })))).toContain('No tutor is available for every session.');
+    expect(text(choices(list({ tutors: [anjali, meera] })))).toContain('No tutor is free for every session.');
   });
 
   it('says so when no tutor teaches the subject, and when the schedule is not ready', () => {
@@ -196,7 +196,7 @@ describe('the Assigned tutor section of a subject card', () => {
     expect(t).toContain('Needs review');
     expect(t).toContain('This tutor no longer fits the schedule.');
     expect(t).toContain('Wednesday, 5:00 PM to 6:00 PM: Wednesday availability does not include 5:00 PM to 6:00 PM.');
-    expect(t).toContain('The earlier booking stays until you choose another tutor');
+    expect(t).toContain('The booking stays until you change the tutor or the schedule.');
     expect(markup).toContain('data-testid="tutor-review"');
     expect(t).not.toContain('Confirmed for every session');
   });
@@ -280,12 +280,11 @@ describe('the tutor availability editor', () => {
   it('lets a day hold several blocks, so a break is possible', () => {
     const t = text(render({ initial: [w(1, '09:00', '12:00'), w(1, '14:00', '18:00')] }));
     expect(t).toContain('9 AM to 12 PM, 2 PM to 6 PM');
-    expect(t).toContain('two blocks on one day leave a break.');
   });
 
   it('says changing hours never changes a booked class, and offers no save until something changes', () => {
     const markup = render();
-    expect(text(markup)).toContain('Changing the hours never changes a class that is already booked.');
+    expect(text(markup)).toContain('Booked classes do not change.');
     expect(markup).toMatch(/<button[^>]*disabled[^>]*>Save availability<\/button>/);
     expect(text(markup)).toContain('No changes yet');
   });

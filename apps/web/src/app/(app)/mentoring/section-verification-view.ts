@@ -42,4 +42,4 @@ export function resetSections(before: SectionView[], after: SectionView[]): Sect
   return after.filter((a) => a.status !== 'VERIFIED' && before.some((b) => b.sectionId === a.sectionId && b.status === 'VERIFIED'));
 }
 
-export const resetNotice = (s: SectionView): string => `${s.label} was verified and is now Not verified, because its information changed. Verify it again once the change is checked.`;
+export const resetNotice = (s: SectionView): string => `${s.label} changed, so it is Not verified. Check and verify it again.`;

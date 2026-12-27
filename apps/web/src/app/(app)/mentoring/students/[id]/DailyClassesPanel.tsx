@@ -127,7 +127,7 @@ export function ClassReview({ c, canWork, busy = false, error = null, onClose, o
         <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="tutor-steps-missing">
           <p className="mb-0.5 font-medium">The tutor&apos;s steps still missing</p>
           <ul role="list" aria-label="What the tutor still has to do" className="space-y-0.5">{(c.blockers ?? []).map((b) => <li key={b}>{b}</li>)}</ul>
-          <p className="mt-1">These do not stop you verifying. The tutor is paid for this class only after they are done, or after the Mentoring Head approves an exception.</p>
+          <p className="mt-1">You can still verify. The tutor is paid only after these are done.</p>
         </div>
       )}
       {c.tutorPay && c.tutorPay !== 'WAITING_FOR_MENTOR' && <p className="mt-2 text-xs text-slate-700" data-testid="tutor-pay">{TUTOR_PAY_TEXT[c.tutorPay]}</p>}
@@ -162,7 +162,7 @@ export function ClassReview({ c, canWork, busy = false, error = null, onClose, o
 
           {verified && (
             <div className="space-y-2 rounded-md bg-slate-50 p-3">
-              <p className="text-sm text-slate-700">Verified for {hoursText(c.verified?.minutes ?? 0)}. A correction is recorded as an adjustment and payroll history is kept.</p>
+              <p className="text-sm text-slate-700">Verified for {hoursText(c.verified?.minutes ?? 0)}.</p>
               <div className="grid gap-2 sm:grid-cols-2">
                 <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Corrected minutes (0 cancels the pay)</span><Input type="number" min={0} max={720} value={adjustMinutes} onChange={(e) => setAdjustMinutes(e.target.value)} /></label>
                 <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Why <span className="text-red-600">required</span></span><textarea className={AREA} rows={2} value={adjustReason} onChange={(e) => setAdjustReason(e.target.value)} /></label>
@@ -200,7 +200,7 @@ export function RescheduleForm({ c, busy = false, error = null, onSubmit, onCanc
         <label className="block text-sm"><span className="mb-1 block text-slate-700">New end</span><Input type="time" value={v.newEnd} onChange={(e) => setV({ ...v, newEnd: e.target.value })} /></label>
       </div>
       <label className="mt-2 block text-sm"><span className="mb-1 block text-slate-700">Reason <span className="text-red-600">required</span></span><textarea className={AREA} rows={2} value={v.reason} onChange={(e) => setV({ ...v, reason: e.target.value })} /></label>
-      <p className="mt-1 text-xs text-slate-600">The tutor availability and the other classes of this student are checked, the tutor is told in the app, and the original time is kept in the history.</p>
+      <p className="mt-1 text-xs text-slate-600">The tutor is told in the app.</p>
       <div className="mt-2 flex gap-2">
         <Button type="button" size="sm" isLoading={busy} disabled={busy || same || !v.reason.trim()} onClick={() => onSubmit(v)}>Move the class</Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>

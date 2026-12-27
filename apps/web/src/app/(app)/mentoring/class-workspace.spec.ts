@@ -438,7 +438,7 @@ describe('legacy classes in the review screen', () => {
     const panel = read('students/[id]/DailyClassesPanel.tsx');
     expect(panel).toContain('(c.blockers ?? []).length > 0');
     expect(panel).toContain('data-testid="tutor-steps-missing"');
-    expect(panel).toContain('These do not stop you verifying.');
+    expect(panel).toContain('You can still verify.');
     expect(panel).toContain('<VerifyForm c={c}');
     expect(panel).toContain('<VerifyLocked'); // the Mentor's own first three stages do
     const form = read('VerifyForm.tsx');

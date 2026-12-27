@@ -69,8 +69,8 @@ describe('student details page renders with a complete handover', () => {
       'Parent Expectations', 'Student Engagement', 'Tutor Assignment', 'Other Tutor Requirements', 'Student Notes', 'Learning Difficulties or Concerns']) {
       expect(t).toContain(label);
     }
-    expect(t).toContain('Not asked during the Sales admission. The Mentor collects this.');
-    expect(count(t, 'Not asked during the Sales admission')).toBe(1);
+    expect(t).toContain('You collect these in the Meeting with Parents.');
+    expect(count(t, 'You collect these in the Meeting with Parents')).toBe(1);
     expect(html).toContain('aria-label="Missing"');
     expect(html).toContain('bg-amber-500');
   });

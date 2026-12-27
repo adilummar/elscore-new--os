@@ -130,7 +130,7 @@ export function ExamForm({
             className={AREA}
             rows={2}
             value={draft.chaptersText}
-            placeholder="One chapter to a line, or separated by commas. Several chapters of this subject belong to one exam."
+            placeholder="One chapter to a line, or separated by commas"
             onChange={(e) => set('chaptersText', e.target.value)}
           />
         </label>
@@ -138,11 +138,11 @@ export function ExamForm({
           <span className="mb-1 block font-medium text-slate-700">Portion</span>
           <textarea className={AREA} rows={2} placeholder="Optional syllabus or portion details" value={draft.portion} onChange={(e) => set('portion', e.target.value)} />
         </label>
-        <label className="block text-sm">
-          <span className="mb-1 block font-medium text-slate-700">Date <span className="text-red-600">required</span></span>
-          <Input type="date" value={draft.date} disabled={lockDate} onChange={(e) => set('date', e.target.value)} />
-        </label>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2" data-testid="exam-when">
+          <label className="block text-sm">
+            <span className="mb-1 block font-medium text-slate-700">Date <span className="text-red-600">required</span></span>
+            <Input type="date" value={draft.date} disabled={lockDate} onChange={(e) => set('date', e.target.value)} />
+          </label>
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-slate-700">Start</span>
             <Input type="time" value={draft.start} onChange={(e) => handleStartChange(e.target.value)} />
@@ -190,15 +190,15 @@ export function ExamForm({
         <p className="font-semibold text-brand-950 mb-0.5">Who is told</p>
         <p className="text-brand-800">
           {draft.responsibleType === 'TUTOR'
-            ? 'The tutor is told that they have to conduct this exam, and is reminded at 7:00 AM on the day. The Mentor is told too.'
+            ? 'The tutor and the Mentor. The tutor is reminded at 7:00 AM on the day.'
             : draft.responsibleType === 'MENTOR'
-              ? 'The Mentor is told that they have to conduct this exam, and is reminded at 7:00 AM on the day. The tutor is told too.'
-              : 'The tutor and the Mentor are told who conducts it. This person has no account, so the Mentor tells them and records it here.'}
+              ? 'The Mentor and the tutor. The Mentor is reminded at 7:00 AM on the day.'
+              : 'The tutor and the Mentor. The Mentor tells this person and records it here.'}
         </p>
       </div>
 
       <p className="mt-2 text-xs text-slate-500">
-        A student can have only one exam on a date, whatever the subject. The server checks this when you save.
+        One exam a day for each student.
       </p>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -270,7 +270,7 @@ export function ExamRescheduleForm({
         />
       </label>
       <p className="mt-1 text-xs text-slate-600">
-        The original date is kept in the history, the one exam a day rule is checked again, and the tutor is told in the app. The parent or another person is told by you.
+        The tutor is told in the app. You tell the parent or anyone else.
       </p>
       <div className="mt-3 flex gap-2">
         <Button type="button" size="sm" isLoading={busy} disabled={busy || same || !v.reason.trim()} onClick={() => onSubmit(v)}>
@@ -515,7 +515,7 @@ export function ExamDetail({ e, canWork, busy = false, error = null, subjects, c
                 <Input value={informed} onChange={(x) => setInformed(x.target.value)} />
               </label>
               <div className="flex items-end">
-                <Button type="button" size="sm" variant="outline" disabled={busy || !informed.trim()} onClick={() => call('informed', `${base}/informed`, 'POST', { note: informed }, 'Recorded that you told them. This is your word, not a delivery.')}>Record that I told them</Button>
+                <Button type="button" size="sm" variant="outline" disabled={busy || !informed.trim()} onClick={() => call('informed', `${base}/informed`, 'POST', { note: informed }, 'Recorded that you told them.')}>Record that I told them</Button>
               </div>
             </div>
           )}
@@ -642,7 +642,7 @@ export function ExamDetail({ e, canWork, busy = false, error = null, subjects, c
                       </Button>
                     </>
                   )}
-                  {e.reExam.examId && <p className="text-sm text-slate-700">The re-exam is on {longDayLabel(e.reExam.date ?? '')}. It is an exam of its own, with its own marks.</p>}
+                  {e.reExam.examId && <p className="text-sm text-slate-700">The re-exam is on {longDayLabel(e.reExam.date ?? '')}.</p>}
                 </div>
               )}
             </div>
@@ -804,7 +804,7 @@ export function ExamsPanel({ activationId }: { activationId: string }) {
       {!data && !error && <p className="text-sm text-slate-500">Loading the exams</p>}
       {data && data.exams.length === 0 && (
         <p className="rounded-md border border-dashed border-slate-300 p-4 text-sm text-slate-500" data-testid="no-exams">
-          {filtered ? 'No exams match these filters.' : 'No exam has been scheduled for this student.'}
+          {filtered ? 'No exams match these filters.' : 'No exams yet.'}
         </p>
       )}
 

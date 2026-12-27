@@ -14,7 +14,7 @@ import { TutorTools } from '../../tutor-types';
 import { ScheduleSuggestion, SubjectScheduleView } from './SubjectScheduleEditor';
 
 const ALL_FIELDS = 'ALL_FIELDS';
-const SUBJECTS_NOTE = 'Set by Sales and locked after handover. Record anything else about the subjects under Subject Requirement Details.';
+const SUBJECTS_NOTE = 'Set by Sales. Add notes under Subject Requirement Details.';
 
 /** Saves this card's unsaved edit. Resolves true when the card is saved or had nothing to save, false when the save was refused. */
 type Saver = () => Promise<boolean>;
@@ -180,7 +180,7 @@ export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRe
         )}
       </div>
 
-      {serverMoved && !error && <p className="mt-1 text-xs text-amber-700">This value was changed by someone else while you were editing. Saving will ask you to load the latest value.</p>}
+      {serverMoved && !error && <p className="mt-1 text-xs text-amber-700">Someone else changed this while you were editing.</p>}
       {error && (
         <p role="alert" className="mt-1 text-xs font-medium text-red-600">
           {error}
@@ -263,10 +263,10 @@ const SUBSECTIONS: Record<string, ReadonlyArray<{ label: string; fields: readonl
 
 /** A short line under a field that is only filled in when something is missing. */
 const FIELD_HINTS: Readonly<Record<string, string>> = {
-  'academic.previousPerformanceReason': 'Fill this in only if the marks cannot be collected. The reason lets the requirement be completed.',
-  'examination.upcomingReason': 'Fill this in only if the examination details are pending or unavailable. The reason lets the requirement be completed.',
-  'tutor.assignments': 'Typed before tutors were chosen for each subject. The tutor of each subject is chosen in its card above.',
-  'tutor.preferredLanguage': 'Same as Preferred Language. Changing it here changes it everywhere.',
+  'academic.previousPerformanceReason': 'Only if the marks cannot be collected.',
+  'examination.upcomingReason': 'Only if the examination details are not available.',
+  'tutor.assignments': 'An older note. Tutors are chosen in each subject card above.',
+  'tutor.preferredLanguage': 'Same as Preferred Language.',
 };
 
 function groupRows(sectionId: string, rows: InventoryRow[]): Array<{ label: string | null; rows: InventoryRow[] }> {
@@ -477,7 +477,7 @@ export function InformationWorkspace({ handover, canEdit = false, onSave, onVeri
             {verifiable && <footer className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4" data-testid="section-footer">
               <div className="min-w-0 text-xs">
                 {verified && unsaved === 0 ? <p className="font-medium text-emerald-700">{verifiedLine(s)}</p>
-                  : unsaved > 0 ? <p className="font-medium text-amber-700">{unsaved} unsaved {unsaved === 1 ? 'change' : 'changes'}. They are saved when you verify this section.</p>
+                  : unsaved > 0 ? <p className="font-medium text-amber-700">{unsaved} unsaved {unsaved === 1 ? 'change' : 'changes'}, saved when you verify this section.</p>
                   : <p className="text-slate-600">Not verified yet.</p>}
                 {error && shown && <p role="alert" className="mt-1 font-medium text-red-600">{error}</p>}
               </div>

@@ -66,7 +66,6 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
   const scheduleSubjects = isScheduleValue(schedule) ? schedule.subjects : [];
   const stateOf = (l: SubjectLine) => subjectState(!!assignments.find((a) => a.subjectId === l.subjectId && a.status !== 'ENDED'), !!scheduleSubjects.find((x) => x.subjectId === l.subjectId));
   const readyCount = list.filter((l) => stateOf(l).key === 'ready').length;
-  const needsAction = list.some((l) => stateOf(l).key !== 'ready');
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,12 +95,11 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
       </div>
 
       {list.length > 0 && <p className="mt-1 text-sm text-slate-800" data-testid="subjects-summary">{subjectsSummary(list, readyCount)}</p>}
-      {canAdd && needsAction && <p className="mt-0.5 text-xs text-slate-600" data-testid="subjects-how">Set the days and time; free tutors are suggested.</p>}
-      {!canAdd && <p className="mt-0.5 text-xs text-slate-600" data-testid="subjects-readonly-note">{readOnlyNote ?? 'View only. The assigned Mentor sets these up.'}</p>}
+      {!canAdd && <p className="mt-0.5 text-xs text-slate-600" data-testid="subjects-readonly-note">{readOnlyNote ?? 'View only.'}</p>}
 
       {list.length === 0 ? (
         <p className="mt-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-3 text-sm text-slate-700" data-testid="subjects-empty">
-          Sales did not collect any subjects. {canAdd ? 'Add the subjects the parent wants, then set a tutor and a schedule for each.' : 'The assigned Mentor adds them.'}
+          No subjects yet.{canAdd ? ' Add the subjects the parent wants.' : ''}
         </p>
       ) : (
         <ul role="list" className="mt-2 grid gap-2 sm:grid-cols-2" aria-label="Subjects">
@@ -123,7 +121,7 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
                   <div className="flex gap-2"><dt className="w-16 shrink-0 text-slate-600">Tutor</dt><dd className="min-w-0 text-slate-900">{tutor ? tutor.tutorName : <span className="text-slate-600">None yet</span>}</dd></div>
                   <div className="flex gap-2"><dt className="w-16 shrink-0 text-slate-600">Schedule</dt><dd className="min-w-0 text-slate-900">{plan ? scheduleLine(plan) : <span className="text-slate-600">Not set yet</span>}</dd></div>
                 </dl>
-                {canAdd && l.subjectId && locked.has(l.subjectId) && <p className="mt-2 text-xs text-slate-600">Classes have started, so the schedule and tutor stay as they are. Move a single class from the Classes tab.</p>}
+                {canAdd && l.subjectId && locked.has(l.subjectId) && <p className="mt-2 text-xs text-slate-600">Locked: classes have started. Move a single class from the Classes tab.</p>}
                 {canAdd && !(l.subjectId && locked.has(l.subjectId)) && (
                   <div className="mt-3 flex flex-wrap gap-2">
                     {plan && tutorTools?.canAssign && l.subjectId ? (
@@ -172,7 +170,7 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
               <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} placeholder="Recorded with your name and the time" />
             </label>
           )}
-          <p className="text-xs text-slate-700 sm:col-span-3">{canApproveOverCapacity ? "These hours count toward the Mentor's monthly capacity." : 'These hours count toward your monthly capacity. If they would not fit, the Mentoring Head has to raise your limit first.'} {active ? 'Classes of the new subject begin tomorrow, or on the start date you choose in its schedule.' : 'Adding a subject returns this section to Not verified.'}</p>
+          <p className="text-xs text-slate-700 sm:col-span-3">{canApproveOverCapacity ? "Counts toward the Mentor's monthly hours." : 'Counts toward your monthly hours.'} {active ? 'Classes begin tomorrow, or on the start date you choose.' : 'Adding a subject returns this section to Not verified.'}</p>
           {error && <p role="alert" className="text-sm font-medium text-red-800 sm:col-span-3">{error}</p>}
         </form>
       )}

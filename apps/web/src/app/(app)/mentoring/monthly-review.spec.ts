@@ -47,14 +47,14 @@ describe('the dashboard', () => {
     (moved.meeting as NonNullable<ReviewData['meeting']>).date = '2026-12-15';
     const t = text(render(React.createElement(ReviewDashboard, { d: moved })));
     expect(t).toContain('First scheduled date Thursday, 10 December 2026');
-    expect(t).toContain('Overall, worked out from the separate goals: 1 achieved, 1 not achieved, 2 not evaluated. 50% of the evaluated goals achieved.');
+    expect(t).toContain('Overall: 1 achieved, 1 not achieved, 2 not evaluated. 50% of the evaluated goals achieved.');
   });
 });
 
 describe('scheduling and moving', () => {
   it('says the meeting date becomes the end of the learning plan, and needs a date before it can be used', () => {
     const html = render(React.createElement(ScheduleForm, { onSubmit: noop }));
-    expect(text(html)).toContain('end date of the current learning plan for every subject');
+    expect(text(html)).toContain('The current learning plans end on this date.');
     expect(html).toMatch(/<button[^>]*\sdisabled=""[^>]*>[^<]*Schedule the meeting/);
   });
 
@@ -62,7 +62,7 @@ describe('scheduling and moving', () => {
     const html = render(React.createElement(ReviewMoveForm, { d: data(), onSubmit: noop, onCancel: noop }));
     expect(html).toMatch(/<button[^>]*\sdisabled=""[^>]*>[^<]*Move the meeting/);
     const t = text(html);
-    for (const part of ['first date is kept in the history', 'end date of the learning plan moves with the meeting', 'tutors are told in the app', 'You tell the parent']) expect(t).toContain(part);
+    for (const part of ['learning plan end date moves too', 'tutors are told in the app', 'you tell the parent']) expect(t).toContain(part);
   });
 });
 
@@ -224,8 +224,7 @@ describe('improvement areas, remarks and observations', () => {
     const html = render(React.createElement(TutorObservations, { d, busy: false, call: noop }));
     const t = text(html);
     expect(t).toContain('Class update: Attentive, needs practice');
-    expect(t).toContain('No tutor feedback recorded in the system for this period.');
-    expect(t).toContain('You record it, so it shows as collected by you');
+    expect(t).toContain('No tutor feedback for this period.');
     expect(html).toContain('Reads fluently');
   });
 });
@@ -235,7 +234,7 @@ describe('the next plan', () => {
     expect(NEXT_PLAN_KIND_CHOICES.map((k) => k[1])).toEqual(['New goals', 'Continued goals', 'Revised goals']);
     const d = data();
     const t = text(render(React.createElement(NextPlan, { d, busy: false, call: noop })));
-    for (const part of ['Next month learning plan', 'starts on Friday, 11 December 2026', 'the day after this review', 'becomes the active plan only when this review is completed', 'A new subject needs the schedule changed first', 'Start from the current plan', 'Not written', 'Next plan not approved', 'Subject-specific objectives', 'Planned topics', 'Expected outcomes']) expect(t).toContain(part);
+    for (const part of ['Next month learning plan', 'Starts on Friday, 11 December 2026', 'once this review is completed', 'To add a new subject, change the schedule first', 'Start from the current plan', 'Not written', 'Next plan not approved', 'Subject-specific objectives', 'Planned topics', 'Expected outcomes']) expect(t).toContain(part);
   });
 
   it('does not offer approval until every subject has its next plan', () => {
@@ -279,7 +278,6 @@ describe('completing the review', () => {
     expect(t).toContain('Done , Meeting conducted : Recorded as conducted');
     expect(t).toContain('Pending , Actual meeting time recorded : Record the date, start and end times');
     expect(t).toContain('1 of 2 recorded.');
-    expect(t).toContain('Nothing completes itself');
   });
 
   it('keeps the complete button off until the server says every item is recorded', () => {

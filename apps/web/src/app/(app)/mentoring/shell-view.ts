@@ -86,7 +86,7 @@ export function isCurrent(item: NavItem, pathname: string, query: { status?: str
 /** What to tell someone who can look at Mentoring records but cannot change them (the Head, the CEO, the Co-founder). Null for those who can work. */
 export function readOnlyNotice(can: Can): string | null {
   if (!sees(can) || can('mentoring.stage.work')) return null;
-  return 'You can view Mentoring records here. Changes and verification are made by the assigned Mentor.';
+  return 'View only. The assigned Mentor makes changes.';
 }
 
 const titleOf = (section: string, can?: Can): string => {

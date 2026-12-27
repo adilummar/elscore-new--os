@@ -59,7 +59,7 @@ describe('the Meet link of a subject', () => {
     expect(out).toContain(`value="${LINK}"`);
     expect(out).toContain('Save link');
     expect(out).toContain('for="subject-meet-link-sub-en"');
-    expect(out).toContain('Every class of this subject and every class reminder uses this link');
+    expect(out).toContain('Used for every class and reminder.');
   });
 
   it('is only a link, with no input, for anyone who may not change it', () => {
@@ -71,6 +71,6 @@ describe('the Meet link of a subject', () => {
   });
 
   it('says there is none for a subject without a link', () => {
-    expect(html(React.createElement(SubjectMeetLink, { subjectId: 'sub-en', link: null, tools: tools() }))).toContain('No Google Meet link has been added for this subject.');
+    expect(html(React.createElement(SubjectMeetLink, { subjectId: 'sub-en', link: null, tools: tools() }))).toContain('Not added yet');
   });
 });

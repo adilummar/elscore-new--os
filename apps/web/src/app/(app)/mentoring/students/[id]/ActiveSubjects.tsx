@@ -75,7 +75,7 @@ export function ActiveSubjectsView({ ws, base, load, setNotice }: { ws: any; bas
         tutorTools={tools}
         onAdd={canManage ? async (subjectId, hours, overCapacityReason) => {
           const r = (await mentoringApi(`${base}/subjects`, 'POST', { subjectId, ...hours, ...(overCapacityReason ? { overCapacityReason } : {}) })) as { subjectName?: string };
-          setNotice(`${r.subjectName ?? 'The subject'} added, ${agreedLabel(hours.monthlyHours, hours.hoursPeriod)}. Set its days and time next, then choose a tutor.`);
+          setNotice(`${r.subjectName ?? 'The subject'} added, ${agreedLabel(hours.monthlyHours, hours.hoursPeriod)}. Now set its days and time.`);
           await load();
         } : undefined}
         onRemove={canManage ? async (subjectId, reason) => {

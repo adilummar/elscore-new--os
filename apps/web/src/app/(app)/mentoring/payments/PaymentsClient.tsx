@@ -23,7 +23,7 @@ export function PaymentsClient() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Payments" subtitle="Students whose paid classes are running out or used up. Ask their parents for the next payment." />
+      <PageHeader title="Payments" />
       {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error} <button type="button" className="underline" onClick={() => void load()}>Try again</button></p>}
       {!data && !error && <p className="text-sm text-slate-700" aria-live="polite">Loading the payments</p>}
       {data && (
@@ -61,8 +61,8 @@ export function StopSwitch({ data, onChange }: { data: BalanceList; onChange: (e
         <div className="min-w-0 flex-1 basis-72">
           <h2 className="text-base font-semibold text-slate-900">Stop classes after 3 extra: {data.stopEnabled ? 'on' : 'off'}</h2>
           <p className={`text-sm ${MUTED}`}>{data.stopEnabled
-            ? 'After the paid classes and 3 extra ones, classes leave the timetable until Finance confirms a payment.'
-            : 'Mentors are told about low and pending payments, but no class is stopped.'}</p>
+            ? 'Classes stop after 3 unpaid ones, until Finance confirms a payment.'
+            : 'Mentors are told, but no class is stopped.'}</p>
         </div>
         {data.canConfigure && !asking && (data.stopEnabled
           ? <Button type="button" variant="outline" isLoading={busy} onClick={() => void change(false)}>Switch off</Button>

@@ -74,8 +74,8 @@ describe('Stage 1 is a handover overview', () => {
   });
 
   it('explains each missing field and marks it with a small red indicator', () => {
-    expect(t).toContain('Still required 27 Not asked during the Sales admission. The Mentor collects this. Where Sales left a field blank, the row says so.');
-    expect(count(t, 'Not asked during the Sales admission')).toBe(1); // said once, not on every row
+    expect(t).toContain('Still required 27 You collect these in the Meeting with Parents.');
+    expect(count(t, 'You collect these in the Meeting with Parents')).toBe(1); // said once, not on every row
     expect(t).toContain('Gender Sales did not enter this information.');
     expect(count(html, 'aria-label="Missing"')).toBe(27);
     expect(count(html, 'aria-label="Received"')).toBe(5);
@@ -104,7 +104,7 @@ describe('Stage 1 is a handover overview', () => {
     const changed = text(render(workspace(MENTOR, { handover: { ...handover(), fieldValues: [{ fieldKey: 'parent.primaryPhone', value: '9000000000', origin: 'MENTORING_UPDATED', salesValue: '9876543210', updatedByName: 'Mina Mentor', updatedAt: '2026-11-03T09:00:00Z' }] } })));
     expect(changed).toContain('Primary Contact Number 9876543210');
     expect(changed).not.toContain('9000000000');
-    expect(changed).toContain('Updated in the parent meeting; this is the value Sales sent.');
+    expect(changed).toContain('Updated in the parent meeting.');
   });
 
   it('a field the Mentor has collected since is no longer still required, and is counted separately', () => {
@@ -125,7 +125,7 @@ describe('Stage 1 completion action by role', () => {
     expect(enabled(html, ACTION)).toBe(true);
     expect(buttons(html, ACTION)).toBe(2);
     expect(html).toMatch(/<button[^>]*bg-brand-600[^>]*>(?:<[^>]*>)*Complete Stage 1 and move to Meeting with Parents/); // the primary style
-    expect(text(html)).toContain('you can complete Stage 1 even while fields are missing');
+    expect(text(html)).toContain('Missing fields can wait.');
   });
 
   it('the stage action bar button comes before the handover panel, next to the stage status', () => {
@@ -141,8 +141,8 @@ describe('Stage 1 completion action by role', () => {
     expect(open).toContain('aria-modal="true"');
     expect(t).toContain('what Sales handed over (5 items received)');
     expect(t).toContain('what is still required (27 items)');
-    expect(t).toContain('Missing information does not stop you here.');
-    expect(t).toContain('Completing Stage 1 moves the student to the Meeting with Parents. The original Sales data is not changed.');
+    expect(t).toContain('You collect missing information in the next stage');
+    expect(t).toContain('You collect missing information in the next stage, Meeting with Parents.');
     expect(t).toContain('Cancel');
     expect(t).toContain('Confirm and complete Stage 1');
   });
@@ -173,7 +173,7 @@ describe('Stage 1 completion action by role', () => {
     const html = render(workspace(viewer));
     expect(buttons(html, ACTION)).toBe(0);
     expect(html).not.toContain('role="dialog"');
-    expect(text(html)).toContain('Awaiting review. The assigned Mentor reviews the handover and completes Stage 1.');
+    expect(text(html)).toContain('Waiting for the assigned Mentor to review.');
     for (const label of ['Verify and complete', 'Start stage', 'Authorise exception']) expect(text(html)).not.toContain(label);
   });
 

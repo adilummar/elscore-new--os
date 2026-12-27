@@ -41,11 +41,11 @@ describe('the summary at the top of Stage 5', () => {
     expect(t).not.toContain('pending');
   });
 
-  it('says "Monthly review meeting date pending" and explains it when no meeting is scheduled, and invents no date', () => {
+  it('says "Monthly review meeting date pending" when no meeting is scheduled, and invents no date', () => {
     const markup = renderToStaticMarkup(React.createElement(PlanSummary, { data: data() }));
     expect(markup).toContain('data-testid="review-date-pending"');
     expect(text(markup)).toContain('Monthly review meeting date pending');
-    expect(text(markup)).toContain('The learning plan end date will be confirmed when the next monthly review meeting is scheduled.');
+    expect(text(markup)).not.toContain('will be confirmed when');
     expect(text(markup)).toContain('Next monthly review meeting Pending');
     expect(text(markup)).toContain('Overall end date Pending');
   });
@@ -79,7 +79,7 @@ describe('a subject learning plan card', () => {
     const empty = subject({ defaultStart: '2026-11-11' });
     const markup = card(empty);
     expect(markup).toContain('value="2026-11-11"');
-    expect(text(markup)).toContain('Offered from the planned first class on 11 Nov 2026');
+    expect(text(markup)).toContain('Suggested: 11 Nov 2026.');
     expect(draftOf(empty, null).startsOn).toBe('2026-11-11');
     expect(draftOf(subject({ defaultStart: null }), null).startsOn).toBe('');
   });
@@ -87,14 +87,14 @@ describe('a subject learning plan card', () => {
   it('shows the end date as pending, not a date, while no meeting is scheduled', () => {
     const markup = card(saved({ status: 'PENDING_END_DATE', plan: { ...saved().plan!, endsOn: null } }));
     expect(markup).toContain('data-testid="end-pending"');
-    expect(text(markup)).toContain('Set when the monthly review meeting is scheduled.');
+    expect(text(markup)).toContain('Set when the review meeting is scheduled.');
     expect(markup).not.toContain('value="2026-12-10"');
   });
 
   it('with a meeting, the end date can be earlier but the page will not offer a later one', () => {
     const markup = card(saved(), { meetingDate: MEETING });
     expect(markup).toContain(`max="${MEETING}"`);
-    expect(text(markup)).toContain('A plan can end earlier, never later.');
+    expect(text(markup)).toContain('On or before the review meeting');
   });
 
   it('shows independent statuses and who last changed it', () => {

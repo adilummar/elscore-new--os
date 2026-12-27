@@ -56,14 +56,14 @@ export function headline(d: PaymentData): string {
       return `The paid time finishes on ${dateText(r.date)}${r.partial ? ', partway through that class' : ', with that class'}. That is ${r.daysLeft === 0 ? 'today' : r.daysLeft === 1 ? 'tomorrow' : `in ${r.daysLeft} days`}, after ${r.classesCovered} more ${r.classesCovered === 1 ? 'class' : 'classes'}.`;
     case 'BEYOND':
       return r.estimatedEnd
-        ? `The paid time covers every class scheduled until ${dateText(r.coveredUntil)}. At the current pace it lasts until about ${dateText(r.estimatedEnd)}.`
-        : `The paid time covers every class scheduled until ${dateText(r.coveredUntil)}.`;
+        ? `Covers every class until ${dateText(r.coveredUntil)}, and until about ${dateText(r.estimatedEnd)} at this pace.`
+        : `Covers every class until ${dateText(r.coveredUntil)}.`;
     case 'EXHAUSTED':
-      return 'All the paid class time has been used. The next payment is needed now.';
+      return 'All the paid class time is used. The next payment is needed now.';
     case 'OVERDRAWN':
-      return `${minutesText(r.minutesOver)} more have been taken than were paid for. A payment is needed to cover them.`;
+      return `${minutesText(r.minutesOver)} taken beyond what was paid. A payment is needed.`;
     default:
-      return d.paid <= 0 ? 'No payment is recorded for this student yet.' : 'There is no price per hour on record, so the paid money cannot be turned into class time.';
+      return d.paid <= 0 ? 'No payment yet.' : 'No price per hour on record, so class time cannot be worked out.';
   }
 }
 

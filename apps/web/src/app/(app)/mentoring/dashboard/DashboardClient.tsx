@@ -149,7 +149,7 @@ export function DashboardClient({ initialCard }: { initialCard?: string } = {}) 
   return (
     <div className="mx-auto max-w-7xl space-y-5" data-testid="mentor-dashboard">
       <PageHeader title="Mentor dashboard" actions={<Link href="/mentoring/classes" className={linkButton('secondary')} data-testid="daily-class-list-link">Open the daily class list</Link>}
-        subtitle={summary ? <>Today is {dayLabel(summary.today)}.{summary.window ? ` Showing ${dayLabel(summary.window.from)} to ${dayLabel(summary.window.to)}.` : ''} Each number is counted by the server for the students you may see.</> : undefined} />
+        subtitle={summary ? <>{summary.window ? `${dayLabel(summary.window.from)} to ${dayLabel(summary.window.to)}` : dayLabel(summary.today)}</> : undefined} />
       <DashboardCapacity />
       <FilterBar f={filters} onChange={setFilters} onClear={() => setFilters(emptyFilters())} />
       {error && <Banner tone="error">{error}</Banner>}

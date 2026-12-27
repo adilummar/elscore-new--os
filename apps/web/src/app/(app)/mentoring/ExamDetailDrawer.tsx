@@ -296,7 +296,7 @@ export function ExamDetailDrawer({
               <section aria-label="Exam Conducted Confirmation" className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
                 <h3 className="text-sm font-semibold text-slate-900">Exam Attendance & Sitting</h3>
                 <p className="text-xs text-slate-600">
-                  Confirm whether the exam was sat on {longDayLabel(current.date)}. You cannot mark an exam before its scheduled date.
+                  Confirm whether the exam was sat on {longDayLabel(current.date)}.
                 </p>
 
                 {current.responsible.type !== 'TUTOR' && !current.informed && (
@@ -403,7 +403,7 @@ export function ExamDetailDrawer({
                     <div>
                       <h3 className="text-sm font-semibold text-slate-900">After the Exam Checklist</h3>
                       <p className="text-xs text-slate-600">
-                        Tick routine items to confirm completion. Ticking automatically logs your ID and timestamp.
+                        Your name and the time are saved with each tick.
                       </p>
                     </div>
                     <span className="text-xs font-medium text-slate-600">
@@ -753,7 +753,7 @@ export function ExamDetailDrawer({
 
                         {current.reExam.examId && (
                           <p className="text-xs text-slate-600">
-                            Re-exam is scheduled for {longDayLabel(current.reExam.date ?? '')}. It is an independent exam record.
+                            Re-exam is scheduled for {longDayLabel(current.reExam.date ?? '')}.
                           </p>
                         )}
                       </div>

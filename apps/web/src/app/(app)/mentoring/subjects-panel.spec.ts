@@ -50,7 +50,7 @@ describe('the Subjects panel', () => {
 
   it('asks for the subjects when Sales collected none', () => {
     const html = render({ lines: [] });
-    expect(html).toContain('Sales did not collect any subjects');
+    expect(html).toContain('No subjects yet.');
     expect(html).toContain('Subjects (0)');
   });
 });

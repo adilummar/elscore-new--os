@@ -260,7 +260,7 @@ export function TimetableBoard({ data, biweeklyTab, onBiweeklyTab, selectedEvent
       <div className="min-w-0">{board}</div>
       <div className="space-y-3">
         {selectedEvent ? <EventDetails e={selectedEvent} data={data} onClose={() => onOpen(null)} /> : selectedDate ? <DayDetails date={selectedDate} data={data} onOpen={onOpen} onClose={() => onPickDate(null)} /> : (
-          <aside className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-500">Choose a class to see its details{data.view === 'monthly' ? ', or a date to see everything on it' : ''}.</aside>
+          <aside className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-500">Choose a class{data.view === 'monthly' ? ' or a date' : ''} to see details.</aside>
         )}
         <section aria-label="Subjects and tutors" className="rounded-md border border-slate-200 bg-white p-3">
           <h3 className="mb-1 text-sm font-semibold text-slate-900">Subjects and tutors</h3>

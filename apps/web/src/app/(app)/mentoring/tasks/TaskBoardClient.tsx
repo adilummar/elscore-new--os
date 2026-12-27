@@ -24,7 +24,7 @@ export function TaskBoardClient() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
-      <PageHeader title="Tasks" subtitle="Tasks given to you or by you, with their status and due date." />
+      <PageHeader title="Tasks" />
       <div className="flex flex-wrap gap-3">
         <label className="text-sm"><span className={FIELD_LABEL}>Show</span>
           <Select className="w-52" value={scope} onChange={(e) => setScope(e.target.value)}>
@@ -38,7 +38,7 @@ export function TaskBoardClient() {
       </div>
       {error && <Banner tone="error">{error}</Banner>}
       {!tasks && !error && <ListSkeleton rows={4} label="Loading the tasks" />}
-      {tasks && tasks.length === 0 && <Empty title="No tasks here">Change the filters above to see other tasks.</Empty>}
+      {tasks && tasks.length === 0 && <Empty title="No tasks here" />}
       {tasks && tasks.length > 0 && (
         <ul className={`${PANEL} divide-y divide-slate-100 text-sm`} aria-label="Tasks">
           {tasks.map((t) => (

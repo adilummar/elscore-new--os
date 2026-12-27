@@ -217,13 +217,13 @@ function AgreedHoursMeter({ subject, agreed, saved, disabled, onFit, fits }: { s
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2" data-testid="agreed-hours-problem">
           <p role="alert" className="min-w-0 flex-1 basis-56 text-sm text-amber-900">
             <span className="font-semibold">{formatMinutes(given - agreed.minutes)} {period} too many.</span> Up to {formatMinutes(fit)} {PERIOD_LABELS[subject.frequency]} fits.
-            {saved && <span className="mt-0.5 block text-xs">This schedule was saved earlier and stays as it is until you change it.</span>}
+            {saved && <span className="mt-0.5 block text-xs">The saved schedule stays until you change it.</span>}
           </p>
           {fits(fit) && <Button type="button" size="sm" variant="outline" className="h-10" disabled={disabled} onClick={() => onFit(fit)}>Change to {formatMinutes(fit)}</Button>}
         </div>
       ) : (
         <p className="mt-1.5 text-xs text-slate-600">
-          {given === 0 ? 'Choose the days below.' : free > 0 ? `${formatMinutes(free)} ${period} still to schedule.` : 'The schedule matches what the parent pays for.'}
+          {given === 0 ? 'Choose the days below.' : free > 0 ? `${formatMinutes(free)} ${period} still to schedule.` : 'Matches the agreed hours.'}
           {subject.frequency !== agreed.period && ' A month counts as four weeks.'}
         </p>
       )}
@@ -357,7 +357,7 @@ function SubjectCard({ index, baseId, subject, meta, takenIds, agreed, agreedFor
             ))}
           </>
         )}
-        {suggested !== null && <p className="text-xs text-slate-600">At {formatMinutes(meta.defaultSessionMinutes)} a class, {formatMinutes(subject.totalMinutes)} is {suggested} {suggested === 1 ? 'class' : 'classes'} {period}. Choose the days you prefer.</p>}
+        {suggested !== null && <p className="text-xs text-slate-600">At {formatMinutes(meta.defaultSessionMinutes)} a class, {formatMinutes(subject.totalMinutes)} is {suggested} {suggested === 1 ? 'class' : 'classes'} {period}.</p>}
       </div>
 
       {subject.sessions.length > 0 && (
@@ -396,7 +396,7 @@ function SubjectCard({ index, baseId, subject, meta, takenIds, agreed, agreedFor
             ))}
           </ul>
           <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <p className="text-xs text-slate-600">{subject.sessions.some((s) => !s.start) ? 'Times are optional. Choose a start time and the end time fills in.' : ''}</p>
+            <p className="text-xs text-slate-600">{subject.sessions.some((s) => !s.start) ? 'Times are optional.' : ''}</p>
             <p role="status" className={`text-sm font-medium ${matches ? 'text-slate-700' : 'text-amber-800'}`} data-total-status={matches ? 'ok' : 'off'}>
               Total: {hoursText(planned)} / {hoursWords(subject.totalMinutes)} {period}
               {subject.frequency === 'MONTHLY' && <span className="ml-2 text-xs font-normal text-slate-600">{totalClasses(subject)} classes a month</span>}
@@ -405,7 +405,7 @@ function SubjectCard({ index, baseId, subject, meta, takenIds, agreed, agreedFor
         </div>
       )}
       {mismatch && <p role="alert" className="mt-2 text-sm font-medium text-amber-800">{mismatch}</p>}
-      {!mismatch && problem && <p className="mt-3 text-sm text-amber-800">Still needed: {problem === 'Choose the required level.' ? "Set the student's Grade / Class first. Subjects use it as their level." : problem}</p>}
+      {!mismatch && problem && <p className="mt-3 text-sm text-amber-800">Still needed: {problem === 'Choose the required level.' ? "Set the student's Grade / Class first." : problem}</p>}
 
       <div className="mt-5 flex flex-wrap items-end gap-x-4 gap-y-2 border-t border-slate-100 pt-4">
         <div className="w-full sm:w-48">
@@ -423,7 +423,7 @@ function SubjectCard({ index, baseId, subject, meta, takenIds, agreed, agreedFor
             }}
           />
         </div>
-        <p className="min-w-0 flex-1 basis-64 text-xs text-slate-600">With a date, tutors are checked on the exact dates, including leave and holidays. Without one, only the weekly pattern is checked.</p>
+        <p className="min-w-0 flex-1 basis-64 text-xs text-slate-600">Add a date to check tutor leave and holidays too.</p>
       </div>
 
       {tutorTools && subject.subjectId && <AssignedTutor subjectId={subject.subjectId} subjectName={subject.subjectName} tools={tutorTools} saved={saved} draft={subject} />}
@@ -511,11 +511,11 @@ export function SubjectScheduleEditor({ id, label, meta, value, onChange, disabl
         <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
           <p className="font-medium">Earlier timetable, without subjects</p>
           <p className="mt-0.5">{legacy.map((r) => `${r.day ?? ''} ${fmtClock(r.start)}${r.end ? ` to ${fmtClock(r.end)}` : ''}`.trim()).join(', ')}</p>
-          <p className="mt-0.5">It stays on record. Saving a subject schedule replaces it, and the change is kept in the history.</p>
+          <p className="mt-0.5">Saving a subject schedule replaces it.</p>
         </div>
       )}
 
-      {subjects.length === 0 && <p className="text-sm text-slate-500">No subjects yet. Add a subject, then set how often it meets, the hours and the days.</p>}
+      {subjects.length === 0 && <p className="text-sm text-slate-500">No subjects yet.</p>}
 
       {subjects.map((subject, index) => subject.subjectId && tutorTools?.lockedSubjectIds?.includes(subject.subjectId) ? (
         <SubjectScheduleView key={index} value={{ ...value, subjects: [subject] }} assignments={tutorTools.assignments} tools={tutorTools} />
@@ -557,9 +557,7 @@ export function SubjectScheduleEditor({ id, label, meta, value, onChange, disabl
           <Button type="button" size="sm" variant="outline" isLoading={adding} disabled={disabled || !newName.trim()} onClick={create}>Add to subject list</Button>
           {addError && <p role="alert" className="text-xs font-medium text-red-600">{addError}</p>}
         </div>
-      ) : (
-        <p className="text-xs text-slate-500">A subject that is not in the list can be added by someone with access to reference data.</p>
-      )}
+      ) : null}
 
       {subjects.length > 0 && (
         <div className="rounded-md bg-slate-50 px-3 py-2.5 text-sm text-slate-700" data-testid="schedule-plan-totals">
@@ -569,7 +567,7 @@ export function SubjectScheduleEditor({ id, label, meta, value, onChange, disabl
               <li key={f}>{FREQUENCY_LABELS[f]}: {hoursWords(totals.byFrequency[f].minutes)} {PERIOD_LABELS[f]} across {totals.byFrequency[f].subjects} {totals.byFrequency[f].subjects === 1 ? 'subject' : 'subjects'}</li>
             ))}
           </ul>
-          <p className="mt-0.5 text-slate-600">About {hoursWords(totals.monthlyEquivalentMinutes)} a month in all, counting a month as four weeks.</p>
+          <p className="mt-0.5 text-slate-600">About {hoursWords(totals.monthlyEquivalentMinutes)} a month in all (4 weeks).</p>
         </div>
       )}
 
@@ -579,7 +577,7 @@ export function SubjectScheduleEditor({ id, label, meta, value, onChange, disabl
           <ul role="list" className="mt-0.5 list-disc pl-4">
             {conflicts.map((c, i) => <li key={i}>{conflictMessage(c)}</li>)}
           </ul>
-          <p className="mt-0.5">You can still save. Change a start time if both classes cannot run together.</p>
+          <p className="mt-0.5">You can still save.</p>
         </div>
       )}
 

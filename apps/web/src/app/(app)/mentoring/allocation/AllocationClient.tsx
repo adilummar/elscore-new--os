@@ -145,7 +145,7 @@ export function AllocationClient() {
         mentorUserId: target.mentor.userId,
         overCapacityReason: trimmed,
       });
-      setSaved(`${target.studentName} is now allocated to ${target.mentor.name} over capacity. Your reason was recorded with your name and the time.`);
+      setSaved(`${target.studentName} is now allocated to ${target.mentor.name} over capacity.`);
       setTarget(null);
       setReason('');
       await refresh();
@@ -158,7 +158,7 @@ export function AllocationClient() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <PageHeader title="Allocation and workload" subtitle="Give new students a Mentor and keep each Mentor within capacity." />
+      <PageHeader title="Allocation and workload" />
       {error && <Banner tone="error">{error}</Banner>}
       {saved && <Banner tone="success">{saved}</Banner>}
       {!load && !error && <ListSkeleton rows={4} label="Loading allocation" />}
@@ -202,10 +202,10 @@ export function AllocationClient() {
 
       <Section title={`Allocation queue (${queue.length})`}>
         {queue.length > 0 && load && mentors.length === 0 && (
-          <Notice tone="warning">No eligible Mentors yet. Create Mentors in Settings, Users under the Mentoring department. Mentors created earlier appear after you open Mentoring, Staff and choose &quot;Add missing Mentors&quot;.</Notice>
+          <Notice tone="warning">No eligible Mentors yet. Create them in Settings, Users, or choose &quot;Add missing Mentors&quot; in Mentoring, Staff.</Notice>
         )}
-        {queue.some((q) => !(Number(q.monthlyHours) > 0)) && <Notice tone="warning">Hours are not set for {queue.filter((q) => !(Number(q.monthlyHours) > 0)).length} of {queue.length} waiting students, so they would add nothing to a Mentor&apos;s capacity yet. Set their monthly hours on the student&apos;s requirement first.</Notice>}
-        {load && queue.length === 0 && <Empty title="No students are waiting for a Mentor">New enrolled students appear here until they are allocated.</Empty>}
+        {queue.some((q) => !(Number(q.monthlyHours) > 0)) && <Notice tone="warning">Hours are not set for {queue.filter((q) => !(Number(q.monthlyHours) > 0)).length} of {queue.length} waiting students. Set them before you allocate.</Notice>}
+        {load && queue.length === 0 && <Empty title="No students are waiting for a Mentor" />}
         {queue.length > 0 && (
           <ul className={`${PANEL} divide-y divide-slate-100 text-sm`} aria-label="Allocation queue">
             {queue.map((q) => (
@@ -286,7 +286,7 @@ export function AllocationClient() {
           <form onSubmit={handleConfirmOverCapacity} className="space-y-4">
             <Notice tone="warning">
               <strong>{target.mentor.name}</strong> has {target.mentor.allocatedHours} of {target.mentor.monthlyHourLimit} monthly hours allocated. This student needs {target.studentHours} more.
-              Approving it puts the Mentor over their limit. Only the Mentoring Head can approve this, a reason is required, and the approval is recorded.
+              Approving puts this Mentor over their limit.
             </Notice>
 
             <div className="grid grid-cols-3 gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-center">
@@ -316,7 +316,7 @@ export function AllocationClient() {
                   reasonError ? 'border-red-500 ring-1 ring-red-500' : 'border-slate-300'
                 }`}
                 rows={3}
-                placeholder="Explain why this student is being assigned to a Mentor who would be over their monthly hour limit..."
+                placeholder="Why this Mentor?"
                 value={reason}
                 onChange={(e) => {
                   setReason(e.target.value);

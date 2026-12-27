@@ -25,7 +25,7 @@ function ReceivedCards({ rows }: { rows: OverviewRow[] }) {
           {(row.note !== DEFAULT_PENDING_HINT || row.changedSince) && (
             <p className="mt-1 text-xs text-slate-600">
               {row.note}
-              {row.changedSince ? '. Updated in the parent meeting; this is the value Sales sent.' : ''}
+              {row.changedSince ? '. Updated in the parent meeting.' : ''}
             </p>
           )}
         </li>
@@ -97,7 +97,7 @@ export function HandoverOverview({ handover }: Props) {
             <span aria-hidden className="inline-block h-2 w-2 rounded-full bg-amber-500" />
             Still required <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">{required.length}</span>
           </h3>
-          {required.length > 0 && <p className="mt-1 text-xs text-slate-600">{DEFAULT_PENDING_HINT} Where Sales left a field blank, the row says so.</p>}
+          {required.length > 0 && <p className="mt-1 text-xs text-slate-600">You collect these in the Meeting with Parents.</p>}
           <div className="mt-3 space-y-2">
             {required.length === 0 ? <p className="text-slate-500">Nothing is missing.</p>
               : groups.length > 0 ? groups.map((g) => (

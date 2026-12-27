@@ -91,7 +91,7 @@ export function StudentHubWorkspace({ activationId, initialTab, initialPanel }: 
               <div className="flex gap-1.5" data-testid="parent-line">
                 {h.parent
                   ? <><dt className="text-slate-600">Parent</dt><dd className="font-medium text-slate-900">{[h.parent.name, h.parent.phone].filter(Boolean).join(' · ') || 'n/a'}</dd></>
-                  : <dd>Parent contact is shown to the assigned Mentor, the Mentoring Head and the CEO.</dd>}
+                  : <dd>Parent contact is hidden for your role.</dd>}
               </div>
             </dl>
           </div>
@@ -244,12 +244,10 @@ function ProfileDetails({ activationId, editing, setEditing, saved, onSaved }: {
     <div className="space-y-4 text-sm">
       {saved && <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-emerald-900" data-testid="profile-saved">{saved}</p>}
       <div className="flex flex-wrap items-center gap-3">
-        <p role="note" data-testid="profile-edit-note" className="mr-auto text-slate-700">
-          {data.canEdit ? 'You are the assigned Mentor, so you can edit every student and parent detail. Each change keeps the original Sales value and is recorded in the audit history.' : 'These details are read only for you. The assigned Mentor edits them.'}
-        </p>
+        {!data.canEdit && <p role="note" data-testid="profile-edit-note" className="mr-auto text-slate-700">View only. The assigned Mentor edits these.</p>}
         {data.canEdit && <Button type="button" className="min-h-11" onClick={() => setEditing(true)} data-testid="profile-edit-open">Edit profile</Button>}
       </div>
-      {data.parentHidden && <p className="rounded-md bg-slate-100 px-3 py-2 text-slate-800">Parent details are shown to the assigned Mentor, the Mentoring Head and the CEO.</p>}
+      {data.parentHidden && <p className="rounded-md bg-slate-100 px-3 py-2 text-slate-800">Parent details are hidden for your role.</p>}
       {GROUP_ORDER.map((g) => {
         const list = data.fields.filter((f) => f.group === g);
         if (list.length === 0) return null;
@@ -285,7 +283,7 @@ function Communication({ activationId }: { activationId: string }) {
   const { data, error } = useLoad<{ messages: any[]; reminders: any[] }>(`/mentoring/mentor-students/${activationId}/communication`);
   if (error) return <p role="alert" className="text-sm text-red-700">{error}</p>;
   if (!data) return <p className="text-sm text-slate-600">Loading communication</p>;
-  if (data.messages.length === 0 && data.reminders.length === 0) return <p className="rounded-md border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600" data-testid="communication-empty">No messages or reminders have been recorded for this student.</p>;
+  if (data.messages.length === 0 && data.reminders.length === 0) return <p className="rounded-md border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600" data-testid="communication-empty">No messages or reminders yet.</p>;
   return (
     <div className="space-y-4 text-sm">
       <section aria-label="Class messages"><h3 className="mb-1 font-semibold">Class messages</h3>

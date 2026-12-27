@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { CheckCircle2 } from 'lucide-react';
 import { mentoringApi } from '../../mentoring-client';
+import { InfoTip } from '../../mentoring-ui';
 import {
   ActualDraft, EXPECTATION_FIELDS, GoalDraft, MEETING_TONE, NEXT_PLAN_KIND_CHOICES, NextPlanDraft, PARTICIPATION_CHOICES, POST_MEETING_FIELDS, REMARK_FIELDS, RESULT_CHOICES, ReviewData, ReviewExam, ReviewGoal, ReviewSubject,
   actualProblems, dayAfter, draftOfActual, draftOfGoal, draftOfNextPlan, emptyGoalDraft, goalProblems, nextPlanProblems, payloadOfActual, payloadOfGoal, percentLabel, resultLabel, tallyText, timeLabel,
@@ -17,10 +18,9 @@ import { fmtDateTime } from '@/lib/time';
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-slate-50';
 /** A moment in business time, 12-hour, with India time beside it. */
 const when = (iso: string | null | undefined) => (iso ? fmtDateTime(iso) : '');
-const Section = ({ title, children, hint }: { title: string; children: React.ReactNode; hint?: string }) => (
+const Section = ({ title, children, tip }: { title: string; children: React.ReactNode; tip?: string }) => (
   <section aria-label={title} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm" data-testid="review-section">
-    <h3 className="text-base font-semibold text-slate-900">{title}</h3>
-    {hint && <p className="text-xs text-slate-600">{hint}</p>}
+    <div className="flex items-center gap-1"><h3 className="text-base font-semibold text-slate-900">{title}</h3>{tip && <InfoTip about={title.toLowerCase()}>{tip}</InfoTip>}</div>
     {children}
   </section>
 );
@@ -50,7 +50,7 @@ export function ReviewDashboard({ d }: { d: ReviewData }) {
           <tbody>{d.subjects.map((s) => <tr key={s.subjectId} className="border-t border-slate-100"><td className="py-1 pr-2 text-slate-900">{s.subjectName}</td><td className="py-1 pr-2 text-slate-700">{tallyText(s.tally)}</td><td className="py-1 pr-2 text-slate-700">{percentLabel(s.examAverage)}</td></tr>)}</tbody>
         </table>
       )}
-      {d.overall.total > 0 && <p className="mt-2 text-xs text-slate-600" data-testid="overall">Overall, worked out from the separate goals: {tallyText(d.overall)}{d.overall.percent !== null ? `. ${d.overall.percent}% of the evaluated goals achieved.` : '.'}</p>}
+      {d.overall.total > 0 && <p className="mt-2 text-xs text-slate-600" data-testid="overall">Overall: {tallyText(d.overall)}{d.overall.percent !== null ? `. ${d.overall.percent}% of the evaluated goals achieved.` : '.'}</p>}
       {d.notice && <p className="mt-2 text-sm text-slate-500">{d.notice}</p>}
     </section>
   );
@@ -66,7 +66,7 @@ export function ScheduleForm({ busy = false, error = null, onSubmit }: { busy?: 
         <label className="block text-sm"><span className="mb-1 block text-slate-700">Meeting date</span><Input type="date" value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} /></label>
         <label className="block text-sm"><span className="mb-1 block text-slate-700">Start time</span><Input type="time" value={v.start} onChange={(e) => setV({ ...v, start: e.target.value })} /></label>
       </div>
-      <p className="mt-1 text-xs text-slate-600">The meeting date is the end date of the current learning plan for every subject.</p>
+      <p className="mt-1 text-xs text-slate-600">The current learning plans end on this date.</p>
       <div className="mt-2"><Button type="button" size="sm" isLoading={busy} disabled={busy || !v.date || !v.start} onClick={() => onSubmit(v)}>Schedule the meeting</Button></div>
       {error && <p role="alert" className="mt-2 text-xs font-medium text-red-600">{error}</p>}
     </section>
@@ -86,7 +86,7 @@ export function ReviewMoveForm({ d, busy = false, error = null, onSubmit, onCanc
         <label className="block text-sm"><span className="mb-1 block text-slate-700">New start time</span><Input type="time" value={v.newStart} onChange={(e) => setV({ ...v, newStart: e.target.value })} /></label>
       </div>
       <label className="mt-2 block text-sm"><span className="mb-1 block text-slate-700">Reason <span className="text-red-600">required</span></span><textarea className={AREA} rows={2} value={v.reason} onChange={(e) => setV({ ...v, reason: e.target.value })} /></label>
-      <p className="mt-1 text-xs text-slate-600">The first date is kept in the history, the end date of the learning plan moves with the meeting, and the tutors are told in the app. You tell the parent.</p>
+      <p className="mt-1 text-xs text-slate-600">The learning plan end date moves too. The tutors are told in the app; you tell the parent.</p>
       <div className="mt-2 flex gap-2">
         <Button type="button" size="sm" isLoading={busy} disabled={busy || same || !v.newStart || !v.reason.trim()} onClick={() => onSubmit(v)}>Move the meeting</Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
@@ -152,7 +152,7 @@ export function ExamRecord({ d, busy, call }: { d: ReviewData; busy: boolean; ca
   const groups = new Map<string, ReviewExam[]>();
   for (const e of d.exams.items) groups.set(e.subjectName, [...(groups.get(e.subjectName) ?? []), e]);
   return (
-    <Section title="Exam record of this learning period" hint={d.period.start && d.period.end ? `Exams from ${longDayLabel(d.period.start)} to ${longDayLabel(d.period.end)}. Nothing outside this period is shown.` : undefined}>
+    <Section title="Exam record of this learning period" tip={d.period.start && d.period.end ? `Exams from ${longDayLabel(d.period.start)} to ${longDayLabel(d.period.end)}.` : undefined}>
       {d.exams.message && <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-500" data-testid="no-exam-records">{d.exams.message}</p>}
       {d.exams.warnings.map((w) => <p key={w} className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">{w}</p>)}
       {[...groups].map(([subject, items]) => (
@@ -222,7 +222,7 @@ export function GoalEvaluation({ d, busy, call }: { d: ReviewData; busy: boolean
   const [adding, setAdding] = React.useState<{ subjectId: string; draft: GoalDraft } | null>(null);
   const none = d.subjects.every((s) => s.goals.length === 0);
   return (
-    <Section title="Subject-wise goal evaluation" hint="Each goal is evaluated on its own. The result of a subject and the overall result are worked out from these goals.">
+    <Section title="Subject-wise goal evaluation">
       {d.canWork && none && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => call('seed', `/mentoring/reviews/${m.id}/goals/from-plan`, 'POST', {}, 'The goals written in the learning plan are now here to evaluate.')}>Take the goals from the learning plan</Button>}
       {d.subjects.length === 0 && <p className="text-sm text-slate-500">There is no learning plan to evaluate.</p>}
       {d.subjects.map((s) => (
@@ -253,10 +253,10 @@ export function GoalEvaluation({ d, busy, call }: { d: ReviewData; busy: boolean
 }
 
 // ─── Improvement areas, remarks and observations ────────────────────────────────────────────────────────────────
-export function FieldsForm({ title, hint, fields, values, canWork, busy, saveLabel, onSave }: { title: string; hint?: string; fields: Array<[string, string]>; values: Record<string, string | null>; canWork: boolean; busy: boolean; saveLabel: string; onSave: (v: Record<string, string>) => void }) {
+export function FieldsForm({ title, fields, values, canWork, busy, saveLabel, onSave }: { title: string; fields: Array<[string, string]>; values: Record<string, string | null>; canWork: boolean; busy: boolean; saveLabel: string; onSave: (v: Record<string, string>) => void }) {
   const [draft, setDraft] = React.useState<Record<string, string>>(() => Object.fromEntries(fields.map(([k]) => [k, values[k] ?? ''])));
   return (
-    <Section title={title} hint={hint}>
+    <Section title={title}>
       <div className="grid gap-2 sm:grid-cols-2">
         {fields.map(([k, label]) => <label key={k} className="block text-sm"><span className="mb-1 block font-medium text-slate-700">{label}</span><textarea className={AREA} rows={2} disabled={!canWork} value={draft[k]} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} /></label>)}
       </div>
@@ -272,7 +272,7 @@ export function ImprovementAreas({ d, busy, call }: { d: ReviewData; busy: boole
   const [reason, setReason] = React.useState(d.remarks.noImprovementReason ?? '');
   const all = [...d.subjects.flatMap((s) => s.improvementAreas.map((a) => ({ ...a, subject: s.subjectName }))), ...d.generalAreas.map((a) => ({ ...a, subject: 'The student as a whole' }))];
   return (
-    <Section title="Areas requiring improvement" hint="Concepts, skills or behaviours that need more attention. A subject can have several.">
+    <Section title="Areas requiring improvement">
       {all.length === 0 && <p className="text-sm text-slate-500" data-testid="no-areas">No improvement area recorded yet.</p>}
       <ul className="space-y-1" aria-label="Improvement areas">
         {all.map((a) => <li key={a.id} className="flex items-center gap-2 text-sm" data-testid="area"><span className="mr-auto text-slate-900"><span className="font-medium">{a.subject}:</span> {a.area}</span>{d.canWork && <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => call('area', `/mentoring/review-areas/${a.id}/remove`, 'POST', {}, 'The improvement area was removed.')}>Remove</Button>}</li>)}
@@ -298,12 +298,12 @@ export function TutorObservations({ d, busy, call }: { d: ReviewData; busy: bool
   const m = d.meeting as NonNullable<ReviewData['meeting']>;
   const [drafts, setDrafts] = React.useState<Record<string, string>>(() => Object.fromEntries(d.subjects.map((s) => [s.subjectId, s.tutorObservation?.note ?? ''])));
   return (
-    <Section title="Tutor observations" hint="What each subject tutor said about the student. You record it, so it shows as collected by you. The tutor feedback already in the system is shown beside it.">
+    <Section title="Tutor observations">
       {d.subjects.map((s) => (
         <div key={s.subjectId} className="space-y-1" data-testid="tutor-subject">
           <h4 className="text-sm font-medium text-slate-900">{s.subjectName}</h4>
           {s.tutorFeedback.length > 0 && <ul className="text-xs text-slate-600" aria-label={`Tutor feedback, ${s.subjectName}`}>{s.tutorFeedback.map((f, i) => <li key={`${f.date}-${i}`}>{longDayLabel(f.date)}, {f.source}: {f.text}</li>)}</ul>}
-          {s.tutorFeedback.length === 0 && <p className="text-xs text-slate-500">No tutor feedback recorded in the system for this period.</p>}
+          {s.tutorFeedback.length === 0 && <p className="text-xs text-slate-500">No tutor feedback for this period.</p>}
           <textarea aria-label={`Tutor observation, ${s.subjectName}`} className={AREA} rows={2} disabled={!d.canWork} value={drafts[s.subjectId] ?? ''} onChange={(e) => setDrafts({ ...drafts, [s.subjectId]: e.target.value })} />
           {d.canWork && <Button type="button" size="sm" variant="outline" disabled={busy || !(drafts[s.subjectId] ?? '').trim()} onClick={() => call('tutor', `/mentoring/reviews/${m.id}/subjects/${s.subjectId}/tutor-note`, 'PUT', { note: drafts[s.subjectId] }, `Saved the tutor observation for ${s.subjectName}.`)}>Save for {s.subjectName}</Button>}
         </div>
@@ -336,7 +336,7 @@ export function NextPlan({ d, busy, call }: { d: ReviewData; busy: boolean; call
   const m = d.meeting as NonNullable<ReviewData['meeting']>;
   const written = d.subjects.filter((s) => s.nextPlan).length;
   return (
-    <Section title="Next month learning plan" hint={`The next plan has the same fields as the Individual Learning Plan. It starts on ${longDayLabel(dayAfter(m.date))}, the day after this review, and becomes the active plan only when this review is completed. A new subject needs the schedule changed first.`}>
+    <Section title="Next month learning plan" tip={`Starts on ${longDayLabel(dayAfter(m.date))}, once this review is completed. To add a new subject, change the schedule first.`}>
       {d.canWork && written === 0 && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => call('next', `/mentoring/reviews/${m.id}/next-plan/from-current`, 'POST', {}, 'The next plan was started from the current plan, as continued goals.')}>Start from the current plan</Button>}
       {d.subjects.map((s) => <NextPlanSubject key={`${s.subjectId}-${s.nextPlan?.description ?? ''}-${s.nextPlan?.kind ?? ''}`} s={s} canWork={d.canWork} busy={busy} onSave={(draft) => call('next', `/mentoring/reviews/${m.id}/subjects/${s.subjectId}/next-plan`, 'PUT', draft, `Saved the next plan for ${s.subjectName}.`)} />)}
       <div className="flex flex-wrap items-center gap-2">
@@ -351,7 +351,7 @@ export function NextPlan({ d, busy, call }: { d: ReviewData; busy: boolean; call
 export function CompletionChecklist({ d, busy, onComplete }: { d: ReviewData; busy: boolean; onComplete: () => void }) {
   const done = d.checklist.filter((c) => c.done).length;
   return (
-    <Section title="Before the review can be completed" hint="Each item is recorded by you. Nothing completes itself.">
+    <Section title="Before the review can be completed">
       <ul className="space-y-1" aria-label="Completion checklist">
         {d.checklist.map((c) => <li key={c.key} className="text-sm" data-testid="checklist-item" data-done={c.done}><span className={c.done ? 'text-emerald-700' : 'text-slate-700'}>{c.done ? 'Done' : 'Pending'}</span>, <span className="font-medium text-slate-900">{c.label}</span>: <span className="text-slate-600">{c.detail}</span></li>)}
       </ul>
@@ -409,7 +409,7 @@ export function MonthlyReviewPanel({ activationId }: { activationId: string }) {
       {actionError && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</p>}
       {!data && !error && <p className="text-sm text-slate-500">Loading the review</p>}
       {data && <ReviewDashboard d={data} />}
-      {data && !m && (data.canSchedule ?? data.canWork) && <ScheduleForm busy={busy !== null} error={null} onSubmit={(v) => call('schedule', `${base}/schedule`, 'POST', { date: v.date, start: v.start }, 'The meeting is scheduled and is now the end date of the learning plan.')} />}
+      {data && !m && (data.canSchedule ?? data.canWork) && <ScheduleForm busy={busy !== null} error={null} onSubmit={(v) => call('schedule', `${base}/schedule`, 'POST', { date: v.date, start: v.start }, 'The meeting is scheduled.')} />}
       {data && m && data.canWork && m.conducted !== true && !moving && (
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => setMoving(true)}>Reschedule the meeting</Button>
@@ -421,7 +421,7 @@ export function MonthlyReviewPanel({ activationId }: { activationId: string }) {
           <label className="block text-sm"><span className="mb-1 block text-slate-700">Why is the meeting being cancelled? <span className="text-red-600">required</span></span><textarea className={AREA} rows={2} value={cancelling} onChange={(e) => setCancelling(e.target.value)} /></label>
           <p className="mt-1 text-xs text-slate-600">The learning plan loses its end date until a new meeting is scheduled.</p>
           <div className="mt-2 flex gap-2">
-            <Button type="button" size="sm" disabled={busy !== null || !cancelling.trim()} onClick={() => call('cancel', `/mentoring/reviews/${m.id}/cancel`, 'POST', { reason: cancelling }, 'The meeting was cancelled. The learning plan waits for a new date.', () => setCancelling(null))}>Cancel the meeting</Button>
+            <Button type="button" size="sm" disabled={busy !== null || !cancelling.trim()} onClick={() => call('cancel', `/mentoring/reviews/${m.id}/cancel`, 'POST', { reason: cancelling }, 'The meeting was cancelled.', () => setCancelling(null))}>Cancel the meeting</Button>
             <Button type="button" size="sm" variant="ghost" onClick={() => setCancelling(null)}>Keep the meeting</Button>
           </div>
         </section>
@@ -435,12 +435,12 @@ export function MonthlyReviewPanel({ activationId }: { activationId: string }) {
           <GoalEvaluation d={data} busy={busy !== null} call={call} />
           <ImprovementAreas d={data} busy={busy !== null} call={call} />
           <FieldsForm title="What improved" fields={REMARK_FIELDS.filter(([k]) => k === 'whatImproved')} values={data.remarks} canWork={data.canWork} busy={busy !== null} saveLabel="Save what improved" onSave={(v) => call('remarks', `/mentoring/reviews/${m.id}/remarks`, 'PUT', v, 'Saved.')} />
-          <FieldsForm title="Expectations from the parent" hint="Home practice, parent involvement, study routine, attendance support and other commitments." fields={EXPECTATION_FIELDS} values={data.remarks} canWork={data.canWork} busy={busy !== null} saveLabel="Save the expectations" onSave={(v) => call('remarks', `/mentoring/reviews/${m.id}/remarks`, 'PUT', v, 'Saved.')} />
+          <FieldsForm title="Expectations from the parent" fields={EXPECTATION_FIELDS} values={data.remarks} canWork={data.canWork} busy={busy !== null} saveLabel="Save the expectations" onSave={(v) => call('remarks', `/mentoring/reviews/${m.id}/remarks`, 'PUT', v, 'Saved.')} />
           <TutorObservations d={data} busy={busy !== null} call={call} />
           <FieldsForm title="Mentor observations" fields={REMARK_FIELDS.filter(([k]) => k === 'mentorObservations')} values={data.remarks} canWork={data.canWork} busy={busy !== null} saveLabel="Save my observations" onSave={(v) => call('remarks', `/mentoring/reviews/${m.id}/remarks`, 'PUT', v, 'Saved.')} />
-          {m.conducted === true && <FieldsForm title="Post-meeting remarks, parent communication" hint="Record what the parent said after the meeting. This is kept apart from your observations and the tutor observations." fields={POST_MEETING_FIELDS} values={data.postMeeting} canWork={data.canWork} busy={busy !== null} saveLabel="Save the parent communication" onSave={(v) => call('post', `/mentoring/reviews/${m.id}/post-meeting`, 'PUT', v, 'Saved.')} />}
+          {m.conducted === true && <FieldsForm title="Post-meeting remarks, parent communication" fields={POST_MEETING_FIELDS} values={data.postMeeting} canWork={data.canWork} busy={busy !== null} saveLabel="Save the parent communication" onSave={(v) => call('post', `/mentoring/reviews/${m.id}/post-meeting`, 'PUT', v, 'Saved.')} />}
           <NextPlan d={data} busy={busy !== null} call={call} />
-          <CompletionChecklist d={data} busy={busy === 'complete'} onComplete={() => call('complete', `/mentoring/reviews/${m.id}/complete`, 'POST', {}, 'The review is completed. The next learning plan is now active and waits for the next meeting date.')} />
+          <CompletionChecklist d={data} busy={busy === 'complete'} onComplete={() => call('complete', `/mentoring/reviews/${m.id}/complete`, 'POST', {}, 'The review is completed. The next learning plan is now active.')} />
         </div>
       )}
 

@@ -77,8 +77,7 @@ export function TutorAvailabilityEditor({ name, initial, onSave, onCancel, neede
   return (
     <div className="space-y-3" data-testid="tutor-availability-editor">
       <p className="text-sm text-slate-600">
-        Working hours for <span className="font-medium text-slate-900">{name}</span>. Pick the usual hours, apply them to the days, then tap a day to change only that day.
-        A day with no hours is a day off; two blocks on one day leave a break. Changing the hours never changes a class that is already booked.
+        Working hours for <span className="font-medium text-slate-900">{name}</span>. Booked classes do not change.
       </p>
 
       {needed.length > 0 && (

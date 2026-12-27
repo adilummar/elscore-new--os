@@ -116,7 +116,7 @@ describe('the Mentor review of a class', () => {
   it('a verified class can be corrected only with a reason, and says payroll history is kept', () => {
     const c = submitted({ status: 'VERIFIED', state: 'VERIFIED', stateLabel: 'Verified', verified: { at: '2026-11-09T12:30:00.000Z', minutes: 65 }, warnings: [] });
     const t = text(review(c));
-    expect(t).toContain('Verified for 1 h 5 min. A correction is recorded as an adjustment and payroll history is kept.');
+    expect(t).toContain('Verified for 1 h 5 min.');
     expect(t).toContain('Record correction');
     expect(t).not.toContain('Verify class');
     expect(t).not.toContain('Return to tutor');
@@ -133,7 +133,7 @@ describe('the Mentor review of a class', () => {
 describe('the reschedule form', () => {
   it('asks for the new date, times and a reason, and says what is checked and kept', () => {
     const t = text(renderToStaticMarkup(React.createElement(RescheduleForm, { c: item(), onSubmit: noop, onCancel: noop })));
-    for (const part of ['Reschedule English on Monday, 9 November 2026, 3:00 PM to 4:00 PM', 'New date', 'New start', 'New end', 'Reason required', 'the tutor availability and the other classes of this student are checked', 'original time is kept in the history']) expect(t.toLowerCase()).toContain(part.toLowerCase());
+    for (const part of ['Reschedule English on Monday, 9 November 2026, 3:00 PM to 4:00 PM', 'New date', 'New start', 'New end', 'Reason required', 'The tutor is told in the app']) expect(t.toLowerCase()).toContain(part.toLowerCase());
     expect(renderToStaticMarkup(React.createElement(RescheduleForm, { c: item(), onSubmit: noop, onCancel: noop }))).toMatch(/<button[^>]*\sdisabled=""[^>]*>Move the class/);
   });
 });

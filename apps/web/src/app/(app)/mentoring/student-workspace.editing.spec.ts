@@ -219,7 +219,7 @@ describe('verification is per section, not per field', () => {
     const page = require('fs').readFileSync(require('path').join(__dirname, 'students/[id]/InformationWorkspace.tsx'), 'utf8');
     expect(page).not.toContain('>Save</Button>');
     expect(page).toContain('Save and verify section');
-    expect(page).toContain('They are saved when you verify this section.');
+    expect(page).toContain('saved when you verify this section.');
   });
 
   it('the field cards carry no verification ticks, statuses or text of their own', () => {
@@ -273,7 +273,7 @@ describe('who can edit and verify', () => {
 
   it('before the stage is started the Mentor is told to start it, and the information stays read-only', () => {
     const html = render(workspace({ ...MENTOR, canEditHandover: false }, { stages: stages(checklist(), 'NOT_STARTED') }));
-    expect(text(html)).toContain('Start this stage to collect and verify information with the parent');
+    expect(text(html)).toContain('Start this stage to edit the information below');
   });
 });
 
@@ -281,7 +281,7 @@ describe('the meeting verification checklist', () => {
   it('shows progress as completed requirements out of all requirements', () => {
     const t = text(render(workspace(MENTOR)));
     expect(t).toContain('1 of 6 requirements completed');
-    expect(t).toContain('3 still to resolve before the stage can be completed');
+    expect(t).toContain('3 still to resolve');
     expect(t).toContain('1 marked unavailable or not applicable');
     expect(t).toContain('1 authorised as an exception');
     expect(t).toContain('Confirmed with the parent');

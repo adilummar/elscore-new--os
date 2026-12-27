@@ -264,7 +264,7 @@ export function ExamsWorkspaceClient() {
     <div className="mx-auto max-w-7xl space-y-5" data-testid="exams-workspace">
       <PageHeader
         title="Exams"
-        subtitle="An exam is due after 3 hours of Mentor-verified classes in a subject since the last exam that was conducted. Scheduling or moving an exam does not restart that count."
+        tip="An exam is due after 3 verified hours in a subject since the last exam that was held. Scheduling or moving an exam does not restart the count."
       />
 
       {/* Filter Bar */}
@@ -310,9 +310,7 @@ export function ExamsWorkspaceClient() {
       {due && tab === 'due' && (
         <>
           {dueNow.length === 0 && (
-            <Empty title={`No student is due an exam ${filtered ? 'with these filters' : 'right now'}`} testId="no-due">
-              The list below shows every student and subject, with how close each is to the 3-hour threshold.
-            </Empty>
+            <Empty title={`No student is due an exam ${filtered ? 'with these filters' : 'right now'}`} testId="no-due" />
           )}
 
           <div className={`${TABLE_WRAP} hidden xl:block`}>
@@ -328,7 +326,7 @@ export function ExamsWorkspaceClient() {
               <tbody>
                 {due.rows.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="px-3 py-6 text-slate-600">No Active student has a subject to count yet.</td>
+                    <td colSpan={6} className="px-3 py-6 text-slate-600">No students to show yet.</td>
                   </tr>
                 )}
                 {due.rows.map((r) => {
@@ -419,9 +417,7 @@ export function ExamsWorkspaceClient() {
             <Empty
               title={`No exams in ${primaryTab.label.toLowerCase()} ${filtered ? 'with these filters' : 'right now'}`}
               testId="no-exams"
-            >
-              Choose another queue, or open a student from Needs Scheduling to schedule an exam.
-            </Empty>
+            />
           ) : (
             <>
               {/* Desktop Table View */}

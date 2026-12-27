@@ -47,6 +47,6 @@ describe('an edit that resets a verified section says so', () => {
   it('finds only the sections that went from Verified to Not verified', () => {
     const reset = resetSections([sec('parent', 'VERIFIED'), sec('student', 'VERIFIED'), sec('x', 'NOT_VERIFIED')], [sec('parent', 'NOT_VERIFIED'), sec('student', 'VERIFIED'), sec('x', 'NOT_VERIFIED')]);
     expect(reset.map((s) => s.sectionId)).toEqual(['parent']);
-    expect(resetNotice(reset[0])).toContain('now Not verified, because its information changed');
+    expect(resetNotice(reset[0])).toContain('changed, so it is Not verified');
   });
 });

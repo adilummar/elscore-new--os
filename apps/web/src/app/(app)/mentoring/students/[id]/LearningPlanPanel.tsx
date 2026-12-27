@@ -44,7 +44,6 @@ export function PlanSummary({ data }: { data: LearningPlanData }) {
       {data.pendingMessage && (
         <div role="status" className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900" data-testid="review-date-pending">
           <p className="font-medium">{data.pendingMessage}</p>
-          <p>{data.pendingExplanation}</p>
         </div>
       )}
     </div>
@@ -100,8 +99,8 @@ export function SubjectPlanCard({ subject, meetingDate, draft, canEdit, needsRea
           <label htmlFor={id('start')} className="mb-1 block font-medium text-slate-700">Start date <span className="text-red-600">required</span></label>
           <Input id={id('start')} type="date" value={draft.startsOn} min={subject.scheduleStart ?? undefined} max={meetingDate ?? undefined} onChange={set('startsOn')} disabled={!canEdit} />
           <p className="mt-1 text-xs text-slate-500">
-            {!subject.plan && subject.defaultStart ? `Offered from the planned first class on ${formatDate(subject.defaultStart)}. ` : ''}
-            {subject.scheduleStart ? `Classes start on ${formatDate(subject.scheduleStart)}.` : 'No class start date is saved in the schedule.'}
+            {!subject.plan && subject.defaultStart ? `Suggested: ${formatDate(subject.defaultStart)}. ` : ''}
+            {subject.scheduleStart ? `Classes start on ${formatDate(subject.scheduleStart)}.` : ''}
           </p>
         </div>
         <div className="text-sm">
@@ -109,12 +108,12 @@ export function SubjectPlanCard({ subject, meetingDate, draft, canEdit, needsRea
           {meetingDate ? (
             <>
               <Input id={id('end')} type="date" value={draft.endsOn} min={draft.startsOn || undefined} max={meetingDate} onChange={set('endsOn')} disabled={!canEdit} />
-              <p className="mt-1 text-xs text-slate-500">The monthly review meeting is on {formatDate(meetingDate)}. A plan can end earlier, never later.</p>
+              <p className="mt-1 text-xs text-slate-500">On or before the review meeting, {formatDate(meetingDate)}.</p>
             </>
           ) : (
             <>
               <p id={id('end')} className="rounded-md border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-slate-600" data-testid="end-pending">Pending</p>
-              <p className="mt-1 text-xs text-slate-600">Set when the monthly review meeting is scheduled.{reviewHref ? <> <a href={reviewHref} className="font-medium text-brand-700 underline">Schedule the meeting</a></> : null}</p>
+              <p className="mt-1 text-xs text-slate-600">{!reviewHref && <>Set when the review meeting is scheduled.</>}{reviewHref ? <> <a href={reviewHref} className="font-medium text-brand-700 underline">Schedule the meeting</a></> : null}</p>
             </>
           )}
         </div>
@@ -202,18 +201,18 @@ export function LearningPlanPanel({ activationId }: { activationId: string }) {
       <PlanSummary data={data} />
       {!data.canEdit && data.stageStatus === 'COMPLETED' && (
         <p className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900" data-testid="plan-next-month">
-          The student is active, so the plan for each month is written in the monthly review.{' '}
+          Each month’s plan is written in the monthly review.{' '}
           <a href={`/mentoring/meetings/${encodeURIComponent(activationId)}`} className="font-medium text-brand-700 underline">Open the monthly review</a>
         </p>
       )}
-      {!data.canEdit && data.stageStatus !== 'COMPLETED' && <p className="text-xs text-slate-500">{data.stageStatus === 'NOT_STARTED' ? 'Start this stage to write the plans. Until then they are read-only.' : 'Only the assigned Mentor can change these plans while the stage is open.'}</p>}
+      {!data.canEdit && data.stageStatus !== 'COMPLETED' && <p className="text-xs text-slate-500">{data.stageStatus === 'NOT_STARTED' ? 'Start this stage to write the plans.' : 'View only. The assigned Mentor writes these plans.'}</p>}
       {data.canEdit && !meetingDate && data.subjects.length > 0 && (
         <p className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900" data-testid="plan-next-step">
-          You can write and save each plan now. Every plan ends on the next monthly review meeting, so schedule that meeting to finish them and send them for review. <a href={`/mentoring/students/${activationId}?panel=review`} className="font-semibold underline">Schedule the monthly review meeting</a>
+          Schedule the review meeting to finish these plans. <a href={`/mentoring/students/${activationId}?panel=review`} className="font-semibold underline">Schedule</a>
         </p>
       )}
       {data.subjects.length === 0 ? (
-        <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-700">A plan is written for each subject that has a schedule. No subject has one yet. Set each subject&apos;s days and times in the Meeting with Parents step (Subjects, Tutors and Timetable), then come back here.</p>
+        <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-700">No subject has a schedule yet. Set the days and times in the Meeting with Parents step first.</p>
       ) : (
         <div className="space-y-3">
           {data.subjects.map((s) => (

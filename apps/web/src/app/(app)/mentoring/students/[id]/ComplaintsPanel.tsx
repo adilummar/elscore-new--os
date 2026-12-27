@@ -79,9 +79,9 @@ export function ComplaintForm({ draft, busy = false, error = null, tutors = [], 
           <Select value={draft.channel} onChange={(e) => set('channel', e.target.value)}><option value="">Choose</option>{CHANNEL_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>}
         {!own && <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">When the {who} made it</span><Input type="datetime-local" value={draft.receivedAtLocal} onChange={(e) => set('receivedAtLocal', e.target.value)} /></label>}
         <label className="block text-sm sm:col-span-2"><span className="mb-1 block font-medium text-slate-700">{own ? 'What the complaint is about' : `What the ${who} complained about`} <span className="text-red-600">required</span></span><textarea className={AREA} rows={4} value={draft.description} onChange={(e) => set('description', e.target.value)} /></label>
-        <label className="block text-sm sm:col-span-2"><span className="mb-1 block font-medium text-slate-700">Supporting material, if any</span><Input value={draft.supportingNote} placeholder="Say what exists, for example a screenshot you kept. Files are not stored here." onChange={(e) => set('supportingNote', e.target.value)} /></label>
+        <label className="block text-sm sm:col-span-2"><span className="mb-1 block font-medium text-slate-700">Supporting material, if any</span><Input value={draft.supportingNote} placeholder="For example, a screenshot you kept. Files are not stored here." onChange={(e) => set('supportingNote', e.target.value)} /></label>
       </div>
-      <p className="mt-1 text-xs text-slate-600">{own ? 'This goes to the Mentoring Head, who has two working hours to acknowledge it. The parent and the tutor are not told.' : `The two-hour acknowledgement target counts working hours from the time the ${who} made the complaint. Leave the time empty if it is now.`}</p>
+      <p className="mt-1 text-xs text-slate-600">{own ? 'Goes to the Mentoring Head only. The parent and the tutor are not told.' : 'Leave the time empty if it is now.'}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" isLoading={busy} disabled={busy || problems.length > 0} onClick={onSubmit}>{own ? 'Raise the complaint' : 'Log the complaint'}</Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
@@ -408,7 +408,6 @@ export function ComplaintsPanel({ activationId, parentName = '' }: { activationI
         <h2 className="mr-auto text-base font-semibold text-slate-900">Parent complaints</h2>
         {data?.canLog && !creating && <Button type="button" size="sm" onClick={() => { setActionError(null); setCreating(emptyComplaintDraft(parentName)); }}>Log a complaint</Button>}
       </div>
-      <p className="text-xs text-slate-600">Parents have no login. You log a complaint for the parent and record every exchange with them. A tutor&apos;s complaint about a parent is logged the same way.</p>
       {counts && <p className="text-sm text-slate-700" data-testid="complaint-counts">Started {counts.STARTED}, ongoing {counts.ONGOING}, resolved {counts.RESOLVED}. Acknowledgement: {counts.APPROACHING} approaching, {counts.BREACHED} breached.</p>}
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filters">
         <label className="text-sm"><span className="sr-only">Stage</span><Select value={stage} onChange={(e) => setStage(e.target.value)}><option value="">Any stage</option>{STAGE_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
@@ -419,9 +418,9 @@ export function ComplaintsPanel({ activationId, parentName = '' }: { activationI
       {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {notice && !open && <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{notice}</p>}
       {actionError && !creating && !open && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</p>}
-      {creating && <ComplaintForm draft={creating} tutors={tutors} busy={busy !== null} error={actionError} onChange={setCreating} onCancel={() => setCreating(null)} onSubmit={() => void act('create', () => mentoringApi(`/mentoring/students/${activationId}/complaints`, 'POST', payloadOfComplaint(creating)), creating.raisedBy === 'MENTOR' ? 'The complaint is raised. The Mentoring Head has 2 working hours to acknowledge it.' : 'The complaint is logged. The acknowledgement clock is running.', () => setCreating(null))} />}
+      {creating && <ComplaintForm draft={creating} tutors={tutors} busy={busy !== null} error={actionError} onChange={setCreating} onCancel={() => setCreating(null)} onSubmit={() => void act('create', () => mentoringApi(`/mentoring/students/${activationId}/complaints`, 'POST', payloadOfComplaint(creating)), creating.raisedBy === 'MENTOR' ? 'The complaint is raised.' : 'The complaint is logged. Acknowledge it within 2 working hours.', () => setCreating(null))} />}
       {!data && !error && <p className="text-sm text-slate-500">Loading the complaints</p>}
-      {data && data.rows.length === 0 && <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-500" data-testid="no-complaints">{stage || category || priority || sla ? 'No complaints match these filters.' : 'No complaint has been logged for this student.'}</p>}
+      {data && data.rows.length === 0 && <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-500" data-testid="no-complaints">{stage || category || priority || sla ? 'No complaints match these filters.' : 'No complaints yet.'}</p>}
       <div className="space-y-2">{data?.rows.map((c) => <ComplaintCard key={c.id} c={c} onOpen={() => { if (!open || confirmClose(dirty.current)) { setNotice(null); void openComplaint(c.id); } }} />)}</div>
       {open && <ComplaintDetailView key={open.id} c={open} handlers={handlers} busy={busy !== null} error={actionError} notice={notice} call={call} onClose={closeComplaint} onDirty={(d) => { dirty.current = d; }} />}
     </section>

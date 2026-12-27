@@ -202,7 +202,7 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
             <div className="mr-auto min-w-0">
               <p className="text-sm font-semibold text-slate-900">Stage {stage.number}: {stage.name}</p>
               {stage.number !== 1 && (stage.status === 'IN_PROGRESS' || stage.status === 'PENDING_REVIEW') && (
-                <p className="text-xs text-slate-600">{progress.outstandingMandatory.length > 0 ? `${progress.outstandingMandatory.length} requirements left before this stage can be completed` : 'Every requirement is resolved. You can complete this stage.'}</p>
+                <p className="text-xs text-slate-600">{progress.outstandingMandatory.length > 0 ? `${progress.outstandingMandatory.length} requirements left` : 'Ready to complete'}</p>
               )}
             </div>
             {canWork && stage.status === 'NOT_STARTED' && (
@@ -278,7 +278,7 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
           {stage.number === 2 && (
             <div className="space-y-3">
               {canWork && stage.status === 'NOT_STARTED' && (
-                <p className="rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-600">Start this stage to collect and verify information with the parent. Until then the information below is read-only.</p>
+                <p className="rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-600">Start this stage to edit the information below.</p>
               )}
               <a href="#meeting-checklist" className="text-sm text-brand-700 hover:underline xl:hidden">Go to the checklist, {describeRequirements(progress)}</a>
               <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
@@ -309,7 +309,7 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
                     }}
                     onRemoveSubject={async (subjectId, reason) => {
                       const r = (await mentoringApi(`${base}/subjects/${subjectId}/remove`, 'POST', { reason })) as { subjectName?: string; sectionsReset?: string[] };
-                      setNotice(`${r.subjectName || 'The subject'} removed. Its schedule and tutor booking were released; its history is kept.${r.sectionsReset && r.sectionsReset.length > 0 ? ' The Subjects section needs to be verified again.' : ''}`);
+                      setNotice(`${r.subjectName || 'The subject'} removed.${r.sectionsReset && r.sectionsReset.length > 0 ? ' The Subjects section needs to be verified again.' : ''}`);
                       await load();
                     }}
                     // Adds a subject to the shared subject list. The API allows it only for people who manage reference data.
@@ -348,7 +348,7 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
               summary={stage.summary ?? null}
               events={events}
               editable={Boolean(stageOpen)}
-              startHint={canWork && stage.status === 'NOT_STARTED' ? (stages.find((p: any) => p.number === stage.number - 1)?.status === 'COMPLETED' ? `Start stage ${stage.number} above to tick requirements, one by one or a whole group at once.` : `Finish stage ${stage.number - 1} first. Then start stage ${stage.number} to tick requirements, one by one or a whole group at once.`) : null}
+              startHint={canWork && stage.status === 'NOT_STARTED' ? (stages.find((p: any) => p.number === stage.number - 1)?.status === 'COMPLETED' ? `Start stage ${stage.number} above to tick requirements.` : `Finish stage ${stage.number - 1} first.`) : null}
               canAuthorizeException={Boolean(can.authorizeException) && activation.status !== 'ACTIVATED' && activation.status !== 'CANCELLED'}
               busy={busy}
               onDirtyChange={markDirty}

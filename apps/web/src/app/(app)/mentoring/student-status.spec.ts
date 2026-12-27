@@ -53,7 +53,7 @@ describe('subjects of an active student', () => {
   it('offers Add subject, and leaves a subject whose classes have started alone', () => {
     const html = renderToStaticMarkup(React.createElement(SubjectsPanel, { ...props, canAdd: true }));
     expect(html).toContain('Add subject');
-    expect(html).toContain('Classes have started');
+    expect(html).toContain('Locked: classes have started');
     expect(html.split('Remove subject').length - 1).toBe(1);
   });
   it('says to restart a paused student first', () => {

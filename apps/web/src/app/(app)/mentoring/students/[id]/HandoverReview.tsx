@@ -72,10 +72,10 @@ export function HandoverReview({ item, stageStatus, completedAt, nextStageName =
   const heading = completed ? 'Stage 1 completed' : recorded ? 'Review recorded, ready to complete' : 'Complete Stage 1';
   let detail: string;
   if (completed) detail = `Stage 1 completed${who}${when}. Active stage: ${nextStageName}.`;
-  else if (editable && recorded) detail = `You recorded the review${who}${when}. Complete Stage 1 to move the student to the ${nextStageName}.`;
-  else if (editable) detail = 'Read what Sales handed over and what is still required, then complete the stage. Missing information is collected in the Meeting with Parents, so you can complete Stage 1 even while fields are missing.';
-  else if (recorded) detail = 'The review is recorded. The assigned Mentor completes Stage 1.';
-  else detail = 'Awaiting review. The assigned Mentor reviews the handover and completes Stage 1.';
+  else if (editable && recorded) detail = `Review recorded${who}${when}.`;
+  else if (editable) detail = 'Read the Sales handover, then complete the stage. Missing fields can wait.';
+  else if (recorded) detail = 'Waiting for the assigned Mentor to complete Stage 1.';
+  else detail = 'Waiting for the assigned Mentor to review.';
 
   return (
     <section aria-label="Handover review" className="rounded-lg border border-slate-200 bg-white p-4 text-sm">
@@ -104,7 +104,7 @@ export function HandoverReview({ item, stageStatus, completedAt, nextStageName =
             <li>what is still required ({required} {required === 1 ? 'item' : 'items'})</li>
           </ul>
           <p className="text-sm text-slate-700">
-            Missing information does not stop you here. You collect it with the parent in the next stage. Completing Stage 1 moves the student to the {nextStageName}. The original Sales data is not changed.
+            You collect missing information in the next stage, {nextStageName}.
           </p>
           {error && <p role="alert" className="text-sm font-medium text-red-600">{error}</p>}
           <div className="flex justify-end gap-2 pt-1">
