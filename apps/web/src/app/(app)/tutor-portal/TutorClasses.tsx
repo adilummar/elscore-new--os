@@ -13,7 +13,7 @@ import { ClassWorkspaceDrawer } from '../mentoring/ClassWorkspaceDrawer';
 import { ToneBadge } from '../mentoring/mentoring-ui';
 import { tutorPortalApi } from './client';
 import { cn } from '@/lib/utils';
-import { ClassFilter, ClassGroup, canUpdate, classGroup, openingFilter, shortStep, workspaceTab } from './class-updates-view';
+import { ClassFilter, ClassGroup, canUpdate, classGroup, openingFilter, stepsLeft, workspaceTab } from './class-updates-view';
 import { LOOK, Look } from './pay-look';
 
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500';
@@ -121,6 +121,7 @@ const PLAIN = { box: 'border-slate-200 bg-slate-100', text: 'text-slate-700' };
 
 export function MyClassCard({ c, open = false, onOpen }: { c: ClassItem; open?: boolean; onOpen: () => void }) {
   const group = classGroup(c);
+  const steps = stepsLeft(c);
   const returned = c.state === 'RETURNED_FOR_CORRECTION';
   const look: Look = returned
     ? { label: 'Sent back to you', icon: Undo2, box: 'border-red-300 bg-red-100', text: 'text-red-800' }
@@ -135,9 +136,9 @@ export function MyClassCard({ c, open = false, onOpen }: { c: ClassItem; open?: 
         <span className={cn('inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium', look.box, look.text)}><look.icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{look.label}</span>
       </div>
       {c.returned && <p role="alert" className="mt-2 text-sm text-red-800">Mentor: {c.returned.reason}</p>}
-      {(c.blockers ?? []).length > 0 && (
+      {steps.length > 0 && (
         <ul aria-label="Steps left" className="mt-2 flex flex-wrap gap-1.5" data-testid="tutor-steps">
-          {(c.blockers ?? []).map((m) => <li key={m} className="inline-flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900"><Circle className="h-3 w-3 shrink-0" aria-hidden="true" />{shortStep(m)}</li>)}
+          {steps.map((m) => <li key={m} className="inline-flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900"><Circle className="h-3 w-3 shrink-0" aria-hidden="true" />{m}</li>)}
         </ul>
       )}
       {c.status !== 'CANCELLED' && <Button type="button" className="mt-3 h-11" variant={group === 'YOURS' && !open ? 'primary' : 'outline'} aria-expanded={open} onClick={onOpen}>{open ? 'Close class' : 'Open class'}</Button>}

@@ -8,7 +8,7 @@ import { fetchApi } from '@/lib/api/client';
 
 import { tutorPortalApiAction } from '../tutor-portal/actions';
 import { ClassFilters, ClassUpdateForm, ClassUpdateStep, MyClassCard } from '../tutor-portal/TutorClasses';
-import { classGroup, openingFilter, shortStep, workspaceTab } from '../tutor-portal/class-updates-view';
+import { classGroup, openingFilter, shortStep, stepsLeft, workspaceTab } from '../tutor-portal/class-updates-view';
 import { EarningsView } from '../tutor-portal/TutorEarnings';
 import { firstDay, leadingBlanks, monthOf, payEntries, shiftMonth } from '../tutor-portal/earnings-view';
 
@@ -288,6 +288,13 @@ describe('when a class is consumed for the tutor', () => {
 
   it('starts on the reminder until the class is held, and on the steps after class from then on', () => {
     expect([item({ state: 'AWAITING_TUTOR_UPDATE' }), item({ state: 'AWAITING_MENTOR_VERIFICATION' }), item()].map(workspaceTab)).toEqual(['after', 'after', 'before']);
+  });
+
+  it('names the update as the step left before the server lists any, and never twice', () => {
+    expect(stepsLeft(item({ state: 'AWAITING_TUTOR_UPDATE' }))).toEqual(['Send class update']);
+    expect(stepsLeft(item({ state: 'AWAITING_TUTOR_UPDATE', blockers: ['The tutor class update has not been submitted.'] }))).toEqual(['Send class update']);
+    expect(stepsLeft(item())).toEqual([]);
+    expect(card({ update: null, state: 'AWAITING_TUTOR_UPDATE' })).toContain('Send class update');
   });
 
   it('opens on the classes that need the tutor, or on all of them', () => {

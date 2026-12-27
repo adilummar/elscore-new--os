@@ -37,5 +37,11 @@ export function shortStep(step: string): string {
   return step;
 }
 
+/** The steps left on a class, in a few words. The server lists none until the class is reported, so the update itself is named here. */
+export function stepsLeft(c: ClassItem): string[] {
+  const steps = (c.blockers ?? []).map(shortStep);
+  return steps.length === 0 && c.state === 'AWAITING_TUTOR_UPDATE' ? ['Send class update'] : steps;
+}
+
 /** What the page shows first: the classes with work for the tutor, or all of them when there is none. */
 export const openingFilter = (classes: readonly ClassItem[]): ClassFilter => (classes.some((c) => classGroup(c) === 'YOURS') ? 'YOURS' : 'ALL');
