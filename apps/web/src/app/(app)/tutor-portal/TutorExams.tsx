@@ -23,7 +23,7 @@ export function EvaluationForm({ e, draft, busy = false, error = null, onChange,
   const preview = marksPreview(draft.obtained, draft.max);
   return (
     <section aria-label="Exam evaluation" className="rounded-md border border-slate-200 bg-slate-50 p-3" data-testid="evaluation-form">
-      <h4 className="mb-2 text-sm font-semibold text-slate-900">Evaluation, {e.title}, {e.studentName}</h4>
+      <h3 className="mb-2 text-sm font-semibold text-slate-900">Evaluation, {e.title}, {e.studentName}</h3>
       <div className="grid gap-2 sm:grid-cols-4">
         <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Marks obtained</span><Input type="number" min={0} step="0.01" value={draft.obtained} onChange={(x) => set('obtained', x.target.value)} /></label>
         <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Maximum marks</span><Input type="number" min={0} step="0.01" value={draft.max} onChange={(x) => set('max', x.target.value)} /></label>
@@ -53,7 +53,7 @@ export function MyExamCard({ e, busy = false, onReceipt, onEvaluate }: { e: Exam
   return (
     <article aria-label={`${e.subjectName} exam ${e.date}`} className="rounded-md border border-slate-200 bg-white p-3" data-testid="my-exam" data-state={e.state}>
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="mr-auto text-sm font-semibold text-slate-900">{e.title}<span className="ml-2 font-normal text-slate-600">{e.subjectName}, {longDayLabel(e.date)}, {examTime(e)}</span></h3>
+        <h2 className="mr-auto text-sm font-semibold text-slate-900">{e.title}<span className="ml-2 font-normal text-slate-600">{e.subjectName}, {longDayLabel(e.date)}, {examTime(e)}</span></h2>
         {e.kind === 'RE_EXAM' && <Badge variant="info">Re-exam</Badge>}
         <Badge variant={EXAM_TONE[e.state]}>{e.stateLabel}</Badge>
       </div>
@@ -113,7 +113,6 @@ export function MyExams({ from, to }: { from: string; to: string }) {
 
   return (
     <section aria-label="My exams" className="space-y-2" data-testid="my-exams">
-      <h2 className="text-base font-semibold text-slate-900">Exams</h2>
       {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {notice && <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{notice}</p>}
       {formError && !open && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>}

@@ -29,7 +29,7 @@ export function ClassUpdateForm({ c, draft, busy = false, error = null, onChange
   const id = (k: string) => `update-${c.key}-${k}`;
   return (
     <section aria-label="Class update" className="rounded-md border border-slate-200 bg-slate-50 p-3" data-testid="update-form">
-      <h4 className="mb-2 text-sm font-semibold text-slate-900">Class update, {c.subjectName}, {longDayLabel(c.date)}, {timeLabel(c)}</h4>
+      <h3 className="mb-2 text-sm font-semibold text-slate-900">Class update, {c.subjectName}, {longDayLabel(c.date)}, {timeLabel(c)}</h3>
       <fieldset className="mb-2">
         <legend className="mb-1 text-sm font-medium text-slate-700">Was the class conducted?</legend>
         <div className="flex gap-4 text-sm">
@@ -116,7 +116,7 @@ export function MyClassCard({ c, onUpdate, onWorkspace }: { c: ClassItem; onUpda
   return (
     <article aria-label={`${c.subjectName} ${timeLabel(c)}`} className="rounded-md border border-slate-200 bg-white p-3" data-testid="my-class" data-state={c.state}>
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="mr-auto text-sm font-semibold text-slate-900">{c.subjectName}<span className="ml-2 font-normal text-slate-600">{dayLabel(c.date)}, {timeLabel(c)}</span></h3>
+        <h2 className="mr-auto text-sm font-semibold text-slate-900">{c.subjectName}<span className="ml-2 font-normal text-slate-600">{dayLabel(c.date)}, {timeLabel(c)}</span></h2>
         {c.moved && <Badge variant="info">Moved</Badge>}
         <Badge variant={STATE_TONE[c.state]}>{c.stateLabel}</Badge>
       </div>
@@ -174,7 +174,6 @@ export function MyClasses({ from, to }: { from: string; to: string }) {
 
   return (
     <section aria-label="My class updates" className="space-y-2" data-testid="my-classes">
-      <h2 className="text-base font-semibold text-slate-900">Class updates</h2>
       {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {notice && <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{notice}</p>}
       {classes && classes.length === 0 && <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-600">You have no classes in these dates.</p>}
@@ -202,9 +201,9 @@ export function EarningsView({ data }: { data: EarningsData }) {
       <p className="text-xs text-slate-600">{data.note}</p>
 
       <section aria-label="Consumed classes" className="rounded-md border border-slate-200 bg-white">
-        <h3 className="border-b border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900">Consumed classes</h3>
+        <h2 className="border-b border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900">Consumed classes</h2>
         {data.verified.length === 0 ? <p className="px-3 py-3 text-sm text-slate-600">No class is consumed in these dates.</p> : (
-          <table className="w-full text-sm"><thead className="text-left text-xs text-slate-600"><tr><th className="px-3 py-1.5 font-medium">Date</th><th className="px-3 py-1.5 font-medium">Subject</th><th className="px-3 py-1.5 font-medium">Consumed</th><th className="px-3 py-1.5 font-medium">Estimate</th><th className="px-3 py-1.5 font-medium">Payroll</th></tr></thead>
+          <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="text-left text-xs text-slate-600"><tr><th className="px-3 py-1.5 font-medium">Date</th><th className="px-3 py-1.5 font-medium">Subject</th><th className="px-3 py-1.5 font-medium">Consumed</th><th className="px-3 py-1.5 font-medium">Estimate</th><th className="px-3 py-1.5 font-medium">Payroll</th></tr></thead>
             <tbody>
               {data.verified.map((v) => (
                 <tr key={v.sessionId} className="border-t border-slate-100 align-top" data-testid="verified-row">
@@ -218,12 +217,12 @@ export function EarningsView({ data }: { data: EarningsData }) {
                     {v.adjustments.map((a) => <span key={a.at} className="block text-xs text-amber-800">Correction {a.deltaMinutes > 0 ? '+' : ''}{a.deltaMinutes} min: {a.reason}</span>)}</td>
                 </tr>
               ))}
-            </tbody></table>
+            </tbody></table></div>
         )}
       </section>
 
       <section aria-label="Not consumed yet" className="rounded-md border border-slate-200 bg-white">
-        <h3 className="border-b border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900">Not consumed yet</h3>
+        <h2 className="border-b border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900">Not consumed yet</h2>
         {data.pending.length === 0 ? <p className="px-3 py-3 text-sm text-slate-600">Nothing is waiting.</p> : (
           <ul className="divide-y divide-slate-100 text-sm">
             {data.pending.map((p) => <li key={p.sessionId} className="px-3 py-1.5" data-testid="pending-row">{dayLabel(p.date)}, {p.subject}, {hoursText(p.pendingMinutes)}. {p.status === 'RETURNED_FOR_CORRECTION' ? 'Returned to you for correction.' : p.status === 'WAITING_FOR_TUTOR_STEPS' ? 'Your Mentor verified it. Finish your steps.' : 'Waiting for the Mentor.'}</li>)}
@@ -255,11 +254,13 @@ export function MyEarnings() {
     return () => { cancelled = true; };
   }, [range]);
   return (
-    <section aria-label="My completed classes and earnings" className="space-y-2" data-testid="my-earnings">
+    <section aria-label="My earnings" className="space-y-2" data-testid="my-earnings">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="mr-auto text-base font-semibold text-slate-900">My completed classes and earnings</h2>
-        <label className="text-sm"><span className="sr-only">From</span><Input type="date" className="h-9" value={range.from} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} /></label>
-        <label className="text-sm"><span className="sr-only">To</span><Input type="date" className="h-9" value={range.to} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} /></label>
+        <h1 className="mr-auto text-xl font-semibold text-slate-900">My earnings</h1>
+        <div className="flex gap-2">
+          <label className="text-sm"><span className="sr-only">From</span><Input type="date" className="h-9" value={range.from} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} /></label>
+          <label className="text-sm"><span className="sr-only">To</span><Input type="date" className="h-9" value={range.to} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} /></label>
+        </div>
       </div>
       {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {data && <EarningsView data={data} />}

@@ -11,7 +11,7 @@ import { addDays, todayIso } from '@/app/(app)/tutors/[id]/TutorTimetable';
 import {
   Banner, Empty, FOCUS, ListSkeleton, MUTED, PANEL, PageHeader, Section, StatTile, StatusChip, chipTone, linkButton,
 } from '@/app/(app)/mentoring/mentoring-ui';
-import { LOOK_AHEAD_DAYS, LOOK_BACK_DAYS, classesOn, hoursOf, tutorTodo } from './tutor-home-view';
+import { CLASS_UPDATES_HREF, EARNINGS_HREF, EXAMS_HREF, LOOK_AHEAD_DAYS, LOOK_BACK_DAYS, classesOn, hoursOf, tutorTodo } from './tutor-home-view';
 
 const monthStart = (day: string) => `${day.slice(0, 7)}-01`;
 
@@ -70,13 +70,13 @@ export default function TutorHome() {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile value={show(todays.filter((c) => c.state !== 'CANCELLED').length, data.classes)} label="Classes today" href="/tutor-portal" testId="tile-today" />
-        <StatTile value={show(updatesOwed, data.classes)} label="Updates to send" hint={`Last ${LOOK_BACK_DAYS} days`} attention={updatesOwed > 0} href="/tutor-portal" testId="tile-updates" />
-        <StatTile value={show(examsOwed, data.exams)} label="Exam papers to handle" attention={examsOwed > 0} href="/tutor-portal" testId="tile-exams" />
+        <StatTile value={show(updatesOwed, data.classes)} label="Updates to send" hint={`Last ${LOOK_BACK_DAYS} days`} attention={updatesOwed > 0} href={CLASS_UPDATES_HREF} testId="tile-updates" />
+        <StatTile value={show(examsOwed, data.exams)} label="Exam papers to handle" attention={examsOwed > 0} href={EXAMS_HREF} testId="tile-exams" />
         <StatTile
           value={show(hoursOf(data.earnings?.totals.verifiedMinutes ?? 0), data.earnings)}
           label="Verified this month"
           hint={data.earnings ? `About ${currency} ${data.earnings.totals.estimatedAmount.toFixed(2)}${data.earnings.totals.pendingMinutes ? `, ${hoursOf(data.earnings.totals.pendingMinutes)} waiting` : ''}` : undefined}
-          href="/tutor-portal"
+          href={EARNINGS_HREF}
           testId="tile-hours"
         />
       </div>
@@ -91,7 +91,7 @@ export default function TutorHome() {
             <ul className={`${PANEL} divide-y divide-slate-100`} data-testid="tutor-todo">
               {todo.slice(0, 8).map((t) => (
                 <li key={t.id}>
-                  <Link href="/tutor-portal" className={`flex items-start gap-3 px-4 py-3 hover:bg-slate-50 ${FOCUS}`}>
+                  <Link href={t.href} className={`flex items-start gap-3 px-4 py-3 hover:bg-slate-50 ${FOCUS}`}>
                     <ClipboardList className={`mt-0.5 h-4 w-4 shrink-0 ${t.tone === 'danger' ? 'text-red-600' : 'text-amber-700'}`} aria-hidden="true" />
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-medium text-slate-900">{t.title}</span>
@@ -101,7 +101,7 @@ export default function TutorHome() {
                   </Link>
                 </li>
               ))}
-              {todo.length > 8 && <li className={`px-4 py-2 text-sm ${MUTED}`}>And {todo.length - 8} more in My classes.</li>}
+              {todo.length > 8 && <li className={`px-4 py-2 text-sm ${MUTED}`}>And {todo.length - 8} more in Class updates and Exams.</li>}
             </ul>
           )}
         </Section>

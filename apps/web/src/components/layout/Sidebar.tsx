@@ -34,19 +34,33 @@ function readStoredCollapsed(): NavSectionKey[] | null {
 
 function isSectionCurrent(section: NavSection, pathname: string, view?: string | null): boolean {
   if (section.key === "mentoring" && (pathname === "/mentoring" || pathname.startsWith("/mentoring/"))) return true;
-  return section.items.some((i) => isLinkActive(i.href, pathname, view));
+  return section.items.some((i) => [i, ...(i.children ?? [])].some((l) => isLinkActive(l.href, pathname, view)));
 }
 
 const LINK = "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70";
 const ACTIVE = "bg-primary-hover text-white shadow-sm";
 const IDLE = "text-primary-soft hover:bg-primary-hover/50 hover:text-white";
 
-function SidebarLink({ item, active }: { item: NavLink; active: boolean }) {
+function SidebarLink({ item, active, small = false }: { item: NavLink; active: boolean; small?: boolean }) {
   return (
     <Link href={item.href} aria-current={active ? "page" : undefined} className={cn(LINK, active ? ACTIVE : IDLE)}>
-      <item.icon className="w-5 h-5 shrink-0 opacity-90" aria-hidden="true" />
+      <item.icon className={cn(small ? "w-4 h-4" : "w-5 h-5", "shrink-0 opacity-90")} aria-hidden="true" />
       <span className="truncate">{item.name}</span>
     </Link>
+  );
+}
+
+/** One link, with the pages that belong to it indented underneath. */
+function SidebarItem({ item, pathname, view }: { item: NavLink; pathname: string; view: string | null }) {
+  const link = <SidebarLink item={item} active={isLinkActive(item.href, pathname, view)} />;
+  if (!item.children?.length) return link;
+  return (
+    <div className="flex flex-col gap-0.5">
+      {link}
+      <div role="group" aria-label={item.name} className="ml-5 flex flex-col gap-0.5 border-l border-primary-hover/60 pl-2">
+        {item.children.map((c) => <SidebarLink key={c.href} item={c} active={isLinkActive(c.href, pathname, view)} small />)}
+      </div>
+    </div>
   );
 }
 
@@ -149,6 +163,13 @@ function SectionList({ sections, collapsed, toggle, pathname, mentoringGroup, ha
           const open = !collapsed.includes(section.key);
           const current = isSectionCurrent(section, pathname, view);
           const listId = `sidebar-section-${section.key}`;
+          if (section.headless) {
+            return (
+              <div key={section.key} className="-mt-2.5 flex flex-col gap-0.5" data-testid={listId}>
+                {section.items.map((item) => <SidebarItem key={item.href} item={item} pathname={pathname} view={view} />)}
+              </div>
+            );
+          }
           return (
             <div key={section.key} className="flex flex-col gap-0.5" data-testid={listId}>
               <button
@@ -171,7 +192,7 @@ function SectionList({ sections, collapsed, toggle, pathname, mentoringGroup, ha
                       <MentoringNav hasPermission={hasPermission} bare />
                     </React.Suspense>
                   ) : (
-                    section.items.map((item) => <SidebarLink key={item.href} item={item} active={isLinkActive(item.href, pathname, view)} />)
+                    section.items.map((item) => <SidebarItem key={item.href} item={item} pathname={pathname} view={view} />)
                   )}
                 </div>
               )}

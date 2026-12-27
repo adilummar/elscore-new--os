@@ -556,7 +556,7 @@ export class MentoringClassWorkspaceService {
           assigneeUserId, assignedByUserId: userId, sourceType: 'CLASS', sourceId: session.id,
         },
       });
-      if (assigneeUserId !== userId) await tx.notification.create({ data: { recipientUserId: assigneeUserId, type: 'MENTORING_CLASS_FOLLOW_UP', entityType: ENTITY, entityId: session.id, action: '/tutor-portal', message: `A follow-up was given to you about the class on ${dayOf(session.date)}: ${v.title}`, dedupeKey: `class-follow-up:${task.id}` } });
+      if (assigneeUserId !== userId) await tx.notification.create({ data: { recipientUserId: assigneeUserId, type: 'MENTORING_CLASS_FOLLOW_UP', entityType: ENTITY, entityId: session.id, action: '/tutor-portal/class-updates', message: `A follow-up was given to you about the class on ${dayOf(session.date)}: ${v.title}`, dedupeKey: `class-follow-up:${task.id}` } });
       await this.classes.logEvent(tx, session.id, 'FOLLOW_UP_CREATED', userId, { payload: { taskId: task.id, assignee: v.assignee, dueDate: v.dueDate } });
       await this.history.record(tx, { activationId: activation.id, type: 'MENTORING_CLASS_FOLLOW_UP_CREATED', actorUserId: userId, payload: { sessionId: session.id, taskId: task.id } });
       return { taskId: task.id, status: 'OPEN' as const };
@@ -605,7 +605,7 @@ export class MentoringClassWorkspaceService {
         where: { id: taskId },
         data: v.decision === 'VERIFIED' ? { status: 'VERIFIED', verifiedByUserId: userId, verifiedAt: now } : v.decision === 'RETURNED' ? { status: 'RETURNED', returnReason: v.reason } : { status: 'CANCELLED', returnReason: v.reason },
       });
-      if (v.decision !== 'VERIFIED' && task.assigneeUserId !== userId) await tx.notification.create({ data: { recipientUserId: task.assigneeUserId, type: 'MENTORING_CLASS_FOLLOW_UP_DECIDED', entityType: ENTITY, entityId: session.id, action: '/tutor-portal', message: `Your follow-up was ${v.decision === 'RETURNED' ? 'sent back' : 'cancelled'}: ${v.reason}`, dedupeKey: `class-follow-up-decided:${taskId}:${now.getTime()}` } });
+      if (v.decision !== 'VERIFIED' && task.assigneeUserId !== userId) await tx.notification.create({ data: { recipientUserId: task.assigneeUserId, type: 'MENTORING_CLASS_FOLLOW_UP_DECIDED', entityType: ENTITY, entityId: session.id, action: '/tutor-portal/class-updates', message: `Your follow-up was ${v.decision === 'RETURNED' ? 'sent back' : 'cancelled'}: ${v.reason}`, dedupeKey: `class-follow-up-decided:${taskId}:${now.getTime()}` } });
       await this.classes.logEvent(tx, session.id, `FOLLOW_UP_${v.decision}`, userId, { reason: v.reason, payload: { taskId } });
       await this.history.record(tx, { activationId: activation.id, type: `MENTORING_CLASS_FOLLOW_UP_${v.decision}`, actorUserId: userId, reason: v.reason, payload: { sessionId: session.id, taskId } });
       return { taskId, status: v.decision };

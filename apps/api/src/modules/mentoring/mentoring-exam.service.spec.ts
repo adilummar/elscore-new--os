@@ -163,7 +163,7 @@ describe('who conducts the exam, and who is told', () => {
     const w = withMentor();
     await w.make();
     const t = told(w);
-    expect(t['u-meera']).toEqual({ type: 'MENTORING_EXAM_TO_CONDUCT', action: '/tutor-portal', message: 'You have to conduct this exam: Unit test 1 (English) for Synthetic Student A on 12 November 2026, 10:00 AM to 11:00 AM.' });
+    expect(t['u-meera']).toEqual({ type: 'MENTORING_EXAM_TO_CONDUCT', action: '/tutor-portal/exams', message: 'You have to conduct this exam: Unit test 1 (English) for Synthetic Student A on 12 November 2026, 10:00 AM to 11:00 AM.' });
     expect(t['mentor-1'].message).toContain('Meera Thomas will conduct this exam');
   });
 
@@ -275,7 +275,7 @@ describe('exam day reminders', () => {
     const sent = await w.service.sendReminder(id, 'mentor-1', at(THU, '07:30'));
     const note = w.db.rows('notification').find((n) => n.type === 'MENTORING_REMINDER')!;
     expect(sent.deliveryEvidence).toBe(note.id);
-    expect(note).toMatchObject({ recipientUserId: 'u-meera', action: '/tutor-portal' });
+    expect(note).toMatchObject({ recipientUserId: 'u-meera', action: '/tutor-portal/exams' });
     await w.service.sendReminder(id, 'mentor-1', at(THU, '07:35'));
     expect(w.db.rows('notification').filter((n) => n.type === 'MENTORING_REMINDER')).toHaveLength(1);
     const v = await w.view(id, at(THU, '08:00'));

@@ -110,7 +110,7 @@ export class MentoringExamService {
     return (await tx.mentoringExamEvent.findMany({ where: { examId } })).length;
   }
 
-  private async notify(tx: PrismaTxClient, recipient: string | null, type: string, exam: ExamRow, message: string, action = '/tutor-portal') {
+  private async notify(tx: PrismaTxClient, recipient: string | null, type: string, exam: ExamRow, message: string, action = '/tutor-portal/exams') {
     if (!recipient) return null;
     return tx.notification.create({ data: { recipientUserId: recipient, type, entityType: ENTITY, entityId: exam.id, action, message, dedupeKey: `exam:${exam.id}:${await this.seq(tx, exam.id)}:${type}:${recipient}` } });
   }
@@ -147,7 +147,7 @@ export class MentoringExamService {
   }
 
   private pageFor(userId: string, exam: { activationId: string }, mentorUserId: string) {
-    return userId === mentorUserId ? `/mentoring/students/${exam.activationId}` : '/tutor-portal';
+    return userId === mentorUserId ? `/mentoring/students/${exam.activationId}` : '/tutor-portal/exams';
   }
 
   /** Withdraws reminders that have not gone out and prepares one for the morning of the exam, for the person who conducts it. */

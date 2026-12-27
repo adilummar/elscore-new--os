@@ -25,6 +25,8 @@ import {
   CalendarDays,
   AlarmClock,
   UserX,
+  FileText,
+  ClipboardList,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -135,6 +137,8 @@ export interface NavLink {
   name: string;
   href: string;
   icon: LucideIcon;
+  /** Pages that belong to this one, drawn indented under it. The parent is then lit only on its own page. */
+  children?: NavLink[];
 }
 
 export type NavSectionKey = 'me' | 'sales' | 'demos' | 'mentoring' | 'people' | 'finance' | 'admin';
@@ -142,6 +146,8 @@ export type NavSectionKey = 'me' | 'sales' | 'demos' | 'mentoring' | 'people' | 
 export interface NavSection {
   key: NavSectionKey;
   label: string;
+  /** Drawn straight under Dashboard, with no heading and no way to close it. */
+  headless?: boolean;
   items: NavLink[];
 }
 
@@ -167,7 +173,16 @@ export function seesMentoringWork(hasPermission: (perm: string) => boolean): boo
 export function getPersonalNavItems(hasPermission: (perm: string) => boolean, isCeo: boolean = false): NavLink[] {
   const items: NavLink[] = [];
   if (hasPermission('tutor.portal.read')) {
-    items.push({ name: 'My classes', href: '/tutor-portal', icon: BookOpen });
+    items.push({
+      name: 'My classes',
+      href: '/tutor-portal',
+      icon: BookOpen,
+      children: [
+        { name: 'Class updates', href: '/tutor-portal/class-updates', icon: ClipboardList },
+        { name: 'Exams', href: '/tutor-portal/exams', icon: FileText },
+        { name: 'My earnings', href: '/tutor-portal/earnings', icon: Wallet },
+      ],
+    });
   }
   // Working hours belong to a tutor profile; the API refuses anyone else, so the CEO's broad grant does not count.
   if (hasPermission('tutor.portal.read') && hasPermission('tutor.self.update')) {
@@ -194,6 +209,11 @@ function seesOnlyOwnDemos(hasPermission: (perm: string) => boolean): boolean {
   const ownDemos = hasPermission('demo.read_assigned') || hasPermission('demo.read_own');
   const salesWork = ['demo.read', 'demo.manage_all', 'lead.read', 'lead.read-all', 'target.read.own', 'target.read.team', 'followup.read', 'followup.read-all'].some(hasPermission);
   return ownDemos && !salesWork;
+}
+
+/** A tutor, whose own work is their whole menu. The CEO's broad grant does not make them one. */
+function isTutor(hasPermission: (perm: string) => boolean, isCeo: boolean): boolean {
+  return !isCeo && hasPermission('tutor.portal.read') && hasPermission('tutor.self.update');
 }
 
 function seesTeamPerformance(hasPermission: (perm: string) => boolean, isCeo: boolean): boolean {
@@ -231,6 +251,7 @@ function hasAny(hasPermission: (perm: string) => boolean, perms: string[]): bool
 /**
  * The whole sidebar below Dashboard, as sections in a fixed order: Me, Sales, Demos, Mentoring, People, Finance, Admin.
  * The Demos section is for the Demo team (Demo Head, Demo Admin, Demo Coordinator); everyone else finds Demos under Sales.
+ * A tutor's own links sit straight under Dashboard, without the Me heading (owner decision 2026-12-27).
  * A section with nothing the person may open is left out. Every rule is a permission, except Marketing, which has no permission
  * of its own yet and still goes by role. The Mentoring section of someone who runs classes is drawn by MentoringNav, so here it is empty.
  */
@@ -284,7 +305,7 @@ export function getNavSections(
   }
 
   const sections: NavSection[] = [
-    { key: 'me', label: 'Me', items: getPersonalNavItems(hasPermission, isCeo) },
+    { key: 'me', label: 'Me', headless: isTutor(hasPermission, isCeo), items: getPersonalNavItems(hasPermission, isCeo) },
     { key: 'sales', label: 'Sales', items: sales },
     { key: 'demos', label: 'Demos', items: demos },
     { key: 'mentoring', label: 'Mentoring', items: mentoring },
@@ -306,6 +327,8 @@ export function isLinkActive(href: string, pathname?: string | null, view?: stri
   if (href === '/demos' && pathname === '/demos' && (DEMO_QUEUE_LINK_VIEWS as readonly string[]).includes(view ?? '')) return false;
   if (href === '/settings/employees' && (pathname === '/employees' || pathname.startsWith('/employees/'))) return true;
   if (href === '/settings/performance') return pathname === href || pathname.startsWith(href + '/');
+  // Class updates, Exams and My earnings have their own links under My classes.
+  if (href === '/tutor-portal') return pathname === href;
   return isNavItemActive(href, pathname);
 }
 

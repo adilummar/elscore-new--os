@@ -15,6 +15,7 @@ describe('tutorTodo', () => {
       [exam('e1', true, 'DONE', 'PENDING'), exam('e2', true, 'PENDING', 'PENDING'), exam('e3', false, 'PENDING', 'PENDING'), exam('e4', true, 'DONE', 'DONE')],
     );
     expect(todo.map((t) => t.id)).toEqual(['returned-r', 'update-a', 'update-b', 'evaluate-e1', 'receipt-e2']);
+    expect(todo.map((t) => t.href)).toEqual([...Array(3).fill('/tutor-portal/class-updates'), ...Array(2).fill('/tutor-portal/exams')]);
     expect(todo[0]).toMatchObject({ tone: 'danger', detail: 'Sent back: Topics missing' });
   });
 

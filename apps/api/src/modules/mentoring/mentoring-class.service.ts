@@ -740,7 +740,7 @@ export class MentoringClassService {
     await this.invalidateException(tx, session, actorUserId, 'The update was returned for correction.');
     // The reviewer has acted, so the review clock stops; the tutor's correction starts the next one.
     for (const key of ['CLASS_UPDATE_REVIEW', 'RETURNED_UPDATE_ACTION']) await this.sla.complete(tx, key, ENTITY, sessionId, now);
-    await this.notify(tx, session.tutorUserId, 'MENTORING_CLASS_RETURNED', sessionId, `Your class update was returned${byHead ? ' by the Mentoring Head' : ''}: ${why}`, `class-returned:${sessionId}:${await this.seq(tx, sessionId)}`, '/tutor-portal');
+    await this.notify(tx, session.tutorUserId, 'MENTORING_CLASS_RETURNED', sessionId, `Your class update was returned${byHead ? ' by the Mentoring Head' : ''}: ${why}`, `class-returned:${sessionId}:${await this.seq(tx, sessionId)}`, '/tutor-portal/class-updates');
     await this.logEvent(tx, sessionId, kind === 'INCOMPLETE' ? 'MARKED_INCOMPLETE' : 'RETURNED_FOR_CORRECTION', actorUserId, { reason: why, from: fromStatus, to: 'RETURNED_FOR_CORRECTION', ...(byHead ? { payload: { byHead: true } } : {}) });
     await this.history.record(tx, { activationId: activation.id, type: 'MENTORING_CLASS_RETURNED', actorUserId, reason: why, payload: { sessionId, kind, ...(byHead ? { byHead: true } : {}) } });
     return { sessionId, status: 'RETURNED_FOR_CORRECTION' as const };
@@ -805,7 +805,7 @@ export class MentoringClassService {
       await this.history.record(tx, { activationId: activation.id, type: 'MENTORING_CLASS_VERIFIED', actorUserId: userId, payload: { sessionId, verifiedMinutes: minutes } });
       const pay = await this.settleTutorPay(tx, sessionId, userId, now);
       if (!pay.recorded) {
-        await this.notify(tx, session.tutorUserId, 'MENTORING_CLASS_PAY_WAITING', sessionId, `Your class on ${date} was verified. Complete your steps to be paid for it: ${pay.missing.join(' ')}`, `class-pay-waiting:${sessionId}`, '/tutor-portal');
+        await this.notify(tx, session.tutorUserId, 'MENTORING_CLASS_PAY_WAITING', sessionId, `Your class on ${date} was verified. Complete your steps to be paid for it: ${pay.missing.join(' ')}`, `class-pay-waiting:${sessionId}`, '/tutor-portal/class-updates');
       }
       const rate = await this.classRate(tx, session, working.timeZone);
       return { sessionId, status: 'VERIFIED' as const, classRecordId: pay.classRecordId, warnings: verificationWarnings(session, rate.found), alreadyVerified: false, tutorPay: { recorded: pay.recorded, missing: pay.missing } };

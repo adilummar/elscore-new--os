@@ -234,6 +234,20 @@ describe('sidebar-navigation', () => {
       expect(menuOf('TUTOR').menu).toEqual({ Me: ['My classes', 'My availability', 'My demos', 'My performance'] });
     });
 
+    it('puts a tutor\'s links straight under Dashboard, with no Me heading; everyone else keeps it', () => {
+      const me = (role: string) => getNavSections((p) => STAGING_ROLE_PERMISSIONS[role].includes(p), { isCeo: role === 'CEO', roles: [role] }).find((s) => s.key === 'me');
+      expect(me('TUTOR')?.headless).toBe(true);
+      expect(me('SALES_COUNSELLOR')?.headless).toBe(false);
+      expect(me('CEO')?.headless).toBe(false);
+    });
+
+    it('keeps Class updates, Exams and My earnings under My classes, each lit only on its own page', () => {
+      const classes = getPersonalNavItems((p) => STAGING_ROLE_PERMISSIONS.TUTOR.includes(p))[0];
+      const links = [classes, ...(classes.children ?? [])];
+      expect(links.map((l) => l.name)).toEqual(['My classes', 'Class updates', 'Exams', 'My earnings']);
+      for (const at of links) expect(links.filter((l) => isLinkActive(l.href, at.href))).toEqual([at]);
+    });
+
     it('groups a sales counsellor\'s work under Sales and their own items under Me', () => {
       expect(menuOf('SALES_COUNSELLOR').menu).toEqual({
         Me: ['Attendance', 'Leaves', 'My performance'],

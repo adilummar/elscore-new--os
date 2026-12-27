@@ -5,10 +5,16 @@ import type { ExamItem } from '@/app/(app)/mentoring/exam-view';
 export const LOOK_BACK_DAYS = 14;
 export const LOOK_AHEAD_DAYS = 7;
 
+export const CLASS_UPDATES_HREF = '/tutor-portal/class-updates';
+export const EXAMS_HREF = '/tutor-portal/exams';
+export const EARNINGS_HREF = '/tutor-portal/earnings';
+
 export interface TodoItem {
   id: string;
   title: string;
   detail: string;
+  /** The page where the tutor does it. */
+  href: string;
   /** Red only for work the Mentor sent back; everything else that waits on the tutor is amber. */
   tone: 'danger' | 'warning';
 }
@@ -22,9 +28,9 @@ export function tutorTodo(classes: readonly ClassItem[], exams: readonly ExamIte
   const updates: TodoItem[] = [];
   for (const c of [...classes].sort((a, b) => a.date.localeCompare(b.date) || a.startMinute - b.startMinute)) {
     if (c.state === 'RETURNED_FOR_CORRECTION') {
-      returned.push({ id: `returned-${c.key}`, title: `Correct the update for ${c.studentName}, ${c.subjectName}`, detail: c.returned?.reason ? `Sent back: ${c.returned.reason}` : 'Sent back by the Mentor', tone: 'danger' });
+      returned.push({ id: `returned-${c.key}`, title: `Correct the update for ${c.studentName}, ${c.subjectName}`, detail: c.returned?.reason ? `Sent back: ${c.returned.reason}` : 'Sent back by the Mentor', tone: 'danger', href: CLASS_UPDATES_HREF });
     } else if (c.state === 'AWAITING_TUTOR_UPDATE') {
-      updates.push({ id: `update-${c.key}`, title: `Send the class update for ${c.studentName}, ${c.subjectName}`, detail: c.sla?.label ?? `Class on ${c.date}`, tone: 'warning' });
+      updates.push({ id: `update-${c.key}`, title: `Send the class update for ${c.studentName}, ${c.subjectName}`, detail: c.sla?.label ?? `Class on ${c.date}`, tone: 'warning', href: CLASS_UPDATES_HREF });
     }
   }
   const examWork: TodoItem[] = [];
@@ -32,8 +38,8 @@ export function tutorTodo(classes: readonly ClassItem[], exams: readonly ExamIte
     if (e.conducted !== true) continue;
     const receipt = e.items.find((i) => i.kind === 'TUTOR_RECEIPT');
     const evaluation = e.items.find((i) => i.kind === 'TUTOR_EVALUATION');
-    if (receipt?.status !== 'DONE') examWork.push({ id: `receipt-${e.id}`, title: `Confirm you received the ${e.subjectName} paper of ${e.studentName}`, detail: `Exam on ${e.date}`, tone: 'warning' });
-    else if (evaluation?.status !== 'DONE') examWork.push({ id: `evaluate-${e.id}`, title: `Evaluate the ${e.subjectName} exam of ${e.studentName}`, detail: `Exam on ${e.date}`, tone: 'warning' });
+    if (receipt?.status !== 'DONE') examWork.push({ id: `receipt-${e.id}`, title: `Confirm you received the ${e.subjectName} paper of ${e.studentName}`, detail: `Exam on ${e.date}`, tone: 'warning', href: EXAMS_HREF });
+    else if (evaluation?.status !== 'DONE') examWork.push({ id: `evaluate-${e.id}`, title: `Evaluate the ${e.subjectName} exam of ${e.studentName}`, detail: `Exam on ${e.date}`, tone: 'warning', href: EXAMS_HREF });
   }
   return [...returned, ...updates, ...examWork];
 }
