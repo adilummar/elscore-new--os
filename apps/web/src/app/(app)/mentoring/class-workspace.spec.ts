@@ -94,18 +94,17 @@ describe('a message block', () => {
   it('says what is missing instead of making a message up, and sends the Mentor to the subject schedule for the Meet link', () => {
     const out = html(preview({ ok: false, text: null, missing: ['meetLink'], message: 'Complete the Meet link first.' }));
     expect(out).toContain('Complete the Meet link first.');
-    expect(out).toContain('No Google Meet link has been added for this subject yet.');
+    expect(out).toContain('The Mentor adds the Google Meet link.'); // the tutor's view; a Mentor sees it in Before Class
     expect(out).not.toContain('Meet link for this class');
     expect(out).not.toContain('<input');
     expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Copy message/);
     expect(out).not.toContain('Student: Asha Menon');
   });
 
-  it('records who confirmed sharing and says it is a record of what was said, not proof of reading', () => {
+  it('records who confirmed sharing, and never calls it delivered', () => {
     const out = html(preview({ share: { id: 's1', text: 'x', preparedBy: 'Meera Thomas', preparedAt: '2026-11-09T09:00:00Z', copiedAt: '2026-11-09T09:01:00Z', confirmedAt: '2026-11-09T09:05:00Z', confirmedBy: 'Meera Thomas' } }));
     expect(out).toContain('Shared, confirmed');
     expect(out).toContain('Recorded as shared by Meera Thomas on 09/11/2026, 1:05 PM UAE (2:35 PM IST)');
-    expect(out).toContain('not proof that anyone read it');
     expect(out).not.toMatch(/\bdelivered\b/i);
   });
 
@@ -574,7 +573,7 @@ describe('Stage 1: activities with grade, level and option groups', () => {
     expect(drawer).toContain('Learning level');
     expect(drawer).toContain('Grade it suits');
     expect(drawer).toContain('Option group, if this is one of several options');
-    expect(drawer).toContain('All the options in a group count as one activity.');
+    expect(drawer).toContain('A group counts as one activity.');
   });
 });
 

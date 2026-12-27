@@ -100,7 +100,7 @@ describe('the Mentor review of a class', () => {
   it('says plainly when the tutor has submitted nothing, and still lets the Mentor decide', () => {
     const t = text(review(item({ sessionId: 's' })));
     expect(t).toContain('The tutor has not submitted an update for this class.');
-    expect(t).toContain('The tutor has not reported this class. You can still verify it');
+    expect(t).toContain('The tutor has not reported this class.');
     expect(t).toContain('Did the class take place?');
     expect(t).toContain('Verify class');
   });

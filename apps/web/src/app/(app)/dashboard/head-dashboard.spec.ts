@@ -47,7 +47,7 @@ describe('the Head dashboard shell', () => {
     const fs = require('fs');
     const src = fs.readFileSync(require.resolve('@/components/dashboard/HeadDashboard').replace(/\.tsx?$/, '.tsx'), 'utf8');
     expect(src).toContain('<DashboardCapacity compact />');
-    expect(src).toContain('could not be loaded, so those figures show n/a instead of zero');
+    expect(src).toContain('could not be loaded');
   });
 });
 

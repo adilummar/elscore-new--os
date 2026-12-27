@@ -10,16 +10,18 @@ import {
   ActivationRow, Attention, HEAD_COPY, MENTOR_COPY, MENTOR_SORTS, MentorRow, Overview, PERIODS, Paged, StudentRow, Today, TodayRow, attentionHref, classTone, hoursOnly, hoursText, progressPercent, query, studentHref, timeRange, waitTone,
 } from '../mentoring/overview-view';
 import { mentoringApi } from '../mentoring/mentoring-client';
+import { InfoTip } from '../mentoring/mentoring-ui';
+import { dateText } from '../mentoring/student-hub-view';
 import { addDays, longDayLabel } from '../mentoring/timetable-view';
 
 const CARD = 'rounded-lg border border-slate-200 bg-white shadow-sm';
 const TONE = { normal: 'text-slate-700', amber: 'text-amber-700', red: 'text-red-700', done: 'text-primary' } as const;
 const DOT = { normal: 'bg-slate-300', amber: 'bg-amber-500', red: 'bg-red-500', done: 'bg-primary' } as const;
 
-const Panel = ({ title, hint, action, children, label }: { title: string; hint?: string; action?: React.ReactNode; children: React.ReactNode; label?: string }) => (
+const Panel = ({ title, hint, tip, action, children, label }: { title: string; hint?: string; tip?: string; action?: React.ReactNode; children: React.ReactNode; label?: string }) => (
   <section aria-label={label ?? title} className={CARD} data-testid="panel">
     <header className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 px-4 py-3">
-      <div><h2 className="text-sm font-semibold text-slate-900">{title}</h2>{hint && <p className="mt-0.5 text-xs text-slate-600">{hint}</p>}</div>
+      <div><div className="flex items-center gap-1"><h2 className="text-sm font-semibold text-slate-900">{title}</h2>{tip && <InfoTip about={title}>{tip}</InfoTip>}</div>{hint && <p className="mt-0.5 text-xs text-slate-600">{hint}</p>}</div>
       {action}
     </header>
     {children}
@@ -44,12 +46,12 @@ const Empty = ({ children }: { children: React.ReactNode }) => <p className="px-
 export function SummaryStrip({ o }: { o: Overview }) {
   const s = o.summary;
   const pct = progressPercent(s.consumedMinutes, s.scheduledMinutes);
-  const items: Array<{ key: string; label: string; value: string; hint?: string; tone?: 'amber' }> = [
+  const items: Array<{ key: string; label: string; value: string; tone?: 'amber' }> = [
     { key: 'active', label: 'Active students', value: String(s.activeStudents) },
-    { key: 'ongoing', label: 'Activations in progress', value: String(s.ongoingActivations), hint: 'Not active yet' },
-    { key: 'scheduled', label: 'Scheduled hours', value: hoursText(s.scheduledMinutes), hint: 'From the approved schedule' },
-    { key: 'consumed', label: 'Consumed hours', value: hoursText(s.consumedMinutes), hint: 'Verified by a Mentor' },
-    { key: 'verify', label: 'Waiting for verification', value: String(s.pendingVerification), hint: 'Conducted, not yet consumed', tone: s.pendingVerification > 0 ? 'amber' : undefined },
+    { key: 'ongoing', label: 'Activations in progress', value: String(s.ongoingActivations) },
+    { key: 'scheduled', label: 'Scheduled hours', value: hoursText(s.scheduledMinutes) },
+    { key: 'consumed', label: 'Consumed hours', value: hoursText(s.consumedMinutes) },
+    { key: 'verify', label: 'Waiting for verification', value: String(s.pendingVerification), tone: s.pendingVerification > 0 ? 'amber' : undefined },
     { key: 'attention', label: 'Needs attention', value: String(s.attentionTotal), tone: s.attentionTotal > 0 ? 'amber' : undefined },
   ];
   return (
@@ -59,14 +61,12 @@ export function SummaryStrip({ o }: { o: Overview }) {
           <div key={i.key} className="lg:px-4 lg:first:pl-0" data-testid="summary-item" data-key={i.key}>
             <dt className="text-xs text-slate-600">{i.label}</dt>
             <dd className={`mt-0.5 text-2xl font-semibold ${i.tone === 'amber' ? 'text-amber-700' : 'text-slate-900'}`}>{i.value}</dd>
-            {i.hint && <p className="text-xs text-slate-600">{i.hint}</p>}
           </div>
         ))}
       </dl>
       <div className="mt-4">
-        <div className="flex items-center justify-between text-xs text-slate-600"><span>Consumed of scheduled, {longDayLabel(o.window.from)} to {longDayLabel(o.window.to)}</span><span data-testid="progress-text">{pct}%</span></div>
+        <div className="flex items-center justify-between text-xs text-slate-600"><span className="inline-flex items-center gap-1">Consumed of scheduled, {dateText(o.window.from)} to {dateText(o.window.to)}<InfoTip about="these hours">{o.note}</InfoTip></span><span data-testid="progress-text">{pct}%</span></div>
         <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Consumed of scheduled hours"><div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} /></div>
-        <p className="mt-2 text-xs text-slate-600">{o.note}</p>
       </div>
     </section>
   );
@@ -75,7 +75,7 @@ export function SummaryStrip({ o }: { o: Overview }) {
 // ─── What needs attention ───────────────────────────────────────────────────────────────────────────────────────
 export function AttentionPanel({ items }: { items: Attention[] }) {
   return (
-    <Panel title="Needs attention" hint="Open each to see the records">
+    <Panel title="Needs attention">
       {items.length === 0 ? <Empty>Nothing needs attention right now.</Empty> : (
         <ul className="divide-y divide-slate-100">
           {items.map((a) => (
@@ -90,7 +90,7 @@ export function AttentionPanel({ items }: { items: Attention[] }) {
 // ─── Mentor by Mentor ───────────────────────────────────────────────────────────────────────────────────────────
 export function MentorTable({ data, search, sort, selected, onSearch, onSort, onSelect, onPage }: { data: Paged<MentorRow>; search: string; sort: string; selected: string | null; onSearch: (v: string) => void; onSort: (v: string) => void; onSelect: (m: MentorRow | null) => void; onPage: (p: number) => void }) {
   return (
-    <Panel title="Mentor allocation and workload" hint="Students and hours for each Mentor. Choose a Mentor to see their day, their students and their activations."
+    <Panel title="Mentor allocation and workload"
       action={<div className="flex gap-2"><Input aria-label="Search Mentors" placeholder="Search Mentors" className="h-9 w-44" value={search} onChange={(e) => onSearch(e.target.value)} /><Select aria-label="Sort Mentors" className="h-9" value={sort} onChange={(e) => onSort(e.target.value)}>{MENTOR_SORTS.map(([v, l]) => <option key={v} value={v}>Sort by {l.toLowerCase()}</option>)}</Select></div>}>
       {data.rows.length === 0 ? <Empty>No Mentor matches.</Empty> : (
         <div className="overflow-x-auto">
@@ -133,7 +133,7 @@ export function Pager({ data, onPage }: { data: Paged<unknown>; onPage: (p: numb
 // ─── Activations still in progress ──────────────────────────────────────────────────────────────────────────────
 export function ActivationTable({ data, onPage }: { data: Paged<ActivationRow>; onPage: (p: number) => void }) {
   return (
-    <Panel title="Activations in progress" hint="Students who are not active yet. The longest waiting come first.">
+    <Panel title="Activations in progress">
       {data.rows.length === 0 ? <Empty>No student is waiting to be activated.</Empty> : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -163,7 +163,7 @@ export function ActivationTable({ data, onPage }: { data: Paged<ActivationRow>; 
 // ─── Student hours ──────────────────────────────────────────────────────────────────────────────────────────────
 export function StudentTable({ data, search, onSearch, onPage }: { data: Paged<StudentRow>; search: string; onSearch: (v: string) => void; onPage: (p: number) => void }) {
   return (
-    <Panel title="Students and hours" hint="Scheduled hours come from the schedule, reported hours from the tutor, consumed hours only from Mentor verification."
+    <Panel title="Students and hours" tip="Scheduled hours come from the schedule, reported hours from the tutor, consumed hours only from Mentor verification."
       action={<Input aria-label="Search students" placeholder="Name or student ID" className="h-9 w-48" value={search} onChange={(e) => onSearch(e.target.value)} />}>
       {data.rows.length === 0 ? <Empty>No student matches.</Empty> : (
         <div className="overflow-x-auto">
@@ -271,7 +271,6 @@ export function MentoringOverview() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{copy.title}</h1>
-          <p className="mt-0.5 text-sm text-slate-600">{copy.subtitle}</p>
           {overview.data && <p className="mt-1 text-xs text-slate-600">{longDayLabel(overview.data.today)}</p>}
         </div>
         <div className="flex items-center gap-2">

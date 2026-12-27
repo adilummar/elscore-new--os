@@ -13,7 +13,7 @@ import {
 } from './class-stepper-view';
 import { longDayLabel } from './timetable-view';
 import { hoursText, timeLabel } from './class-view';
-import { FOCUS, PANEL, StatusChip } from './mentoring-ui';
+import { FOCUS, InfoTip, PANEL, StatusChip } from './mentoring-ui';
 import { mentoringApi } from './mentoring-client';
 import type { WorkspaceData } from './workspace-view';
 import { TimeInput12 } from '@/components/ui/TimeInput12';
@@ -25,8 +25,8 @@ const FIELD = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-
 const BOX = 'mt-0.5 h-5 w-5 shrink-0 rounded border-slate-400 text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60';
 const closed = (w: WorkspaceData) => ['CANCELLED', 'VERIFIED', 'NOT_CONDUCTED'].includes(w.class.status);
 
-function StepHeading({ id, hint }: { id: StepId; hint: string }) {
-  return <div><h2 className="text-lg font-semibold text-slate-900">{STEP_LABELS[id]}</h2><p className="mt-0.5 text-sm text-slate-700">{hint}</p></div>;
+function StepHeading({ id, tip }: { id: StepId; tip?: string }) {
+  return <div className="flex items-center gap-1"><h2 className="text-lg font-semibold text-slate-900">{STEP_LABELS[id]}</h2>{tip && <InfoTip about={STEP_LABELS[id]}>{tip}</InfoTip>}</div>;
 }
 
 function Problems({ items }: { items: string[] }) {
@@ -52,7 +52,7 @@ export function BeforePanel({ w, classKey, busy, canWork, run, go, evidence, onR
   };
   return (
     <div className="space-y-4" data-testid="stage-before">
-      <StepHeading id="before" hint="Check the class details and record that the tutor sent the reminder." />
+      <StepHeading id="before" />
       <section aria-label="Class details" className={`${PANEL} p-4`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-slate-900">Class details</h3>
@@ -69,15 +69,14 @@ export function BeforePanel({ w, classKey, busy, canWork, run, go, evidence, onR
 
       <section aria-label="Before-class checklist" className={`${PANEL} p-4`} data-testid="before-checklist" data-submitted={!!saved}>
         <div className="flex items-baseline justify-between gap-2">
-          <h3 className="text-sm font-semibold text-slate-900">Before-class checklist</h3>
+          <div className="flex items-center gap-1"><h3 className="text-sm font-semibold text-slate-900">Before-class checklist</h3><InfoTip about="the before-class checklist">Your statement that the tutor sent the reminder. It does not prove the student read it. You can correct it and submit again; earlier versions are kept.</InfoTip></div>
           <StatusChip tone={saved ? 'success' : 'neutral'}>{saved ? 'Submitted' : 'Not submitted'}</StatusChip>
         </div>
         <label htmlFor="reminder-sent" className={`mt-3 flex items-start gap-3 rounded-lg border p-3 transition-colors ${ticked ? 'border-brand-300 bg-brand-50/60' : 'border-slate-200'} ${can && !busy ? 'cursor-pointer hover:border-brand-300' : ''}`}>
-          <input id="reminder-sent" type="checkbox" className={BOX} checked={ticked} disabled={!can || busy} onChange={(e) => setTicked(e.target.checked)} aria-describedby="reminder-sent-note" />
+          <input id="reminder-sent" type="checkbox" className={BOX} checked={ticked} disabled={!can || busy} onChange={(e) => setTicked(e.target.checked)} />
           <span className="block min-w-0 flex-1">
             <span className="text-sm font-medium text-slate-900">{BEFORE_ITEM.label}</span>
             {saved && <span className="mt-1 block text-sm text-slate-700">{submissionNote(saved)}</span>}
-            <span id="reminder-sent-note" className="mt-1 block text-xs text-slate-600">Your statement only: it does not prove the student received or read it.</span>
           </span>
         </label>
         <div className="mt-4 space-y-2">
@@ -86,15 +85,11 @@ export function BeforePanel({ w, classKey, busy, canWork, run, go, evidence, onR
           ) : (
             <Button type="button" variant="outline" onClick={() => go('after')}>Continue to After Class</Button>
           )}
-          {saved && <p className="text-xs text-slate-600">To change a submitted checklist, correct it and submit again. The earlier version stays in the class history.</p>}
         </div>
       </section>
 
       <section aria-label="Reminder message record" className="space-y-2" data-testid="reminder-evidence">
-        <div>
-          <h3 className="text-sm font-semibold text-slate-900">Reminder message</h3>
-          <p className="text-xs text-slate-600">Separate from the tick above; neither changes the other.</p>
-        </div>
+        <div className="flex items-center gap-1"><h3 className="text-sm font-semibold text-slate-900">Reminder message</h3><InfoTip about="the reminder message">This record and the tick above are separate. Neither changes the other.</InfoTip></div>
         {w.before.warning && <p role="alert" className={`flex items-start gap-2 rounded-md px-3 py-2 text-sm ${w.before.warning.level === 'red' ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-900'}`}><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{w.before.warning.text}</p>}
         {evidence}
       </section>
@@ -120,10 +115,10 @@ export function AfterPanel({ w, classKey, busy, canWork, run, go, evidence }: Pa
   };
   return (
     <div className="space-y-4" data-testid="stage-after">
-      <StepHeading id="after" hint="Record what was done after the class. Read what the tutor reported." />
+      <StepHeading id="after" />
       <section aria-label="After-class checklist" className={`${PANEL} p-4`} data-testid="after-checklist" data-submitted={!!saved}>
         <div className="flex items-baseline justify-between gap-2">
-          <h3 className="text-sm font-semibold text-slate-900">After-class checklist</h3>
+          <div className="flex items-center gap-1"><h3 className="text-sm font-semibold text-slate-900">After-class checklist</h3><InfoTip about="the after-class checklist">You can correct it and submit again. Earlier versions are kept.</InfoTip></div>
           <StatusChip tone={saved ? 'success' : 'neutral'}>{saved ? 'Submitted' : 'Not submitted'}</StatusChip>
         </div>
         <ul className="mt-2 space-y-3">
@@ -134,7 +129,7 @@ export function AfterPanel({ w, classKey, busy, canWork, run, go, evidence }: Pa
                 <input id={`after-${i.key}`} type="checkbox" className={BOX} checked={!!d.items[i.key]} disabled={!can || busy} onChange={(e) => setD({ ...d, items: { ...d.items, [i.key]: e.target.checked } })} aria-describedby={`after-${i.key}-note`} />
                 <label htmlFor={`after-${i.key}`} className={`block min-w-0 flex-1 ${can && !busy ? 'cursor-pointer' : ''}`}>
                   <span className="text-sm font-medium text-slate-900">{i.label}</span>
-                  <span id={`after-${i.key}-note`} className="mt-0.5 block text-xs text-slate-600">Record on file: {proof.done ? 'yes' : 'no'}. {proof.detail}</span>
+                  <span id={`after-${i.key}-note`} className="mt-0.5 block text-xs text-slate-600">On file: {proof.detail}</span>
                 </label>
               </li>
             );
@@ -159,15 +154,14 @@ export function AfterPanel({ w, classKey, busy, canWork, run, go, evidence }: Pa
         <div className="mt-4 space-y-2">
           {can && !unchanged && <Problems items={problems} />}
           {can ? <Button type="button" disabled={busy || (!unchanged && problems.length > 0)} onClick={submit}>{unchanged ? 'Continue' : saved ? 'Save correction & Continue' : 'Submit & Continue'}</Button> : <Button type="button" variant="outline" onClick={() => go('timing')}>Continue to Actual Time</Button>}
-          {saved && <p className="text-xs text-slate-600">{submissionNote(saved)} To change it, correct the items and submit again. The earlier version stays in the class history.</p>}
+          {saved && <p className="text-xs text-slate-600">{submissionNote(saved)}</p>}
         </div>
       </section>
 
       <section aria-label="Update from the tutor" className={`${PANEL} p-4`} data-testid="tutor-update">
         <h3 className="text-sm font-semibold text-slate-900">Update from the tutor</h3>
-        <p className="mt-0.5 text-xs text-slate-600">Submitted in the Tutor Portal. You can read it here; only the tutor can change it.</p>
         {update.length === 0
-          ? <p className="mt-2 text-sm text-slate-700">The tutor has not submitted the class update yet.</p>
+          ? <p className="mt-2 text-sm text-slate-700">Not submitted yet.</p>
           : <dl className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">{update.map((r) => <div key={r.label}><dt className="text-xs font-medium text-slate-600">{r.label}</dt><dd className="whitespace-pre-wrap text-sm text-slate-900">{r.value}</dd></div>)}</dl>}
       </section>
 
@@ -247,7 +241,7 @@ export function TimingPanel({ w, classKey, busy, canWork, run, go }: PanelProps)
     <div className="space-y-4" data-testid="stage-timing">
       <StepHeading
         id="timing"
-        hint="The scheduled time, the time the tutor reported and the time you record stay on separate lines. Recording a time never changes the schedule."
+        tip="Recording a time never changes the schedule. Verification decides the minutes that count."
       />
 
       <section aria-label="Scheduled and actual time" className={`${PANEL} p-4`} data-testid="timing">
@@ -263,7 +257,7 @@ export function TimingPanel({ w, classKey, busy, canWork, run, go }: PanelProps)
         {lines.some((l) => l.differs) && (
           <p className="mt-4 flex items-start gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            An actual time differs from the schedule. The approved schedule is not changed. Verification decides the minutes that count.
+            The actual time differs from the schedule.
           </p>
         )}
         {history.length > 0 && (
@@ -280,8 +274,7 @@ export function TimingPanel({ w, classKey, busy, canWork, run, go }: PanelProps)
 
       {can && (
         <section aria-label="Record the actual time" className={`${PANEL} p-4`} data-testid="actual-form">
-          <h3 className="text-sm font-semibold text-slate-900">Was there any change in the scheduled class time?</h3>
-          <p className="mt-0.5 text-xs text-slate-600">Confirm whether the class happened at its scheduled time or differed.</p>
+          <h3 className="text-sm font-semibold text-slate-900">Did the class time change?</h3>
 
           <div className="mt-3 space-y-2">
             <label className={`flex cursor-pointer items-start gap-3 rounded-md border p-3 text-sm transition-colors ${choice === 'NO' ? 'border-brand-500 bg-brand-50/50' : 'border-slate-200 hover:bg-slate-50'}`}>
@@ -294,8 +287,7 @@ export function TimingPanel({ w, classKey, busy, canWork, run, go }: PanelProps)
                 className="mt-0.5 h-4 w-4 text-brand-600 focus:ring-brand-500"
               />
               <div>
-                <span className="font-medium text-slate-900">No, the class happened at the scheduled time.</span>
-                <p className="mt-0.5 text-xs text-slate-600">The scheduled timetable will be followed. No time correction is created.</p>
+                <span className="font-medium text-slate-900">No, it was at the scheduled time</span>
               </div>
             </label>
 
@@ -309,8 +301,7 @@ export function TimingPanel({ w, classKey, busy, canWork, run, go }: PanelProps)
                 className="mt-0.5 h-4 w-4 text-brand-600 focus:ring-brand-500"
               />
               <div>
-                <span className="font-medium text-slate-900">Yes, the actual class time was different.</span>
-                <p className="mt-0.5 text-xs text-slate-600">Enter the actual start and end times with a mandatory reason.</p>
+                <span className="font-medium text-slate-900">Yes, the time was different</span>
               </div>
             </label>
           </div>
@@ -328,9 +319,6 @@ export function TimingPanel({ w, classKey, busy, canWork, run, go }: PanelProps)
                   </span>
                 )}
               </div>
-              <p className="mt-2 text-xs text-slate-600">
-                The scheduled time will be preserved. No actual time correction record is created.
-              </p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <Button type="button" disabled={busy} onClick={submitNo}>
                   Confirm & Continue to Verification
@@ -365,7 +353,7 @@ export function TimingPanel({ w, classKey, busy, canWork, run, go }: PanelProps)
                     className={FIELD}
                     rows={2}
                     maxLength={1000}
-                    placeholder="Explain why the class time differed from the schedule..."
+                    placeholder="Why was the time different?"
                     value={d.reason}
                     onChange={(e) => setD({ ...d, reason: e.target.value })}
                   />
@@ -379,7 +367,7 @@ export function TimingPanel({ w, classKey, busy, canWork, run, go }: PanelProps)
                   checked={d.confirmed}
                   onChange={(e) => setD({ ...d, confirmed: e.target.checked })}
                 />
-                <span>I confirm that the actual class time differed from the scheduled time and this record is accurate.</span>
+                <span>I confirm this actual time is correct.</span>
               </label>
 
               <div className="mt-3 space-y-2">
@@ -418,7 +406,7 @@ export function VerificationPanel({ w, busy, canWork, run, children }: Omit<Pane
   const send = (kind: 'CORRECTION' | 'INCOMPLETE') => run(`return-${kind}`, () => mentoringApi(`/mentoring/classes/${sessionId}/return`, 'POST', { reason: reason.trim(), kind }), kind === 'INCOMPLETE' ? 'The class is marked incomplete and returned to the tutor.' : 'The class is returned to the tutor for correction.', () => setReason(''));
   return (
     <div className="space-y-4" data-testid="stage-verification">
-      <StepHeading id="verification" hint="Check the evidence, then verify the class yourself. Nothing here is verified automatically." />
+      <StepHeading id="verification" />
       <section aria-label="Evidence" className={`${PANEL} p-4`} data-testid="evidence">
         <h3 className="text-sm font-semibold text-slate-900">Evidence for this class</h3>
         <ul className="mt-2 divide-y divide-slate-100">
@@ -438,7 +426,7 @@ export function VerificationPanel({ w, busy, canWork, run, children }: Omit<Pane
             <Button type="button" variant="outline" disabled={busy || !reason.trim()} onClick={() => send('CORRECTION')}>Return for Correction</Button>
             <Button type="button" variant="outline" disabled={busy || !reason.trim()} onClick={() => send('INCOMPLETE')}>Mark Incomplete</Button>
           </div>
-          <p className="text-xs text-slate-600">The tutor is told and can resubmit. Neither action verifies the class or counts any minutes.</p>
+          <p className="text-xs text-slate-600">The tutor is told and can resubmit.</p>
         </section>
       )}
     </div>
@@ -479,7 +467,7 @@ export function RescheduleDialog({ w, classKey, open, onClose, onDone }: { w: Wo
     <dialog ref={ref} onClose={onClose} onCancel={onClose} aria-labelledby="reschedule-title" className="m-auto w-[calc(100%-2rem)] max-w-md rounded-lg p-0 shadow-xl backdrop:bg-slate-900/50" data-testid="reschedule-dialog">
       <form method="dialog" onSubmit={(e) => { e.preventDefault(); if (problems.length === 0 && !busy) void save(); }} className="space-y-3 p-5">
         <h2 id="reschedule-title" className="text-lg font-semibold text-slate-900">Edit Schedule / Reschedule</h2>
-        <p className="text-sm text-slate-700">Current time: {longDayLabel(w.class.date)}, {timeLabel(w.class)}. The original time stays on record. The tutor&apos;s availability and the student&apos;s other classes are checked, and the tutor is told.</p>
+        <p className="text-sm text-slate-700">Current time: {longDayLabel(w.class.date)}, {timeLabel(w.class)}. The tutor is told about the change.</p>
         <label className="block text-sm"><span className="mb-1 block font-medium text-slate-800">New date</span><input type="date" min={today} className={FIELD} value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} /></label>
         <div className="grid grid-cols-2 gap-3">
           <label className="block text-sm"><span className="mb-1 block font-medium text-slate-800">New start</span><TimeInput12 aria-label="New start" value={d.start} onChange={(e) => setD({ ...d, start: e.target.value })} /></label>

@@ -202,7 +202,7 @@ export function ClassListClient({ initialDate = '', initialFrom = '', initialTo 
               </li>
             ))}
           </ul>
-          <p className="px-4 pb-2 text-xs text-slate-600">Counted over the last 30 days, whichever day is open below.</p>
+          <p className="px-4 pb-2 text-xs text-slate-600">Last 30 days</p>
         </section>
       )}
 
@@ -230,7 +230,7 @@ export function ClassListClient({ initialDate = '', initialFrom = '', initialTo 
       {!data && !error && <ListSkeleton label="Loading the classes" />}
       {data && data.rows.length === 0 && (
         <Empty title={`No classes ${filtered || view !== 'all' ? 'match these filters' : 'are scheduled'} ${mode === 'day' ? 'on this date' : 'in these dates'}`} testId="no-classes">
-          {filtered || view !== 'all' ? 'Clear a filter or choose another queue or date.' : 'Choose another date, or switch to the week view to see what is coming up.'}
+          {filtered || view !== 'all' ? 'Clear a filter or choose another date.' : 'Choose another date or the week view.'}
         </Empty>
       )}
       {data && data.rows.length > 0 && (

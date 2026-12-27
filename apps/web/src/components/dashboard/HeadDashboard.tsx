@@ -99,7 +99,7 @@ export default function HeadDashboard() {
     <div className="mx-auto max-w-7xl space-y-6" data-testid="mentoring-head-dashboard">
       <PageHeader
         title="Mentoring dashboard"
-        subtitle={today ? `Today is ${longDayLabel(today)}.` : 'What needs your decision.'}
+        subtitle={today ? longDayLabel(today) : undefined}
         actions={(
           <div className="flex flex-wrap items-center gap-2">
             <Segmented label="Period for hours and Mentor figures" value={period} onChange={setPeriod} items={PERIODS} />
@@ -111,13 +111,13 @@ export default function HeadDashboard() {
         )}
       />
 
-      {!firstLoad && failed.length > 0 && <Banner tone="warning" onRetry={() => void load()}>{failed.join(', ')} could not be loaded, so those figures show n/a instead of zero.</Banner>}
+      {!firstLoad && failed.length > 0 && <Banner tone="warning" onRetry={() => void load()}>{failed.join(', ')} could not be loaded.</Banner>}
 
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" aria-label="The department at a glance" data-testid="head-glance">
         <li><StatTile href="/mentoring/students" value={glance(sum?.activeStudents ?? 0)} label="Active students" /></li>
-        <li><StatTile href="/mentoring/students?status=ACTIVATION_IN_PROGRESS" value={glance(sum?.ongoingActivations ?? 0)} label="In activation" hint="Not active yet" /></li>
-        <li><StatTile href="/mentoring/overview" value={glance(minutesText(sum?.scheduledMinutes ?? 0))} label="Hours scheduled" hint="From the approved timetable" /></li>
-        <li><StatTile href="/mentoring/overview" value={glance(minutesText(sum?.consumedMinutes ?? 0))} label="Hours verified" hint="Counted after a Mentor verifies" /></li>
+        <li><StatTile href="/mentoring/students?status=ACTIVATION_IN_PROGRESS" value={glance(sum?.ongoingActivations ?? 0)} label="In activation" /></li>
+        <li><StatTile href="/mentoring/overview" value={glance(minutesText(sum?.scheduledMinutes ?? 0))} label="Hours scheduled" /></li>
+        <li><StatTile href="/mentoring/overview" value={glance(minutesText(sum?.consumedMinutes ?? 0))} label="Hours verified" /></li>
         <li><StatTile href="/mentoring/classes?card=classes_awaiting_verification" value={glance(sum?.pendingVerification ?? 0)} label="Classes to verify" attention={(sum?.pendingVerification ?? 0) > 0} /></li>
       </ul>
 
@@ -129,7 +129,7 @@ export default function HeadDashboard() {
                 {queue.length === 0 ? (
                   <div className={`${PANEL} flex items-center gap-3 px-4 py-3`} data-testid="head-queue-empty">
                     <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" />
-                    <p className="text-sm text-slate-800"><span className="font-semibold">Nothing is waiting on your decision.</span> Final approvals, stuck workflows and urgent complaints appear here.</p>
+                    <p className="text-sm text-slate-800"><span className="font-semibold">Nothing is waiting on your decision.</span></p>
                   </div>
                 ) : (
                   <ul className={`${PANEL} divide-y divide-slate-100`} aria-label="Decisions waiting">
@@ -160,7 +160,7 @@ export default function HeadDashboard() {
                     </Link>
                   ))}
                 </dl>
-                {missing('Mentor work') ? null : lines.length === 0 ? <Empty title="No Mentor has students yet">Mentor figures appear once students are allocated.</Empty> : (
+                {missing('Mentor work') ? null : lines.length === 0 ? <Empty title="No Mentor has students yet" /> : (
                   <div className={TABLE_WRAP} data-testid="head-mentor-work">
                     <table className={TABLE}>
                       <caption className="sr-only">Work and hours of each Mentor</caption>
@@ -212,7 +212,7 @@ export default function HeadDashboard() {
           <DashboardCapacity compact />
           {!firstLoad && (
             <Section title={`Students waiting for a Mentor (${missing('Allocation queue') ? 'n/a' : queueRows.length})`} aside={<Link href="/mentoring/allocation" className={`inline-flex min-h-11 items-center rounded font-medium text-brand-700 hover:underline ${FOCUS}`}>Allocation</Link>}>
-              {queueRows.length === 0 ? <Empty title="Nobody is waiting">New students appear here until a Mentor is allocated.</Empty> : (
+              {queueRows.length === 0 ? <Empty title="Nobody is waiting" /> : (
                 <ul className={`${PANEL} divide-y divide-slate-100`} data-testid="head-allocation-queue">
                   {queueRows.slice(0, 5).map((r: any) => (
                     <li key={r.activationId} className="flex items-center justify-between gap-2 px-4 py-3">

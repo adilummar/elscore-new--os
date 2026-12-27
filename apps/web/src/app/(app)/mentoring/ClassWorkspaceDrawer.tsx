@@ -41,7 +41,7 @@ export function MessageBlock({ role, classKey, m, busy, canAct, run }: MessagePr
     const ok = await copyText(made.text);
     if (!ok) setManual(made.text);
     await call(role, `/shares/${made.shareId}/copied`, 'POST');
-  }, 'The message is copied. Paste it into the group yourself, then confirm that you shared it.');
+  }, 'Copied. Paste it in the group, then confirm you shared it.');
   return (
     <section aria-label={m.name} className="rounded-md border border-slate-200 bg-white p-3" data-testid={`message-${m.key}`}>
       <div className="mb-1 flex flex-wrap items-center gap-2">
@@ -49,7 +49,7 @@ export function MessageBlock({ role, classKey, m, busy, canAct, run }: MessagePr
         <ToneBadge variant={share?.confirmedAt ? 'success' : share?.copiedAt ? 'warning' : 'default'} data-testid="share-state">{SHARE_STATE(share)}</ToneBadge>
       </div>
       {m.ok && m.text ? <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-slate-50 p-2 text-sm text-slate-900" data-testid="message-text">{m.text}</pre> : <p className="text-sm text-amber-800" data-testid="message-missing">{m.message ?? 'The message cannot be made yet.'}</p>}
-      {!m.ok && m.missing.includes('meetLink') && <p className="mt-1 text-xs text-slate-600" data-testid="meet-link-needed">No Google Meet link has been added for this subject yet. The Mentor adds it in the student&apos;s tutor schedule, and then this message can be prepared.</p>}
+      {!m.ok && role === 'TUTOR' && m.missing.includes('meetLink') && <p className="mt-1 text-xs text-slate-600" data-testid="meet-link-needed">The Mentor adds the Google Meet link.</p>}
       {manual && <textarea readOnly aria-label="Select and copy this message" className={`${AREA} mt-2`} rows={4} value={manual} onFocus={(e) => e.currentTarget.select()} />}
       {canAct && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -57,7 +57,7 @@ export function MessageBlock({ role, classKey, m, busy, canAct, run }: MessagePr
           <Button type="button" size="sm" disabled={busy || !share || !!share.confirmedAt} onClick={() => run('confirm', () => call(role, `/shares/${share!.id}/confirm`, 'POST'), 'Recorded that you shared it.')}>I shared it in the group</Button>
         </div>
       )}
-      {share?.confirmedAt && <p className="mt-1 text-xs text-slate-600">Recorded as shared by {share.confirmedBy ?? 'a user'} on {when(share.confirmedAt)}. This is a record of what was said, not proof that anyone read it.</p>}
+      {share?.confirmedAt && <p className="mt-1 text-xs text-slate-600">Recorded as shared by {share.confirmedBy ?? 'a user'} on {when(share.confirmedAt)}.</p>}
     </section>
   );
 }
@@ -86,7 +86,7 @@ function ActivityForm({ initial, busy, onSave, onCancel, submitLabel, options, l
         <label className="block text-sm"><span className="mb-1 block text-slate-700">Due date, if any</span><Input type="date" value={d.dueDate} onChange={(e) => set('dueDate', e.target.value)} /></label>
       </div>
       {differs && <label className="block text-sm"><span className="mb-1 block text-slate-700">Why does this grade suit the student? <span className="text-red-600">required</span></span><textarea className={AREA} rows={2} value={d.suitabilityNote} onChange={(e) => set('suitabilityNote', e.target.value)} /></label>}
-      {d.optionGroupKey.trim() !== '' && <p className="text-xs text-slate-600">All the options in a group count as one activity. Up to {options?.maxOptionsPerGroup ?? 3} options in a group, and each one must be shared.</p>}
+      {d.optionGroupKey.trim() !== '' && <p className="text-xs text-slate-600">A group counts as one activity. Up to {options?.maxOptionsPerGroup ?? 3} options; share each one.</p>}
       <label className="block text-sm"><span className="mb-1 block text-slate-700">Instructions for the student</span><textarea className={AREA} rows={3} value={d.instructions} onChange={(e) => set('instructions', e.target.value)} /></label>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" disabled={busy || problems.length > 0} onClick={() => onSave(d)}>{submitLabel}</Button>
@@ -111,7 +111,7 @@ function ActivityRow({ a, role, busy, canEdit, canRespond, run, options }: { a: 
         <ToneBadge variant={a.sharedAt ? 'success' : 'warning'}>{a.sharedAt ? 'Sharing recorded' : 'Not shared yet'}</ToneBadge>
       </div>
       <p className="text-xs text-slate-600">Topic: {a.topic || 'not recorded'}{a.gradeName ? `. ${a.gradeName}` : ''}{a.learningLevelLabel ? `, ${a.learningLevelLabel.toLowerCase()}` : ''}{a.dueDate ? `. Due ${a.dueDate}.` : ''}</p>
-      {a.optionGroupKey && <p className="text-xs text-slate-600" data-testid="activity-option">Option {a.optionLabel} in the group {a.optionGroupKey}. The group counts as one activity.</p>}
+      {a.optionGroupKey && <p className="text-xs text-slate-600" data-testid="activity-option">Option {a.optionLabel} in the group {a.optionGroupKey}</p>}
       {a.suitabilityNote && <p className="text-xs text-slate-600">Why this grade suits the student: {a.suitabilityNote}</p>}
       <p className="mt-1 whitespace-pre-wrap text-sm text-slate-800">{a.instructions}</p>
       {a.sharedAt && <p className="text-xs text-slate-600">Shared by {a.sharedBy ?? 'a user'} on {when(a.sharedAt)}.</p>}
@@ -130,7 +130,6 @@ function ActivityRow({ a, role, busy, canEdit, canRespond, run, options }: { a: 
             <label className="block"><span className="mb-1 block text-slate-700">Completion</span><select className={AREA} value={completion} onChange={(e) => setCompletion(e.target.value)}>{COMPLETION_CHOICES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
             <label className="block"><span className="mb-1 block text-slate-700">{role === 'TUTOR' ? 'Tutor remarks' : 'Mentor remarks'}</span><textarea className={AREA} rows={2} value={remarks} onChange={(e) => setRemarks(e.target.value)} /></label>
             <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => run('response', () => call(role, `${mine(a.id)}/response`, 'PUT', { ...(response.trim() ? { response } : {}), completion, ...(role === 'TUTOR' ? { tutorRemarks: remarks } : { mentorRemarks: remarks }) }), 'Saved what the student did.')}>Save</Button>
-            <p className="text-xs text-slate-600">This never holds up verification of the class.</p>
           </div>
         </details>
       )}
@@ -157,7 +156,7 @@ function VoicePanel({ role, classKey, w, busy, run }: { role: WorkspaceRole; cla
         throw new Error(message);
       }
       setFile(null);
-    }, 'The recording is uploaded. Share it in the group yourself, then confirm.');
+    }, 'Uploaded. Share it in the group, then confirm.');
   };
   return (
     <section aria-label="Voice recording" className="rounded-md border border-slate-200 bg-white p-3" data-testid="voice-panel">
@@ -209,7 +208,7 @@ export function ReviewPanel({ w, classKey, busy, run, canWork, onClosed, stepsHr
       <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
         {([['Scheduled', hoursText(r.minutes.scheduled)], ['Reported by the tutor', r.minutes.reported == null ? 'Not reported' : hoursText(r.minutes.reported)], ['Verified', r.minutes.verified == null ? 'Not verified' : hoursText(r.minutes.verified)], ['Consumed', hoursText(r.minutes.consumed)]] as Array<[string, string]>).map(([k, v]) => <div key={k}><dt className="text-xs text-slate-600">{k}</dt><dd className="text-slate-900">{v}</dd></div>)}
       </dl>
-      <p className="text-sm text-slate-700" data-testid="consumption">{r.consumption === 'CONSUMED' ? 'This class is consumed.' : 'This class is not consumed. It counts only once the Mentor verifies it, with the Mentor\'s minutes.'}</p>
+      <p className="text-sm text-slate-700" data-testid="consumption">{r.consumption === 'CONSUMED' ? 'Consumed' : 'Not consumed until the Mentor verifies it'}</p>
       <ul className="space-y-0.5 text-sm" aria-label="Review checklist">{w.class.checklist.map((i) => <li key={i.key} data-done={i.done}><span className="font-medium">{i.label}</span>: {i.detail}</li>)}</ul>
       {!paid && r.tutorPay !== 'NONE' && <p className={`rounded-md px-3 py-2 text-sm ${r.blockers.length ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'}`} data-testid="verify-hint">{verifyHint(r)}</p>}
       {r.tutorPay && r.tutorPay !== 'WAITING_FOR_MENTOR' && <p className="text-sm text-slate-700" data-testid="tutor-pay">{TUTOR_PAY_TEXT[r.tutorPay]}</p>}
@@ -356,7 +355,7 @@ export function ClassWorkspaceDrawer({ role, classKey, onClose, onChanged, layou
       {error && <div className="mb-2"><Banner tone="error">{error}</Banner></div>}
       {notice && <div className="mb-2"><Banner tone="success">{notice}</Banner></div>}
       {!w && !error && <ListSkeleton rows={3} label="Loading the class" />}
-      {w && cancelled && <p className="mb-2 rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-800">This class was cancelled. Nothing more can be done on it.</p>}
+      {w && cancelled && <p className="mb-2 rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-800">This class was cancelled.</p>}
 
       {w && !sections && show('before') && (
         <div role="tabpanel" id="ws-panel-before" aria-labelledby="ws-tab-before" className="space-y-3">
@@ -377,7 +376,7 @@ export function ClassWorkspaceDrawer({ role, classKey, onClose, onChanged, layou
               <section aria-label="Post-class activities" className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <h4 className="mr-auto text-sm font-semibold text-slate-900">Post-class activities</h4>
-                  <ToneBadge variant={(w.after.activityCounts?.created ?? w.after.activities.length) >= w.after.minimumActivities ? 'success' : 'warning'} data-testid="activity-count">{w.after.activityCounts?.created ?? w.after.activities.length} of at least {w.after.minimumActivities} created, {w.after.activityCounts?.shared ?? w.after.activities.filter((a) => a.sharedAt).length} shared. Options of one group count once.</ToneBadge>
+                  <ToneBadge variant={(w.after.activityCounts?.created ?? w.after.activities.length) >= w.after.minimumActivities ? 'success' : 'warning'} data-testid="activity-count">{w.after.activityCounts?.created ?? w.after.activities.length} of at least {w.after.minimumActivities} created, {w.after.activityCounts?.shared ?? w.after.activities.filter((a) => a.sharedAt).length} shared</ToneBadge>
                 </div>
                 <ul className="space-y-2" aria-label="Activities">{w.after.activities.map((a) => <ActivityRow key={a.id} a={a} role={role} busy={busy} canEdit={w.after.canEdit} canRespond={canWork} run={run} options={w.after.activityOptions} />)}</ul>
                 {role === 'TUTOR' && w.after.canEdit && (adding
@@ -393,7 +392,7 @@ export function ClassWorkspaceDrawer({ role, classKey, onClose, onChanged, layou
 
       {w && sections && mentor && step && (
         <div role="region" aria-label={`${STEP_LABELS[step]} step`} className="space-y-3" data-testid="stage-panel" data-step={step}>
-          {cancelled && <p className="rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-800">This class was cancelled. Nothing more can be done on it.</p>}
+          {cancelled && <p className="rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-800">This class was cancelled.</p>}
           {step === 'before' && <BeforePanel w={w} {...panelProps} onReschedule={() => setRescheduling(true)} evidence={cancelled ? null : <MessageBlock role={role} classKey={classKey} m={w.before.message} busy={busy} canAct={canWork && !closedAfter} run={run} />} />}
           {step === 'after' && <AfterPanel w={w} {...panelProps} evidence={afterEvidence} />}
           {step === 'timing' && <TimingPanel w={w} {...panelProps} />}

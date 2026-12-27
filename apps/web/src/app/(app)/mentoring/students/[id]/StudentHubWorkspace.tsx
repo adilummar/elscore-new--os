@@ -16,6 +16,7 @@ import { EditProfileDialog } from './EditProfileDialog';
 import { LearningPlanPanel } from './LearningPlanPanel';
 import { MonthlyReviewPanel } from './MonthlyReviewPanel';
 import { PaymentTab } from './PaymentTab';
+import { InfoTip } from '../../mentoring-ui';
 import { PaidBalanceStrip } from '../../PaidBalanceCard';
 import { PaidBalance } from '../../paid-balance-view';
 import { PaymentData } from '../../payment-view';
@@ -103,10 +104,10 @@ export function StudentHubWorkspace({ activationId, initialTab, initialPanel }: 
           <Glance label="Open complaints" value={String(ws.cards.openComplaints)} tone={ws.cards.openComplaints > 0 ? 'warn' : 'normal'} onClick={() => choose('complaints')} />
         </ul>
         <StudentStatusCard activationId={activationId} onChanged={() => setReload((n) => n + 1)} />
-        {balance && <PaidBalanceStrip balance={balance} onOpen={() => choose('payment')} />}
+        {balance && tab !== 'payment' && <PaidBalanceStrip balance={balance} onOpen={() => choose('payment')} />}
         {ws.cards.pendingWorkflow && (
           <p role="status" className="border-t border-amber-100 bg-amber-50 px-5 py-2.5 text-sm text-amber-900">
-            An activation workflow is still open for this student. <Link className="font-medium underline" href={`/mentoring/students/${activationId}?panel=checklist`}>Open the activation checklist</Link>
+            Activation is still open. <Link className="font-medium underline" href={`/mentoring/students/${activationId}?panel=checklist`}>Open the activation checklist</Link>
           </p>
         )}
       </header>
@@ -166,11 +167,11 @@ function Overview({ ws, onOpen }: { ws: WorkspaceData; onOpen: (k: TabKey) => vo
   return (
     <div className="space-y-4">
       <section aria-label="Class allocation and consumption this month" className="space-y-2">
-        <h2 className="text-sm font-semibold text-slate-900">This month</h2>
+        <div className="flex items-center gap-1"><h2 className="text-sm font-semibold text-slate-900">This month</h2><InfoTip about="these hours">{ws.allocationNote}</InfoTip></div>
         <div className="grid gap-2 sm:grid-cols-3">
-          <Card testId="card-allocated" label="Allocated" value={<>{minutesText(b.allocatedMinutes)}<span className="block text-sm font-normal text-slate-600">Classes: n/a</span></>} hint="Hours are the monthly hours on the requirements. A class count is not stored." />
-          <Card testId="card-consumed" label="Consumed" value={<>{minutesText(b.consumedMinutes)}<span className="block text-sm font-normal text-slate-600">Classes: {b.consumedClasses}</span></>} hint="Only classes the Mentor verified" onClick={() => onOpen('classes')} />
-          <Card testId="card-remaining" label="Remaining" value={<>{minutesText(b.remainingMinutes)}<span className="block text-sm font-normal text-slate-600">Classes: n/a</span></>} hint={b.over ? 'More than allocated was consumed' : 'Allocated hours minus consumed hours'} />
+          <Card testId="card-allocated" label="Allocated" value={minutesText(b.allocatedMinutes)} />
+          <Card testId="card-consumed" label="Consumed" value={<>{minutesText(b.consumedMinutes)}<span className="block text-sm font-normal text-slate-600">Classes: {b.consumedClasses}</span></>} onClick={() => onOpen('classes')} />
+          <Card testId="card-remaining" label="Remaining" value={minutesText(b.remainingMinutes)} hint={b.over ? 'Over the allocated hours' : undefined} />
         </div>
       </section>
 
@@ -182,7 +183,7 @@ function Overview({ ws, onOpen }: { ws: WorkspaceData; onOpen: (k: TabKey) => vo
         <Card testId="card-next-meeting" label="Next parent meeting" value={whenText(c.nextMeeting)} onClick={() => onOpen('plan')} />
         <Card testId="card-plan" label="Learning plan period" value={plan && plan.endsOn ? `Until ${dateText(plan.endsOn)}` : 'n/a'} hint={plan ? [plan.status ? pretty(plan.status) : null, plan.start ? `from ${dateText(plan.start)}` : null].filter(Boolean).join(' · ') : 'No plan yet'} onClick={() => onOpen('plan')} />
         <Card testId="card-pending" label="Pending actions" value={c.pending.total} hint={`${c.pending.verification} to verify · ${c.pending.complaints} complaints · ${c.pending.tasks} tasks`} />
-        <Card testId="card-upcoming" label="Upcoming classes" value={c.upcomingClasses} hint="Next two weeks, from the timetable" onClick={() => onOpen('timetable')} />
+        <Card testId="card-upcoming" label="Upcoming classes" value={c.upcomingClasses} hint="Next two weeks" onClick={() => onOpen('timetable')} />
       </section>
 
       <section aria-label="Recent class activity" className="space-y-2">
@@ -200,7 +201,6 @@ function Overview({ ws, onOpen }: { ws: WorkspaceData; onOpen: (k: TabKey) => vo
             </ul>
           )}
       </section>
-      <p className="text-xs text-slate-600">{ws.allocationNote}</p>
     </div>
   );
 }

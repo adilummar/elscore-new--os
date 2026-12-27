@@ -28,7 +28,7 @@ describe('the paid class balance in words', () => {
   it.each([
     [b(), 'Paid', '8 of 12 paid classes used, 4 left', null],
     [b({ state: 'LOW', usedClasses: 9, leftClasses: 3, fewLeft: true }), 'Payment low', '9 of 12 paid classes used, 3 left', 'Ask the parent for the next payment.'],
-    [b({ state: 'LOW', monthShort: true }), 'Payment low', '8 of 12 paid classes used, 4 left', 'What is left will not cover the rest of this month. Ask the parent for the next payment.'],
+    [b({ state: 'LOW', monthShort: true }), 'Payment low', '8 of 12 paid classes used, 4 left', 'Not enough for this month. Ask the parent for the next payment.'],
     [b({ state: 'PENDING', usedClasses: 12, leftClasses: 0 }), 'Payment pending', 'All 12 paid classes used', '3 extra classes are allowed, then classes stop until the parent pays.'],
     [b({ state: 'PENDING', usedClasses: 12, leftClasses: 0, extraClasses: 1 }), 'Payment pending', 'All 12 paid classes used, and 1 more class without payment', 'Extra class 1 of 3 is used. Classes stop after 3, until the parent pays.'],
     [b({ state: 'STOPPED', usedClasses: 12, leftClasses: 0, extraClasses: 3 }), 'Payment pending', 'All 12 paid classes used, and 3 more classes without payment', 'The 3 extra classes are used up. Ask the parent to pay before the next class.'],
@@ -45,7 +45,7 @@ describe('the paid class balance in words', () => {
   });
   it('says why there is no balance', () => {
     expect(balanceHeadline(b({ state: 'UNKNOWN', unknownReason: 'NO_PAYMENT' }))).toContain('No class payment');
-    expect(balanceHeadline(b({ state: 'UNKNOWN', unknownReason: 'NO_PRICE' }))).toContain('no quotation');
+    expect(balanceHeadline(b({ state: 'UNKNOWN', unknownReason: 'NO_PRICE' }))).toContain('No quotation');
   });
   it('mentions held classes that still need verifying', () => {
     expect(waitingText(b({ waitingClasses: 1 }))).toBe('1 more held class is waiting to be verified');

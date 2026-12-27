@@ -25,7 +25,7 @@ describe('the Meet link on a class', () => {
 
   it('says plainly when there is none, and does not invent one', () => {
     const out = html(React.createElement(MeetLinkDisplay, { link: null }));
-    expect(out).toContain('No Google Meet link has been added for this class.');
+    expect(out).toContain('Not added yet');
     expect(out).not.toContain('<a ');
   });
 
@@ -33,13 +33,13 @@ describe('the Meet link on a class', () => {
     for (const bad of ['http://insecure.example', 'javascript:alert(1)', 'meet.google.com/abc']) {
       const out = html(React.createElement(MeetLinkDisplay, { link: bad }));
       expect(out).not.toContain('<a ');
-      expect(out).toContain('No Google Meet link has been added for this class.');
+      expect(out).toContain('Not added yet');
     }
   });
 
   it('says so when the link was saved on the single class earlier', () => {
-    expect(html(React.createElement(MeetLinkDisplay, { link: LINK, source: 'CLASS' }))).toContain('saved on this class earlier');
-    expect(html(React.createElement(MeetLinkDisplay, { link: LINK, source: 'SUBJECT' }))).not.toContain('saved on this class earlier');
+    expect(html(React.createElement(MeetLinkDisplay, { link: LINK, source: 'CLASS' }))).toContain('Saved on this class only');
+    expect(html(React.createElement(MeetLinkDisplay, { link: LINK, source: 'SUBJECT' }))).not.toContain('Saved on this class only');
   });
 
   it('has no input and no Save link button anywhere in the Before class tab or the reminder card', () => {

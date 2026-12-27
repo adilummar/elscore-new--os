@@ -58,5 +58,5 @@ export function query(params: Record<string, string | number | undefined>): stri
 export const attentionHref = (key: string) => `/mentoring/dashboard?card=${encodeURIComponent(key)}`;
 export const studentHref = (activationId: string, panel?: string) => `/mentoring/students/${activationId}${panel ? `?panel=${panel}` : ''}`;
 
-export const HEAD_COPY = { title: 'Mentoring overview', subtitle: 'Monitor student allocation, academic operations and department performance.' };
-export const MENTOR_COPY = { title: 'My day', subtitle: 'Your classes, what needs your verification and what is coming up for your students.' };
+export const HEAD_COPY = { title: 'Mentoring overview' };
+export const MENTOR_COPY = { title: 'My day' };

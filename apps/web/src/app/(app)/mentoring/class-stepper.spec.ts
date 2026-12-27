@@ -107,8 +107,8 @@ describe('Before Class', () => {
   it('keeps the reminder message record apart from the tick, and says neither changes the other', () => {
     const out = html(React.createElement(BeforePanel, { ...props(w()), evidence: React.createElement('div', { 'data-testid': 'ev' }, 'Prepared, not copied'), onReschedule: noop }));
     expect(out).toContain('data-testid="reminder-evidence"');
-    expect(out).toContain('neither changes the other');
-    expect(out).toContain('does not prove the student received or read it');
+    expect(out).toContain('Neither changes the other');
+    expect(out).toContain('does not prove the student read it');
   });
   it('offers Edit Schedule / Reschedule only to someone who may, and only when the API allows it', () => {
     expect(html(React.createElement(BeforePanel, { ...props(w()), evidence: null, onReschedule: noop }))).toContain('Edit Schedule / Reschedule');
@@ -141,13 +141,12 @@ describe('After Class', () => {
     expect(out).toContain('Waiting for the Mentor');
     expect(out).toContain('Voice update');
     expect(out).toContain('Sent to group');
-    expect(out).toContain('only the tutor can change it');
     const rows = tutorUpdateFull({ class: cls({ update, stateLabel: 'Waiting' }) } as any);
     expect(rows[0]).toEqual({ label: 'Class status', value: 'Waiting' });
     expect(rows[rows.length - 1].label).toBe('Voice update');
   });
   it('says the tutor has not submitted when there is no update, and invents nothing', () => {
-    expect(html(React.createElement(AfterPanel, { ...props(w()), evidence: null }))).toContain('The tutor has not submitted the class update yet.');
+    expect(html(React.createElement(AfterPanel, { ...props(w()), evidence: null }))).toContain('Not submitted yet.');
     expect(tutorUpdateFull({ class: cls() } as any)).toEqual([]);
   });
   it('needs all three ticks and at least one activity, and a description for Other', () => {
@@ -201,9 +200,9 @@ describe('Actual Time', () => {
   });
   it('asks whether there was any change in the scheduled class time with NO and YES options', () => {
     const out = html(React.createElement(TimingPanel, props(w({ class: { update } }))));
-    expect(out).toContain('Was there any change in the scheduled class time?');
-    expect(out).toContain('No, the class happened at the scheduled time.');
-    expect(out).toContain('Yes, the actual class time was different.');
+    expect(out).toContain('Did the class time change?');
+    expect(out).toContain('No, it was at the scheduled time');
+    expect(out).toContain('Yes, the time was different');
     expect(out).toContain('Confirm &amp; Continue to Verification');
     expect(out).toContain('data-testid="no-change-panel"');
   });
@@ -212,7 +211,7 @@ describe('Actual Time', () => {
     const out = html(React.createElement(TimingPanel, props(ww)));
     expect(out).toContain('data-time12');
     expect(out).toContain('Reason for the difference');
-    expect(out).toContain('I confirm that the actual class time differed');
+    expect(out).toContain('I confirm this actual time is correct');
     expect(out).toContain('Save correction &amp; Continue to Verification');
   });
   it('has no form for someone who may not act', () => {
@@ -273,13 +272,13 @@ describe('Verification', () => {
     expect(out).toContain('Mark Incomplete');
     expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Return for Correction/);
     expect(out).toContain('data-testid="review"');
-    expect(out).toContain('Neither action verifies the class');
+    expect(out).toContain('The tutor is told and can resubmit');
     expect(html(React.createElement(VerificationPanel, { w: waiting, busy: false, canWork: false, run: noop }, null))).not.toContain('Return for Correction');
     expect(html(React.createElement(VerificationPanel, { w: w(), busy: false, canWork: true, run: noop }, null))).not.toContain('Return for Correction');
   });
   it('does not verify anything by being opened', () => {
     const out = html(React.createElement(VerificationPanel, { w: w(), busy: false, canWork: true, run: noop }, null));
-    expect(out).toContain('Nothing here is verified automatically');
+    expect(out).not.toContain('Verify class');
   });
 });
 

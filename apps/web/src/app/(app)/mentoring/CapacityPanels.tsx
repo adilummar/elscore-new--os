@@ -23,9 +23,9 @@ export function UsageBar({ percent, state, label }: { percent: number; state: ke
 }
 
 function warningFor(state: keyof typeof STATE_TONE, remaining: number): string | null {
-  if (state === 'OVER') return `You are ${hoursText(-remaining)} hours over your monthly limit. The Mentoring Head can raise the limit or move a student.`;
-  if (state === 'FULL') return 'Your monthly hours are fully used. New students cannot be assigned to you without the Mentoring Head approving it.';
-  if (state === 'APPROACHING') return `You are close to your monthly limit, with ${hoursText(remaining)} hours left.`;
+  if (state === 'OVER') return `You are ${hoursText(-remaining)} hours over your monthly limit. Ask the Mentoring Head.`;
+  if (state === 'FULL') return 'Your monthly hours are fully used.';
+  if (state === 'APPROACHING') return `Close to your monthly limit: ${hoursText(remaining)} hours left.`;
   return null;
 }
 
@@ -45,7 +45,7 @@ export function MentorCapacityCard({ capacity, compact = false }: { capacity: Ow
         {warning && <Banner tone={capacity.state === 'OVER' ? 'error' : 'warning'}>{warning}</Banner>}
         {withoutHours > 0 && (
           <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="capacity-missing-hours">
-            {withoutHours} of {capacity.students.length} students have no monthly hours recorded, so they add nothing to this total yet.
+            {withoutHours} of {capacity.students.length} students have no monthly hours set, so they are not counted.
           </p>
         )}
         <details className="text-sm">
@@ -60,7 +60,6 @@ export function MentorCapacityCard({ capacity, compact = false }: { capacity: Ow
               ))}
             </ul>
           )}
-          <p className={`mt-2 text-xs ${MUTED}`}>Only the Mentoring Head can change your limit.</p>
         </details>
       </section>
     );

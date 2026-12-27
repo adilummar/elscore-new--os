@@ -45,6 +45,8 @@ export function StudentStatusCard({ activationId, onChanged }: { activationId: s
 export function StatusSummary({ data, onAction }: { data: StudentStatus; onAction: (a: StatusAction) => void }) {
   const c = data.current;
   const earlier = data.periods.filter((p) => p.id !== c?.id);
+  // Active, with nothing to do and no history: the Active badge in the header already says it.
+  if (!c && data.status === 'ACTIVATED' && data.actions.length === 0 && earlier.length === 0) return null;
   const tone = c?.kind === 'STOP' ? 'border-red-100 bg-red-50 text-red-900' : c ? 'border-amber-100 bg-amber-50 text-amber-900' : 'border-slate-100 bg-white text-slate-700';
   return (
     <section aria-label="Student status" className={`border-t px-5 py-3 text-sm ${tone}`} data-testid="student-status" data-status={data.status}>
@@ -56,9 +58,8 @@ export function StatusSummary({ data, onAction }: { data: StudentStatus; onActio
               <p className="break-words [overflow-wrap:anywhere]">Reason: {c.reason}{c.details ? `. ${c.details}` : ''}</p>
               {c.expectedReturnOn && <p>Expected back on {dateText(c.expectedReturnOn)}{c.expectedReturnOn < data.today ? '. This date has passed.' : ''}</p>}
             </>
-          ) : <p>{data.status === 'ACTIVATED' ? 'This student is active and classes are running.' : 'This student is being set up.'}</p>}
+          ) : data.status !== 'ACTIVATED' && <p>This student is being set up.</p>}
         </div>
-        {data.actions.length === 0 && <p className="text-xs">The assigned Mentor or the Mentoring Head can pause, stop or restart.</p>}
         {data.actions.length > 0 && (
           <div className="flex flex-wrap gap-2">
             {data.actions.map((a) => <Button key={a} type="button" size="sm" className="min-h-11" variant={a === 'RESTART' ? 'primary' : 'outline'} onClick={() => onAction(a)}>{ACTION_LABELS[a]}</Button>)}

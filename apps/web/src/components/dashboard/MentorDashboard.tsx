@@ -144,7 +144,7 @@ export default function MentorDashboard(_props: MentorDashboardProps = {}) {
     <div className="mx-auto max-w-7xl space-y-6" data-testid="dedicated-mentor-dashboard">
       <PageHeader
         title="Mentor dashboard"
-        subtitle={today ? `Today is ${longDayLabel(today)}.` : 'What needs you today.'}
+        subtitle={today ? longDayLabel(today) : undefined}
         actions={(
           <div className="flex flex-wrap items-center gap-2">
             <Link href="/mentoring/overview" className={linkButton('secondary')}>Hours and workload</Link>
@@ -173,7 +173,7 @@ export default function MentorDashboard(_props: MentorDashboardProps = {}) {
       )}
 
       {error && <Banner tone="error" onRetry={() => void loadDashboard()}>{error}</Banner>}
-      {!error && failed.length > 0 && <Banner tone="warning" onRetry={() => void loadDashboard()}>{failed.join(', ')} could not be loaded, so those figures show n/a instead of zero.</Banner>}
+      {!error && failed.length > 0 && <Banner tone="warning" onRetry={() => void loadDashboard()}>{failed.join(', ')} could not be loaded.</Banner>}
 
       <div className="grid items-start gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-6 lg:col-span-2">
@@ -184,7 +184,7 @@ export default function MentorDashboard(_props: MentorDashboardProps = {}) {
                   {queue.length === 0 ? (
                     <div className={`${PANEL} flex items-center gap-3 px-4 py-3`} data-testid="queue-empty">
                       <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" />
-                      <p className="text-sm text-slate-800"><span className="font-semibold">Nothing is waiting on you.</span> New work appears here as classes, exams and complaints need you.</p>
+                      <p className="text-sm text-slate-800"><span className="font-semibold">Nothing is waiting on you.</span></p>
                     </div>
                   ) : (
                     <ul className={`${PANEL} divide-y divide-slate-100`} aria-label="Pending actions">
@@ -208,7 +208,7 @@ export default function MentorDashboard(_props: MentorDashboardProps = {}) {
               </div>
 
               <Section title={`Today's schedule (${todayTotal})`} aside={<Link href="/mentoring/classes" className={`inline-flex min-h-11 items-center gap-1 rounded font-medium text-brand-700 hover:underline ${FOCUS}`}>All classes <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" /></Link>}>
-                {todayClasses.length === 0 ? <Empty title="No classes today">Nothing is scheduled for today. Open Classes to look at another day.</Empty> : (
+                {todayClasses.length === 0 ? <Empty title="No classes today" /> : (
                   <ul className={`${PANEL} divide-y divide-slate-100`} data-testid="today-classes-group" aria-label="Classes today">
                     {todayClasses.map((c: any) => {
                       const mine = c.state === 'AWAITING_MENTOR_VERIFICATION';

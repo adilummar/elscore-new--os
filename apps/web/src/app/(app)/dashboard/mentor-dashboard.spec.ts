@@ -82,7 +82,7 @@ describe('Mentor dashboard copy and verification', () => {
     expect(source).toContain('<Overlay');
   });
   it('says what failed instead of showing zero', () => {
-    expect(source).toContain('could not be loaded, so those figures show n/a instead of zero');
+    expect(source).toContain('could not be loaded');
   });
   it('keeps UI copy free of em dashes and decorative bullets', () => {
     const copy = source.split('\n').filter((l) => !l.trim().startsWith('//') && !l.trim().startsWith('*')).join('\n');

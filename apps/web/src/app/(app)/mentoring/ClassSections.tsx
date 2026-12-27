@@ -35,7 +35,7 @@ export function TutorUpdate({ rows }: { rows: Array<{ label: string; value: stri
     <section aria-label="Tutor update" className={`${PANEL} p-4`} data-testid="tutor-update">
       <h4 className="text-sm font-semibold text-slate-900">Update from the tutor</h4>
       {rows.length === 0
-        ? <p className="mt-1 text-sm text-slate-700">The tutor has not submitted the class update yet.</p>
+        ? <p className="mt-1 text-sm text-slate-700">Not submitted yet.</p>
         : <dl className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">{rows.map((r) => <div key={r.label}><dt className="text-xs font-medium text-slate-600">{r.label}</dt><dd className="text-sm text-slate-900">{r.value}</dd></div>)}</dl>}
     </section>
   );
@@ -49,7 +49,7 @@ export function Timing({ rows, w }: { rows: TimingRow[]; w: Pick<WorkspaceData, 
         {rows.map((r) => <div key={r.label}><dt className="text-xs font-medium text-slate-600">{r.label}</dt><dd className={`mt-0.5 text-base ${r.differs ? 'font-semibold text-amber-900' : 'text-slate-900'}`}>{r.value}</dd></div>)}
       </dl>
       {rows.some((r) => r.differs) && (
-        <p className="mt-4 flex items-start gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />The actual time differs from the schedule. The approved timetable is not changed. Verification decides the minutes that count.</p>
+        <p className="mt-4 flex items-start gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />The actual time differs from the schedule.</p>
       )}
       {history.length > 0 && (
         <div className="mt-4">
@@ -95,7 +95,7 @@ export function ReminderCheckbox({ check, busy, onConfirm }: { check: ReminderCh
           {hint && <p className="mt-1 text-xs text-slate-600">{hint}</p>}
           {asking && !check.done && (
             <div role="group" aria-label="Confirm the reminder was shared" className="mt-3 rounded-md bg-slate-50 p-3 text-sm text-slate-800" data-testid="reminder-confirm">
-              <p>Record that the reminder was shared with the student? This records who said so and when. It is not proof that the student read it.</p>
+              <p>Record that the reminder was shared with the student?</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <button ref={confirmRef} type="button" disabled={busy || !check.shareId} onClick={() => { if (check.shareId) { setAsking(false); onConfirm(check.shareId); } }}
                   className="inline-flex min-h-9 items-center rounded-md bg-brand-600 px-3 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2">Record as sent</button>
@@ -150,9 +150,9 @@ export function MeetLinkDisplay({ link, source }: { link: string | null; source?
       <p className="font-medium text-slate-700">Google Meet link</p>
       {safe
         ? <a href={safe} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block break-all font-medium text-brand-700 underline underline-offset-2 hover:text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">{safe}<span className="sr-only"> (opens in a new tab)</span></a>
-        : <p className="mt-1 font-medium text-amber-800">No Google Meet link has been added for this class.</p>}
-      {safe && source === 'CLASS' && <p className="mt-1 text-xs text-slate-600">This link was saved on this class earlier. Links are now kept in the student&apos;s tutor schedule, under the subject.</p>}
-      {!safe && <p className="mt-1 text-xs text-slate-600">Add it in the student&apos;s tutor schedule, under the subject.</p>}
+        : <p className="mt-1 font-medium text-amber-800">Not added yet</p>}
+      {safe && source === 'CLASS' && <p className="mt-1 text-xs text-slate-600">Saved on this class only.</p>}
+      {!safe && <p className="mt-1 text-xs text-slate-600">Add it under Subjects and Tutors.</p>}
     </div>
   );
 }

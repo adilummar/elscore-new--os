@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { Info } from 'lucide-react';
 
 /**
  * The Mentoring visual system. One place for the type scale, surfaces, status chips, tables, tabs and links, so every Mentoring screen
@@ -41,6 +42,41 @@ export function StatusChip({ tone = 'neutral', children, className = '' }: { ton
     <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${CHIP[tone]} ${className}`}>
       <span className={`h-1.5 w-1.5 rounded-full ${DOT[tone]}`} aria-hidden="true" />
       {children}
+    </span>
+  );
+}
+
+/**
+ * A small "i" beside a heading or label. It holds a rule people need now and then, so the page itself stays short. It opens on a tap or a
+ * click (never only on hover, so it works on a phone) and closes on Escape or a press elsewhere. The panel shifts sideways to stay on screen.
+ * Do not put it inside a button or a label.
+ */
+export function InfoTip({ about, children }: { about: string; children: React.ReactNode }) {
+  const [open, setOpen] = React.useState(false);
+  const [shift, setShift] = React.useState(0);
+  const root = React.useRef<HTMLSpanElement>(null);
+  const panel = React.useRef<HTMLSpanElement>(null);
+  const button = React.useRef<HTMLButtonElement>(null);
+  const id = React.useId();
+  React.useEffect(() => {
+    if (!open) return undefined;
+    const box = panel.current?.getBoundingClientRect();
+    if (box) setShift(Math.max(12 - box.left, Math.min(0, document.documentElement.clientWidth - 12 - box.right)));
+    const onPress = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
+    // On window, so it runs before the Overlay's own Escape: the first Escape closes the tip and not the panel behind it.
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); setOpen(false); button.current?.focus(); } };
+    window.addEventListener('pointerdown', onPress, true);
+    window.addEventListener('keydown', onKey, true);
+    return () => { window.removeEventListener('pointerdown', onPress, true); window.removeEventListener('keydown', onKey, true); };
+  }, [open]);
+  return (
+    <span ref={root} className="relative inline-flex align-middle" data-testid="info-tip">
+      <button ref={button} type="button" aria-label={`About ${about}`} aria-expanded={open} aria-controls={id} onClick={() => { setShift(0); setOpen(!open); }}
+        className={`relative inline-flex h-6 w-6 items-center justify-center rounded-full text-slate-600 after:absolute after:-inset-2.5 after:content-[''] hover:bg-slate-100 hover:text-slate-900 ${FOCUS}`}>
+        <Info className="h-4 w-4" aria-hidden="true" />
+      </button>
+      <span ref={panel} id={id} role="note" hidden={!open} style={{ left: shift }}
+        className={`${open ? 'block' : 'hidden'} absolute top-full z-30 mt-1 w-64 max-w-[calc(100vw-1.5rem)] whitespace-normal rounded-lg bg-white px-3 py-2 text-left text-sm font-normal normal-case leading-relaxed tracking-normal text-slate-800 shadow-modal ring-1 ring-slate-200`}>{children}</span>
     </span>
   );
 }

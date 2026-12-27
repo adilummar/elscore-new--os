@@ -37,8 +37,8 @@ export function balanceStatus(b: PaidBalance): { label: string; tone: ChipTone }
 
 /** "9 of 12 paid classes used, 3 left", or why there is no balance. */
 export function balanceHeadline(b: PaidBalance): string {
-  if (b.unknownReason === 'NO_PAYMENT') return 'No class payment is recorded for this student yet.';
-  if (b.unknownReason === 'NO_PRICE') return 'The student has no quotation, so the payment cannot be counted in classes.';
+  if (b.unknownReason === 'NO_PAYMENT') return 'No class payment recorded';
+  if (b.unknownReason === 'NO_PRICE') return 'No quotation, so classes cannot be counted';
   if (b.leftClasses > 0) return `${b.usedClasses} of ${b.paidClasses} paid classes used, ${b.leftClasses} left`;
   if (b.extraClasses === 0) return `All ${b.paidClasses} paid classes used`;
   return `All ${b.paidClasses} paid classes used, and ${b.extraClasses} more ${b.extraClasses === 1 ? 'class' : 'classes'} without payment`;
@@ -50,7 +50,7 @@ export function balanceAdvice(b: PaidBalance): string | null {
   if (b.state === 'STOPPED') return `The ${b.extraAllowed} extra classes are used up. Ask the parent to pay before the next class.`;
   if (b.state === 'PENDING' && !b.stopEnabled) return b.extraClasses === 0 ? `${b.extraAllowed} extra classes are allowed. Ask the parent to pay now.` : `Extra class ${b.extraClasses} of ${b.extraAllowed} is used. Ask the parent to pay now.`;
   if (b.state === 'PENDING') return b.extraClasses === 0 ? `${b.extraAllowed} extra classes are allowed, then classes stop until the parent pays.` : `Extra class ${b.extraClasses} of ${b.extraAllowed} is used. Classes stop after ${b.extraAllowed}, until the parent pays.`;
-  if (b.state === 'LOW') return b.monthShort ? 'What is left will not cover the rest of this month. Ask the parent for the next payment.' : 'Ask the parent for the next payment.';
+  if (b.state === 'LOW') return b.monthShort ? 'Not enough for this month. Ask the parent for the next payment.' : 'Ask the parent for the next payment.';
   return null;
 }
 

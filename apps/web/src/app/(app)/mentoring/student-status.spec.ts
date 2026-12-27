@@ -25,6 +25,9 @@ describe('a student is Active, Paused or Stopped', () => {
     expect(html).toContain('Paused 1 Dec 2026 to 5 Dec 2026. Travel or vacation');
     expect(periodLine({ ...period, kind: 'STOP', details: 'x' })).toBe('Stopped 1 Dec 2026, still open. Travel or vacation: x');
   });
+  it('shows nothing for an active student when there is nothing to do, because the badge already says Active', () => {
+    expect(summary(data({ actions: [] }))).toBe('');
+  });
   it('needs a reason, and details for another reason', () => {
     const d = emptyStatusDraft();
     expect(statusDraftProblem('STOP', d, '2026-12-17')).toBe('Choose a reason.');

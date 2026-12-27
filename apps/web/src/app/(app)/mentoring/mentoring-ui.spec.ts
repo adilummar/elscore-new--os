@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { Empty, ListSkeleton, Notice, PageHeader, ProgressBar, QueueTabs, Segmented, StatusChip, chipTone, linkButton } from './mentoring-ui';
+import { Empty, InfoTip, ListSkeleton, Notice, PageHeader, ProgressBar, QueueTabs, Segmented, StatusChip, chipTone, linkButton } from './mentoring-ui';
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 
@@ -14,6 +14,13 @@ describe('Mentoring visual system', () => {
     const out = html(React.createElement(StatusChip, { tone: 'warning' }, 'Awaiting verification'));
     expect(out).toContain('Awaiting verification');
     expect(out).toContain('aria-hidden="true"');
+  });
+
+  it('keeps a rule behind a labelled i button, closed until it is pressed', () => {
+    const out = html(React.createElement(InfoTip, { about: 'these hours' }, 'Only verified classes count.'));
+    expect(out).toContain('aria-label="About these hours"');
+    expect(out).toContain('aria-expanded="false"');
+    expect(out).toMatch(/role="note" hidden=""[^>]*>Only verified classes count\./);
   });
 
   it('gives a page one h1 and an optional subtitle and actions', () => {

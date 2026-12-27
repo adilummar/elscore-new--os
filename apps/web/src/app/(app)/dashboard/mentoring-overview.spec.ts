@@ -65,12 +65,12 @@ describe('which dashboard a person gets', () => {
 });
 
 describe('the summary strip', () => {
-  it('shows the six figures a Head looks at first, with what each one means', () => {
+  it('shows the six figures a Head looks at first, and keeps what they mean behind one i button', () => {
     const html = render(React.createElement(SummaryStrip, { o: overview() }));
     const t = text(html);
-    for (const part of ['Active students', '42', 'Activations in progress', 'Not active yet', 'Scheduled hours', '200 h', 'From the approved schedule', 'Consumed hours', '100 h', 'Verified by a Mentor', 'Waiting for verification', 'Conducted, not yet consumed', 'Needs attention', '9']) expect(t).toContain(part);
+    for (const part of ['Active students', '42', 'Activations in progress', 'Scheduled hours', '200 h', 'Consumed hours', '100 h', 'Waiting for verification', 'Needs attention', '9']) expect(t).toContain(part);
     expect((html.match(/data-testid="summary-item"/g) ?? []).length).toBe(6);
-    expect(t).toContain('Consumed hours count only classes the Mentor verified');
+    expect(html).toMatch(/role="note" hidden=""[^>]*>[^<]*Consumed hours count only classes the Mentor verified/);
   });
 
   it('draws the consumed share as a thin line, and colours a count amber only when there is something to do', () => {
