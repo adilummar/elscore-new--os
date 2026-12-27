@@ -14,6 +14,9 @@ export function classGroup(c: ClassItem): ClassGroup {
   return 'UPCOMING';
 }
 
+/** The workspace tab to open first: the steps a tutor has left are all done after the class. */
+export const workspaceTab = (c: ClassItem) => (classGroup(c) === 'YOURS' ? 'after' : 'before');
+
 /** After the Mentor verifies, the tutor can still send their first update, so their pay can be recorded. */
 export const canUpdate = (c: ClassItem) =>
   ['SCHEDULED', 'RESCHEDULED', 'RETURNED_FOR_CORRECTION', 'AWAITING_MENTOR_VERIFICATION'].includes(c.status) || (c.status === 'VERIFIED' && c.tutorPay === 'WAITING_FOR_TUTOR' && !c.update);

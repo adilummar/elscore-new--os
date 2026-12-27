@@ -8,7 +8,7 @@ import { fetchApi } from '@/lib/api/client';
 
 import { tutorPortalApiAction } from '../tutor-portal/actions';
 import { ClassFilters, ClassUpdateForm, MyClassCard } from '../tutor-portal/TutorClasses';
-import { classGroup, openingFilter, shortStep } from '../tutor-portal/class-updates-view';
+import { classGroup, openingFilter, shortStep, workspaceTab } from '../tutor-portal/class-updates-view';
 import { EarningsView } from '../tutor-portal/TutorEarnings';
 import { firstDay, leadingBlanks, monthOf, payEntries, shiftMonth } from '../tutor-portal/earnings-view';
 
@@ -268,6 +268,10 @@ describe('when a class is consumed for the tutor', () => {
     expect([at('AWAITING_TUTOR_UPDATE'), at('RETURNED_FOR_CORRECTION'), at('AWAITING_MENTOR_VERIFICATION', { blockers: ['x'] })]).toEqual(['YOURS', 'YOURS', 'YOURS']);
     expect([at('SCHEDULED'), at('REMINDER_PENDING'), at('REMINDER_SENT'), at('RESCHEDULED')]).toEqual(Array(4).fill('UPCOMING'));
     expect([at('CANCELLED'), at('NOT_CONDUCTED'), at('VERIFIED', { tutorPay: 'NONE' })]).toEqual(Array(3).fill('CLOSED'));
+  });
+
+  it('opens the workspace on After class only while the tutor has steps left', () => {
+    expect([item({ state: 'AWAITING_TUTOR_UPDATE' }), item({ state: 'VERIFIED', blockers: ['x'] }), item()].map(workspaceTab)).toEqual(['after', 'after', 'before']);
   });
 
   it('opens on the classes that need the tutor, or on all of them', () => {

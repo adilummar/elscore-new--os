@@ -12,7 +12,7 @@ import { dayLabel, longDayLabel } from '../mentoring/timetable-view';
 import { ClassWorkspaceDrawer } from '../mentoring/ClassWorkspaceDrawer';
 import { tutorPortalApi } from './client';
 import { cn } from '@/lib/utils';
-import { ClassFilter, ClassGroup, canUpdate, classGroup, openingFilter, shortStep } from './class-updates-view';
+import { ClassFilter, ClassGroup, canUpdate, classGroup, openingFilter, shortStep, workspaceTab } from './class-updates-view';
 import { LOOK, Look } from './pay-look';
 
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500';
@@ -211,7 +211,7 @@ export function MyClasses({ from, to }: { from: string; to: string }) {
       {shown.map((c) => (
         <div key={c.key} className="space-y-2">
           <MyClassCard c={c} onUpdate={() => { setNotice(null); setFormError(null); setDraft(draftFromClass(c)); setOpen(c.key); }} onWorkspace={() => setWorkspace(workspace === c.key ? null : c.key)} />
-          {workspace === c.key && <ClassWorkspaceDrawer role="TUTOR" classKey={c.key} onClose={() => setWorkspace(null)} onChanged={() => void load()} />}
+          {workspace === c.key && <ClassWorkspaceDrawer role="TUTOR" classKey={c.key} initialTab={workspaceTab(c)} onClose={() => setWorkspace(null)} onChanged={() => void load()} />}
           {open === c.key && draft && <ClassUpdateForm c={c} draft={draft} busy={busy} error={formError} onChange={setDraft} onSubmit={() => void submit(c)} onCancel={() => setOpen(null)} />}
         </div>
       ))}
