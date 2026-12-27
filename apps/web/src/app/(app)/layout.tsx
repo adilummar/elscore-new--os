@@ -59,7 +59,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <AuthProvider user={realUser} godViewUser={godViewUserId ? effectiveUser : null} allUsers={allUsers}>
-      <div className="flex h-screen bg-background flex-col overflow-hidden">
+      {/* Side windows start below the God View bar. Its height (h-11) is set here, and is nothing when the bar is not shown. */}
+      <div className="flex h-screen bg-background flex-col overflow-hidden" style={godViewUserId ? ({ '--god-view-bar': '2.75rem' } as React.CSSProperties) : undefined}>
         {/* God View Banner — sticky at very top, above sidebar */}
         {godViewUserId && (
           <GodViewBanner

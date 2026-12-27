@@ -231,7 +231,7 @@ export function ClassDrawer({ record, canVerify, onClose, onChanged }: { record:
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/30" onClick={onClose} data-testid="class-drawer">
+    <div className="fixed inset-x-0 bottom-0 top-[var(--god-view-bar,0px)] z-40 flex justify-end bg-slate-900/30" onClick={onClose} data-testid="class-drawer">
       <aside role="dialog" aria-modal="true" aria-label="Class details" className="h-full w-full max-w-2xl overflow-y-auto bg-white p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-start gap-3">
           <div className="mr-auto">

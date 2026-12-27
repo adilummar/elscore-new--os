@@ -15,7 +15,7 @@ export const useNavDrawer = () => React.useContext(NavDrawerContext);
 
 /** The classes for the drawer frame in each state. Kept apart so they can be tested. */
 export function drawerFrameClass(open: boolean): string {
-  return `fixed inset-y-0 left-0 z-40 w-64 max-w-[85vw] transform transition-transform duration-200 ease-out motion-reduce:transition-none lg:static lg:z-auto lg:max-w-none lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`;
+  return `fixed bottom-0 left-0 top-[var(--god-view-bar,0px)] z-40 w-64 max-w-[85vw] transform transition-transform duration-200 ease-out motion-reduce:transition-none lg:static lg:z-auto lg:max-w-none lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`;
 }
 
 export function NavDrawerProvider({ children }: { children: React.ReactNode }) {
