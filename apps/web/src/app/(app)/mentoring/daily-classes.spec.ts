@@ -1,10 +1,14 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { fetchApi } from '@/lib/api/client';
 
 import { tutorPortalApiAction } from '../tutor-portal/actions';
-import { ClassUpdateForm, MyClassCard } from '../tutor-portal/TutorClasses';
+import { ClassFilters, ClassUpdateForm, MyClassCard } from '../tutor-portal/TutorClasses';
+import { classGroup, openingFilter, shortStep } from '../tutor-portal/class-updates-view';
 import { EarningsView } from '../tutor-portal/TutorEarnings';
 import { firstDay, leadingBlanks, monthOf, payEntries, shiftMonth } from '../tutor-portal/earnings-view';
 
@@ -201,7 +205,7 @@ describe('the tutor class update form', () => {
     expect(updateProblems({ ...good, actualEnd: '15:00' })).toEqual(['an end time after the start time']);
     expect(updateProblems({ ...good, topicsCovered: ' ', attendance: '' })).toEqual(['the topics covered', 'attendance']);
     expect(updateProblems({ ...good, actualStart: '' })).toEqual(['the actual start and end times', 'the topics covered'].slice(0, 1));
-    expect(text(form(good))).toContain('The Mentor decides whether the class counts and for how long. You are paid for it once the Mentor verifies it and you have completed your steps.');
+    expect(text(form(good))).toContain('The Mentor decides whether the class counts. You are paid once it is verified and your steps are done.');
   });
 
   it('turns the draft into the request the server expects', () => {
@@ -227,16 +231,16 @@ describe('my classes', () => {
   const card = (c: ClassItem) => renderToStaticMarkup(React.createElement(MyClassCard, { c, onUpdate: noop }));
 
   it('offers to submit an update, and to correct one that was returned, with the Mentor\'s reason', () => {
-    expect(text(card(item()))).toContain('Submit class update');
+    expect(text(card(item()))).toContain('Send class update');
     const returned = card(item({ status: 'RETURNED_FOR_CORRECTION', state: 'RETURNED_FOR_CORRECTION', stateLabel: 'Returned for correction', returned: { reason: 'Add the topics', kind: 'CORRECTION' }, update: submitted().update }));
-    expect(text(returned)).toContain('Your Mentor returned this update: Add the topics');
-    expect(text(returned)).toContain('Correct class update');
+    expect(text(returned)).toContain('Sent back to you Mentor: Add the topics');
+    expect(text(returned)).toContain('Correct update');
   });
 
   it('offers no update for a class that is already verified, and shows the verified time', () => {
     const t = text(card(item({ status: 'VERIFIED', state: 'VERIFIED', stateLabel: 'Verified', verified: { at: '2026-11-09T12:00:00.000Z', minutes: 60 } })));
-    expect(t).not.toContain('Submit class update');
-    expect(t).toContain('1 h verified');
+    expect(t).not.toContain('Send class update');
+    expect(t).toContain('Mentor verified 1 h');
   });
 });
 
@@ -246,17 +250,40 @@ describe('when a class is consumed for the tutor', () => {
 
   it('is not consumed while the tutor has steps left, even after the Mentor verified', () => {
     const t = card({ ...verified, tutorPay: 'WAITING_FOR_TUTOR', blockers: ['The tutor voice recording has not been uploaded.'] });
-    expect(t).toContain('It is consumed, and paid, once you finish these steps:');
-    expect(t).toContain('The tutor voice recording has not been uploaded.');
-    expect(t).not.toContain('Consumed. Your pay');
+    expect(t).toContain('Finish your steps');
+    expect(t).toContain('Upload voice recording');
+    expect(t).not.toContain('Consumed');
   });
 
   it('is consumed once both sides are done', () => {
-    expect(card({ ...verified, tutorPay: 'RECORDED', blockers: [] })).toContain('Consumed. Your pay for this class is recorded.');
+    expect(card({ ...verified, tutorPay: 'RECORDED', blockers: [] })).toContain('Consumed');
   });
 
   it('waits for the Mentor when the tutor finished first', () => {
-    expect(card({ status: 'AWAITING_MENTOR_VERIFICATION', state: 'AWAITING_MENTOR_VERIFICATION', consumption: 'NOT_CONSUMED', tutorPay: 'WAITING_FOR_MENTOR', blockers: [] })).toContain('It is consumed once your Mentor verifies it.');
+    expect(card({ status: 'AWAITING_MENTOR_VERIFICATION', state: 'AWAITING_MENTOR_VERIFICATION', consumption: 'NOT_CONSUMED', tutorPay: 'WAITING_FOR_MENTOR', blockers: [] })).toContain('With your Mentor');
+  });
+
+  it('puts every class state in one group', () => {
+    const at = (state: ClassItem['state'], over: Partial<ClassItem> = {}) => classGroup(item({ state, ...over }));
+    expect([at('AWAITING_TUTOR_UPDATE'), at('RETURNED_FOR_CORRECTION'), at('AWAITING_MENTOR_VERIFICATION', { blockers: ['x'] })]).toEqual(['YOURS', 'YOURS', 'YOURS']);
+    expect([at('SCHEDULED'), at('REMINDER_PENDING'), at('REMINDER_SENT'), at('RESCHEDULED')]).toEqual(Array(4).fill('UPCOMING'));
+    expect([at('CANCELLED'), at('NOT_CONDUCTED'), at('VERIFIED', { tutorPay: 'NONE' })]).toEqual(Array(3).fill('CLOSED'));
+  });
+
+  it('opens on the classes that need the tutor, or on all of them', () => {
+    const classes = [item({ state: 'AWAITING_TUTOR_UPDATE' }), item({ key: 'b' })];
+    expect(openingFilter(classes)).toBe('YOURS');
+    expect(openingFilter([classes[1]])).toBe('ALL');
+    expect(text(renderToStaticMarkup(React.createElement(ClassFilters, { classes, value: 'YOURS', onChange: noop })))).toBe('Finish your steps 1 With your Mentor 0 Consumed 0 All classes 2');
+  });
+
+  it('shortens every step the server can send, and keeps one it does not know', () => {
+    // The sentences come from the API itself, so a change of wording there fails here.
+    const api = readFileSync(join(__dirname, '../../../../../api/src/modules/mentoring/class-workspace.ts'), 'utf8');
+    const steps = [...(api.match(/export function verificationBlockers[\s\S]*?return out;\s*}\s*/)?.[0] ?? '').matchAll(/out\.push\(['`](.+?)['`]\);/g)]
+      .map((m) => m[1].replace('${MIN_ACTIVITIES}', '3').replace(/\$\{f\.\w+\}/, '1')).filter((m) => !m.startsWith('The class has not been recorded'));
+    expect(steps.map(shortStep)).toEqual(['Send class update', 'Upload voice recording', 'Confirm voice shared in group', 'Add activities (1 of 3)', 'Confirm activities shared (1 of 3)']);
+    expect(shortStep('Something new.')).toBe('Something new.');
   });
 });
 

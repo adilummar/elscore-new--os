@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { CheckCircle2, ChevronLeft, ChevronRight, Clock, ListTodo, type LucideIcon } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { CLASS_UPDATES_HREF, hoursOf } from '@/components/dashboard/tutor-home-view';
 import { cn } from '@/lib/utils';
@@ -11,16 +11,11 @@ import { InfoTip } from '../mentoring/mentoring-ui';
 import { datesOf, dayLabel, longDayLabel } from '../mentoring/timetable-view';
 import { todayIso } from '../tutors/[id]/TutorTimetable';
 import { tutorPortalApi } from './client';
-import { PAY_STATES, PayEntry, PayState, firstDay, leadingBlanks, minutesIn, monthOf, payEntries, shiftMonth } from './earnings-view';
+import { PAY_STATES, PayEntry, firstDay, leadingBlanks, minutesIn, monthOf, payEntries, shiftMonth } from './earnings-view';
+import { LOOK } from './pay-look';
 
 const money = (n: number | null, currency: string | null) => (n === null ? 'No rate set' : `${currency ?? 'INR'} ${n.toFixed(2)}`);
 
-/** One colour, icon and word per state, the same in the totals, the calendar and the day below it. */
-const LOOK: Record<PayState, { label: string; icon: LucideIcon; box: string; text: string }> = {
-  CONSUMED: { label: 'Consumed', icon: CheckCircle2, box: 'border-emerald-300 bg-emerald-100', text: 'text-emerald-800' },
-  YOURS: { label: 'Finish your steps', icon: ListTodo, box: 'border-amber-300 bg-amber-100', text: 'text-amber-900' },
-  MENTOR: { label: 'With your Mentor', icon: Clock, box: 'border-sky-300 bg-sky-100', text: 'text-sky-800' },
-};
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500';
 
 /** The totals, which are also the key to the colours in the calendar. */

@@ -1,22 +1,21 @@
 "use client";
 
 import * as React from 'react';
-import { Badge } from '@/components/ui/Badge';
+import { CalendarClock, Circle, CircleSlash, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import {
-  ACTIVITIES, ATTENDANCE_CHOICES, ClassItem, PARTICIPATION_CHOICES, STATE_TONE, UpdateDraft, draftFromClass, hoursText, payloadOfUpdate, timeLabel, toggleActivity, updateProblems,
+  ACTIVITIES, ATTENDANCE_CHOICES, ClassItem, PARTICIPATION_CHOICES, UpdateDraft, draftFromClass, hoursText, payloadOfUpdate, timeLabel, toggleActivity, updateProblems,
 } from '../mentoring/class-view';
 import { dayLabel, longDayLabel } from '../mentoring/timetable-view';
 
 import { ClassWorkspaceDrawer } from '../mentoring/ClassWorkspaceDrawer';
 import { tutorPortalApi } from './client';
-import { fmtDateTime } from '@/lib/time';
-import { tutorConsumed } from '../mentoring/consumption-view';
+import { cn } from '@/lib/utils';
+import { ClassFilter, ClassGroup, canUpdate, classGroup, openingFilter, shortStep } from './class-updates-view';
+import { LOOK, Look } from './pay-look';
 
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500';
-/** A moment in business time, 12-hour, with India time beside it. */
-const when = (iso: string | null | undefined) => (iso ? fmtDateTime(iso) : '');
 
 // ─── The update form ─────────────────────────────────────────────────────────────────────────────────────────────
 interface FormProps { c: ClassItem; draft: UpdateDraft; busy?: boolean; error?: string | null; onChange: (d: UpdateDraft) => void; onSubmit: () => void; onCancel: () => void }
@@ -99,7 +98,7 @@ export function ClassUpdateForm({ c, draft, busy = false, error = null, onChange
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
         {problems.length > 0 && <p className="text-xs text-slate-600" data-testid="update-missing">Still needed: {problems.join(', ')}.</p>}
       </div>
-      <p className="mt-1 text-xs text-slate-600">Submitting sends the update to your Mentor. The Mentor decides whether the class counts and for how long. You are paid for it once the Mentor verifies it and you have completed your steps.</p>
+      <p className="mt-1 text-xs text-slate-600">The Mentor decides whether the class counts. You are paid once it is verified and your steps are done.</p>
       {error && <p role="alert" className="mt-2 text-xs font-medium text-red-600">{error}</p>}
     </section>
   );
@@ -108,30 +107,55 @@ export function ClassUpdateForm({ c, draft, busy = false, error = null, onChange
 const minutesBetween = (a: string, b: string) => Number(b.slice(0, 2)) * 60 + Number(b.slice(3, 5)) - (Number(a.slice(0, 2)) * 60 + Number(a.slice(3, 5)));
 
 // ─── One of my classes ───────────────────────────────────────────────────────────────────────────────────────────
+const EDGE: Record<ClassGroup, string> = { CONSUMED: 'border-l-emerald-500', YOURS: 'border-l-amber-500', MENTOR: 'border-l-sky-500', UPCOMING: 'border-l-slate-300', CLOSED: 'border-l-slate-300' };
+const PLAIN = { box: 'border-slate-200 bg-slate-100', text: 'text-slate-700' };
+
 export function MyClassCard({ c, onUpdate, onWorkspace }: { c: ClassItem; onUpdate: () => void; onWorkspace?: () => void }) {
-  // After the Mentor verifies, the tutor can still send their first update, so their pay can be recorded.
-  const can = ['SCHEDULED', 'RESCHEDULED', 'RETURNED_FOR_CORRECTION', 'AWAITING_MENTOR_VERIFICATION'].includes(c.status) || (c.status === 'VERIFIED' && c.tutorPay === 'WAITING_FOR_TUTOR' && !c.update);
-  const missing = c.blockers ?? [];
+  const group = classGroup(c);
+  const returned = c.state === 'RETURNED_FOR_CORRECTION';
+  const look: Look = returned
+    ? { label: 'Sent back to you', icon: Undo2, box: 'border-red-300 bg-red-100', text: 'text-red-800' }
+    : group === 'UPCOMING' ? { ...PLAIN, label: 'Upcoming', icon: CalendarClock } : group === 'CLOSED' ? { ...PLAIN, label: c.stateLabel, icon: CircleSlash } : LOOK[group];
+  // The button for the next step stands out; the other one stays plain.
+  const updateFirst = group === 'YOURS' && (returned || !c.update);
   return (
-    <article aria-label={`${c.subjectName} ${timeLabel(c)}`} className="rounded-md border border-slate-200 bg-white p-3" data-testid="my-class" data-state={c.state}>
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="mr-auto text-sm font-semibold text-slate-900">{c.subjectName}<span className="ml-2 font-normal text-slate-600">{dayLabel(c.date)}, {timeLabel(c)}</span></h2>
-        {c.moved && <Badge variant="info">Moved</Badge>}
-        <Badge variant={STATE_TONE[c.state]}>{c.stateLabel}</Badge>
+    <article aria-label={`${c.subjectName} ${timeLabel(c)}`} className={cn('rounded-lg border border-l-4 border-slate-200 bg-white p-4', returned ? 'border-l-red-500' : EDGE[group])} data-testid="my-class" data-state={c.state} data-group={group}>
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+        <div className="mr-auto min-w-0">
+          <h2 className="text-sm font-semibold text-slate-900">{c.studentName}, {c.subjectName}</h2>
+          <p className="mt-0.5 text-sm text-slate-600">{dayLabel(c.date)}, {timeLabel(c)}{c.moved ? ' (moved)' : ''}{c.verified ? `. Mentor verified ${hoursText(c.verified.minutes)}` : ''}</p>
+        </div>
+        <span className={cn('inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium', look.box, look.text)}><look.icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{look.label}</span>
       </div>
-      <p className="mt-1 text-sm text-slate-700">{c.studentName}, {hoursText(c.scheduledMinutes)} scheduled{c.verified ? `, ${hoursText(c.verified.minutes)} verified` : ''}.</p>
-      {c.returned && <p role="alert" className="mt-1 rounded-md bg-red-50 px-2 py-1 text-sm text-red-800">Your Mentor returned this update: {c.returned.reason}</p>}
-      {tutorConsumed(c) && <p className="mt-1 text-xs text-emerald-700" data-testid="tutor-pay">Consumed. Your pay for this class is recorded.</p>}
-      {c.tutorPay === 'WAITING_FOR_MENTOR' && c.status === 'AWAITING_MENTOR_VERIFICATION' && c.update?.conducted !== false && missing.length === 0 && <p className="mt-1 text-xs text-slate-600" data-testid="tutor-waiting">Your steps are done. It is consumed once your Mentor verifies it.</p>}
-      {missing.length > 0 && (
-        <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-900" data-testid="tutor-steps">
-          <p className="font-medium">{c.status === 'VERIFIED' ? 'Your Mentor verified this class. It is consumed, and paid, once you finish these steps:' : 'Finish these steps for this class to be consumed and paid:'}</p>
-          <ul className="list-disc pl-4">{missing.map((m) => <li key={m}>{m}</li>)}</ul>
+      {c.returned && <p role="alert" className="mt-2 text-sm text-red-800">Mentor: {c.returned.reason}</p>}
+      {(c.blockers ?? []).length > 0 && (
+        <ul aria-label="Steps left" className="mt-2 flex flex-wrap gap-1.5" data-testid="tutor-steps">
+          {(c.blockers ?? []).map((m) => <li key={m} className="inline-flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900"><Circle className="h-3 w-3 shrink-0" aria-hidden="true" />{shortStep(m)}</li>)}
+        </ul>
+      )}
+      {(canUpdate(c) || (onWorkspace && c.status !== 'CANCELLED')) && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {canUpdate(c) && <Button type="button" className="h-11" variant={updateFirst ? 'primary' : 'outline'} onClick={onUpdate}>{c.update ? 'Correct update' : 'Send class update'}</Button>}
+          {onWorkspace && c.status !== 'CANCELLED' && <Button type="button" className="h-11" variant={group === 'YOURS' && !updateFirst ? 'primary' : 'outline'} onClick={onWorkspace}>Class workspace</Button>}
         </div>
       )}
-      {can && <div className="mt-2"><Button type="button" size="sm" variant={c.status === 'RETURNED_FOR_CORRECTION' ? 'primary' : 'outline'} onClick={onUpdate}>{c.update ? 'Correct class update' : 'Submit class update'}</Button></div>}
-      {onWorkspace && c.status !== 'CANCELLED' && <div className="mt-2"><Button type="button" size="sm" variant="outline" onClick={onWorkspace}>Class workspace</Button></div>}
     </article>
+  );
+}
+
+/** The counts per state, which also choose which classes are listed. */
+export function ClassFilters({ classes, value, onChange }: { classes: readonly ClassItem[]; value: ClassFilter; onChange: (f: ClassFilter) => void }) {
+  const options: Array<[ClassFilter, Pick<Look, 'label' | 'box' | 'text'> & { icon?: Look['icon'] }]> = [...(['YOURS', 'MENTOR', 'CONSUMED'] as const).map((s): [ClassFilter, Look] => [s, LOOK[s]]), ['ALL', { ...PLAIN, label: 'All classes' }]];
+  return (
+    <div role="group" aria-label="Show" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {options.map(([key, look]) => (
+        <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)}
+          className={cn('rounded-lg border px-3 py-2 text-left transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500', look.box, look.text, value === key ? 'ring-2 ring-brand-700' : 'hover:shadow-sm')}>
+          <span className="flex items-center gap-1.5 text-sm font-medium">{look.icon && <look.icon className="h-4 w-4 shrink-0" aria-hidden="true" />}{look.label}</span>
+          <span className="block text-lg font-semibold tabular-nums">{key === 'ALL' ? classes.length : classes.filter((c) => classGroup(c) === key).length}</span>
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -145,6 +169,8 @@ export function MyClasses({ from, to }: { from: string; to: string }) {
   const [busy, setBusy] = React.useState(false);
   const [formError, setFormError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
+  /** Null until the tutor chooses, so the page keeps opening on what needs them. */
+  const [chosen, setChosen] = React.useState<ClassFilter | null>(null);
 
   const load = React.useCallback(async () => {
     try {
@@ -154,7 +180,7 @@ export function MyClasses({ from, to }: { from: string; to: string }) {
       setError(e instanceof Error && e.message ? e.message : 'Your classes could not be loaded.');
     }
   }, [from, to]);
-  React.useEffect(() => { void load(); }, [load]);
+  React.useEffect(() => { setChosen(null); void load(); }, [load]);
 
   const submit = async (c: ClassItem) => {
     if (!draft) return;
@@ -171,12 +197,18 @@ export function MyClasses({ from, to }: { from: string; to: string }) {
     setBusy(false);
   };
 
+  const filter = chosen ?? openingFilter(classes ?? []);
+  // A class being worked on stays in the list even when finishing a step moves it to another state.
+  const shown = (classes ?? []).filter((c) => filter === 'ALL' || classGroup(c) === filter || c.key === workspace || c.key === open);
   return (
-    <section aria-label="My class updates" className="space-y-2" data-testid="my-classes">
+    <section aria-label="My class updates" className="space-y-3" data-testid="my-classes">
       {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {notice && <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{notice}</p>}
+      {!classes && !error && <p role="status" className="text-sm text-slate-600">Loading your classes</p>}
+      {classes && classes.length > 0 && <ClassFilters classes={classes} value={filter} onChange={setChosen} />}
+      {classes && classes.length > 0 && shown.length === 0 && <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-600">No classes here.</p>}
       {classes && classes.length === 0 && <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-600">You have no classes in these dates.</p>}
-      {classes?.map((c) => (
+      {shown.map((c) => (
         <div key={c.key} className="space-y-2">
           <MyClassCard c={c} onUpdate={() => { setNotice(null); setFormError(null); setDraft(draftFromClass(c)); setOpen(c.key); }} onWorkspace={() => setWorkspace(workspace === c.key ? null : c.key)} />
           {workspace === c.key && <ClassWorkspaceDrawer role="TUTOR" classKey={c.key} onClose={() => setWorkspace(null)} onChanged={() => void load()} />}
