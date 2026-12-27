@@ -23,25 +23,21 @@ interface FormProps { c: ClassItem; draft: UpdateDraft; busy?: boolean; error?: 
 export function ClassUpdateForm({ c, draft, busy = false, error = null, onChange, onSubmit, onCancel }: FormProps) {
   const set = <K extends keyof UpdateDraft>(k: K, v: UpdateDraft[K]) => onChange({ ...draft, [k]: v });
   const problems = updateProblems(draft);
-  const conducted = draft.held === 'ON_TIME' || draft.held === 'OTHER_TIME';
   const id = (k: string) => `update-${c.key}-${k}`;
   return (
     <section aria-label="Class update" className="rounded-md border border-slate-200 bg-slate-50 p-3" data-testid="update-form">
       <h3 className="mb-2 text-sm font-semibold text-slate-900">Class update, {c.subjectName}, {longDayLabel(c.date)}, {timeLabel(c)}</h3>
       <fieldset className="mb-2">
-        <legend className="mb-1 text-sm font-medium text-slate-700">Was the class conducted?</legend>
-        <div className="grid gap-2 text-sm sm:grid-cols-3">
+        <legend className="mb-1 text-sm font-medium text-slate-700">Was the class held on time?</legend>
+        <div className="grid gap-2 text-sm sm:grid-cols-2">
           {HELD_CHOICES.map(([v, label]) => (
             <label key={v} className={cn('flex min-h-[44px] cursor-pointer items-center gap-2 rounded-md border bg-white px-3 py-2 text-slate-900', draft.held === v ? 'border-brand-500 ring-1 ring-brand-500' : 'border-slate-300')}><input type="radio" name={id('held')} checked={draft.held === v} onChange={() => set('held', v)} />{label}</label>
           ))}
         </div>
+        <p className="mt-1 text-xs text-slate-600">Class did not happen? Do not send an update. Ask your Mentor to reschedule it.</p>
       </fieldset>
 
-      {draft.held === 'NOT_HELD' && (
-        <label className="block text-sm" htmlFor={id('reason')}><span className="mb-1 block font-medium text-slate-700">Why was it not conducted? <span className="text-red-600">required</span></span><textarea id={id('reason')} rows={2} className={AREA} value={draft.notConductedReason} onChange={(e) => set('notConductedReason', e.target.value)} /></label>
-      )}
-
-      {conducted && (
+      {draft.held !== '' && (
         <div className="space-y-3">
           {draft.held === 'OTHER_TIME' && <div className="grid gap-2 sm:grid-cols-3">
             <label className="block text-sm" htmlFor={id('start')}><span className="mb-1 block font-medium text-slate-700">Actual start time <span className="text-red-600">required</span></span><Input id={id('start')} type="time" value={draft.actualStart} onChange={(e) => set('actualStart', e.target.value)} /></label>

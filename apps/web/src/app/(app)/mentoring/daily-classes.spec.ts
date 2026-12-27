@@ -149,20 +149,20 @@ describe('the tutor class update form', () => {
   const form = (d: UpdateDraft, error: string | null = null) => renderToStaticMarkup(React.createElement(ClassUpdateForm, { c: item(), draft: d, error, onChange: noop, onSubmit: noop, onCancel: noop }));
   const good: UpdateDraft = { ...empty, held: 'OTHER_TIME', actualStart: '15:05', actualEnd: '16:10', topicsCovered: 'Tenses', portionsCompleted: 'Chapter 3', homework: 'Worksheet 4', remarks: 'Did well' };
 
-  it('starts empty and asks first whether the class was conducted, filling nothing in for the tutor', () => {
+  it('starts empty and asks first whether the class was held on time, filling nothing in for the tutor', () => {
     expect(empty).toMatchObject({ held: '', actualStart: '', actualEnd: '', topicsCovered: '', activities: [] });
     const markup = form(empty);
-    expect(text(markup)).toContain('Was the class conducted? Yes, on time Yes, at a different time No, not conducted');
+    expect(text(markup)).toContain('Was the class held on time? Yes, on time No, at a different time Class did not happen?');
     expect(text(markup)).not.toContain('Actual start time');
     expect(markup).toMatch(/<button[^>]*\sdisabled=""[^>]*>Submit class update/);
-    expect(text(markup)).toContain('Still needed: say whether the class was conducted.');
+    expect(text(markup)).toContain('Still needed: say whether the class was held on time.');
   });
 
-  it('asks only for a reason when the class was not conducted', () => {
-    const markup = form({ ...empty, held: 'NOT_HELD' });
-    expect(text(markup)).toContain('Why was it not conducted? required');
-    expect(text(markup)).not.toContain('Actual start time');
-    expect(form({ ...empty, held: 'NOT_HELD', notConductedReason: 'Student unwell' })).not.toMatch(/<button[^>]*\sdisabled=""[^>]*>Submit class update/);
+  it('leaves a class that did not happen to the Mentor, who reschedules it', () => {
+    const markup = form(empty);
+    expect((markup.match(/type="radio"/g) ?? []).length).toBe(2);
+    expect(text(markup)).toContain('Ask your Mentor to reschedule it.');
+    expect(text(markup)).not.toContain('not conducted');
   });
 
   it('asks for the times only when the class ran at a different time', () => {
@@ -213,7 +213,6 @@ describe('the tutor class update form', () => {
     expect(payloadOfUpdate(filled, item())).toEqual({ ...sent, actualStart: '15:05', actualEnd: '16:10' });
     // On time sends the scheduled times, whatever was typed before the answer changed.
     expect(payloadOfUpdate({ ...filled, held: 'ON_TIME' }, item())).toEqual({ ...sent, actualStart: '15:00', actualEnd: '16:00' });
-    expect(payloadOfUpdate({ ...empty, held: 'NOT_HELD', notConductedReason: 'Unwell' }, item())).toEqual({ conducted: false, notConductedReason: 'Unwell' });
   });
 
   it('shows a correction of an earlier update with what was submitted', () => {
@@ -221,7 +220,7 @@ describe('the tutor class update form', () => {
     expect(d).toMatchObject({ held: 'OTHER_TIME', actualStart: '15:05', actualEnd: '16:10', topicsCovered: 'Tenses', remarks: 'Attentive, needs practice\nChapter 3, exercise 2\nCalm class', activities: ['QUIZ', 'OTHER'], otherActivity: 'Role play' });
     const update = submitted().update!;
     expect(draftFromClass(item({ update: { ...update, actualStartMinute: 900, actualEndMinute: 960, coveredRemarks: null, classNotes: 'None' } }))).toMatchObject({ held: 'ON_TIME', actualStart: '', actualEnd: '', remarks: 'Attentive, needs practice' });
-    expect(draftFromClass(item({ update: { ...update, conducted: false } })).held).toBe('NOT_HELD');
+    expect(draftFromClass(item({ update: { ...update, conducted: false } })).held).toBe('');
   });
 
   it('shows a server refusal beside the form', () => {

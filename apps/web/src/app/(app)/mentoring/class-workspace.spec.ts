@@ -504,8 +504,6 @@ describe('Stage 1: the update form', () => {
     expect(payloadOfUpdate(again, slot)).toMatchObject({ resubmitReason: 'Fixed the end time', expectedVersion: 3, portionsCompleted: 'Chapter 3', homework: 'Worksheet 4', evaluationRemarks: 'Did well' });
     expect(payloadOfUpdate(good, slot)).not.toHaveProperty('resubmitReason');
     expect(payloadOfUpdate(good, slot)).not.toHaveProperty('expectedVersion');
-    expect(updateProblems({ ...submitted, held: 'NOT_HELD', notConductedReason: 'Ill' })).toEqual(['what you changed']);
-    expect(payloadOfUpdate({ ...again, held: 'NOT_HELD', notConductedReason: 'Ill' }, slot)).toEqual({ conducted: false, notConductedReason: 'Ill', resubmitReason: 'Fixed the end time', expectedVersion: 3 });
   });
 
   it('shows the new fields in the tutor form and the review, in the words of the requirement', () => {

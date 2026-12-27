@@ -102,8 +102,8 @@ export const ACTIVITIES: Array<[string, string]> = [
   ['HOMEWORK', 'Homework'], ['PROJECT_WORK', 'Project work'], ['OTHER', 'Other'],
 ];
 export const activityLabel = (code: string) => ACTIVITIES.find((a) => a[0] === code)?.[1] ?? code;
-/** The first question of the class update. Each answer decides which fields follow. */
-export const HELD_CHOICES: Array<[Exclude<UpdateDraft['held'], ''>, string]> = [['ON_TIME', 'Yes, on time'], ['OTHER_TIME', 'Yes, at a different time'], ['NOT_HELD', 'No, not conducted']];
+/** The first question of the class update. A class that did not happen is not reported here: the Mentor reschedules it. */
+export const HELD_CHOICES: Array<[Exclude<UpdateDraft['held'], ''>, string]> = [['ON_TIME', 'Yes, on time'], ['OTHER_TIME', 'No, at a different time']];
 
 export const timeLabel = (c: Pick<ClassItem, 'startMinute' | 'endMinute'>) => formatRange(c.startMinute, c.endMinute);
 export const hoursText = (minutes: number) => {
@@ -115,11 +115,10 @@ export const hoursText = (minutes: number) => {
 // ─── The tutor's update, as it is being typed ────────────────────────────────────────────────────────────────────
 export interface UpdateDraft {
   /** On time takes the scheduled times. Only a different time asks for the actual ones. */
-  held: 'ON_TIME' | 'OTHER_TIME' | 'NOT_HELD' | '';
+  held: 'ON_TIME' | 'OTHER_TIME' | '';
   actualStart: string;
   actualEnd: string;
   topicsCovered: string;
-  notConductedReason: string;
   activities: string[];
   otherActivity: string;
   /** The one remark. The API keeps it as the evaluation remarks, which the monthly review reads. */
@@ -140,11 +139,10 @@ export function draftFromClass(c: Pick<ClassItem, 'update' | 'startMinute' | 'en
   const u = c.update;
   const onTime = u?.actualStartMinute === c.startMinute && u?.actualEndMinute === c.endMinute;
   return {
-    held: u?.conducted === true ? (onTime ? 'ON_TIME' : 'OTHER_TIME') : u?.conducted === false ? 'NOT_HELD' : '',
+    held: u?.conducted === true ? (onTime ? 'ON_TIME' : 'OTHER_TIME') : '',
     actualStart: u?.actualStartMinute != null && !onTime ? minutesToClock(u.actualStartMinute) : '',
     actualEnd: u?.actualEndMinute != null && !onTime ? minutesToClock(u.actualEndMinute) : '',
     topicsCovered: u?.topicsCovered ?? '',
-    notConductedReason: u?.notConductedReason ?? '',
     activities: u?.activities ?? [],
     otherActivity: u?.otherActivity ?? '',
     remarks: u ? joinedRemarks(u) : '',
@@ -158,28 +156,23 @@ export function draftFromClass(c: Pick<ClassItem, 'update' | 'startMinute' | 'en
 
 /** What is plainly missing, so the button can say so before asking the server. The server still decides. */
 export function updateProblems(d: UpdateDraft): string[] {
-  if (d.held === '') return ['say whether the class was conducted'];
+  if (d.held === '') return ['say whether the class was held on time'];
   const out: string[] = [];
-  if (d.held === 'NOT_HELD') {
-    if (!d.notConductedReason.trim()) out.push('say why it was not conducted');
-  } else {
-    if (d.held === 'OTHER_TIME') {
-      if (!d.actualStart || !d.actualEnd) out.push('the actual start and end times');
-      else if (d.actualEnd <= d.actualStart) out.push('an end time after the start time');
-    }
-    if (!d.topicsCovered.trim()) out.push('the topics covered');
-    if (!d.portionsCompleted.trim()) out.push('the portions completed');
-    if (!d.homework.trim()) out.push('the homework, or None');
-    if (d.activities.includes('OTHER') && !d.otherActivity.trim()) out.push('a description of the other activity');
-    if (!d.remarks.trim()) out.push('your remarks');
+  if (d.held === 'OTHER_TIME') {
+    if (!d.actualStart || !d.actualEnd) out.push('the actual start and end times');
+    else if (d.actualEnd <= d.actualStart) out.push('an end time after the start time');
   }
+  if (!d.topicsCovered.trim()) out.push('the topics covered');
+  if (!d.portionsCompleted.trim()) out.push('the portions completed');
+  if (!d.homework.trim()) out.push('the homework, or None');
+  if (d.activities.includes('OTHER') && !d.otherActivity.trim()) out.push('a description of the other activity');
+  if (!d.remarks.trim()) out.push('your remarks');
   if (d.resubmitting && !d.resubmitReason.trim()) out.push('what you changed');
   return out;
 }
 
 export function payloadOfUpdate(d: UpdateDraft, c: Pick<ClassItem, 'startMinute' | 'endMinute'>): Record<string, unknown> {
   const again = { ...(d.resubmitting ? { resubmitReason: d.resubmitReason } : {}), ...(d.expectedVersion !== null ? { expectedVersion: d.expectedVersion } : {}) };
-  if (d.held === 'NOT_HELD') return { conducted: false, notConductedReason: d.notConductedReason, ...again };
   const times = d.held === 'ON_TIME' ? { actualStart: minutesToClock(c.startMinute), actualEnd: minutesToClock(c.endMinute) } : { actualStart: d.actualStart, actualEnd: d.actualEnd };
   return {
     ...again, conducted: true, ...times, topicsCovered: d.topicsCovered, portionsCompleted: d.portionsCompleted, homework: d.homework,
