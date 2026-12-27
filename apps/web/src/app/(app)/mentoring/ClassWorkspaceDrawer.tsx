@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from 'react';
+import { ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 
@@ -229,14 +230,26 @@ export function ReviewPanel({ w, classKey, busy, run, canWork, onClosed, stepsHr
   );
 }
 
+/** One part of a class: a tab panel for the Mentor, or a part that opens and closes when the whole class is on one screen (the tutor). */
+function Part({ id, tab, title, oneScreen, startOpen, children }: { id: string; tab: string; title: string; oneScreen: boolean; startOpen: boolean; children: React.ReactNode }) {
+  if (!oneScreen) return <div role="tabpanel" id={id} aria-labelledby={tab} className="space-y-3">{children}</div>;
+  return (
+    <details open={startOpen} id={id} className="group border-t border-slate-200" data-testid={id}>
+      <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"><ChevronRight className="mr-1 h-4 w-4 shrink-0 text-slate-600 transition-transform group-open:rotate-90 motion-reduce:transition-none" aria-hidden="true" />{title}</summary>
+      <div className="space-y-3 pb-2">{children}</div>
+    </details>
+  );
+}
+
 // ─── The drawer ──────────────────────────────────────────────────────────────────────────────────────────────────
 /** One class: before it (reminder), after it (update, recording, activities) and the Mentor review. Used by the tutor and the Mentor. */
 /**
- * `layout="tabs"` (the default, used by the tutor and the student panel) has the original three tabs. `layout="sections"` (the Mentor class page) has one
+ * `layout="tabs"` (the default) has the original three tabs for the Mentor's student panel. The tutor sees the same parts on one screen, with
+ * their class update (`update`) as the first step after the class. `layout="sections"` (the Mentor class page) has one
  * tab bar at the top with Before class, After class, Actual time and Verification; the chosen tab shows directly under it, and stays chosen while
  * the page reloads after an action. The chosen tab is kept in the address (?tab=) so Back, refresh and a shared link return to it.
  */
-export function ClassWorkspaceDrawer({ role, classKey, onClose, onChanged, layout = 'tabs', initialTab }: { role: WorkspaceRole; classKey: string; onClose: () => void; onChanged?: () => void; layout?: 'tabs' | 'sections'; initialTab?: string }) {
+export function ClassWorkspaceDrawer({ role, classKey, onClose, onChanged, layout = 'tabs', initialTab, update }: { role: WorkspaceRole; classKey: string; onClose: () => void; onChanged?: () => void; layout?: 'tabs' | 'sections'; initialTab?: string; /** The tutor's class update. It is given a way to load this class again once the update is sent. */ update?: (reload: () => Promise<void>) => React.ReactNode }) {
   const [w, setW] = React.useState<WorkspaceData | null>(null);
   const [tab, setTab] = React.useState<Tab>(() => tabOf(initialTab));
   const [busy, setBusy] = React.useState(false);
@@ -278,7 +291,9 @@ export function ClassWorkspaceDrawer({ role, classKey, onClose, onChanged, layou
   };
 
   const sections = layout === 'sections';
-  const show = (k: Tab) => tab === k;
+  /** The tutor has no tabs: `tab` only says which part starts open. */
+  const oneScreen = !sections && role === 'TUTOR';
+  const show = (k: Tab) => oneScreen || tab === k;
   const choose = (key: string) => {
     const next = tabOf(key);
     setTab(next);
@@ -332,7 +347,7 @@ export function ClassWorkspaceDrawer({ role, classKey, onClose, onChanged, layou
       </div>}
       {sections
         ? (w && step ? <div className="mb-5"><ClassStepper steps={stepViews(w, step)} selected={step} onSelect={go} /></div> : null)
-        : (
+        : !oneScreen && (
           <div role="tablist" aria-label="Class workspace sections" className="mb-3 flex gap-1 border-b border-slate-200">
             {tabs.map(([k, label]) => <button key={k} type="button" role="tab" id={`ws-tab-${k}`} aria-selected={tab === k} aria-controls={`ws-panel-${k}`} className={`px-3 py-1.5 text-sm ${tab === k ? 'border-b-2 border-brand-600 font-semibold text-brand-700' : 'text-slate-600'}`} onClick={() => setTab(k)}>{label}</button>)}
           </div>
@@ -343,19 +358,21 @@ export function ClassWorkspaceDrawer({ role, classKey, onClose, onChanged, layou
       {w && cancelled && <p className="mb-2 rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-800">This class was cancelled.</p>}
 
       {w && !sections && show('before') && (
-        <div role="tabpanel" id="ws-panel-before" aria-labelledby="ws-tab-before" className="space-y-3">
+        <Part id="ws-panel-before" tab="ws-tab-before" title="Before class" oneScreen={oneScreen} startOpen={tab === 'before'}>
           <p className="text-sm text-slate-700">The reminder is due {w.before.leadMinutes} minutes before the class, at {when(w.before.targetAt)}.</p>
           {w.before.warning && <p role="alert" className={`rounded-md px-3 py-2 text-sm ${w.before.warning.level === 'red' ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-900'}`} data-testid="reminder-warning" data-level={w.before.warning.level}>{w.before.warning.text}</p>}
           <MeetLinkDisplay link={w.before.meetLink} source={w.before.meetLinkSource ?? null} />
           {!cancelled && <MessageBlock role={role} classKey={classKey} m={w.before.message} busy={busy} canAct={canWork && !closedAfter} run={run} />}
-        </div>
+        </Part>
       )}
 
       {w && !sections && show('after') && (
-        <div role="tabpanel" id="ws-panel-after" aria-labelledby="ws-tab-after" className="space-y-3">
+        <Part id="ws-panel-after" tab="ws-tab-after" title="After class" oneScreen={oneScreen} startOpen={tab === 'after'}>
           {!cancelled && (
             <>
-              <StatusStrip c={w.class} />
+              {/* The tutor's card, just above, already lists the steps left. */}
+              {!oneScreen && <StatusStrip c={w.class} />}
+              {update?.(load)}
               <VoicePanel role={role} classKey={classKey} w={w} busy={busy} run={run} />
               <section aria-label="Post-class activities" className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -372,7 +389,7 @@ export function ClassWorkspaceDrawer({ role, classKey, onClose, onChanged, layou
               {role === 'TUTOR' && <FollowUps role="TUTOR" classKey={classKey} items={w.review.followUps ?? []} busy={busy} canWork run={run} />}
             </>
           )}
-        </div>
+        </Part>
       )}
 
       {w && sections && mentor && step && (

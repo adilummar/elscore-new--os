@@ -14,8 +14,8 @@ export function classGroup(c: ClassItem): ClassGroup {
   return 'UPCOMING';
 }
 
-/** The workspace tab to open first: the steps a tutor has left are all done after the class. */
-export const workspaceTab = (c: ClassItem) => (classGroup(c) === 'YOURS' ? 'after' : 'before');
+/** The part of the class window that starts open: the reminder until the class is held, the tutor's steps from then on. */
+export const workspaceTab = (c: ClassItem) => (classGroup(c) === 'UPCOMING' ? 'before' : 'after');
 
 /** After the Mentor verifies, the tutor can still send their first update, so their pay can be recorded. */
 export const canUpdate = (c: ClassItem) =>

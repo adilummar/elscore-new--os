@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { fetchApi } from '@/lib/api/client';
 
 import { tutorPortalApiAction } from '../tutor-portal/actions';
-import { ClassFilters, ClassUpdateForm, MyClassCard } from '../tutor-portal/TutorClasses';
+import { ClassFilters, ClassUpdateForm, ClassUpdateStep, MyClassCard } from '../tutor-portal/TutorClasses';
 import { classGroup, openingFilter, shortStep, workspaceTab } from '../tutor-portal/class-updates-view';
 import { EarningsView } from '../tutor-portal/TutorEarnings';
 import { firstDay, leadingBlanks, monthOf, payEntries, shiftMonth } from '../tutor-portal/earnings-view';
@@ -229,24 +229,39 @@ describe('the tutor class update form', () => {
 });
 
 describe('my classes', () => {
-  const card = (c: ClassItem) => renderToStaticMarkup(React.createElement(MyClassCard, { c, onUpdate: noop }));
+  const card = (c: ClassItem) => renderToStaticMarkup(React.createElement(MyClassCard, { c, onOpen: noop }));
+  const step = (c: ClassItem) => renderToStaticMarkup(React.createElement(ClassUpdateStep, { c, onSent: jest.fn() }));
 
-  it('offers to submit an update, and to correct one that was returned, with the Mentor\'s reason', () => {
-    expect(text(card(item()))).toContain('Send class update');
+  it('has one button, which opens the class with its update and every other step', () => {
+    expect((card(item()).match(/<button/g) ?? []).length).toBe(1);
+    expect(text(card(item()))).toContain('Open class');
+    expect(card(item({ status: 'CANCELLED', state: 'CANCELLED' }))).not.toContain('<button');
+  });
+
+  it('shows the form until the update is sent, then one line with a way to correct it', () => {
+    expect(step(item())).toContain('data-testid="update-form"');
+    expect(text(step(item()))).not.toContain('Cancel');
+    const sent = step(item({ status: 'AWAITING_MENTOR_VERIFICATION', state: 'AWAITING_MENTOR_VERIFICATION', update: submitted().update }));
+    expect(sent).not.toContain('data-testid="update-form"');
+    expect(text(sent)).toBe('Class update Sent Correct update');
+    expect(text(step(item({ status: 'VERIFIED', state: 'VERIFIED', update: submitted().update })))).toBe('Class update Sent');
+  });
+
+  it('opens the form again for a class that was returned, with the Mentor\'s reason on the card', () => {
     const returned = card(item({ status: 'RETURNED_FOR_CORRECTION', state: 'RETURNED_FOR_CORRECTION', stateLabel: 'Returned for correction', returned: { reason: 'Add the topics', kind: 'CORRECTION' }, update: submitted().update }));
     expect(text(returned)).toContain('Sent back to you Mentor: Add the topics');
-    expect(text(returned)).toContain('Correct update');
+    expect(step(item({ status: 'RETURNED_FOR_CORRECTION', state: 'RETURNED_FOR_CORRECTION', update: submitted().update }))).toContain('What did you change?');
   });
 
   it('offers no update for a class that is already verified, and shows the verified time', () => {
     const t = text(card(item({ status: 'VERIFIED', state: 'VERIFIED', stateLabel: 'Verified', verified: { at: '2026-11-09T12:00:00.000Z', minutes: 60 } })));
-    expect(t).not.toContain('Send class update');
     expect(t).toContain('Mentor verified 1 h');
+    expect(step(item({ status: 'VERIFIED', state: 'VERIFIED' }))).not.toContain('<button');
   });
 });
 
 describe('when a class is consumed for the tutor', () => {
-  const card = (over: Partial<ClassItem>) => text(renderToStaticMarkup(React.createElement(MyClassCard, { c: item({ update: submitted().update, ...over }), onUpdate: noop })));
+  const card = (over: Partial<ClassItem>) => text(renderToStaticMarkup(React.createElement(MyClassCard, { c: item({ update: submitted().update, ...over }), onOpen: noop })));
   const verified = { status: 'VERIFIED', state: 'VERIFIED', stateLabel: 'Verified', consumption: 'CONSUMED', verified: { at: '2026-11-09T12:00:00.000Z', minutes: 60 } } as Partial<ClassItem>;
 
   it('is not consumed while the tutor has steps left, even after the Mentor verified', () => {
@@ -271,8 +286,8 @@ describe('when a class is consumed for the tutor', () => {
     expect([at('CANCELLED'), at('NOT_CONDUCTED'), at('VERIFIED', { tutorPay: 'NONE' })]).toEqual(Array(3).fill('CLOSED'));
   });
 
-  it('opens the workspace on After class only while the tutor has steps left', () => {
-    expect([item({ state: 'AWAITING_TUTOR_UPDATE' }), item({ state: 'VERIFIED', blockers: ['x'] }), item()].map(workspaceTab)).toEqual(['after', 'after', 'before']);
+  it('starts on the reminder until the class is held, and on the steps after class from then on', () => {
+    expect([item({ state: 'AWAITING_TUTOR_UPDATE' }), item({ state: 'AWAITING_MENTOR_VERIFICATION' }), item()].map(workspaceTab)).toEqual(['after', 'after', 'before']);
   });
 
   it('opens on the classes that need the tutor, or on all of them', () => {

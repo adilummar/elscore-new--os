@@ -7,9 +7,10 @@ import { Input } from '@/components/ui/Input';
 import {
   ACTIVITIES, ClassItem, HELD_CHOICES, UpdateDraft, draftFromClass, hoursText, payloadOfUpdate, timeLabel, toggleActivity, updateProblems,
 } from '../mentoring/class-view';
-import { dayLabel, longDayLabel } from '../mentoring/timetable-view';
+import { dayLabel } from '../mentoring/timetable-view';
 
 import { ClassWorkspaceDrawer } from '../mentoring/ClassWorkspaceDrawer';
+import { ToneBadge } from '../mentoring/mentoring-ui';
 import { tutorPortalApi } from './client';
 import { cn } from '@/lib/utils';
 import { ClassFilter, ClassGroup, canUpdate, classGroup, openingFilter, shortStep, workspaceTab } from './class-updates-view';
@@ -18,7 +19,7 @@ import { LOOK, Look } from './pay-look';
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500';
 
 // ─── The update form ─────────────────────────────────────────────────────────────────────────────────────────────
-interface FormProps { c: ClassItem; draft: UpdateDraft; busy?: boolean; error?: string | null; onChange: (d: UpdateDraft) => void; onSubmit: () => void; onCancel: () => void }
+interface FormProps { c: ClassItem; draft: UpdateDraft; busy?: boolean; error?: string | null; onChange: (d: UpdateDraft) => void; onSubmit: () => void; /** Only for a correction: a first update has nothing to go back to. */ onCancel?: () => void }
 
 export function ClassUpdateForm({ c, draft, busy = false, error = null, onChange, onSubmit, onCancel }: FormProps) {
   const set = <K extends keyof UpdateDraft>(k: K, v: UpdateDraft[K]) => onChange({ ...draft, [k]: v });
@@ -26,7 +27,7 @@ export function ClassUpdateForm({ c, draft, busy = false, error = null, onChange
   const id = (k: string) => `update-${c.key}-${k}`;
   return (
     <section aria-label="Class update" className="rounded-md border border-slate-200 bg-slate-50 p-3" data-testid="update-form">
-      <h3 className="mb-2 text-sm font-semibold text-slate-900">Class update, {c.subjectName}, {longDayLabel(c.date)}, {timeLabel(c)}</h3>
+      <h4 className="mb-2 text-sm font-semibold text-slate-900">Class update</h4>
       <fieldset className="mb-2">
         <legend className="mb-1 text-sm font-medium text-slate-700">Was the class held on time?</legend>
         <div className="grid gap-2 text-sm sm:grid-cols-2">
@@ -75,7 +76,7 @@ export function ClassUpdateForm({ c, draft, busy = false, error = null, onChange
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" isLoading={busy} disabled={busy || problems.length > 0} onClick={onSubmit}>Submit class update</Button>
-        <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
+        {onCancel && <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>}
         {problems.length > 0 && <p className="text-xs text-slate-600" data-testid="update-missing">Still needed: {problems.join(', ')}.</p>}
       </div>
       <p className="mt-1 text-xs text-slate-600">The Mentor decides whether the class counts. You are paid once it is verified and your steps are done.</p>
@@ -86,18 +87,44 @@ export function ClassUpdateForm({ c, draft, busy = false, error = null, onChange
 
 const minutesBetween = (a: string, b: string) => Number(b.slice(0, 2)) * 60 + Number(b.slice(3, 5)) - (Number(a.slice(0, 2)) * 60 + Number(a.slice(3, 5)));
 
+/** The class update inside the class window: the form while it is needed, then one line saying it was sent. */
+export function ClassUpdateStep({ c, onSent }: { c: ClassItem; onSent: () => Promise<unknown> }) {
+  const [draft, setDraft] = React.useState<UpdateDraft | null>(() => (canUpdate(c) && (!c.update || c.state === 'RETURNED_FOR_CORRECTION') ? draftFromClass(c) : null));
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const submit = async () => {
+    if (!draft) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await tutorPortalApi(`/tutor-portal/classes/${c.key}/update`, 'PUT', payloadOfUpdate(draft, c));
+      await onSent();
+      setDraft(null);
+    } catch (e) {
+      setError(e instanceof Error && e.message ? e.message : 'The update could not be sent.');
+    }
+    setBusy(false);
+  };
+  if (draft) return <ClassUpdateForm c={c} draft={draft} busy={busy} error={error} onChange={setDraft} onSubmit={() => void submit()} onCancel={c.update ? () => { setError(null); setDraft(null); } : undefined} />;
+  return (
+    <section aria-label="Class update" className="flex flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-white p-3" data-testid="update-sent">
+      <h4 className="mr-auto text-sm font-semibold text-slate-900">Class update</h4>
+      <ToneBadge variant={c.update ? 'success' : 'default'}>{c.update ? 'Sent' : 'Not sent'}</ToneBadge>
+      {canUpdate(c) && <Button type="button" size="sm" variant="outline" onClick={() => setDraft(draftFromClass(c))}>{c.update ? 'Correct update' : 'Send class update'}</Button>}
+    </section>
+  );
+}
+
 // ─── One of my classes ───────────────────────────────────────────────────────────────────────────────────────────
 const EDGE: Record<ClassGroup, string> = { CONSUMED: 'border-l-emerald-500', YOURS: 'border-l-amber-500', MENTOR: 'border-l-sky-500', UPCOMING: 'border-l-slate-300', CLOSED: 'border-l-slate-300' };
 const PLAIN = { box: 'border-slate-200 bg-slate-100', text: 'text-slate-700' };
 
-export function MyClassCard({ c, onUpdate, onWorkspace }: { c: ClassItem; onUpdate: () => void; onWorkspace?: () => void }) {
+export function MyClassCard({ c, open = false, onOpen }: { c: ClassItem; open?: boolean; onOpen: () => void }) {
   const group = classGroup(c);
   const returned = c.state === 'RETURNED_FOR_CORRECTION';
   const look: Look = returned
     ? { label: 'Sent back to you', icon: Undo2, box: 'border-red-300 bg-red-100', text: 'text-red-800' }
     : group === 'UPCOMING' ? { ...PLAIN, label: 'Upcoming', icon: CalendarClock } : group === 'CLOSED' ? { ...PLAIN, label: c.stateLabel, icon: CircleSlash } : LOOK[group];
-  // The button for the next step stands out; the other one stays plain.
-  const updateFirst = group === 'YOURS' && (returned || !c.update);
   return (
     <article aria-label={`${c.subjectName} ${timeLabel(c)}`} className={cn('rounded-lg border border-l-4 border-slate-200 bg-white p-4', returned ? 'border-l-red-500' : EDGE[group])} data-testid="my-class" data-state={c.state} data-group={group}>
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
@@ -113,12 +140,7 @@ export function MyClassCard({ c, onUpdate, onWorkspace }: { c: ClassItem; onUpda
           {(c.blockers ?? []).map((m) => <li key={m} className="inline-flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900"><Circle className="h-3 w-3 shrink-0" aria-hidden="true" />{shortStep(m)}</li>)}
         </ul>
       )}
-      {(canUpdate(c) || (onWorkspace && c.status !== 'CANCELLED')) && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {canUpdate(c) && <Button type="button" className="h-11" variant={updateFirst ? 'primary' : 'outline'} onClick={onUpdate}>{c.update ? 'Correct update' : 'Send class update'}</Button>}
-          {onWorkspace && c.status !== 'CANCELLED' && <Button type="button" className="h-11" variant={group === 'YOURS' && !updateFirst ? 'primary' : 'outline'} onClick={onWorkspace}>Class workspace</Button>}
-        </div>
-      )}
+      {c.status !== 'CANCELLED' && <Button type="button" className="mt-3 h-11" variant={group === 'YOURS' && !open ? 'primary' : 'outline'} aria-expanded={open} onClick={onOpen}>{open ? 'Close class' : 'Open class'}</Button>}
     </article>
   );
 }
@@ -139,16 +161,11 @@ export function ClassFilters({ classes, value, onChange }: { classes: readonly C
   );
 }
 
-/** The signed-in tutor's own classes for a range, each with its update form. */
+/** The signed-in tutor's own classes for a range, each opening into one screen with the update and every other step. */
 export function MyClasses({ from, to }: { from: string; to: string }) {
   const [classes, setClasses] = React.useState<ClassItem[] | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [open, setOpen] = React.useState<string | null>(null);
-  const [workspace, setWorkspace] = React.useState<string | null>(null);
-  const [draft, setDraft] = React.useState<UpdateDraft | null>(null);
-  const [busy, setBusy] = React.useState(false);
-  const [formError, setFormError] = React.useState<string | null>(null);
-  const [notice, setNotice] = React.useState<string | null>(null);
   /** Null until the tutor chooses, so the page keeps opening on what needs them. */
   const [chosen, setChosen] = React.useState<ClassFilter | null>(null);
 
@@ -162,37 +179,23 @@ export function MyClasses({ from, to }: { from: string; to: string }) {
   }, [from, to]);
   React.useEffect(() => { setChosen(null); void load(); }, [load]);
 
-  const submit = async (c: ClassItem) => {
-    if (!draft) return;
-    setBusy(true);
-    setFormError(null);
-    try {
-      await tutorPortalApi(`/tutor-portal/classes/${c.key}/update`, 'PUT', payloadOfUpdate(draft, c));
-      setNotice('Your class update was sent to your Mentor.');
-      setOpen(null);
-      await load();
-    } catch (e) {
-      setFormError(e instanceof Error && e.message ? e.message : 'The update could not be sent.');
-    }
-    setBusy(false);
-  };
-
   const filter = chosen ?? openingFilter(classes ?? []);
   // A class being worked on stays in the list even when finishing a step moves it to another state.
-  const shown = (classes ?? []).filter((c) => filter === 'ALL' || classGroup(c) === filter || c.key === workspace || c.key === open);
+  const shown = (classes ?? []).filter((c) => filter === 'ALL' || classGroup(c) === filter || c.key === open);
   return (
     <section aria-label="My class updates" className="space-y-3" data-testid="my-classes">
       {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-      {notice && <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{notice}</p>}
       {!classes && !error && <p role="status" className="text-sm text-slate-600">Loading your classes</p>}
       {classes && classes.length > 0 && <ClassFilters classes={classes} value={filter} onChange={setChosen} />}
       {classes && classes.length > 0 && shown.length === 0 && <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-600">No classes here.</p>}
       {classes && classes.length === 0 && <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-600">You have no classes in these dates.</p>}
       {shown.map((c) => (
         <div key={c.key} className="space-y-2">
-          <MyClassCard c={c} onUpdate={() => { setNotice(null); setFormError(null); setDraft(draftFromClass(c)); setOpen(c.key); }} onWorkspace={() => setWorkspace(workspace === c.key ? null : c.key)} />
-          {workspace === c.key && <ClassWorkspaceDrawer role="TUTOR" classKey={c.key} initialTab={workspaceTab(c)} onClose={() => setWorkspace(null)} onChanged={() => void load()} />}
-          {open === c.key && draft && <ClassUpdateForm c={c} draft={draft} busy={busy} error={formError} onChange={setDraft} onSubmit={() => void submit(c)} onCancel={() => setOpen(null)} />}
+          <MyClassCard c={c} open={open === c.key} onOpen={() => setOpen(open === c.key ? null : c.key)} />
+          {open === c.key && (
+            <ClassWorkspaceDrawer role="TUTOR" classKey={c.key} initialTab={workspaceTab(c)} onClose={() => setOpen(null)} onChanged={() => void load()}
+              update={(reload) => <ClassUpdateStep c={c} onSent={() => Promise.all([load(), reload()])} />} />
+          )}
         </div>
       ))}
     </section>
