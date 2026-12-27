@@ -6,6 +6,7 @@ import { audioUrl } from '../../workspace-view';
 import { ClassWorkspaceDrawer } from '../../ClassWorkspaceDrawer';
 import { mentoringApi } from '../../mentoring-client';
 import { ClassCounts, ClassRecord, ClassesData, TONES, TONE_ORDER, Window, clock, dateText, minutesText, shiftAnchor, weekdayOf, windowOf } from '../../student-hub-view';
+import { TutorPay, studentConsumed, tutorConsumptionText, tutorStepsPending } from '../../consumption-view';
 
 /** The colour of each tone's dot in the key, matching the left bar of its records. */
 const DOT: Record<string, string> = { grey: 'bg-slate-500', blue: 'bg-blue-500', amber: 'bg-amber-500', red: 'bg-red-500', neutral: 'border border-dashed border-slate-500 bg-white' };
@@ -95,7 +96,8 @@ export function ClassesTab({ activationId }: { activationId: string }) {
                         <span className="text-slate-600">{r.tutorName}</span>
                         <Badge className={`ml-auto ${TONES[r.tone].chip}`}>{r.stateLabel}</Badge>
                         <span className="w-full text-xs text-slate-600">
-                          {r.consumption === 'CONSUMED' ? `Consumed: ${minutesText(r.verifiedMinutes)} verified` : 'Not consumed'}
+                          {studentConsumed(r) ? `Consumed: ${minutesText(r.verifiedMinutes)} verified` : 'Not consumed'}
+                          {tutorStepsPending(r) && <span className="font-medium text-amber-900" data-testid="tutor-steps-pending"> · Tutor steps pending</span>}
                           {r.moved ? ' · Moved from its original time' : ''}
                           {r.tutorSubmitted ? ' · Tutor update sent' : ''}
                           {r.voiceUploaded ? ' · Voice recording uploaded' : ''}
@@ -188,6 +190,9 @@ interface Detail {
   returned: { reason: string; kind: string } | null;
   mentorRemarks: string | null;
   consumption: 'CONSUMED' | 'NOT_CONSUMED';
+  tutorPay?: TutorPay;
+  /** What the tutor still has to do. Shown only: it changes nothing for the student. */
+  blockers?: string[];
   history: Array<{ kind: string; at: string; reason: string | null; from: string | null; to: string | null }>;
   adjustments: Array<{ at: string; previousMinutes: number; newMinutes: number; deltaMinutes: number; reason: string; appliedToRecord: boolean }>;
 }
@@ -285,7 +290,9 @@ function Summary({ d }: { d: Detail }) {
         </dl>
       </section>
       <section aria-label="Consumption and compensation"><h3 className="mb-1 font-semibold">Consumption and compensation</h3>
-        <p data-testid="drawer-consumption">{d.consumption === 'CONSUMED' ? `Consumed: ${minutesText(d.verified?.minutes ?? 0)}` : 'Not consumed until the Mentor verifies it.'}</p>
+        <p data-testid="drawer-consumption">{studentConsumed(d) ? `Student: consumed, ${minutesText(d.verified?.minutes ?? 0)}` : 'Not consumed until the Mentor verifies it.'}</p>
+        {studentConsumed(d) && <p data-testid="drawer-tutor-consumption">{tutorConsumptionText(d)}</p>}
+        {tutorStepsPending(d) && <ul className="mt-1 list-disc pl-4 text-xs text-slate-600" aria-label="What the tutor still has to do">{(d.blockers ?? []).map((b) => <li key={b}>{b}</li>)}</ul>}
         {d.adjustments.length > 0 && <ul className="mt-1 space-y-1 text-xs text-slate-600">{d.adjustments.map((a, i) => <li key={i}>{dateText(a.at)}: {minutesText(a.previousMinutes)} to {minutesText(a.newMinutes)}. {a.reason}{a.appliedToRecord ? '' : ' (already in payroll, recorded separately)'}</li>)}</ul>}
       </section>
     </div>

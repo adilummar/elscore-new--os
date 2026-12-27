@@ -13,6 +13,7 @@ import { FOCUS, ListSkeleton, Notice, PANEL, StatusChip, chipTone } from '../../
 import { call } from '../../workspace-api';
 import { longDayLabel } from '../../timetable-view';
 import type { WorkspaceData } from '../../workspace-view';
+import { studentConsumed, studentConsumptionText, tutorConsumed, tutorConsumptionText, tutorStepsPending } from '../../consumption-view';
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return <div><dt className="text-xs font-medium text-slate-600">{label}</dt><dd className="mt-0.5 text-sm text-slate-900">{children}</dd></div>;
@@ -60,7 +61,8 @@ export function ClassDetailClient({ classKey, initialTab }: { classKey: string; 
             </div>
             <div className="flex flex-wrap gap-2">
               <StatusChip tone={chipTone(STATE_TONE[c.state])}>{c.stateLabel}</StatusChip>
-              <StatusChip tone={c.consumption === 'CONSUMED' ? 'success' : 'neutral'}>{c.consumption === 'CONSUMED' ? 'Consumed' : 'Not consumed'}</StatusChip>
+              <StatusChip tone={studentConsumed(c) ? 'success' : 'neutral'}>{studentConsumptionText(c)}</StatusChip>
+              <StatusChip tone={tutorConsumed(c) ? 'success' : tutorStepsPending(c) ? 'warning' : 'neutral'}>{tutorConsumptionText(c)}</StatusChip>
             </div>
           </div>
           <dl className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -70,11 +72,12 @@ export function ClassDetailClient({ classKey, initialTab }: { classKey: string; 
             <Fact label="Actual time">{actual ? <span className={actualDiffers(c) ? 'font-semibold text-amber-900' : ''}>{actual}</span> : 'Not reported by the tutor yet'}</Fact>
           </dl>
           {minutes && (
-            <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4 sm:grid-cols-4" aria-label="Class minutes">
+            <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4 sm:grid-cols-5" aria-label="Class minutes">
               <Fact label="Scheduled">{hoursText(minutes.scheduled)}</Fact>
               <Fact label="Reported by the tutor">{minutes.reported != null ? hoursText(minutes.reported) : 'Not reported'}</Fact>
               <Fact label="Verified by the Mentor">{minutes.verified != null ? hoursText(minutes.verified) : 'Not verified'}</Fact>
-              <Fact label="Consumed">{hoursText(minutes.consumed)}</Fact>
+              <Fact label="Student consumed">{hoursText(minutes.consumed)}</Fact>
+              <Fact label="Tutor consumed">{hoursText(tutorConsumed(c) ? minutes.consumed : 0)}</Fact>
             </dl>
           )}
         </section>

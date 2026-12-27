@@ -17,6 +17,7 @@ import {
 } from '../mentoring-ui';
 import { longDayLabel } from '../timetable-view';
 import { ListData, ListFilters, ListRow, emptyListFilters, listQuery } from '../workspace-view';
+import { studentConsumptionText, tutorConsumptionText, tutorStepsPending } from '../consumption-view';
 
 const todayIso = () => {
   const now = new Date();
@@ -41,6 +42,16 @@ const COLUMNS = ['Scheduled', 'Student and subject', 'Tutor', 'Class', 'Tutor re
 /** A class that waits on a person gets an amber edge on its first cell, so the eye finds it without a coloured row. */
 const EDGE = 'shadow-[inset_3px_0_0_0_#d97706]';
 
+/** Who the class is consumed for. The tutor's side is only information for the Mentor. */
+function ConsumptionLines({ r }: { r: ListRow }) {
+  return (
+    <div className="mt-1 text-xs text-slate-600" data-testid="row-consumption">
+      <div>{studentConsumptionText(r)}</div>
+      <div className={tutorStepsPending(r) ? 'font-medium text-amber-900' : ''}>{tutorConsumptionText(r)}</div>
+    </div>
+  );
+}
+
 function RowCells({ r, many }: { r: ListRow; many: boolean }) {
   const actual = actualText(r);
   return (
@@ -57,7 +68,7 @@ function RowCells({ r, many }: { r: ListRow; many: boolean }) {
         <StatusChip tone={chipTone(STATE_TONE[r.state])}>{r.stateLabel}</StatusChip>
         {r.classStatusLabel && <div className="mt-1 text-xs text-slate-700">{r.classStatusLabel}</div>}
         {isOverdue(r) && <div className="mt-1 text-xs font-semibold text-red-800">Response overdue</div>}
-        <div className="mt-1 text-xs text-slate-600">{r.consumption === 'CONSUMED' ? 'Consumed' : 'Not consumed'}</div>
+        <ConsumptionLines r={r} />
       </td>
       <td className={TD}><StatusCell cell={reminderCell(r)} /></td>
       <td className={TD}><StatusCell cell={updateCell(r)} /></td>
@@ -85,6 +96,7 @@ function RowCard({ r, many }: { r: ListRow; many: boolean }) {
       <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
         {cells.map(([label, cell]) => <div key={label}><dt className="text-xs text-slate-600">{label}</dt><dd><StatusCell cell={cell} /></dd></div>)}
       </dl>
+      <ConsumptionLines r={r} />
       <Link href={classHref(r.key)} className={`${linkButton(needsAction(r) ? 'primary' : 'secondary', true)} mt-4`}>Open class</Link>
     </li>
   );

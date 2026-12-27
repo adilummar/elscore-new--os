@@ -21,6 +21,7 @@ import { AfterPanel, BeforePanel, RescheduleDialog, TimingPanel, VerificationPan
 import { STEP_LABELS, StepId, openingStep, stepViews } from './class-stepper-view';
 import { call } from './workspace-api';
 import { fmtDateTime } from '@/lib/time';
+import { studentConsumed, studentConsumptionText, tutorConsumed, tutorConsumptionText, tutorStepsPending } from './consumption-view';
 
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-slate-50';
 /** A moment in business time, 12-hour, with India time beside it. */
@@ -205,10 +206,10 @@ export function ReviewPanel({ w, classKey, busy, run, canWork, onClosed, stepsHr
   const verify = (v: VerifyInput) => run('verify', () => mentoringApi(`/mentoring/classes/${sessionId}/verify`, 'POST', payloadOfVerify(v)), v.conducted ? 'The class is verified.' : 'The class is closed as not conducted.');
   return (
     <div className="space-y-3" data-testid="review-panel">
-      <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-        {([['Scheduled', hoursText(r.minutes.scheduled)], ['Reported by the tutor', r.minutes.reported == null ? 'Not reported' : hoursText(r.minutes.reported)], ['Verified', r.minutes.verified == null ? 'Not verified' : hoursText(r.minutes.verified)], ['Consumed', hoursText(r.minutes.consumed)]] as Array<[string, string]>).map(([k, v]) => <div key={k}><dt className="text-xs text-slate-600">{k}</dt><dd className="text-slate-900">{v}</dd></div>)}
+      <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
+        {([['Scheduled', hoursText(r.minutes.scheduled)], ['Reported by the tutor', r.minutes.reported == null ? 'Not reported' : hoursText(r.minutes.reported)], ['Verified', r.minutes.verified == null ? 'Not verified' : hoursText(r.minutes.verified)], ['Student consumed', hoursText(r.minutes.consumed)], ['Tutor consumed', hoursText(tutorConsumed(r) ? r.minutes.consumed : 0)]] as Array<[string, string]>).map(([k, v]) => <div key={k}><dt className="text-xs text-slate-600">{k}</dt><dd className="text-slate-900">{v}</dd></div>)}
       </dl>
-      <p className="text-sm text-slate-700" data-testid="consumption">{r.consumption === 'CONSUMED' ? 'Consumed' : 'Not consumed until the Mentor verifies it'}</p>
+      <p className="text-sm text-slate-700" data-testid="consumption">{studentConsumed(r) ? 'Consumed for the student' : 'Not consumed until the Mentor verifies it'}</p>
       <ul className="space-y-0.5 text-sm" aria-label="Review checklist">{w.class.checklist.map((i) => <li key={i.key} data-done={i.done}><span className="font-medium">{i.label}</span>: {i.detail}</li>)}</ul>
       {!paid && r.tutorPay !== 'NONE' && <p className={`rounded-md px-3 py-2 text-sm ${r.blockers.length ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'}`} data-testid="verify-hint">{verifyHint(r)}</p>}
       {r.tutorPay && r.tutorPay !== 'WAITING_FOR_MENTOR' && <p className="text-sm text-slate-700" data-testid="tutor-pay">{TUTOR_PAY_TEXT[r.tutorPay]}</p>}
@@ -341,7 +342,8 @@ export function ClassWorkspaceDrawer({ role, classKey, onClose, onChanged, layou
         </div>
         <div className="flex items-center gap-2">
           {w && <ToneBadge variant={STATE_TONE[w.class.state] ?? 'default'}>{w.class.stateLabel}</ToneBadge>}
-          {w && <ToneBadge variant={w.class.consumption === 'CONSUMED' ? 'success' : 'default'} data-testid="consumption-badge">{w.class.consumption === 'CONSUMED' ? 'Consumed' : 'Not consumed'}</ToneBadge>}
+          {w && role === 'MENTOR' && <ToneBadge variant={studentConsumed(w.class) ? 'success' : 'default'} data-testid="consumption-badge">{studentConsumptionText(w.class)}</ToneBadge>}
+          {w && <ToneBadge variant={tutorConsumed(w.class) ? 'success' : tutorStepsPending(w.class) ? 'warning' : 'default'} data-testid="tutor-consumption-badge">{tutorConsumptionText(w.class)}</ToneBadge>}
           <Button type="button" size="sm" variant="ghost" onClick={onClose}>Close</Button>
         </div>
       </div>}

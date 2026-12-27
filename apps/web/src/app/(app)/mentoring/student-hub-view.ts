@@ -4,6 +4,7 @@
  * and is shown as "Unavailable", never as zero.
  */
 import { formatClock } from './tutor-availability';
+import type { TutorPay } from './consumption-view';
 
 export type Tone = 'grey' | 'blue' | 'amber' | 'red' | 'neutral';
 
@@ -65,6 +66,8 @@ export interface ClassRecord {
   tone: Tone;
   moved: boolean;
   consumption: 'CONSUMED' | 'NOT_CONSUMED';
+  /** Whether the class also counts for the tutor. Absent from older answers. */
+  tutorPay?: TutorPay;
   verifiedMinutes: number | null;
   tutorSubmitted: boolean;
   voiceUploaded: boolean;

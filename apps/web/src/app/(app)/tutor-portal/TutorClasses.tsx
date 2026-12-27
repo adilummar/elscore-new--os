@@ -12,6 +12,7 @@ import { dayLabel, longDayLabel } from '../mentoring/timetable-view';
 import { ClassWorkspaceDrawer } from '../mentoring/ClassWorkspaceDrawer';
 import { tutorPortalApi } from './client';
 import { fmtDateTime } from '@/lib/time';
+import { tutorConsumed } from '../mentoring/consumption-view';
 
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500';
 /** A moment in business time, 12-hour, with India time beside it. */
@@ -121,10 +122,11 @@ export function MyClassCard({ c, onUpdate, onWorkspace }: { c: ClassItem; onUpda
       </div>
       <p className="mt-1 text-sm text-slate-700">{c.studentName}, {hoursText(c.scheduledMinutes)} scheduled{c.verified ? `, ${hoursText(c.verified.minutes)} verified` : ''}.</p>
       {c.returned && <p role="alert" className="mt-1 rounded-md bg-red-50 px-2 py-1 text-sm text-red-800">Your Mentor returned this update: {c.returned.reason}</p>}
-      {c.tutorPay === 'RECORDED' && <p className="mt-1 text-xs text-emerald-700" data-testid="tutor-pay">Your pay for this class is recorded.</p>}
+      {tutorConsumed(c) && <p className="mt-1 text-xs text-emerald-700" data-testid="tutor-pay">Consumed. Your pay for this class is recorded.</p>}
+      {c.tutorPay === 'WAITING_FOR_MENTOR' && c.status === 'AWAITING_MENTOR_VERIFICATION' && c.update?.conducted !== false && missing.length === 0 && <p className="mt-1 text-xs text-slate-600" data-testid="tutor-waiting">Your steps are done. It is consumed once your Mentor verifies it.</p>}
       {missing.length > 0 && (
         <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-900" data-testid="tutor-steps">
-          <p className="font-medium">{c.status === 'VERIFIED' ? 'Your Mentor verified this class. Finish these steps to be paid for it:' : 'Finish these steps to be paid for this class:'}</p>
+          <p className="font-medium">{c.status === 'VERIFIED' ? 'Your Mentor verified this class. It is consumed, and paid, once you finish these steps:' : 'Finish these steps for this class to be consumed and paid:'}</p>
           <ul className="list-disc pl-4">{missing.map((m) => <li key={m}>{m}</li>)}</ul>
         </div>
       )}
@@ -193,16 +195,16 @@ export function EarningsView({ data }: { data: EarningsData }) {
   return (
     <div className="space-y-3" data-testid="earnings">
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {([['Verified teaching time', hoursText(t.verifiedMinutes)], ['Pending Mentor verification', hoursText(t.pendingMinutes)], ['Estimated amount', t.estimatedAmount.toFixed(2)], ['Classes with no rate set', String(t.classesWithoutRate)]] as Array<[string, string]>).map(([k, v]) => (
+        {([['Consumed teaching time', hoursText(t.verifiedMinutes)], ['Not consumed yet', hoursText(t.pendingMinutes)], ['Estimated amount', t.estimatedAmount.toFixed(2)], ['Classes with no rate set', String(t.classesWithoutRate)]] as Array<[string, string]>).map(([k, v]) => (
           <div key={k} className="rounded-md border border-slate-200 bg-white px-3 py-2"><dt className="text-xs text-slate-600">{k}</dt><dd className="text-sm font-semibold text-slate-900">{v}</dd></div>
         ))}
       </dl>
       <p className="text-xs text-slate-600">{data.note}</p>
 
-      <section aria-label="Verified classes" className="rounded-md border border-slate-200 bg-white">
-        <h3 className="border-b border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900">Verified classes</h3>
-        {data.verified.length === 0 ? <p className="px-3 py-3 text-sm text-slate-600">No class has been verified in these dates.</p> : (
-          <table className="w-full text-sm"><thead className="text-left text-xs text-slate-600"><tr><th className="px-3 py-1.5 font-medium">Date</th><th className="px-3 py-1.5 font-medium">Subject</th><th className="px-3 py-1.5 font-medium">Verified</th><th className="px-3 py-1.5 font-medium">Estimate</th><th className="px-3 py-1.5 font-medium">Payroll</th></tr></thead>
+      <section aria-label="Consumed classes" className="rounded-md border border-slate-200 bg-white">
+        <h3 className="border-b border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900">Consumed classes</h3>
+        {data.verified.length === 0 ? <p className="px-3 py-3 text-sm text-slate-600">No class is consumed in these dates.</p> : (
+          <table className="w-full text-sm"><thead className="text-left text-xs text-slate-600"><tr><th className="px-3 py-1.5 font-medium">Date</th><th className="px-3 py-1.5 font-medium">Subject</th><th className="px-3 py-1.5 font-medium">Consumed</th><th className="px-3 py-1.5 font-medium">Estimate</th><th className="px-3 py-1.5 font-medium">Payroll</th></tr></thead>
             <tbody>
               {data.verified.map((v) => (
                 <tr key={v.sessionId} className="border-t border-slate-100 align-top" data-testid="verified-row">
@@ -220,11 +222,11 @@ export function EarningsView({ data }: { data: EarningsData }) {
         )}
       </section>
 
-      <section aria-label="Pending verification" className="rounded-md border border-slate-200 bg-white">
-        <h3 className="border-b border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900">Pending Mentor verification</h3>
-        {data.pending.length === 0 ? <p className="px-3 py-3 text-sm text-slate-600">Nothing is waiting for your Mentor.</p> : (
+      <section aria-label="Not consumed yet" className="rounded-md border border-slate-200 bg-white">
+        <h3 className="border-b border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900">Not consumed yet</h3>
+        {data.pending.length === 0 ? <p className="px-3 py-3 text-sm text-slate-600">Nothing is waiting.</p> : (
           <ul className="divide-y divide-slate-100 text-sm">
-            {data.pending.map((p) => <li key={p.sessionId} className="px-3 py-1.5" data-testid="pending-row">{dayLabel(p.date)}, {p.subject}, {hoursText(p.pendingMinutes)}. {p.status === 'RETURNED_FOR_CORRECTION' ? 'Returned to you for correction.' : p.status === 'WAITING_FOR_TUTOR_STEPS' ? 'Verified. Finish your steps for this class to be paid.' : 'Waiting for the Mentor.'}</li>)}
+            {data.pending.map((p) => <li key={p.sessionId} className="px-3 py-1.5" data-testid="pending-row">{dayLabel(p.date)}, {p.subject}, {hoursText(p.pendingMinutes)}. {p.status === 'RETURNED_FOR_CORRECTION' ? 'Returned to you for correction.' : p.status === 'WAITING_FOR_TUTOR_STEPS' ? 'Your Mentor verified it. Finish your steps.' : 'Waiting for the Mentor.'}</li>)}
           </ul>
         )}
       </section>

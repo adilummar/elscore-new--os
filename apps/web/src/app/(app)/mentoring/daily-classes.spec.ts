@@ -238,6 +238,26 @@ describe('my classes', () => {
   });
 });
 
+describe('when a class is consumed for the tutor', () => {
+  const card = (over: Partial<ClassItem>) => text(renderToStaticMarkup(React.createElement(MyClassCard, { c: item({ update: submitted().update, ...over }), onUpdate: noop })));
+  const verified = { status: 'VERIFIED', state: 'VERIFIED', stateLabel: 'Verified', consumption: 'CONSUMED', verified: { at: '2026-11-09T12:00:00.000Z', minutes: 60 } } as Partial<ClassItem>;
+
+  it('is not consumed while the tutor has steps left, even after the Mentor verified', () => {
+    const t = card({ ...verified, tutorPay: 'WAITING_FOR_TUTOR', blockers: ['The tutor voice recording has not been uploaded.'] });
+    expect(t).toContain('It is consumed, and paid, once you finish these steps:');
+    expect(t).toContain('The tutor voice recording has not been uploaded.');
+    expect(t).not.toContain('Consumed. Your pay');
+  });
+
+  it('is consumed once both sides are done', () => {
+    expect(card({ ...verified, tutorPay: 'RECORDED', blockers: [] })).toContain('Consumed. Your pay for this class is recorded.');
+  });
+
+  it('waits for the Mentor when the tutor finished first', () => {
+    expect(card({ status: 'AWAITING_MENTOR_VERIFICATION', state: 'AWAITING_MENTOR_VERIFICATION', consumption: 'NOT_CONSUMED', tutorPay: 'WAITING_FOR_MENTOR', blockers: [] })).toContain('It is consumed once your Mentor verifies it.');
+  });
+});
+
 describe('my completed classes and earnings', () => {
   const data: EarningsData = {
     from: '2026-11-09', to: '2026-11-11',
@@ -253,8 +273,8 @@ describe('my completed classes and earnings', () => {
   const view = text(renderToStaticMarkup(React.createElement(EarningsView, { data })));
 
   it('shows verified time and pending time apart, as in the example: 2 hours verified, 1.5 hours pending', () => {
-    expect(view).toContain('Verified teaching time 2 h');
-    expect(view).toContain('Pending Mentor verification 1 h 30 min');
+    expect(view).toContain('Consumed teaching time 2 h');
+    expect(view).toContain('Not consumed yet 1 h 30 min');
     expect(view).toContain('Nov, English, 1 h 30 min. Waiting for the Mentor.'.replace('Nov, ', ''));
   });
 
@@ -272,8 +292,8 @@ describe('my completed classes and earnings', () => {
 
   it('says plainly when nothing is verified or pending', () => {
     const none = text(renderToStaticMarkup(React.createElement(EarningsView, { data: { ...data, verified: [], pending: [], totals: { verifiedMinutes: 0, pendingMinutes: 0, estimatedAmount: 0, classesWithoutRate: 0 } } })));
-    expect(none).toContain('No class has been verified in these dates.');
-    expect(none).toContain('Nothing is waiting for your Mentor.');
+    expect(none).toContain('No class is consumed in these dates.');
+    expect(none).toContain('Nothing is waiting.');
   });
 });
 

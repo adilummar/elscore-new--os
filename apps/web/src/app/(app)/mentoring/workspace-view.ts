@@ -166,8 +166,8 @@ export const verifyHint = (r: WorkspaceData['review']) => (r.blockers.length ? `
 
 /** One line about the tutor's pay for a class, for the tutor and the Mentor. */
 export const TUTOR_PAY_TEXT: Record<'RECORDED' | 'WAITING_FOR_TUTOR' | 'WAITING_FOR_MENTOR' | 'NONE', string> = {
-  RECORDED: "The tutor's pay for this class is recorded.",
-  WAITING_FOR_TUTOR: "Verified by the Mentor. The tutor's pay is recorded once the tutor completes their steps.",
+  RECORDED: "Consumed for the tutor. Their pay is recorded.",
+  WAITING_FOR_TUTOR: "Not consumed for the tutor yet. It counts, and is paid, once the tutor completes their steps.",
   WAITING_FOR_MENTOR: "The tutor's pay is recorded after the Mentor verifies the class and the tutor completes their steps.",
   NONE: 'No pay for this class.',
 };

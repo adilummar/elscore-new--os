@@ -331,7 +331,7 @@ export class MentoringStudentHubService {
         key: c.key, sessionId: c.sessionId, date: c.date, startMinute: c.startMinute, endMinute: c.endMinute, scheduledMinutes: c.scheduledMinutes,
         subjectId: c.subjectId, subjectName: c.subjectName, tutorName: c.tutorName, status: c.status, state: c.state, stateLabel: c.stateLabel,
         tone: classTone({ status: c.status, state: c.state, consumption: c.consumption, attention: c.sla?.state === 'BREACHED' || c.exception.status === 'REQUESTED' }), moved: c.moved || c.status === 'RESCHEDULED',
-        consumption: c.consumption, verifiedMinutes: c.verified?.minutes ?? null, tutorSubmitted: !!c.update, voiceUploaded: c.voice.uploaded,
+        consumption: c.consumption, tutorPay: c.tutorPay, verifiedMinutes: c.verified?.minutes ?? null, tutorSubmitted: !!c.update, voiceUploaded: c.voice.uploaded,
         returned: c.returned, cancelled: c.cancelled,
       })),
       truncated: all.length >= 500,
