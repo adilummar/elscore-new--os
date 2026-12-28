@@ -5,7 +5,9 @@ import * as React from 'react';
 import Link from 'next/link';
 import { getDemos, recordWhatsAppOutreach } from '../actions';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
-import { canRunDemoOperations, hasDemoStarted, isDemoCompanyWide, personName } from '@/lib/demo/demo-access';
+import { canRunDemoOperations, hasDemoStarted, isDemoCompanyWide, isSalesHeadDemoViewer, personName } from '@/lib/demo/demo-access';
+import { applyDemoFilters, NO_DEMO_FILTERS } from '@/lib/demo/demo-list-filter';
+import { DemoListFilterBar } from './DemoListFilterBar';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -142,6 +144,9 @@ export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
   const canRecordMeetingLink = hasPermission('demo.manage_operations') || hasPermission('demo.assign_tutor') || hasPermission('demo.coordinate') || hasPermission('demo.manage_all');
 
   const [data, setData] = React.useState<any[]>([]);
+  // Kept while the person moves between tabs and stages.
+  const [filters, setFilters] = React.useState(NO_DEMO_FILTERS);
+  const shown = React.useMemo(() => applyDemoFilters(data, filters), [data, filters]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [actionLoadingId, setActionLoadingId] = React.useState<string | null>(null);
@@ -207,10 +212,12 @@ export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
   const canReschedule = hasPermission('demo.reschedule') || hasPermission('demo.reschedule_own') || hasPermission('demo.manage_team') || hasPermission('demo.manage_all') || hasPermission('demo.manage_operations');
   const canEdit = hasPermission('demo.reschedule') || hasPermission('demo.manage_team') || hasPermission('demo.manage_all') || hasPermission('demo.manage_operations');
   const canCancel = hasPermission('demo.manage_all') || hasPermission('demo.manage_team') || hasPermission('demo.cancel_own') || hasPermission('demo.cancel') || hasPermission('demo.manage_operations');
-  const canAssign = hasPermission('demo.assign_tutor') || hasPermission('demo.manage_team') || hasPermission('demo.manage_all') || hasPermission('demo.manage_operations');
+  // The Sales Head follows the list and changes nothing in it; the API refuses it too.
+  const viewOnly = isSalesHeadDemoViewer(effectiveUser?.roles);
+  const canAssign = !viewOnly && (hasPermission('demo.assign_tutor') || hasPermission('demo.manage_team') || hasPermission('demo.manage_all') || hasPermission('demo.manage_operations'));
   const canComplete = hasPermission('demo.complete') || hasPermission('demo.manage_team') || hasPermission('demo.manage_all') || hasPermission('demo.manage_operations');
   const canMarkExceptions = hasPermission('demo.mark_exceptions') || hasPermission('demo.manage_team') || hasPermission('demo.manage_all') || hasPermission('demo.manage_operations');
-  const canManageCoord = hasPermission('demo.manage_all') || hasPermission('demo.manage_team') || hasPermission('demo.manage_operations') || hasPermission('demo.coordinate');
+  const canManageCoord = !viewOnly && (demoCompanyWide || hasPermission('demo.manage_all') || hasPermission('demo.manage_team') || hasPermission('demo.manage_operations') || hasPermission('demo.coordinate'));
 
   if (isLoading && data.length === 0) {
     return (
@@ -237,7 +244,9 @@ export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
 
   return (
     <>
-      <div className="overflow-x-auto">
+      <DemoListFilterBar demos={data} shown={shown.length} filters={filters} onChange={setFilters} />
+      {shown.length === 0 && <EmptyState title="No Demos Found" description="No demo matches these filters." />}
+      <div className={shown.length === 0 ? 'hidden' : 'overflow-x-auto'}>
         <table className="w-full text-left text-sm text-slate-600">
           <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
             <tr>
@@ -250,7 +259,7 @@ export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white">
-            {data.map((demo) => {
+            {shown.map((demo) => {
               const studentName = personName(demo.student?.firstName, demo.student?.lastName);
               const subjectName = demo.subject?.name || demo.booking?.sessions?.[0]?.subject?.name || 'Subject';
               const gradeName = demo.grade?.name || demo.booking?.sessions?.[0]?.grade?.name || '';
@@ -325,6 +334,8 @@ export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
                           </button>
                         )}
                       </div>
+                    ) : !canManageCoord ? (
+                      <span className="text-xs text-slate-500">Not assigned yet</span>
                     ) : (
                       <button
                         onClick={() => { setActiveDemo(demo); setModalState('reassignCoord'); }}

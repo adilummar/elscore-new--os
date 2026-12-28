@@ -29,12 +29,13 @@ export async function getMentoringHandoverAction(id: string) {
   return fetchApi<any>(`/leads/${id}/mentoring-handover`);
 }
 
+/** Answers with the server's reason when it refuses, because a thrown message is hidden from the browser in production. */
 export async function updateLeadDetailsAction(id: string, data: any) {
-  const res = await fetchApi<any>(`/leads/${id}`, {
+  const res = await toActionResult(() => fetchApi<any>(`/leads/${id}`, {
     method: 'PATCH',
     body: JSON.stringify(data),
-  });
-  revalidatePath(`/leads/${id}`);
+  }));
+  if (res.ok) revalidatePath(`/leads/${id}`);
   return res;
 }
 

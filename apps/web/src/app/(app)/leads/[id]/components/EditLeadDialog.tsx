@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { PhoneInput } from '@/components/ui/PhoneInput';
-import { cleanPhone, emailError } from '@/lib/leads/parent-contact';
+import { useAuth, usePermissions } from '@/components/providers/AuthProvider';
+import { canChangeLeadSource, cleanPhone, emailError } from '@/lib/leads/parent-contact';
 import { updateLeadDetailsAction } from '../../actions';
 import { ExtraPhones, ParentEmailField } from '../../components/ParentContactFields';
 
@@ -21,6 +22,9 @@ export function EditLeadDialog({
   onClose: () => void;
   onSuccess: () => void;
 }) {
+  const { hasPermission } = usePermissions();
+  const { user, effectiveUser } = useAuth();
+  const canChangeSource = canChangeLeadSource(hasPermission, lead?.assignedToUserId, effectiveUser?.id || user?.id);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -84,10 +88,14 @@ export function EditLeadDialog({
         altPhone2: cleanPhone(altPhone1) ? cleanPhone(altPhone2) : '',
         whatsappNumber: cleanPhone(whatsappNumber),
         email: email.trim(),
-        source
+        ...(canChangeSource ? { source } : {}),
       };
 
-      await updateLeadDetailsAction(lead.id, payload);
+      const res = await updateLeadDetailsAction(lead.id, payload);
+      if (!res.ok) {
+        setError(res.message);
+        return;
+      }
       
       onSuccess();
       onClose();
@@ -146,21 +154,23 @@ export function EditLeadDialog({
 
         <ParentEmailField value={email} onChange={setEmail} />
 
-        <div className="space-y-2">
-          <label className="text-sm font-medium">Lead Source</label>
-          <Select 
-            value={source} 
-            onChange={e => setSource(e.target.value)}
-          >
-            <option value="META_FACEBOOK">Facebook</option>
-            <option value="INSTAGRAM">Instagram</option>
-            <option value="GOOGLE">Google</option>
-            <option value="WEBSITE">Website</option>
-            <option value="REFERRAL">Referral</option>
-            <option value="DIRECT">Direct</option>
-            <option value="OTHER">Other</option>
-          </Select>
-        </div>
+        {canChangeSource && (
+          <div className="space-y-2">
+            <label className="text-sm font-medium">Lead Source</label>
+            <Select 
+              value={source} 
+              onChange={e => setSource(e.target.value)}
+            >
+              <option value="META_FACEBOOK">Facebook</option>
+              <option value="INSTAGRAM">Instagram</option>
+              <option value="GOOGLE">Google</option>
+              <option value="WEBSITE">Website</option>
+              <option value="REFERRAL">Referral</option>
+              <option value="DIRECT">Direct</option>
+              <option value="OTHER">Other</option>
+            </Select>
+          </div>
+        )}
 
         <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
           <Button type="button" variant="outline" onClick={onClose} disabled={loading}>Cancel</Button>
