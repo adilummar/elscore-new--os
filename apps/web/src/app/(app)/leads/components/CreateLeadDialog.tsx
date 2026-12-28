@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { PhoneInput } from '@/components/ui/PhoneInput';
 import { Alert } from '@/components/ui/Alert';
+import { cleanPhone, emailError } from '@/lib/leads/parent-contact';
+import { ExtraPhones, ParentEmailField } from './ParentContactFields';
 import { createLeadAction } from '../actions';
 import { getSubjectsAction, getGradesAction, getCurriculaAction } from '@/app/(app)/settings/actions';
 import { useRouter } from 'next/navigation';
@@ -73,6 +75,7 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
     altPhone1: '',
     altPhone2: '',
     whatsappNumber: '',
+    email: '',
     source: 'META_FACEBOOK',
   });
 
@@ -91,7 +94,7 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
 
   const resetForm = () => {
     setStep(1);
-    setParent({ firstName: '', lastName: '', primaryPhone: '', altPhone1: '', altPhone2: '', whatsappNumber: '', source: 'META_FACEBOOK' });
+    setParent({ firstName: '', lastName: '', primaryPhone: '', altPhone1: '', altPhone2: '', whatsappNumber: '', email: '', source: 'META_FACEBOOK' });
     setStudents([]);
     setError(null);
     setWarning(null);
@@ -165,6 +168,8 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
     if (!parent.primaryPhone || !phoneStripped) {
       errs['parent.primaryPhone'] = 'Primary phone is required';
     }
+    const badEmail = emailError(parent.email);
+    if (badEmail) errs['parent.email'] = badEmail;
     if (!parent.source) errs['parent.source'] = 'Source is required';
     
     setValidationErrors(errs);
@@ -209,6 +214,10 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
     // Prepare payload
     const payload = {
       ...parent,
+      whatsappNumber: cleanPhone(parent.whatsappNumber) || undefined,
+      altPhone1: cleanPhone(parent.altPhone1) || cleanPhone(parent.altPhone2) || undefined,
+      altPhone2: cleanPhone(parent.altPhone1) ? cleanPhone(parent.altPhone2) || undefined : undefined,
+      email: parent.email.trim() || undefined,
       continueAnyway,
       students: students.map(s => ({
         firstName: s.firstName,
@@ -288,22 +297,13 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="space-y-1">
-          <PhoneInput
-            label="Alternative Phone 1"
-            value={parent.altPhone1}
-            onChange={v => setParent({ ...parent, altPhone1: v })}
-          />
-        </div>
-        <div className="space-y-1">
-          <PhoneInput
-            label="Alternative Phone 2"
-            value={parent.altPhone2}
-            onChange={v => setParent({ ...parent, altPhone2: v })}
-          />
-        </div>
-      </div>
+      <ExtraPhones
+        phone1={parent.altPhone1}
+        phone2={parent.altPhone2}
+        onChange={(altPhone1, altPhone2) => setParent({ ...parent, altPhone1, altPhone2 })}
+      />
+
+      <ParentEmailField value={parent.email} onChange={email => setParent({ ...parent, email })} error={validationErrors['parent.email']} />
 
       <div className="space-y-1">
         <label className="text-sm font-medium">Lead Source <span className="text-red-500">*</span></label>
@@ -449,6 +449,12 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
           <div className="font-medium">{parent.firstName} {parent.lastName}</div>
           <div className="text-gray-500">Primary Phone</div>
           <div className="font-medium">{parent.primaryPhone}</div>
+          {parent.email.trim() && (
+            <>
+              <div className="text-gray-500">Email</div>
+              <div className="font-medium break-all">{parent.email.trim()}</div>
+            </>
+          )}
           <div className="text-gray-500">Source</div>
           <div className="font-medium">{parent.source}</div>
         </div>
@@ -591,7 +597,7 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
           <div className="mb-6">
             <div className="flex items-center justify-between mb-2">
               <h2 className="text-xl font-bold">Create New Lead</h2>
-              <div className="text-sm font-medium text-gray-500">Step {step} of 3</div>
+              <div className="text-sm font-medium text-gray-500 mr-10">Step {step} of 3</div>
             </div>
             <div className="w-full bg-gray-200 h-2 rounded-full overflow-hidden">
               <div className="bg-brand-500 h-full transition-all duration-300" style={{ width: `${(step / 3) * 100}%` }}></div>

@@ -189,7 +189,7 @@ export function GenerateQuotationDialog({
               <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">PREPARED FOR</h3>
               <p className="text-sm"><span className="font-medium text-slate-700">Parent/Guardian:</span> {parentName}</p>
               <p className="text-sm"><span className="font-medium text-slate-700">Phone:</span> {parentPhone}</p>
-              <p className="text-sm"><span className="font-medium text-slate-700">Email:</span> N/A</p>
+              <p className="text-sm"><span className="font-medium text-slate-700">Email:</span> {lead?.email || 'N/A'}</p>
             </div>
             
             <div className="bg-slate-50 p-4 rounded-lg border border-slate-200">

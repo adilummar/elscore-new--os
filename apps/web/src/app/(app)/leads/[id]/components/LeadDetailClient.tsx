@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
 import { canBookDemoForLead } from '@/lib/demo/booking-rules';
 import Link from 'next/link';
-import { User, Phone, Clock, FileText, CheckCircle, Calendar, Users, DollarSign, Activity, AlertCircle, MessageSquare, RefreshCw, ArrowLeft } from 'lucide-react';
+import { Mail, User, Phone, Clock, FileText, CheckCircle, Calendar, Users, DollarSign, Activity, AlertCircle, MessageSquare, RefreshCw, ArrowLeft } from 'lucide-react';
 import { LeadStatusChangeDialog } from './LeadStatusChangeDialog';
 import { ReassignDialog } from './ReassignDialog';
 import { BookDemoDialog } from './BookDemoDialog';
@@ -182,6 +182,13 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
               </div>
             </div>
             
+            {lead.email && (
+              <a href={`mailto:${lead.email}`} className="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-md border border-slate-100 font-medium text-slate-700 hover:text-brand-600" title="Email">
+                <Mail className="w-4 h-4 text-slate-400" />
+                {lead.email}
+              </a>
+            )}
+
             {(() => {
               const fups: any[] = lead.followUps || [];
               const open = fups.filter(f => f.status !== 'COMPLETED').sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());

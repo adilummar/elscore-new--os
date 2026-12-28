@@ -6,7 +6,9 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { PhoneInput } from '@/components/ui/PhoneInput';
+import { cleanPhone, emailError } from '@/lib/leads/parent-contact';
 import { updateLeadDetailsAction } from '../../actions';
+import { ExtraPhones, ParentEmailField } from '../../components/ParentContactFields';
 
 export function EditLeadDialog({
   lead,
@@ -28,6 +30,7 @@ export function EditLeadDialog({
   const [altPhone1, setAltPhone1] = React.useState(lead?.altPhone1 || '');
   const [altPhone2, setAltPhone2] = React.useState(lead?.altPhone2 || '');
   const [whatsappNumber, setWhatsappNumber] = React.useState(lead?.whatsappNumber || '');
+  const [email, setEmail] = React.useState(lead?.email || '');
   const [source, setSource] = React.useState(lead?.source || 'OTHER');
 
   React.useEffect(() => {
@@ -38,6 +41,7 @@ export function EditLeadDialog({
       setAltPhone1(lead?.altPhone1 || '');
       setAltPhone2(lead?.altPhone2 || '');
       setWhatsappNumber(lead?.whatsappNumber || '');
+      setEmail(lead?.email || '');
       setSource(lead?.source || 'OTHER');
       setError(null);
     }
@@ -62,6 +66,12 @@ export function EditLeadDialog({
       return;
     }
     
+    const badEmail = emailError(email);
+    if (badEmail) {
+      setError(badEmail);
+      return;
+    }
+
     setLoading(true);
     setError(null);
     
@@ -70,9 +80,10 @@ export function EditLeadDialog({
         firstName,
         lastName,
         primaryPhone,
-        altPhone1,
-        altPhone2,
-        whatsappNumber,
+        altPhone1: cleanPhone(altPhone1) || cleanPhone(altPhone2),
+        altPhone2: cleanPhone(altPhone1) ? cleanPhone(altPhone2) : '',
+        whatsappNumber: cleanPhone(whatsappNumber),
+        email: email.trim(),
         source
       };
 
@@ -131,22 +142,9 @@ export function EditLeadDialog({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <PhoneInput
-              label="Alternative Phone 1"
-              value={altPhone1}
-              onChange={v => setAltPhone1(v)}
-            />
-          </div>
-          <div className="space-y-2">
-            <PhoneInput
-              label="Alternative Phone 2"
-              value={altPhone2}
-              onChange={v => setAltPhone2(v)}
-            />
-          </div>
-        </div>
+        <ExtraPhones phone1={altPhone1} phone2={altPhone2} onChange={(one, two) => { setAltPhone1(one); setAltPhone2(two); }} />
+
+        <ParentEmailField value={email} onChange={setEmail} />
 
         <div className="space-y-2">
           <label className="text-sm font-medium">Lead Source</label>
