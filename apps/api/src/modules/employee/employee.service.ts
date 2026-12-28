@@ -43,6 +43,8 @@ import { TransitionEmployeeStatusDto } from './dto/transition-employee-status.dt
 import { UpdateEmployeeStatusDto } from './dto/update-employee-status.dto';
 import { UpdateEmployeeDto } from './dto/update-employee.dto';
 
+const SALES_TEAM_ROLES = ['SALES_HEAD', 'SALES_COUNSELLOR'];
+
 @Injectable()
 export class EmployeeService {
   constructor(
@@ -69,6 +71,18 @@ export class EmployeeService {
   }
 
   /**
+   * The Sales Head reads the Sales team only: they need its names to assign leads and set targets, not the company directory
+   * (owner decision 2026-12-29). Null means no limit.
+   */
+  private async employeeScope(viewerUserId: string | undefined, isHrOrCeo: boolean): Promise<Prisma.EmployeeWhereInput | null> {
+    if (!viewerUserId || isHrOrCeo) return null;
+    const salesHead = await this.prisma.userRole.findFirst({ where: { userId: viewerUserId, role: { code: 'SALES_HEAD' } }, select: { userId: true } });
+    if (!salesHead) return null;
+    if ((await this.rbacService.getPermissionsForUser(viewerUserId)).has('employee.read-all')) return null;
+    return { OR: [{ userId: viewerUserId }, { user: { userRoles: { some: { role: { code: { in: SALES_TEAM_ROLES } } } } } }] };
+  }
+
+  /**
    * List all employees with pagination and role-aware privacy masking.
    */
   async findAll(
@@ -76,9 +90,11 @@ export class EmployeeService {
     viewerUserId?: string,
   ): Promise<PaginatedResponseDto<any>> {
     const isHrOrCeo = await this.isHrOrCeoUser(viewerUserId);
+    const scope = await this.employeeScope(viewerUserId, isHrOrCeo);
 
     const result = await paginate(this.prisma.employee, {
       ...options,
+      ...(scope ? { where: scope } : {}),
       orderBy: { businessId: 'asc' },
       include: {
         department: true,
@@ -173,6 +189,10 @@ export class EmployeeService {
     }
 
     const isHrOrCeo = await this.isHrOrCeoUser(viewerUserId);
+    const scope = await this.employeeScope(viewerUserId, isHrOrCeo);
+    if (scope && !(await this.prisma.employee.findFirst({ where: { AND: [{ id }, scope] }, select: { id: true } }))) {
+      throw new NotFoundException(`Employee with ID ${id} not found`);
+    }
     const canSeePersonal = isHrOrCeo || employee.userId === viewerUserId;
 
     if (!canSeePersonal) {

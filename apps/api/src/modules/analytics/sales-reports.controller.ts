@@ -1,9 +1,11 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
-import { AnalyticsService } from './analytics.service';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+
 import { JwtAuthGuard } from '../../common/auth/guards/jwt-auth.guard';
 import { RbacGuard } from '../../common/rbac/rbac.guard';
 import { RequirePermissions } from '../../common/rbac/require-permissions.decorator';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+
+import { SalesOverviewService } from './sales-overview.service';
 
 @ApiTags('Sales Reports')
 @ApiBearerAuth()
@@ -11,26 +13,12 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 @RequirePermissions('target.read.team')
 @Controller('analytics/sales-reports')
 export class SalesReportsController {
-  constructor(private readonly analyticsService: AnalyticsService) {}
+  constructor(private readonly overview: SalesOverviewService) {}
 
-  @Get('team-performance')
-  @ApiOperation({ summary: 'Get sales team performance and overdue follow-ups' })
-  async getTeamPerformance(@Query('from') from?: string, @Query('to') to?: string) {
-    const data = await this.analyticsService.getSales({ from, to });
-    return { data, timestamp: new Date().toISOString() };
-  }
-
-  @Get('pipeline')
-  @ApiOperation({ summary: 'Get lead pipeline status counts' })
-  async getPipeline(@Query('from') from?: string, @Query('to') to?: string) {
-    const data = await this.analyticsService.getPipeline({ from, to });
-    return { data, timestamp: new Date().toISOString() };
-  }
-
-  @Get('demos')
-  @ApiOperation({ summary: 'Get demo conversion analytics' })
-  async getDemos(@Query('from') from?: string, @Query('to') to?: string) {
-    const data = await this.analyticsService.getDemos({ from, to });
+  @Get('overview')
+  @ApiOperation({ summary: 'One month of Sales: figures, team, sources, lost leads and what needs attention' })
+  async getOverview(@Query('month') month?: string, @Query('person') person?: string) {
+    const data = await this.overview.getOverview({ month, person });
     return { data, timestamp: new Date().toISOString() };
   }
 }

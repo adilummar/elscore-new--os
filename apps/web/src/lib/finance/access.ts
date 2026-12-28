@@ -10,6 +10,9 @@ export function financeAccess(permissions: string[]) {
     createDepartments.length > 0 ||
     has('finance.submission.create');
 
+  // Whose bills this person works with. Finance sees every department.
+  const departments = (['SALES', 'ACADEMICS'] as const).filter((d) => ['finance.bill.read.all', 'finance.receivable.read', 'finance.submission.read', `finance.bill.read.${d.toLowerCase()}`, `finance.bill.create.${d.toLowerCase()}`].some(has));
+
   const canReceivables = has('finance.receivable.read') || has('finance.receivable.work');
   // Finance and Academics see every student account; a Mentor sees the students assigned to them.
   const canStudentAccounts = has('finance.student-account.read') || has('finance.student-account.read.own');
@@ -66,6 +69,8 @@ export function financeAccess(permissions: string[]) {
     canSeeBills,
     canCreateBill: createDepartments.length > 0,
     createDepartments,
+    /** A department filter is only useful to someone who sees both. */
+    canFilterDepartments: departments.length !== 1,
     canVerify: has('finance.submission.verify') && has('finance.submission.read'),
     canReadPayments: has('finance.submission.read'),
     canSubmitPayment: has('finance.submission.create'),

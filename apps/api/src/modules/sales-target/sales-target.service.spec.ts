@@ -217,7 +217,7 @@ describe('SalesTargetService', () => {
   });
 
   // ── T7: Unpaid leads do NOT count as conversion ───────────────────────────
-  it('T7: only PAID status transitions count as numerator', async () => {
+  it('T7: only ENROLLED or PAID status transitions count as numerator', async () => {
     const target = makeTarget({ targetType: SalesTargetType.CONVERSION_PERCENTAGE, targetValue: '20.00' });
     prisma.salesTarget.findUnique.mockResolvedValue(target);
 
@@ -259,7 +259,7 @@ describe('SalesTargetService', () => {
     expect(prisma.leadStatusHistory.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          newStatus: 'PAID',
+          newStatus: { in: ['ENROLLED', 'PAID'] },
           lead: expect.objectContaining({ assignedToUserId: 'counsellor-1' }),
         }),
       }),

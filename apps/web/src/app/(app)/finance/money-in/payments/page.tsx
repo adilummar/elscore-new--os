@@ -87,7 +87,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
           { name: 'receivedInto', label: 'Paid into', allLabel: 'Bank or cash', options: Object.entries(RECEIVED_INTO_LABELS).map(([value, label]) => ({ value, label })) },
           { name: 'submittedBy', label: 'Submitted by', allLabel: 'Anyone', options: options.submitters.map((p) => ({ value: p.id, label: p.name })) },
           { name: 'verifiedBy', label: 'Verified by', allLabel: 'Anyone', options: options.verifiers.map((p) => ({ value: p.id, label: p.name })) },
-          { name: 'department', label: 'Department', allLabel: 'All departments', options: Object.entries(DEPARTMENT_LABELS).map(([value, label]) => ({ value, label })) },
+          ...(access.canFilterDepartments ? [{ name: 'department', label: 'Department', allLabel: 'All departments', options: Object.entries(DEPARTMENT_LABELS).map(([value, label]) => ({ value, label })) }] : []),
         ]}
       />
 

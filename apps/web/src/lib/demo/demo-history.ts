@@ -35,6 +35,7 @@ const ACTIONS: Record<string, string> = {
   DEMO_FEEDBACK_SUBMITTED: 'Demo completed',
   DEMO_REPORT_EDITED: 'Demo report edited',
   DEMO_RESCHEDULED: 'Rescheduled',
+  DEMO_EDITED: 'Student or subject changed',
   DEMO_CANCELLED: 'Cancelled',
 };
 const STATUSES: Record<string, string> = { COMPLETED: 'Demo completed', NO_SHOW: 'No-show', CANCELLED: 'Cancelled' };

@@ -107,7 +107,7 @@ export default async function MoneyInPage({ searchParams }: { searchParams: Sear
           { name: 'billType', label: 'Billing model', allLabel: 'All models', options: Object.entries(BILL_TYPE_LABELS).map(([value, label]) => ({ value, label })) },
           { name: 'product', label: 'Product or course', allLabel: 'All products', options: options.products.map((p) => ({ value: p, label: p })) },
           { name: 'createdBy', label: 'Created by', allLabel: 'Anyone', options: options.creators.map((c) => ({ value: c.id, label: c.name })) },
-          { name: 'department', label: 'Department', allLabel: 'All departments', options: Object.entries(DEPARTMENT_LABELS).map(([value, label]) => ({ value, label })) },
+          ...(access.canFilterDepartments ? [{ name: 'department', label: 'Department', allLabel: 'All departments', options: Object.entries(DEPARTMENT_LABELS).map(([value, label]) => ({ value, label })) }] : []),
           { name: 'month', label: 'Billing month', allLabel: 'Any month', options: billingMonths() },
         ]}
       />

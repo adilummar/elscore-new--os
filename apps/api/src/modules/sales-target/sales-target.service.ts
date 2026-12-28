@@ -1,6 +1,7 @@
 import { Injectable, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuditService } from '../../common/audit/audit.service';
+import { businessMonthRange } from '../../common/time/business-time';
 import { SetSalesTargetDto } from './dto/set-target.dto';
 
 @Injectable()
@@ -127,8 +128,9 @@ export class SalesTargetService {
    *
    * CONVERSION_PERCENTAGE:
    *   Numerator:   Leads WHERE current assignedToUserId = userId
-   *                AND a LeadStatusHistory row exists WITH newStatus='PAID'
-   *                AND that PAID transition changedAt is within [start, end).
+   *                AND a LeadStatusHistory row exists WITH newStatus='ENROLLED' or 'PAID'
+   *                (enrolling needs a verified payment, and nothing sets PAID any more)
+   *                AND that transition changedAt is within [start, end).
    *   Denominator: Leads WHERE a LeadAssignmentHistory row exists WITH newOwnerUserId = userId
    *                AND that assignment assignedAt is within [start, end).
    *   Credit:      Follows current Lead.assignedToUserId at the time the PAID transition occurs
@@ -148,8 +150,7 @@ export class SalesTargetService {
 
     if (!target) return { target: null, progress: 0, actual: 0, required: 0, denominatorCount: 0 };
 
-    const start = new Date(year, month - 1, 1);
-    const end = new Date(year, month, 1);
+    const { from: start, to: end } = businessMonthRange(year, month);
 
     if (target.targetType === 'REVENUE_AED') {
       const ledger = await this.prisma.targetCreditLedger.aggregate({
@@ -184,13 +185,13 @@ export class SalesTargetService {
       const denominatorCount = denominatorRows.length;
       const denominatorLeadIds = denominatorRows.map((r) => r.leadId);
 
-      // Numerator: Leads where a PAID status transition occurred in [start, end)
+      // Numerator: Leads where an ENROLLED or PAID status transition occurred in [start, end)
       // AND the lead was owned by this counsellor at the time (current assignedToUserId is our proxy,
       // since the business rule says credit follows current owner when lead reaches PAID).
-      // We join LeadStatusHistory (newStatus=PAID, changedAt in range) with Lead (assignedToUserId = userId).
+      // We join LeadStatusHistory (newStatus=ENROLLED or PAID, changedAt in range) with Lead (assignedToUserId = userId).
       const paidTransitions = await this.prisma.leadStatusHistory.findMany({
         where: {
-          newStatus: 'PAID',
+          newStatus: { in: ['ENROLLED', 'PAID'] },
           changedAt: { gte: start, lt: end },
           lead: {
             assignedToUserId: userId,
@@ -276,8 +277,7 @@ export class SalesTargetService {
     const targetValue = teamTarget ? Number(teamTarget.targetValue) : 0;
     const unallocated = Math.max(0, targetValue - totalAllocated);
 
-    const start = new Date(year, month - 1, 1);
-    const end = new Date(year, month, 1);
+    const { from: start, to: end } = businessMonthRange(year, month);
 
     const teamLedger = await this.prisma.targetCreditLedger.aggregate({
       _sum: { amount: true },

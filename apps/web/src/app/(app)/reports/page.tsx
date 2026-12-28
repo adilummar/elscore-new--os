@@ -2,7 +2,7 @@ import { getSession } from '@/lib/api/auth';
 import { CeoFinanceView } from '@/components/ceo/CeoFinanceView';
 import { SalesHeadReportsView } from '@/components/reports/SalesHeadReportsView';
 
-export default async function ReportsPage({ searchParams }: { searchParams: { from?: string; to?: string; period?: string } }) {
+export default async function ReportsPage({ searchParams }: { searchParams: { from?: string; to?: string; period?: string; month?: string; person?: string } }) {
   const user = await getSession();
   const isCeo = user?.permissions?.includes('analytics.ceo.read');
   const isSalesHead = user?.permissions?.includes('target.read.team');

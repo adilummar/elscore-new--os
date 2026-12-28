@@ -1,4 +1,4 @@
-import { activeFilterCount, applyDemoFilters, demoTutors, filterOptions, NO_DEMO_FILTERS, NOT_ASSIGNED, type DemoListFilters } from './demo-list-filter';
+import { activeFilterCount, applyDemoFilters, demoStageCounts, demoTutors, filterOptions, NO_DEMO_FILTERS, NOT_ASSIGNED, type DemoListFilters } from './demo-list-filter';
 
 const person = (firstName: string, lastName = '') => ({ email: `${firstName}@x.com`, employee: { firstName, lastName } });
 const demos = [
@@ -38,6 +38,14 @@ describe('demo list filters', () => {
     expect(ids({ tutor: NOT_ASSIGNED })).toEqual(['late', 'undated']);
     expect(ids({ coordinator: 'Aman', subject: 'Maths' })).toEqual(['new']);
     expect(ids({ coordinator: NOT_ASSIGNED })).toEqual(['old', 'undated']);
+  });
+
+  it('filters by stage and counts each stage', () => {
+    const list = [{ id: 'a', operationalStage: 'COMPLETED' }, { id: 'b', operationalStage: 'CANCELLED' }, { id: 'c', operationalStage: 'COMPLETED' }];
+    expect(demoStageCounts(list)).toEqual({ COMPLETED: 2, CANCELLED: 1 });
+    expect(applyDemoFilters(list, { ...NO_DEMO_FILTERS, stage: 'COMPLETED' }).map((d) => d.id)).toEqual(['a', 'c']);
+    expect(applyDemoFilters(list, { ...NO_DEMO_FILTERS, stage: 'NOT_SHOW' })).toEqual([]);
+    expect(activeFilterCount({ ...NO_DEMO_FILTERS, stage: 'COMPLETED' })).toBe(1);
   });
 
   it('offers the names on screen and keeps the chosen one', () => {

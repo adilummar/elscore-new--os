@@ -1782,7 +1782,10 @@ export class DemoService {
           status: true,
           bookedByUserId: true,
           studentId: true,
-          student: { select: { lead: { select: { assignedToUserId: true } } } },
+          requirementId: true,
+          scheduledAt: true,
+          durationMinutes: true,
+          student: { select: { leadId: true, lead: { select: { assignedToUserId: true } } } },
         },
       });
       if (!demo) throw new NotFoundException('Demo not found');
@@ -1791,12 +1794,13 @@ export class DemoService {
       if (tx.demoBooking?.findFirst) {
         booking = await tx.demoBooking.findFirst({
           where: { OR: [{ id }, { legacyDemoId: id }] },
+          include: { sessions: { select: { id: true, requirementId: true } } },
         });
       }
 
       const terminalStates: DemoStatus[] = [DemoStatus.COMPLETED, DemoStatus.NO_SHOW, DemoStatus.CANCELLED];
       if (terminalStates.includes(demo.status)) {
-        throw new BadRequestException('Cannot edit a terminal demo');
+        throw new BadRequestException('This demo is finished or cancelled, so it cannot be edited.');
       }
 
       const isAssignedCoordinator = Boolean(booking?.coordinatorId && booking.coordinatorId === user.id);
@@ -1817,34 +1821,82 @@ export class DemoService {
         throw new ForbiddenException('You can only edit your own booked demos');
       }
 
-      const updateData: any = {};
-      if (dto.studentId && dto.studentId !== demo.studentId) {
-        const nextStudent = await tx.student.findUnique({
-          where: { id: dto.studentId },
-          select: { lead: { select: { assignedToUserId: true } } },
-        });
-        if (!actor.isCompanyWide && !actor.isSalesHead && !isAssignedCoordinator && nextStudent?.lead?.assignedToUserId !== user.id) {
-          throw new ForbiddenException('You can only book demos for your assigned leads');
-        }
-        updateData.studentId = dto.studentId;
-      }
-      if (dto.requirementId) updateData.requirementId = dto.requirementId;
-
-      if (Object.keys(updateData).length === 0) {
+      const studentId = dto.studentId || demo.studentId;
+      const requirementId = dto.requirementId || demo.requirementId;
+      const studentChanged = studentId !== demo.studentId;
+      if (!studentChanged && requirementId === demo.requirementId) {
         return demo; // Nothing to update
       }
 
+      const requirement = await tx.requirement.findUnique({
+        where: { id: requirementId },
+        select: {
+          studentId: true,
+          subjectId: true,
+          curriculumId: true,
+          gradeId: true,
+          removedAt: true,
+          student: { select: { leadId: true } },
+        },
+      });
+      if (!requirement || requirement.studentId !== studentId || requirement.removedAt) {
+        throw new BadRequestException('Choose one of this student\'s subjects.');
+      }
+      // The booking, its history and the parent's messages belong to one family.
+      if (requirement.student.leadId !== demo.student?.leadId) {
+        throw new BadRequestException('The student must be from the same family as this demo.');
+      }
+
+      const sessions: { id: string; requirementId: string }[] = booking?.sessions ?? [];
+      if (studentChanged && sessions.length > 1) {
+        throw new BadRequestException('This demo has several subjects, so its student cannot be changed. Cancel it and book a new demo.');
+      }
+
+      const open = await tx.demoSession.findFirst({
+        where: {
+          requirementId,
+          status: { in: [DemoSessionStatus.SCHEDULED, DemoSessionStatus.ASSIGNED, DemoSessionStatus.IN_PROGRESS] },
+          booking: { status: { in: OPEN_BOOKING_STATUSES } },
+        },
+        include: { subject: true, booking: { select: { businessId: true } } },
+      });
+      if (open) {
+        throw new ConflictException(
+          `This student already has an open demo for ${open.subject?.name ?? 'this subject'} (${open.booking?.businessId ?? 'open demo'}).`,
+        );
+      }
+
+      if (studentChanged) {
+        const end = new Date(new Date(demo.scheduledAt).getTime() + demo.durationMinutes * 60000);
+        await this.checkOverlap(tx, studentId, null, demo.scheduledAt, end, demo.id, booking?.id || demo.id);
+      }
+
+      const updateData = { studentId, requirementId };
+      // The demo, its booking and its subject session each keep a copy of the student or subject.
+      const subjectData = {
+        requirementId,
+        subjectId: requirement.subjectId,
+        curriculumId: requirement.curriculumId,
+        gradeId: requirement.gradeId,
+      };
       const updated = await tx.demo.update({
         where: { id },
-        data: updateData
+        data: { studentId, ...subjectData },
       });
+      if (booking && studentChanged) {
+        await tx.demoBooking.update({ where: { id: booking.id }, data: { studentId } });
+      }
+      const session = sessions.find((s) => s.requirementId === demo.requirementId);
+      if (session) {
+        await tx.demoSession.update({ where: { id: session.id }, data: subjectData });
+      }
 
       await this.audit.recordInTx(tx, {
         entityType: 'demo',
         entityId: id,
         action: 'DEMO_EDITED',
         actorUserId: user.id,
-        oldValue: {},
+        oldValue: { studentId: demo.studentId, requirementId: demo.requirementId },
         newValue: updateData,
         reason: 'Details updated manually'
       });

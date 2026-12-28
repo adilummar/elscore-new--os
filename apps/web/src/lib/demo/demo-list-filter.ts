@@ -2,12 +2,14 @@ import { BUSINESS_TIMEZONE } from '@/lib/time';
 
 import { personName } from './demo-access';
 
-/** The filters above the demo list. They narrow what the chosen tab and stage already show. */
+/** The filters above the demo list. They narrow what the chosen tab already shows. */
 export interface DemoListFilters {
   search: string;
   /** YYYY-MM-DD, UAE days, both included. */
   from: string;
   to: string;
+  /** An operational stage id, or empty for all. */
+  stage: string;
   subject: string;
   tutor: string;
   coordinator: string;
@@ -15,10 +17,30 @@ export interface DemoListFilters {
 }
 
 /** Newest class date first (owner request 2026-12-28). */
-export const NO_DEMO_FILTERS: DemoListFilters = { search: '', from: '', to: '', subject: '', tutor: '', coordinator: '', sort: 'newest' };
+export const NO_DEMO_FILTERS: DemoListFilters = { search: '', from: '', to: '', stage: '', subject: '', tutor: '', coordinator: '', sort: 'newest' };
 
 /** Picks demos where nobody is assigned yet. */
 export const NOT_ASSIGNED = '__none__';
+
+/** The stages in working order, as the list names them. */
+export const DEMO_STAGES = [
+  { id: 'VALID_DEMO', label: 'Valid Demo' },
+  { id: 'PREPARATION', label: 'Preparation' },
+  { id: 'TUTOR_ASSIGNED', label: 'Tutor Assigned' },
+  { id: 'LINK_SHARED', label: 'Link Shared' },
+  { id: 'PARENT_CONFIRMATION', label: 'Parent Confirmed' },
+  { id: 'COMPLETED', label: 'Completed' },
+  { id: 'NOT_SHOW', label: 'No-Show' },
+  { id: 'CANCELLED', label: 'Cancelled' },
+  { id: 'RESCHEDULED', label: 'Rescheduled' },
+] as const;
+
+/** How many demos of the open tab are in each stage. */
+export function demoStageCounts(demos: readonly any[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const { operationalStage: stage } of demos) if (stage) counts[stage] = (counts[stage] ?? 0) + 1;
+  return counts;
+}
 
 function staffName(person: any): string {
   if (!person) return '';
@@ -53,6 +75,7 @@ const matches = (names: string[], wanted: string) => !wanted || (wanted === NOT_
 export function applyDemoFilters<T extends Record<string, any>>(demos: readonly T[], f: DemoListFilters): T[] {
   const words = f.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const kept = demos.filter((demo) => {
+    if (f.stage && demo.operationalStage !== f.stage) return false;
     if (words.length > 0) {
       const text = [personName(demo.student?.firstName, demo.student?.lastName, ''), demo.businessId, demo.booking?.businessId].filter(Boolean).join(' ').toLowerCase();
       if (!words.every((word) => text.includes(word))) return false;
@@ -83,5 +106,5 @@ export function filterOptions(demos: readonly any[], names: (demo: any) => strin
 
 /** How many filters are narrowing the list. The order is not a filter. */
 export function activeFilterCount(f: DemoListFilters): number {
-  return [f.search.trim(), f.from, f.to, f.subject, f.tutor, f.coordinator].filter(Boolean).length;
+  return [f.search.trim(), f.from, f.to, f.stage, f.subject, f.tutor, f.coordinator].filter(Boolean).length;
 }

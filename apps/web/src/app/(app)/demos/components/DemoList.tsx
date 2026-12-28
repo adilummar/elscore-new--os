@@ -128,10 +128,9 @@ export function OperationalStageBadge({ stage, isRescheduled }: { stage?: string
 
 export interface DemoListProps {
   view?: string;
-  stage?: string;
 }
 
-export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
+export function DemoList({ view = 'all' }: DemoListProps) {
   const { hasPermission } = usePermissions();
   const { user, effectiveUser } = useAuth();
   const currentUserId = effectiveUser?.id || user?.id;
@@ -144,7 +143,7 @@ export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
   const canRecordMeetingLink = hasPermission('demo.manage_operations') || hasPermission('demo.assign_tutor') || hasPermission('demo.coordinate') || hasPermission('demo.manage_all');
 
   const [data, setData] = React.useState<any[]>([]);
-  // Kept while the person moves between tabs and stages.
+  // Kept while the person moves between tabs.
   const [filters, setFilters] = React.useState(NO_DEMO_FILTERS);
   const shown = React.useMemo(() => applyDemoFilters(data, filters), [data, filters]);
   const [isLoading, setIsLoading] = React.useState(true);
@@ -169,17 +168,14 @@ export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
     setIsLoading(true);
     setError(null);
     try {
-      const res = await getDemos({ 
-        view: view === 'all' ? undefined : view, 
-        stage: stage || undefined 
-      });
+      const res = await getDemos({ view: view === 'all' ? undefined : view });
       setData(res.data || res || []);
     } catch (err: any) {
       setError(err.message || 'Failed to load demos');
     } finally {
       setIsLoading(false);
     }
-  }, [view, stage]);
+  }, [view]);
 
   React.useEffect(() => {
     loadDemos();

@@ -22,6 +22,27 @@ function dayKey(at: Date, timeZone: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
 }
 
+/** The month it is now on the business calendar, as YYYY-MM. */
+export function businessMonthNow(now: Date = new Date(), timeZone: string = BUSINESS_TIMEZONE): string {
+  return dayKey(now, timeZone).slice(0, 7);
+}
+
+/** The moment the first day of a month starts in the timezone. month is 1 to 12; 13 is January of the next year. */
+function monthStart(year: number, month: number, timeZone: string): Date {
+  const utc = Date.UTC(year, month - 1, 1);
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric',
+  }).formatToParts(new Date(utc));
+  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  const local = Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute'));
+  return new Date(utc - (local - utc));
+}
+
+/** A calendar month on the business calendar: from (included) to (not included). */
+export function businessMonthRange(year: number, month: number, timeZone: string = BUSINESS_TIMEZONE): { from: Date; to: Date } {
+  return { from: monthStart(year, month, timeZone), to: monthStart(year, month + 1, timeZone) };
+}
+
 /** "10:30 AM" in the given timezone. */
 export function clockTime(at: Date, timeZone: string): string {
   return new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', minute: '2-digit', hour12: true }).format(at);

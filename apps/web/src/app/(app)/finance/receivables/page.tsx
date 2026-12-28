@@ -143,7 +143,7 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
         selects={[
           { name: 'status', label: 'Status', allLabel: 'Any status', options: STATUS_OPTIONS },
           { name: 'month', label: 'Billing month', allLabel: 'Any month', options: billingMonthOptions() },
-          { name: 'department', label: 'Department', allLabel: 'All departments', options: Object.entries(DEPARTMENT_LABELS).map(([value, label]) => ({ value, label })) },
+          ...(access.canFilterDepartments ? [{ name: 'department', label: 'Department', allLabel: 'All departments', options: Object.entries(DEPARTMENT_LABELS).map(([value, label]) => ({ value, label })) }] : []),
           ...(access.canSeeAllReceivables || access.canAssign
             ? [{ name: 'assignedTo', label: 'Assigned to', allLabel: 'Anyone', options: [{ value: 'me', label: 'Assigned to me' }, { value: 'unassigned', label: 'Not assigned' }] }]
             : []),
