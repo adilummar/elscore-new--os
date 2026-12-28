@@ -21,7 +21,10 @@ import {
   setFrequency,
   setOccurrences,
   setSessionDuration,
+  setAllEnds,
+  setAllStarts,
   setSessionEnd,
+  sharedTime,
   setSessionStart,
   setTotalMinutes,
   subjectProblem,
@@ -280,6 +283,21 @@ describe('start and end times', () => {
     expect(s.sessions[0].start).toBeUndefined();
     expect(s.sessions[0].end).toBeUndefined();
     expect(subjectProblem(maths(), refs)).toBeNull();
+  });
+  it('one time fills every day, and one day can still be changed alone', () => {
+    let s = setAllStarts(build('sub-en', 'WEEKLY', 180, [['Monday'], ['Tuesday'], ['Wednesday'], ['Thursday']]), '17:00');
+    expect(s.sessions.map((x) => [x.start, x.end])).toEqual(Array(4).fill(['17:00', '17:45']));
+    expect([sharedTime(s, 'start'), sharedTime(s, 'end'), s.distribution]).toEqual(['17:00', '17:45', 'EQUAL']);
+    s = setSessionStart(s, 3, '19:00');
+    expect(s.sessions.map((x) => x.start)).toEqual(['17:00', '17:00', '17:00', '19:00']);
+    expect(sharedTime(s, 'start')).toBeNull();
+    expect(setAllEnds(setAllStarts(s, '17:00'), '18:00').sessions.map((x) => [x.end, x.durationMinutes])).toEqual(Array(4).fill(['18:00', 60]));
+  });
+  it('a day added later takes the time most days use, and no time is made up when none is set', () => {
+    let s = setSessionStart(setAllStarts(build('sub-en', 'WEEKLY', 180, [['Monday'], ['Tuesday'], ['Thursday']]), '17:00'), 2, '19:00');
+    s = toggleDay(s, 'Friday');
+    expect(s.sessions[3]).toEqual({ day: 'Friday', durationMinutes: 45, start: '17:00', end: '17:45' });
+    expect(toggleDay(maths(), 'Friday').sessions.every((x) => !x.start)).toBe(true);
   });
   it('editing the end time sets the length and makes the split custom', () => {
     let s = setSessionStart(build('sub-ma', 'WEEKLY', 120, [['Monday'], ['Friday']]), 0, '16:00');

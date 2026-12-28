@@ -89,7 +89,7 @@ describe('Stage 2 shows every field, existing and pending, as an editable card',
 
   it('lists every field the Mentoring workflow needs, once, in sections', () => {
     // The subject list is one panel of its own, so its read-only card is not counted as a field card.
-    expect(count(html, 'data-field="')).toBe(30); // the empty Tutor assignment note is hidden: tutors are chosen per subject
+    expect(count(html, 'data-field="')).toBe(29); // the empty Tutor assignment note is hidden: tutors are chosen per subject
     for (const section of ['1. Student &amp; Parent Information', '2. Subjects, Tutors &amp; Timetable', '3. Marks &amp; Examinations', '4. Expectations &amp; Engagement']) expect(html).toContain(section);
     for (const label of ['Student First Name', 'Student Last Name', 'Date of Birth', 'Gender', 'School Name', 'Grade / Class', 'Curriculum / Board', 'Parent / Guardian Name', 'Relationship to Student',
       'Primary Contact Number', 'WhatsApp Number', 'Preferred Language', 'Other Tutor Requirements', 'Previous Academic Performance',
@@ -130,8 +130,8 @@ describe('Stage 2 shows every field, existing and pending, as an editable card',
   });
 
   it('marks every missing field with a small amber indicator', () => {
-    expect(count(html, 'data-status="pending"')).toBe(26); // the alternate number is optional, so it is not pending
-    expect(count(html, '>Pending collection<')).toBe(26); // one per card
+    expect(count(html, 'data-status="pending"')).toBe(25); // the alternate number is optional, so it is not pending
+    expect(count(html, '>Pending collection<')).toBe(25); // one per card
     expect(html).toContain('bg-amber-500');
   });
 
@@ -156,8 +156,8 @@ describe('the summary and the filters come from the stored data', () => {
 
   it('says in each step how many of its fields are still to collect, and the steps add up to the whole', () => {
     const per = stillToCollect(render(workspace(MENTOR)));
-    expect(per.reduce((n, [p]) => n + p, 0)).toBe(26);
-    expect(per.reduce((n, [, all]) => n + all, 0)).toBeLessThanOrEqual(32);
+    expect(per.reduce((n, [p]) => n + p, 0)).toBe(25);
+    expect(per.reduce((n, [, all]) => n + all, 0)).toBeLessThanOrEqual(31);
     expect(t).not.toContain('Collected, not verified');
   });
 
@@ -165,7 +165,7 @@ describe('the summary and the filters come from the stored data', () => {
     const next = handover();
     next.fieldValues.push({ fieldKey: 'parent.relationship', value: 'Mother', origin: 'MENTOR_COLLECTED', salesValue: null, updatedByName: 'Mina Mentor', updatedAt: '2026-11-03T09:55:00Z', collectedByName: 'Mina Mentor', collectedAt: '2026-11-03T09:55:00Z' } as any);
     const per = stillToCollect(render(workspace(MENTOR, { handover: next })));
-    expect(per.reduce((n, [p]) => n + p, 0)).toBe(25);
+    expect(per.reduce((n, [p]) => n + p, 0)).toBe(24);
   });
 
   it('keeps every step mounted and hides the others, so an unsaved draft survives moving between steps', () => {
@@ -202,7 +202,7 @@ describe('verification is per section, not per field', () => {
     expect(panelOf('SUBJECTS_TUTORS_TIMETABLE')).toContain('data-field="timetable.schedule"');
     expect(panelOf('MARKS_EXAMINATIONS')).toContain('data-field="academic.previousPerformance"');
     expect(panelOf('EXPECTATIONS_ENGAGEMENT')).toContain('data-field="parentExpectations"');
-    expect(count(html, 'data-field="')).toBe(30);
+    expect(count(html, 'data-field="')).toBe(29);
   });
 
   it('each step ends with one verification button; a verified step says who verified it and when', () => {

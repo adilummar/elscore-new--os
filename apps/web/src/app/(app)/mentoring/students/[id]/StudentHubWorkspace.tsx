@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from 'react';
+import { StudentNoteParts } from '@/components/StudentNotesView';
 import Link from 'next/link';
 import { Pencil } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
@@ -253,9 +254,9 @@ function ProfileDetails({ activationId, editing, setEditing, saved, onSaved }: {
             <h3 className="mb-3 font-semibold text-slate-900">{GROUP_TITLES[g]}</h3>
             <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {list.map((f) => (
-                <div key={f.key} data-testid="profile-field" data-key={f.key}>
+                <div key={f.key} data-testid="profile-field" data-key={f.key} className={f.key === 'student.notes' ? 'sm:col-span-2' : undefined}>
                   <dt className="text-xs text-slate-600">{f.label}</dt>
-                  <dd className="whitespace-pre-wrap text-slate-900">{displayOf(f.value)}</dd>
+                  <dd className="whitespace-pre-wrap text-slate-900">{f.key === 'student.notes' && typeof f.value === 'string' && f.value.trim() ? <div className="mt-1 whitespace-normal"><StudentNoteParts notes={f.value} /></div> : displayOf(f.value)}</dd>
                   <dd className="text-xs text-slate-600">{SOURCE_LABELS[f.source] ?? f.source}</dd>
                 </div>
               ))}

@@ -35,9 +35,9 @@ describe('the field inventory', () => {
 
   it('counts by field and the counts add up', () => {
     const inventory = buildInventory(base());
-    expect(inventory.total).toBe(32); // the 33 fields, less the earlier marks note, which is shown only when it holds something
+    expect(inventory.total).toBe(31); // the 33 fields, less the earlier marks note and the examination reason, which are shown only when they hold something
     expect(inventory.collected).toBe(3);
-    expect(inventory.pending).toBe(29);
+    expect(inventory.pending).toBe(28);
     expect(inventory.collected + inventory.pending).toBe(inventory.total);
   });
 
@@ -67,12 +67,12 @@ describe('the field inventory', () => {
     const inventory = buildInventory(base({ transferredFields: [...base().transferredFields, sales('student.hobby', 'Chess')] }));
     const other = inventory.sections.find((s) => s.key === 'other')!;
     expect(other.rows).toEqual([expect.objectContaining({ label: 'Hobby', value: 'Chess' })]);
-    expect(inventory.total).toBe(33);
+    expect(inventory.total).toBe(32);
   });
 
   it('survives missing or malformed input', () => {
     for (const input of [undefined, null, {}, { transferredFields: 'x', missingFields: null, fieldValues: 5, fieldVerifications: 'y', editableFields: {} }]) {
-      expect(buildInventory(input).total).toBe(32);
+      expect(buildInventory(input).total).toBe(31);
       expect(buildInventory(input).collected).toBe(0);
     }
   });
@@ -111,15 +111,15 @@ describe('collection status is tracked per field', () => {
 });
 
 describe('the Stage 1 overview', () => {
-  it('lists what Sales sent, with where it came from, and what is still required', () => {
+  it('lists what Sales sent and what is still required', () => {
     const overview = buildOverview(base());
     expect(overview.received.map((r) => [r.label, r.value, r.note])).toEqual([
-      ['Student First Name', 'Asha', 'Sales student record'],
-      ['Date of Birth', '12 May 2015', 'Sales student record'],
-      ['Primary Contact Number', '+971500000000', 'Sales lead record'],
+      ['Student First Name', 'Asha', ''],
+      ['Date of Birth', '12 May 2015', ''],
+      ['Primary Contact Number', '+971500000000', ''],
     ]);
-    expect(overview.required).toHaveLength(29);
-    expect(overview.received.length + overview.required.length + overview.collectedSince).toBe(32);
+    expect(overview.required).toHaveLength(28);
+    expect(overview.received.length + overview.required.length + overview.collectedSince).toBe(31);
   });
 
   it('always shows the value Sales sent, never a Mentoring correction', () => {
@@ -154,18 +154,18 @@ describe('the Stage 2 filters', () => {
   const keys = (filter: Parameters<typeof matchesFilter>[0]) => rows.filter((r) => matchesFilter(filter, r)).map((r) => r.fieldKey);
 
   it('All shows every field', () => {
-    expect(keys('ALL')).toHaveLength(32);
+    expect(keys('ALL')).toHaveLength(31);
   });
 
   it('Pending collection shows only fields with no value', () => {
     expect(keys('PENDING')).toContain('parent.relationship');
     expect(keys('PENDING')).not.toContain('student.firstName');
-    expect(keys('PENDING')).toHaveLength(32 - 4);
+    expect(keys('PENDING')).toHaveLength(31 - 4);
   });
 
   it('the filter counts match the summary', () => {
     const inventory = buildInventory(handover);
-    expect([inventory.total, inventory.collected, inventory.pending]).toEqual([32, 4, 28]);
+    expect([inventory.total, inventory.collected, inventory.pending]).toEqual([31, 4, 27]);
     expect(keys('PENDING').length).toBe(inventory.pending);
   });
 
@@ -192,7 +192,7 @@ describe('optional fields', () => {
   it('an empty optional field is shown, but it is not counted as still to collect', () => {
     const inventory = buildInventory(withOptional());
     expect(inventory.optionalPending).toBe(4); // date of birth came from Sales, so it is not empty
-    expect(inventory.pending).toBe(32 - 3 - 4); // the 3 collected fields and the 4 empty optional ones are not outstanding
+    expect(inventory.pending).toBe(31 - 3 - 4); // the 3 collected fields and the 4 empty optional ones are not outstanding
     expect(rowOf(withOptional(), 'student.lastName')).toMatchObject({ optional: true, collection: 'PENDING' });
     expect(rowOf(withOptional(), 'student.gender')).toMatchObject({ optional: false });
   });
@@ -209,5 +209,13 @@ describe('optional fields', () => {
     expect(buildInventory(old).sections.some((s) => s.key === 'other')).toBe(false);
     expect(buildOverview(old).received.some((r) => r.fieldKey === 'student.currentGrade')).toBe(false);
     expect(FIELD_SECTIONS.flatMap((s) => s.fields)).not.toContain('student.currentGrade');
+  });
+});
+
+describe('the reason examination details are missing', () => {
+  const keysOf = (handover: unknown) => buildInventory(handover).sections.flatMap((x) => x.rows.map((r) => r.fieldKey));
+  it('is not asked for, but a reason saved earlier still shows', () => {
+    expect(keysOf({ transferredFields: [], missingFields: [] })).not.toContain('examination.upcomingReason');
+    expect(keysOf({ transferredFields: [], missingFields: [], fieldValues: [{ fieldKey: 'examination.upcomingReason', value: 'Dates not announced', origin: 'MENTOR_COLLECTED', salesValue: null }] })).toContain('examination.upcomingReason');
   });
 });

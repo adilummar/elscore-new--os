@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from 'react';
+import { StudentNoteParts } from '@/components/StudentNotesView';
 import { DEFAULT_PENDING_HINT, buildOverview, OverviewRow } from '../../handover-inventory';
 import { fmtDate } from '../../labels';
 import { sectionsOf } from '../../section-verification-view';
@@ -13,24 +14,23 @@ function Dot({ tone, label }: { tone: 'green' | 'amber'; label: string }) {
   return <span role="img" aria-label={label} title={label} className={`inline-block h-2 w-2 shrink-0 rounded-full ${tone === 'green' ? 'bg-emerald-500' : 'bg-amber-500'}`} />;
 }
 
-/** What Sales sent: one small card per field, label above value, source below. */
+const NOTES = 'student.notes';
+
+/** What Sales sent: one small card per field, label above value. The notes come last and take the full width. */
 function ReceivedCards({ rows }: { rows: OverviewRow[] }) {
   if (rows.length === 0) return <p className="text-slate-500">Sales has not passed on any information yet.</p>;
+  const ordered = [...rows.filter((r) => r.fieldKey !== NOTES), ...rows.filter((r) => r.fieldKey === NOTES)];
   return (
     <ul role="list" className="grid gap-2 sm:grid-cols-2">
-      {rows.map((row) => (
-        <li key={row.fieldKey} className="min-w-0 rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200/70">
+      {ordered.map((row) => (
+        <li key={row.fieldKey} className={`min-w-0 rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200/70 ${row.fieldKey === NOTES ? 'sm:col-span-2' : ''}`}>
           <div className="flex items-center gap-2">
             <Dot tone="green" label="Received" />
             <p className="text-xs font-medium text-slate-600">{row.label}</p>
           </div>
-          {row.value && <p className="mt-1 whitespace-pre-line break-words text-sm font-medium text-slate-900 [overflow-wrap:anywhere]">{row.value}</p>}
-          {(row.note !== DEFAULT_PENDING_HINT || row.changedSince) && (
-            <p className="mt-1 text-xs text-slate-600">
-              {row.note}
-              {row.changedSince ? '. Updated in the parent meeting.' : ''}
-            </p>
-          )}
+          {row.value && row.fieldKey === NOTES && <div className="mt-2"><StudentNoteParts notes={row.value} /></div>}
+          {row.value && row.fieldKey !== NOTES && <p className="mt-1 whitespace-pre-line break-words text-sm font-medium text-slate-900 [overflow-wrap:anywhere]">{row.value}</p>}
+          {row.changedSince && <p className="mt-1 text-xs text-slate-600">Updated in the parent meeting.</p>}
         </li>
       ))}
     </ul>

@@ -76,19 +76,19 @@ describe('student details page renders with a complete handover', () => {
   });
 
   it('green received and red missing indicators equal the real counts', () => {
-    // Received from Sales: 6 fields plus the subject list = 7. The remaining 25 of the 32 fields are still required.
+    // Received from Sales: 6 fields plus the subject list = 7. The remaining 24 of the 31 fields are still required.
     expect(count(html, 'aria-label="Received"')).toBe(7);
-    expect(count(html, 'aria-label="Missing"')).toBe(25);
-    expect(text(html)).toContain('7 received, 25 still required');
+    expect(count(html, 'aria-label="Missing"')).toBe(24);
+    expect(text(html)).toContain('7 received, 24 still required');
     expect(text(html)).toContain('Received from Sales 7');
-    expect(text(html)).toContain('Still required 25');
+    expect(text(html)).toContain('Still required 24');
     expect(html).toContain('bg-emerald-500');
   });
 
-  it('shows where the Sales data came from, read-only', () => {
+  it('shows the Sales data read-only, without a source line', () => {
     const t = text(html);
-    expect(t).toContain('Sales student record');
-    expect(t).toContain('Sales subject requirements');
+    expect(t).not.toContain('Sales student record'); // the heading already says Received from Sales
+    expect(t).not.toContain('Sales subject requirements');
     const overview = /<section aria-label="Admission handover overview".*?<\/section>/s.exec(html)![0];
     expect(overview).not.toMatch(/<(input|textarea|select|button)\b/);
     for (const label of ['Edit', 'Verify', 'Collect', 'Save']) expect(html).not.toContain(`>${label}<`);
@@ -144,7 +144,7 @@ describe('student details page with partial or absent data', () => {
   it('with nothing received, shows the full required list and an empty-state message', () => {
     const t = text(render(workspace({ handover: { transferredFields: [], missingFields: NOT_BY_SALES } })));
     expect(t).toContain('Sales has not passed on any information yet.');
-    expect(t).toContain('0 received, 32 still required');
+    expect(t).toContain('0 received, 31 still required');
   });
 
   it('with every field received, says nothing is missing', () => {
@@ -154,6 +154,14 @@ describe('student details page with partial or absent data', () => {
     const t = text(render(workspace({ handover: { transferredFields: all, missingFields: [] } })));
     expect(t).toContain('Nothing is missing.');
     expect(t).toContain('33 received, 0 still required');
+  });
+
+  it('shows the notes in named parts, last, without the stored dashes', () => {
+    const notes = 'WAS IN INDIA\n--- Student Concern ---\nWORD PROBLEMS\n--- Parent Concern ---\nMORE SCORES';
+    const html = render(workspace({ handover: { transferredFields: [SALES('student.notes', notes), SALES('student.firstName', 'Asha')], missingFields: [] } }));
+    expect(html).toContain('data-testid="student-note-parts"');
+    expect(html).not.toContain('---');
+    expect(html).toMatch(/Asha[\s\S]*General Notes[\s\S]*WAS IN INDIA[\s\S]*Student Concern[\s\S]*WORD PROBLEMS[\s\S]*Parent Concern[\s\S]*MORE SCORES/);
   });
 
   it('shows a very long value inside its row', () => {

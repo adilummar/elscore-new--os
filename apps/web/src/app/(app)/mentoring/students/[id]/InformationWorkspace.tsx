@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from 'react';
+import { StudentNoteParts } from '@/components/StudentNotesView';
 import { Check } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { InventoryRow, buildInventory } from '../../handover-inventory';
@@ -155,6 +156,8 @@ export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRe
           />
         ) : pending ? null : isScheduleValue(row.rawValue) ? (
           <SubjectScheduleView value={row.rawValue} assignments={tutorTools?.assignments} tools={tutorTools} />
+        ) : row.fieldKey === 'student.notes' && row.value ? (
+          <StudentNoteParts notes={row.value} />
         ) : (
           <p className="whitespace-pre-line break-words text-sm text-slate-900 [overflow-wrap:anywhere]">{row.value}</p>
         )}
@@ -264,7 +267,7 @@ const SUBSECTIONS: Record<string, ReadonlyArray<{ label: string; fields: readonl
 /** A short line under a field that is only filled in when something is missing. */
 const FIELD_HINTS: Readonly<Record<string, string>> = {
   'academic.previousPerformanceReason': 'Only if the marks cannot be collected.',
-  'examination.upcomingReason': 'Only if the examination details are not available.',
+  'examination.upcomingReason': 'An older note. No reason is asked for any more.',
   'tutor.assignments': 'An older note. Tutors are chosen in each subject card above.',
   'tutor.preferredLanguage': 'Same as Preferred Language.',
 };

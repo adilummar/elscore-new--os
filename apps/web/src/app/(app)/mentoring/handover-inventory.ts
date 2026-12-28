@@ -66,7 +66,7 @@ const RETIRED_FIELD_KEYS: ReadonlySet<string> = new Set([
   'examination.syllabusPortions',
 ]);
 /** Kept only to show what an earlier version saved: never asked for, and shown only when it holds a value. */
-const SHOWN_ONLY_WHEN_FILLED: ReadonlySet<string> = new Set(['academic.previousMarks']);
+const SHOWN_ONLY_WHEN_FILLED: ReadonlySet<string> = new Set(['academic.previousMarks', 'examination.upcomingReason']);
 
 export const ALL_FIELD_KEYS: readonly string[] = FIELD_SECTIONS.flatMap((s) => s.fields);
 
@@ -220,7 +220,7 @@ export interface OverviewRow {
   label: string;
   /** What Sales passed on; null for a required field. */
   value: string | null;
-  /** Where Sales took it from (for a received field) or why it is still needed (for a required field). */
+  /** Why a required field is still needed; empty for a received field. */
   note: string;
   /** A received value Mentoring has changed since the handover. The Sales value shown here is the original. */
   changedSince: boolean;
@@ -234,12 +234,6 @@ export interface HandoverOverview {
   /** Fields Sales did not have that the Mentor has collected since. */
   collectedSince: number;
 }
-
-const SALES_SOURCE_LABELS: Readonly<Record<string, string>> = {
-  LEAD: 'Sales lead record',
-  STUDENT: 'Sales student record',
-  REQUIREMENT: 'Sales subject requirements',
-};
 
 /**
  * Stage 1: what Sales handed over (always the original snapshot, never a Mentoring value), and what is still needed
@@ -256,7 +250,7 @@ export function buildOverview(handover: unknown): HandoverOverview {
   const receivedKeys = new Set<string>();
   for (const entry of transferred) {
     if (!entry || typeof entry !== 'object' || typeof (entry as { field?: unknown }).field !== 'string') continue;
-    const { field, value, source: origin } = entry as { field: string; value: unknown; source?: string };
+    const { field, value } = entry as { field: string; value: unknown };
     const text =
       field === 'academic.subjects'
         ? (Array.isArray(value) ? value : []).map((r) => (r && typeof r === 'object' ? describeRequirement(r as Record<string, unknown>) : null)).filter((l): l is string => !!l).join('\n')
@@ -269,7 +263,7 @@ export function buildOverview(handover: unknown): HandoverOverview {
       fieldKey: field,
       label: handoverFieldLabel(field),
       value: text,
-      note: SALES_SOURCE_LABELS[origin ?? ''] ?? 'Sales',
+      note: '', // the heading already says it came from Sales
       changedSince: isMeaningfulValue(mentoring.get(field)?.value),
     });
   }

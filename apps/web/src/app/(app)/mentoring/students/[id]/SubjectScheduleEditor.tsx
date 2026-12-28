@@ -42,12 +42,15 @@ import {
   scheduledMinutes,
   scheduledPerAgreed,
   sessionLabel,
+  setAllEnds,
+  setAllStarts,
   setFrequency,
   setOccurrences,
   setSessionDuration,
   setSessionEnd,
   setSessionStart,
   setTotalMinutes,
+  sharedTime,
   subjectProblem,
   suggestedClasses,
   toggleDay,
@@ -257,6 +260,8 @@ function SubjectCard({ index, baseId, subject, meta, takenIds, agreed, agreedFor
   const mismatch = subject.totalMinutes > 0 && subject.sessions.length > 0 ? hoursMismatch(subject) : null;
   const problem = subjectProblem(subject, { subjects: meta.subjects, grades: meta.grades });
   const editingLengths = subject.distribution === 'CUSTOM' || customizing;
+  const allStart = sharedTime(subject, 'start');
+  const allEnd = sharedTime(subject, 'end');
   const hoursText = (m: number) => minutesToHoursText(m) || '0';
   const daysIn = (week?: 1 | 2) => new Set(subject.sessions.filter((s) => week === undefined || s.week === week).map((s) => s.day));
   const suggested = subject.sessions.length === 0 ? suggestedClasses(subject.totalMinutes, meta.defaultSessionMinutes) : null;
@@ -369,6 +374,24 @@ function SubjectCard({ index, baseId, subject, meta, takenIds, agreed, agreedFor
               : <Button type="button" size="sm" variant="ghost" className="h-10 text-brand-700" disabled={disabled} onClick={() => setCustomizing(true)}>Edit session durations</Button>}
           </div>
           <ul role="list" className="mt-1 divide-y divide-slate-200 rounded-md border border-slate-200">
+            {subject.sessions.length > 1 && (
+              <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-t-md bg-brand-50 px-3 py-2.5 text-sm" data-testid="all-days-time">
+                <div className="min-w-[6rem]">
+                  <p className="font-semibold text-slate-900">Same time every day</p>
+                  <p className="text-slate-600">{allStart || subject.sessions.every((s) => !s.start) ? 'Fills every day below' : 'Days differ now'}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600">
+                    <span className="w-8 sm:w-auto">From</span>
+                    <Input aria-label="Every day start time" type="time" disabled={disabled} className="w-auto" value={allStart ?? ''} onChange={(e) => onChange(setAllStarts(subject, e.target.value))} />
+                  </label>
+                  <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600">
+                    <span className="w-8 sm:w-auto">To</span>
+                    <Input aria-label="Every day end time" type="time" disabled={disabled || !allStart || !allEnd} className="w-auto" value={allEnd ?? ''} onChange={(e) => onChange(setAllEnds(subject, e.target.value))} />
+                  </label>
+                </div>
+              </li>
+            )}
             {subject.sessions.map((s, i) => (
               <li key={`${s.week ?? 0}-${s.day}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-2.5 text-sm">
                 <div className="min-w-[6rem]">

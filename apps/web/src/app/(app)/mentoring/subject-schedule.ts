@@ -584,6 +584,21 @@ export function setFrequency(subject: SubjectSchedule, frequency: Frequency): Su
   return rebalance({ ...subject, frequency, distribution: 'EQUAL', sessions: sessions.map((s) => withDuration(s, s.durationMinutes)) });
 }
 
+/** The start time most of the days use, so a day added later starts with it. On a tie, the earliest day's. */
+export function usualStart(subject: Pick<SubjectSchedule, 'sessions'>): string | null {
+  const counts = new Map<string, number>();
+  for (const s of sortSessions(subject.sessions)) if (isTime(s.start)) counts.set(s.start, (counts.get(s.start) ?? 0) + 1);
+  let best: string | null = null;
+  for (const [start, n] of counts) if (best === null || n > (counts.get(best) ?? 0)) best = start;
+  return best;
+}
+
+/** The start or end every day has, or null when the days differ or one has none. */
+export function sharedTime(subject: Pick<SubjectSchedule, 'sessions'>, which: 'start' | 'end'): string | null {
+  const first = subject.sessions[0]?.[which];
+  return first && subject.sessions.every((s) => s[which] === first) ? first : null;
+}
+
 /** Adds the day if it is not chosen, removes it if it is. `week` applies to bi-weekly schedules. */
 export function toggleDay(subject: SubjectSchedule, day: Weekday, week?: 1 | 2): SubjectSchedule {
   const index = subject.sessions.findIndex((s) => s.day === day && (subject.frequency !== 'BIWEEKLY' || s.week === week));
@@ -591,7 +606,9 @@ export function toggleDay(subject: SubjectSchedule, day: Weekday, week?: 1 | 2):
   const added: ScheduleSession = { day, durationMinutes: DEFAULT_SESSION_MINUTES };
   if (subject.frequency === 'BIWEEKLY') added.week = week ?? 1;
   if (subject.frequency === 'MONTHLY') added.occurrences = ['EVERY'];
-  return rebalance({ ...subject, sessions: [...subject.sessions, added] });
+  const start = usualStart(subject);
+  if (start) added.start = start;
+  return rebalance({ ...subject, sessions: [...subject.sessions, withDuration(added, added.durationMinutes)] });
 }
 
 export function setOccurrences(subject: SubjectSchedule, day: Weekday, occurrences: Occurrence[]): SubjectSchedule {
@@ -626,6 +643,15 @@ export function setSessionEnd(subject: SubjectSchedule, index: number, end: stri
   const minutes = timeToMinutes(end) - timeToMinutes(session.start);
   if (minutes <= 0) return { ...subject, sessions: subject.sessions.map((s, i) => (i === index ? { ...s, end } : s)) }; // left as typed so the check can explain it
   return { ...subject, distribution: 'CUSTOM', sessions: subject.sessions.map((s, i) => (i === index ? { ...s, durationMinutes: minutes, end } : s)) };
+}
+
+/** One time for every day. Each day can still be changed on its own afterwards. */
+export function setAllStarts(subject: SubjectSchedule, start: string): SubjectSchedule {
+  return subject.sessions.reduce((next, _, i) => setSessionStart(next, i, start), subject);
+}
+
+export function setAllEnds(subject: SubjectSchedule, end: string): SubjectSchedule {
+  return subject.sessions.reduce((next, _, i) => setSessionEnd(next, i, end), subject);
 }
 
 export function restoreEqualSplit(subject: SubjectSchedule): SubjectSchedule {

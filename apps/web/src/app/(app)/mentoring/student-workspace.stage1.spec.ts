@@ -59,25 +59,25 @@ describe('Stage 1 is a handover overview', () => {
 
   it('has two sections, Received from Sales and Still required, with the real counts', () => {
     expect(t).toContain('Received from Sales 5');
-    expect(t).toContain('Still required 27');
-    expect(t).toContain('5 received, 27 still required');
+    expect(t).toContain('Still required 26');
+    expect(t).toContain('5 received, 26 still required');
     expect(t).toContain('Handed over on');
   });
 
-  it('shows actual values with business labels and where Sales took them from', () => {
+  it('shows actual values with business labels, without a source line', () => {
     for (const [label, value] of [['Student First Name', 'Asha'], ['Parent / Guardian Name', 'Priya Menon'], ['Primary Contact Number', '9876543210'], ['Subjects Required', 'Mathematics (CBSE · Grade 8) · 8 h a month']]) {
       expect(t).toContain(`${label} ${value}`);
     }
-    expect(t).toContain('Sales lead record');
-    expect(t).toContain('Sales student record');
-    expect(t).toContain('Sales subject requirements');
+    expect(t).not.toContain('Sales lead record');
+    expect(t).not.toContain('Sales student record');
+    expect(t).not.toContain('Sales subject requirements');
   });
 
   it('explains each missing field and marks it with a small red indicator', () => {
-    expect(t).toContain('Still required 27 You collect these in the Meeting with Parents.');
+    expect(t).toContain('Still required 26 You collect these in the Meeting with Parents.');
     expect(count(t, 'You collect these in the Meeting with Parents')).toBe(1); // said once, not on every row
     expect(t).toContain('Gender Sales did not enter this information.');
-    expect(count(html, 'aria-label="Missing"')).toBe(27);
+    expect(count(html, 'aria-label="Missing"')).toBe(26);
     expect(count(html, 'aria-label="Received"')).toBe(5);
   });
 
@@ -109,7 +109,7 @@ describe('Stage 1 is a handover overview', () => {
 
   it('a field the Mentor has collected since is no longer still required, and is counted separately', () => {
     const later = text(render(workspace(MENTOR, { handover: { ...handover(), fieldValues: [{ fieldKey: 'parent.relationship', value: 'Mother', origin: 'MENTOR_COLLECTED', salesValue: null, updatedByName: 'Mina Mentor', updatedAt: '2026-11-03T09:00:00Z' }] } })));
-    expect(later).toContain('5 received, 26 still required, 1 collected since by the Mentor');
+    expect(later).toContain('5 received, 25 still required, 1 collected since by the Mentor');
     expect(later).not.toContain('Relationship to Student');
   });
 });
@@ -150,7 +150,7 @@ describe('Stage 1 completion action by role', () => {
   it('completing works with every field still missing: the number of required items never disables the action', () => {
     const none = workspace(MENTOR, { handover: { transferredFields: [], missingFields: [], fieldValues: [], fieldVerifications: [], editableFields: [] } });
     expect(enabled(render(none), ACTION)).toBe(true);
-    expect(text(render(none))).toContain('32 still required');
+    expect(text(render(none))).toContain('31 still required');
   });
 
   it('a recorded review that is waiting to be completed keeps the same button and says so', () => {

@@ -53,6 +53,14 @@ describe('the subject schedule editor', () => {
     expect(count(render(handover(plan(english(), maths(), science(), social()))), 'data-subject-card=')).toBe(4);
   });
 
+  it('offers one time for every day, only when there is more than one day', () => {
+    const markup = render(handover(plan(english())));
+    expect(count(markup, 'data-testid="all-days-time"')).toBe(1);
+    expect(markup).toContain('Every day start time');
+    expect(render(handover(plan({ ...english(), totalMinutes: 60, sessions: [day('Monday', 60)] })))).not.toContain('all-days-time');
+    expect(text(render(handover(plan({ ...english(), sessions: [day('Monday', 120, { start: '17:00', end: '19:00' }), day('Tuesday', 120, { start: '18:00', end: '20:00' })] }))))).toContain('Days differ now');
+  });
+
   it('marks the chosen days on each subject independently', () => {
     expect(pressedDays(render(handover(plan(english()))))).toEqual(['Monday', 'Tuesday', 'Thursday', 'Saturday']);
     expect(pressedDays(render(handover(plan(maths()))))).toEqual(['Monday', 'Wednesday']);
