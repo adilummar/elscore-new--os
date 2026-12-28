@@ -17,9 +17,29 @@ export function canRunDemoOperations(companyWide: boolean, coordinatorId: string
 }
 
 /**
+ * The Demo team shares the demo on WhatsApp and confirms the parent as well as Sales (owner decision 2026-12-28).
+ * Mirrors isDemoTeamFor on the API: Demo Head and Demo Admin on any demo, a coordinator on their own.
+ */
+export function isDemoTeamFor(roles: readonly string[] | null | undefined, coordinatorId: string | null | undefined, userId: string | null | undefined): boolean {
+  return (roles ?? []).some((r) => r === 'DEMO_HEAD' || r === 'DEMO_ADMIN') || Boolean(userId && coordinatorId && coordinatorId === userId);
+}
+
+/** Roles that run demos. Kept in step with DEMO_STAFF_ROLES in the API's demo.service.ts. */
+const DEMO_STAFF_ROLES = ['CEO', 'DEMO_HEAD', 'DEMO_ADMIN', 'DEMO_COORDINATOR', 'ACADEMIC_HEAD', 'OPERATIONS_MANAGER'];
+
+/**
+ * The Sales Head follows demos but never changes one (owner decision 2026-12-28), even though the role holds
+ * demo.manage_team. The API refuses the same people. Booking a new demo stays allowed.
+ */
+export function isSalesHeadDemoViewer(roles: readonly string[] | null | undefined): boolean {
+  const own = roles ?? [];
+  return own.some((r) => r === 'SALES_HEAD' || r === 'SALES_MANAGER') && !own.some((r) => DEMO_STAFF_ROLES.includes(r));
+}
+
+/**
  * A Sales person who only follows the demo (owner decision 2026-12-14): sees the stage and each
- * subject's status, read-only, without the operations boxes or history. Company-wide demo staff
- * (which includes Sales Head through demo.manage_team) and the demo's coordinator keep the full page.
+ * subject's status, read-only, without the operations boxes or history. This covers the Sales
+ * Head too (2026-12-28). Company-wide demo staff and the demo's coordinator keep the full page.
  */
 export function isSalesOnlyDemoViewer(
   hasPermission: (code: string) => boolean,
@@ -27,6 +47,7 @@ export function isSalesOnlyDemoViewer(
   coordinatorId: string | null | undefined,
   userId: string | null | undefined,
 ): boolean {
+  if (isSalesHeadDemoViewer(roles)) return true;
   const isSales = (roles ?? []).some((r) => r.startsWith('SALES_'));
   return isSales && !canRunDemoOperations(isDemoCompanyWide(hasPermission, roles), coordinatorId, userId);
 }

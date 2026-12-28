@@ -7,6 +7,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
+import { isDemoTeamFor, isSalesHeadDemoViewer } from '@/lib/demo/demo-access';
 import { canBookDemoForLead, DEMO_BOOKABLE_LEAD_STATUS_TEXT } from '@/lib/demo/booking-rules';
 import { Calendar, Video, Plus, Share2, CheckCircle, AlertCircle, ExternalLink } from 'lucide-react';
 
@@ -29,6 +30,9 @@ export function DemosTab({
   const { hasPermission } = usePermissions();
   const { user, effectiveUser } = useAuth();
   const currentUserId = effectiveUser?.id || user?.id;
+
+  // The Sales Head sees the demos here but changes none of them; the API refuses it too.
+  const viewOnly = isSalesHeadDemoViewer(effectiveUser?.roles);
 
   const leadOwnerId = lead?.assignedToUserId;
   const isSalesHead = hasPermission('demo.manage_team') || (effectiveUser?.roles?.includes('SALES_HEAD') ?? false);
@@ -141,6 +145,7 @@ export function DemosTab({
       scheduledAt,
       totalDurationMin: b.totalDurationMin || (sessions.length ? sessions.reduce((acc: number, s: any) => acc + (s.durationMinutes || 0), 0) : 60),
       sessions,
+      coordinatorId: b.coordinatorId,
       coordinatorName,
       tutorName: undefined,
       remarks: b.cancelReason,
@@ -227,7 +232,7 @@ export function DemosTab({
 
           const isLeadOwner = Boolean(currentUserId && leadOwnerId && currentUserId === leadOwnerId);
           const isBooker = Boolean(!leadOwnerId && currentUserId && demo.bookedByUserId && currentUserId === demo.bookedByUserId);
-          const canSalesOutreach = Boolean(isLeadOwner || isBooker || canManageSales);
+          const canSalesOutreach = Boolean(isLeadOwner || isBooker || canManageSales || isDemoTeamFor(effectiveUser?.roles, demo.coordinatorId, currentUserId));
           const stage = demo.stage || 'VALID_DEMO';
 
           return (
@@ -271,7 +276,7 @@ export function DemosTab({
                 ) : (stage === 'LINK_SHARED' || stage === 'TUTOR_ASSIGNED') ? (
                   <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-md font-medium flex items-center gap-1.5 w-fit mt-1">
                     <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
-                    <span>Awaiting Sales Confirmation</span>
+                    <span>Awaiting Confirmation</span>
                   </div>
                 ) : null}
 
@@ -374,7 +379,7 @@ export function DemosTab({
               {!isTerminal && (
                 <div className="flex flex-wrap gap-2 mt-2 sm:mt-0 items-center">
                   {/* Sales Outreach Actions for LINK_SHARED */}
-                  {stage === 'LINK_SHARED' && canSalesOutreach && (
+                  {!viewOnly && stage === 'LINK_SHARED' && canSalesOutreach && (
                     <>
                       <Button
                         size="sm"
@@ -404,7 +409,7 @@ export function DemosTab({
                     </Button>
                   </Link>
 
-                  {(hasPermission('demo.reschedule') || hasPermission('demo.reschedule_own') || hasPermission('demo.manage_team') || hasPermission('demo.manage_all')) && (
+                  {!viewOnly && (hasPermission('demo.reschedule') || hasPermission('demo.reschedule_own') || hasPermission('demo.manage_team') || hasPermission('demo.manage_all')) && (
                     <>
                       <Button 
                         variant="outline" 
@@ -422,7 +427,7 @@ export function DemosTab({
                       </Button>
                     </>
                   )}
-                  {(hasPermission('demo.manage_all') || hasPermission('demo.manage_team') || hasPermission('demo.cancel_own')) && (
+                  {!viewOnly && (hasPermission('demo.manage_all') || hasPermission('demo.manage_team') || hasPermission('demo.cancel_own')) && (
                     <Button 
                       variant="outline" 
                       size="sm"

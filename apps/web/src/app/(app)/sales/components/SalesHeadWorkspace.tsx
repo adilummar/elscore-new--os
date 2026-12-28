@@ -9,7 +9,7 @@ export function SalesHeadWorkspace() {
   const links = [
     { title: 'Leads Directory', desc: 'Browse and filter all leads', href: '/leads', icon: Users, color: 'text-blue-500 bg-blue-50' },
     { title: 'Follow-ups', desc: 'Team follow-up management', href: '/follow-ups', icon: UserPlus, color: 'text-indigo-500 bg-indigo-50' },
-    { title: 'Demos', desc: 'Manage team demos', href: '/demos', icon: FileText, color: 'text-emerald-500 bg-emerald-50' },
+    { title: 'Demos', desc: 'Follow team demos', href: '/demos', icon: FileText, color: 'text-emerald-500 bg-emerald-50' },
     { title: 'Targets', desc: 'Configure and monitor team targets', href: '/sales/targets', icon: Target, color: 'text-rose-500 bg-rose-50' },
     { title: 'Sales Team', desc: 'Manage counsellor status', href: '/sales/team', icon: Users, color: 'text-orange-500 bg-orange-50' },
   ];

@@ -64,6 +64,9 @@ export function assertDemoStarted(start: Date | string | null | undefined, actio
   }
 }
 
+/** Roles that run demos. Kept in step with DEMO_STAFF_ROLES in apps/web/src/lib/demo/demo-access.ts. */
+const DEMO_STAFF_ROLES = ['CEO', 'DEMO_HEAD', 'DEMO_ADMIN', 'DEMO_COORDINATOR', 'ACADEMIC_HEAD', 'OPERATIONS_MANAGER'];
+
 @Injectable()
 export class DemoService {
   private readonly logger = new Logger(DemoService.name);
@@ -704,7 +707,13 @@ export class DemoService {
       userPerms.has('demo.read_all')
     );
 
+    // The Sales Head follows demos but never changes one (owner decision 2026-12-28), whatever permissions the role holds.
+    // Booking a new demo is separate and stays allowed. Someone who also has a demo staff role keeps that role's rights.
+    const isViewOnly =
+      (roles.has('SALES_HEAD') || roles.has('SALES_MANAGER')) && !DEMO_STAFF_ROLES.some((role) => roles.has(role));
+
     return {
+      isViewOnly,
       perms: userPerms,
       roles,
       isCeo,
@@ -718,6 +727,22 @@ export class DemoService {
       isSalesCounsellor,
       isCompanyWide,
     };
+  }
+
+  private refuseViewOnly(actor: Awaited<ReturnType<typeof this.getDemoActorContext>>): void {
+    if (actor.isViewOnly) throw new ForbiddenException('Sales Head can view demos but not change them.');
+  }
+
+  /**
+   * The Demo team shares the demo on WhatsApp and confirms the parent as well as Sales (owner decision 2026-12-28):
+   * the Demo Head and Demo Admin on any demo, a coordinator on the demos they coordinate.
+   */
+  private isDemoTeamFor(
+    actor: Awaited<ReturnType<typeof this.getDemoActorContext>>,
+    booking: { coordinatorId?: string | null } | null,
+    userId: string,
+  ): boolean {
+    return actor.roles.has('DEMO_HEAD') || actor.isDemoAdmin || Boolean(booking?.coordinatorId && booking.coordinatorId === userId);
   }
 
   /** A tutor never sees the coordinator's review of the tutor (internal; owner decision 2026-12-11). */
@@ -1478,6 +1503,7 @@ export class DemoService {
 
   async rescheduleDemo(id: string, dto: RescheduleDemoDto, user: ValidatedUser) {
     const actor = await this.getDemoActorContext(user.id);
+    this.refuseViewOnly(actor);
 
     const start = new Date(dto.scheduledAt);
     const end = new Date(start.getTime() + dto.durationMinutes * 60000);
@@ -1677,6 +1703,7 @@ export class DemoService {
 
   async editDemo(id: string, dto: EditDemoDto, user: ValidatedUser) {
     const actor = await this.getDemoActorContext(user.id);
+    this.refuseViewOnly(actor);
 
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const demo = await tx.demo.findUnique({
@@ -1759,6 +1786,7 @@ export class DemoService {
 
   async assignTutor(id: string, dto: AssignTutorDto, user: ValidatedUser) {
     const actor = await this.getDemoActorContext(user.id);
+    this.refuseViewOnly(actor);
 
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const demo = await tx.demo.findUnique({ where: { id } });
@@ -1923,6 +1951,7 @@ export class DemoService {
 
   private async completeDemoInTx(id: string, dto: CompleteDemoDto, user: ValidatedUser) {
     const actor = await this.getDemoActorContext(user.id);
+    this.refuseViewOnly(actor);
 
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const demo = await tx.demo.findUnique({
@@ -2256,10 +2285,11 @@ export class DemoService {
 
   /**
    * Corrects the report of a completed demo (feedback, roadmap, academic plan) without completing it again.
-   * Sales (the lead's owner, or lead.read-all) and the Demo team (the demo's coordinator, or Demo Head/Admin with
+   * Sales (the lead's owner, or lead.read-all; never the Sales Head, who only views demos) and the Demo team (the demo's coordinator, or Demo Head/Admin with
    * lead.work.demo) can do this until the student is handed over to Mentoring (owner decision 2026-12-10).
    */
   async updateReport(id: string, dto: UpdateDemoReportDto, user: ValidatedUser) {
+    this.refuseViewOnly(await this.getDemoActorContext(user.id));
     const permissions = await this.rbac.getPermissionsForUser(user.id);
 
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
@@ -2344,6 +2374,7 @@ export class DemoService {
 
   async cancelDemo(id: string, dto: CancelDemoDto, user: ValidatedUser) {
     const actor = await this.getDemoActorContext(user.id);
+    this.refuseViewOnly(actor);
 
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const demo = await tx.demo.findUnique({
@@ -2454,6 +2485,7 @@ export class DemoService {
 
   async markNoShow(id: string, dto: NoShowDemoDto, user: ValidatedUser) {
     const actor = await this.getDemoActorContext(user.id);
+    this.refuseViewOnly(actor);
     
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const demo = await tx.demo.findUnique({ where: { id } });
@@ -2595,6 +2627,7 @@ export class DemoService {
     dto: { decision: DemoExceptionStatus; reviewNotes?: string },
     user: ValidatedUser,
   ) {
+    this.refuseViewOnly(await this.getDemoActorContext(user.id));
     let roles: string[] = [];
     if (this.prisma?.userRole?.findMany) {
       const userRoles = await this.prisma.userRole.findMany({
@@ -2630,6 +2663,7 @@ export class DemoService {
 
   async savePreparation(id: string, dto: SavePreparationDto, user: ValidatedUser) {
     const actor = await this.getDemoActorContext(user.id);
+    this.refuseViewOnly(actor);
 
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       let booking: any = null;
@@ -2694,6 +2728,7 @@ export class DemoService {
 
   async recordMeetingLink(id: string, dto: RecordMeetingLinkDto, user: ValidatedUser) {
     const actor = await this.getDemoActorContext(user.id);
+    this.refuseViewOnly(actor);
 
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       let booking: any = null;
@@ -2951,8 +2986,8 @@ export class DemoService {
     );
     const canManageSales = Boolean(actor.isCeo || actor.isSalesHead || actor.perms?.has('lead.manage_all'));
 
-    if (!isLeadOwner && !isBooker && !canManageSales) {
-      throw new ForbiddenException('Only the assigned Sales Counsellor, Sales Head, or Admin can view and send parent outreach');
+    if (!isLeadOwner && !isBooker && !canManageSales && !this.isDemoTeamFor(actor, booking, user.id)) {
+      throw new ForbiddenException("Only the lead's Sales Counsellor, the Demo team or the CEO can view and send the parent message");
     }
 
     const currentStatus = booking?.status || demo?.status;
@@ -3045,6 +3080,7 @@ export class DemoService {
 
   async recordWhatsAppOutreach(id: string, user: ValidatedUser) {
     const actor = await this.getDemoActorContext(user.id);
+    this.refuseViewOnly(actor);
 
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       let booking: any = null;
@@ -3095,8 +3131,8 @@ export class DemoService {
       );
       const canManageSales = Boolean(actor.isCeo || actor.isSalesHead || actor.perms?.has('lead.manage_all'));
 
-      if (!isLeadOwner && !isBooker && !canManageSales) {
-        throw new ForbiddenException('Only the assigned Sales Counsellor, Sales Head, or Admin can perform parent outreach');
+      if (!isLeadOwner && !isBooker && !canManageSales && !this.isDemoTeamFor(actor, booking, user.id)) {
+        throw new ForbiddenException("Only the lead's Sales Counsellor, the Demo team or the CEO can share this demo with the parent");
       }
 
       const currentStatus = booking?.status || demo?.status;
@@ -3207,6 +3243,7 @@ export class DemoService {
 
   async confirmParentMeeting(id: string, dto: ConfirmParentMeetingDto, user: ValidatedUser) {
     const actor = await this.getDemoActorContext(user.id);
+    this.refuseViewOnly(actor);
 
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       let booking: any = null;
@@ -3239,8 +3276,8 @@ export class DemoService {
       );
       const canManageSales = Boolean(actor.isCeo || actor.isSalesHead || actor.perms?.has('lead.manage_all'));
 
-      if (!isLeadOwner && !isBooker && !canManageSales) {
-        throw new ForbiddenException('Only the assigned Sales Counsellor or Sales Head can confirm parent attendance');
+      if (!isLeadOwner && !isBooker && !canManageSales && !this.isDemoTeamFor(actor, booking, user.id)) {
+        throw new ForbiddenException("Only the lead's Sales Counsellor, the Demo team or the CEO can confirm the parent");
       }
 
       const currentStatus = booking?.status || demo?.status;
@@ -3313,6 +3350,7 @@ export class DemoService {
 
   async reassignCoordinator(id: string, dto: ReassignCoordinatorDto, user: ValidatedUser) {
     const actor = await this.getDemoActorContext(user.id);
+    this.refuseViewOnly(actor);
 
     if (!actor.isCompanyWide && !actor.isSalesHead && !actor.isCoordinator) {
       throw new ForbiddenException('Only Demo Coordinator, Demo Head, or Admin can reassign coordinator');

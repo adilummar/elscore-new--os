@@ -1,4 +1,4 @@
-import { canRunDemoOperations, hasDemoStarted, isDemoCompanyWide, isSalesOnlyDemoViewer, personName } from './demo-access';
+import { canRunDemoOperations, hasDemoStarted, isDemoCompanyWide, isDemoTeamFor, isSalesOnlyDemoViewer, personName } from './demo-access';
 
 const perms = (...codes: string[]) => (code: string) => codes.includes(code);
 
@@ -47,8 +47,15 @@ describe('isSalesOnlyDemoViewer', () => {
     expect(isSalesOnlyDemoViewer(counsellor, ['SALES_COUNSELLOR'], 'coord-1', 'sales-1')).toBe(true);
   });
 
-  it('is not a Sales Head, who has team-wide demo rights', () => {
-    expect(isSalesOnlyDemoViewer(perms('demo.manage_team'), ['SALES_HEAD'], 'coord-1', 'head-1')).toBe(false);
+  it('is a Sales Head, whatever demo permissions the role holds', () => {
+    expect(isSalesOnlyDemoViewer(perms('demo.manage_team', 'demo.manage_all'), ['SALES_HEAD'], 'coord-1', 'head-1')).toBe(true);
+    expect(isSalesOnlyDemoViewer(perms('demo.manage_team'), ['SALES_HEAD'], 'head-1', 'head-1')).toBe(true);
+  });
+
+  it('is not a Sales Head who also runs demos', () => {
+    expect(isSalesOnlyDemoViewer(perms(), ['SALES_HEAD', 'DEMO_HEAD'], 'coord-1', 'x')).toBe(false);
+    // A coordinator runs only the demos they coordinate.
+    expect(isSalesOnlyDemoViewer(perms(), ['SALES_HEAD', 'DEMO_COORDINATOR'], 'x', 'x')).toBe(false);
   });
 
   it('is not a Sales user who is this demo\'s coordinator', () => {
@@ -58,5 +65,15 @@ describe('isSalesOnlyDemoViewer', () => {
   it('is not demo staff or the CEO', () => {
     expect(isSalesOnlyDemoViewer(perms(), ['DEMO_COORDINATOR'], 'coord-1', 'x')).toBe(false);
     expect(isSalesOnlyDemoViewer(perms(), ['CEO', 'SALES_HEAD'], 'coord-1', 'x')).toBe(false);
+  });
+});
+
+describe('isDemoTeamFor', () => {
+  it('is the Demo Head and Demo Admin on any demo, a coordinator only on their own', () => {
+    expect(isDemoTeamFor(['DEMO_HEAD'], null, 'x')).toBe(true);
+    expect(isDemoTeamFor(['DEMO_ADMIN'], 'coord-1', 'x')).toBe(true);
+    expect(isDemoTeamFor(['DEMO_COORDINATOR'], 'coord-1', 'coord-1')).toBe(true);
+    expect(isDemoTeamFor(['DEMO_COORDINATOR'], 'coord-1', 'coord-2')).toBe(false);
+    expect(isDemoTeamFor(['SALES_HEAD'], 'coord-1', 'head-1')).toBe(false);
   });
 });

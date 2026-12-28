@@ -84,7 +84,7 @@ export function nextStepFor(
     case 'TUTOR_ASSIGNED':
       return before('Add the meeting link', 'todo');
     case 'LINK_SHARED':
-      return before('Waiting for Sales to confirm the parent', 'waiting');
+      return before('Waiting for the parent to be confirmed', 'waiting');
     case 'PARENT_CONFIRMATION':
       return started
         ? { text: 'Class time passed: complete or mark no-show', tone: 'alert', overdue: false }
@@ -307,7 +307,7 @@ export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
                       </div>
                     ) : (stage === 'LINK_SHARED' || stage === 'TUTOR_ASSIGNED') ? (
                       <div className="text-[11px] text-amber-600 font-medium mt-1 flex items-center gap-1">
-                        <AlertCircle className="w-3 h-3" /> Awaiting Sales Confirmation
+                        <AlertCircle className="w-3 h-3" /> Awaiting Confirmation
                       </div>
                     ) : null}
                   </td>
