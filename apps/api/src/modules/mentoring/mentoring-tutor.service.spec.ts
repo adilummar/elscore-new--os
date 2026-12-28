@@ -83,6 +83,44 @@ const ALL_DAYS: Array<[number, string, string]> = [[MON, '14:00', '18:00'], [TUE
 const events = (db: FakeDb, type?: string) => db.rows('mentoringEvent').filter((e) => !type || e.type === type);
 const names = (list: { tutors: Array<{ name: string }> }) => list.tutors.map((t) => t.name);
 
+describe('The demo tutor', () => {
+  const demo = (db: FakeDb, tutor: string, subjectId = 'sub-en', over: object = {}) => db.seed('demo', { studentId: 'stu-1', subjectId, tutorId: `u-${tutor}`, status: 'COMPLETED', scheduledAt: new Date('2026-11-01T10:00:00Z'), ...over });
+
+  it('is listed even when their profile does not have the subject, with the reason, and cannot be assigned by that alone', async () => {
+    const w = world();
+    addTutor(w.db, 'anjali', 'Anjali Nair', { hours: ALL_DAYS });
+    addTutor(w.db, 'rahul', 'Rahul Menon', { subjects: ['sub-ma'], hours: ALL_DAYS });
+    demo(w.db, 'rahul');
+    const list = await w.tutors.candidates('act-1', 'sub-en', 'mentor-1', false);
+    expect(list.tutors.map((t) => [t.name, t.demoTutor, t.canAssign, t.ineligible])).toEqual([['Anjali Nair', false, true, null], ['Rahul Menon', true, false, 'Does not teach English.']]);
+    await expect(w.tutors.assign('act-1', 'sub-en', 'tp-rahul', 'mentor-1')).rejects.toThrow('Does not teach English.');
+  });
+
+  it('is marked, and can be assigned, when they teach the subject and are free', async () => {
+    const w = world();
+    addTutor(w.db, 'anjali', 'Anjali Nair', { hours: ALL_DAYS });
+    demo(w.db, 'anjali');
+    expect((await w.tutors.candidates('act-1', 'sub-en', 'mentor-1', false)).tutors).toEqual([expect.objectContaining({ name: 'Anjali Nair', demoTutor: true, canAssign: true })]);
+  });
+
+  it('is the tutor of the latest completed demo of each subject, from the sessions when a demo had several subjects', async () => {
+    const w = world();
+    for (const [id, name] of [['old', 'Old Tutor'], ['anjali', 'Anjali Nair'], ['rahul', 'Rahul Menon']]) addTutor(w.db, id, name);
+    demo(w.db, 'old');
+    demo(w.db, 'old', 'sub-ph', { status: 'CANCELLED' });
+    demo(w.db, 'anjali', 'sub-en', { scheduledAt: new Date('2026-11-05T10:00:00Z') });
+    w.db.seed('demoBooking', { id: 'b1', studentId: 'stu-1' });
+    w.db.seed('demoSession', { id: 's1', bookingId: 'b1', subjectId: 'sub-ma', status: 'COMPLETED', scheduledStart: new Date('2026-11-05T11:00:00Z') });
+    w.db.seed('demoSessionTutorAssignment', { sessionId: 's1', tutorId: 'u-old', status: 'REPLACED' });
+    w.db.seed('demoSessionTutorAssignment', { sessionId: 's1', tutorId: 'u-rahul', status: 'ACTIVE' });
+    expect(await w.tutors.demoTutorsFor('stu-1')).toEqual([
+      { subjectId: 'sub-ma', tutorProfileId: 'tp-rahul', tutorName: 'Rahul Menon' },
+      { subjectId: 'sub-en', tutorProfileId: 'tp-anjali', tutorName: 'Anjali Nair' },
+    ]);
+    expect(await w.tutors.demoTutorsFor('stu-2')).toEqual([]);
+  });
+});
+
 describe('Tutors for a subject', () => {
   it('lists only tutors who teach the subject, and nobody else', async () => {
     const w = world();

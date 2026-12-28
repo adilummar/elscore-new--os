@@ -1353,6 +1353,8 @@ export class MentoringWorkflowService {
       events: events.map((e) => ({ ...e, actorName: nameFor(e.actorUserId) })),
       // The tutor chosen for each subject of the schedule, with whether it still fits.
       tutorAssignments: await this.tutors.assignmentsFor(activationId),
+      // Who taught the student's demo in each subject, so the Mentor knows the tutor the family has already met.
+      demoTutors: await this.tutors.demoTutorsFor(activation.studentId),
       viewer: {
         userId: scope.userId,
         isMentor: activation.currentMentorUserId === scope.userId,

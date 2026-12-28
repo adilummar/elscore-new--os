@@ -124,7 +124,7 @@ function TutorCard({ tutor, tools, busy, onSelect, onUpdateHours }: CardProps) {
       </div>
       <FitBar tutor={tutor} />
       {!full && blockers && <p className="mt-1 text-xs text-slate-800" data-testid="tutor-blockers"><span className="font-medium">Not free:</span> {blockers}</p>}
-      {tutor.ineligible && <p className="mt-1 text-xs font-medium text-slate-700">{tutor.ineligible}</p>}
+      {tutor.ineligible && <p className="mt-1 text-xs font-medium text-slate-700">{tutor.ineligible}{tutor.demoTutor && ' Ask HR to update their profile, then select them here.'}</p>}
 
       {full ? <SessionList sessions={tutor.sessions} /> : (
         <details className="group mt-2 text-xs">
@@ -177,14 +177,23 @@ interface ChoicesProps {
 /** The ranked tutors for one subject: the recommended ones first, then every other tutor with the reason. */
 export function TutorChoices({ data, tools, busy, onSelect, onUpdateHours }: ChoicesProps) {
   if (!data.ready) return <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">{data.notReady}</p>;
-  const recommended = data.tutors.filter((t) => t.verdict === 'FULL');
-  const others = data.tutors.filter((t) => t.verdict !== 'FULL');
+  const demo = data.tutors.filter((t) => t.demoTutor);
+  const recommended = data.tutors.filter((t) => t.verdict === 'FULL' && !t.demoTutor);
+  const others = data.tutors.filter((t) => t.verdict !== 'FULL' && !t.demoTutor);
   return (
     <div className="space-y-3" data-testid="tutor-choices">
       <p className="text-xs text-slate-600">
         Class times: {data.sessions.map((s) => s.label).join('; ')}
       </p>
       {data.tutors.length === 0 && <p className="text-sm text-slate-600">No active tutor teaches {data.subjectName} yet. Ask HR.</p>}
+      {demo.length > 0 && (
+        <div data-testid="demo-tutor-choice">
+          <h4 className="text-sm font-semibold text-slate-900">Demo tutor</h4>
+          <ul role="list" className="mt-1 space-y-2">
+            {demo.map((t) => <TutorCard key={t.tutorProfileId} tutor={t} tools={tools} busy={busy} onSelect={onSelect} onUpdateHours={onUpdateHours} />)}
+          </ul>
+        </div>
+      )}
       {recommended.length > 0 && (
         <div>
           <h4 className="text-sm font-semibold text-slate-900">Recommended ({recommended.length})</h4>
@@ -193,7 +202,7 @@ export function TutorChoices({ data, tools, busy, onSelect, onUpdateHours }: Cho
           </ul>
         </div>
       )}
-      {recommended.length === 0 && data.tutors.length > 0 && (
+      {!data.tutors.some((t) => t.verdict === 'FULL') && data.tutors.length > 0 && (
         <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">No tutor is free for every session. Change the schedule or a tutor’s hours.</p>
       )}
       {others.length > 0 && (
@@ -388,7 +397,8 @@ function LiveSuggestions({ subjectId, draft, tools }: { subjectId: string; draft
   if (error) return <p className="mt-2 text-xs text-amber-900" data-testid="tutor-live-note">{error}</p>;
   if (!data) return <p className="mt-2 text-xs text-slate-600">Looking for tutors who fit...</p>;
   if (!data.ready) return <p className="mt-2 text-xs text-amber-900">{data.notReady}</p>;
-  const top = data.tutors.filter((t) => t.verdict !== 'NOT_ELIGIBLE').slice(0, 3);
+  // The demo tutor leads the short list, whatever their fit, as the family already knows them.
+  const top = [...data.tutors.filter((t) => t.demoTutor), ...data.tutors.filter((t) => !t.demoTutor && t.verdict !== 'NOT_ELIGIBLE').slice(0, 3)];
   if (top.length === 0) return <p className="mt-2 text-xs text-slate-700" data-testid="tutor-live">No active tutor teaches this subject at this level yet.</p>;
   return (
     <div className="mt-2" data-testid="tutor-live">
@@ -397,6 +407,7 @@ function LiveSuggestions({ subjectId, draft, tools }: { subjectId: string; draft
         {top.map((t) => (
           <li key={t.tutorProfileId} className="flex flex-wrap items-center gap-x-2 text-sm text-slate-800">
             <span className="font-medium">{t.name}</span>
+            {t.demoTutor && <Chip tone="neutral">Demo tutor</Chip>}
             {t.recommended && <Chip tone="green">Best match</Chip>}
             <span className="text-xs text-slate-600">{t.summary}{t.currentStudents !== undefined ? `, teaches ${t.currentStudents} ${t.currentStudents === 1 ? 'student' : 'students'}` : ''}</span>
           </li>

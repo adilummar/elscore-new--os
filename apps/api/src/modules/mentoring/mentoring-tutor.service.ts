@@ -76,6 +76,15 @@ export interface TutorView {
   experienceYears: number | null;
   /** The one tutor the list suggests: fully available first, then the lighter load, then the more experienced. */
   recommended: boolean;
+  /** Taught this student's demo in this subject. */
+  demoTutor: boolean;
+}
+
+/** Who taught this student's completed demo in a subject. tutorProfileId is null when that person has no tutor profile. */
+export interface DemoTutorView {
+  subjectId: string;
+  tutorProfileId: string | null;
+  tutorName: string;
 }
 
 export interface AssignmentView {
@@ -333,6 +342,7 @@ export class MentoringTutorService {
       currentStudents: 0,
       experienceYears: null,
       recommended: false,
+      demoTutor: false,
     };
   }
 
@@ -373,7 +383,9 @@ export class MentoringTutorService {
     if (!resolved.ok) return { ...base, ready: false, notReady: resolved.message, sessions: [], tutors: [] };
 
     const links = await db.tutorSubject.findMany({ where: { subjectId, isActive: true } });
-    const tutors = await this.loadTutors(db, [...new Set(links.map((l) => l.tutorProfileId))]);
+    // The demo tutor is always listed, even when their profile does not have this subject: the Mentor sees them with the reason.
+    const demoTutorId = (await this.demoTutorsFor(activation.studentId)).find((d) => d.subjectId === subjectId)?.tutorProfileId ?? null;
+    const tutors = await this.loadTutors(db, [...new Set([...links.map((l) => l.tutorProfileId), ...(demoTutorId ? [demoTutorId] : [])])]);
     const matches = await this.matchTutors(db, tutors, resolved.subject, resolved.required, resolved.target, { activationId });
     // What separates two fully available tutors: how many students each already teaches, and their years of teaching.
     const profileIds = [...tutors.keys()];
@@ -385,7 +397,7 @@ export class MentoringTutorService {
     const yearsOf = new Map(profiles.map((p) => [p.id, p.teachingExperience ?? null]));
     const items = [...tutors.values()].map((t) => {
       const match = matches.get(t.tutorProfileId) as TutorMatch;
-      const view = { ...this.viewOf(t, match, current?.tutorProfileId ?? null), currentStudents: loadOf.get(t.tutorProfileId) ?? 0, experienceYears: yearsOf.get(t.tutorProfileId) ?? null };
+      const view = { ...this.viewOf(t, match, current?.tutorProfileId ?? null), currentStudents: loadOf.get(t.tutorProfileId) ?? 0, experienceYears: yearsOf.get(t.tutorProfileId) ?? null, demoTutor: t.tutorProfileId === demoTutorId };
       return { name: t.name, match, load: view.currentStudents, experience: view.experienceYears ?? 0, view };
     });
     const ranked = rankMatches(items).map((i) => i.view);
@@ -402,6 +414,36 @@ export class MentoringTutorService {
 
   private async currentAssignment(db: PrismaTxClient, activationId: string, subjectId: string) {
     return db.mentoringTutorAssignment.findFirst({ where: { activationId, subjectId, status: { in: LIVE } } });
+  }
+
+  /**
+   * Who taught the student's completed demos, one per subject, the latest first. A demo with several subjects keeps its tutors on its
+   * sessions; the demo itself carries one tutor and is read when it has no such session.
+   */
+  async demoTutorsFor(studentId: string): Promise<DemoTutorView[]> {
+    const db = this.prisma as unknown as PrismaTxClient;
+    const [demos, bookings] = await Promise.all([
+      db.demo.findMany({ where: { studentId, status: 'COMPLETED' } }),
+      db.demoBooking.findMany({ where: { studentId } }),
+    ]);
+    const sessions = bookings.length ? await db.demoSession.findMany({ where: { bookingId: { in: bookings.map((b) => b.id) }, status: 'COMPLETED' } }) : [];
+    const taught = sessions.length ? await db.demoSessionTutorAssignment.findMany({ where: { sessionId: { in: sessions.map((s) => s.id) }, status: 'ACTIVE' } }) : [];
+    const found = [
+      ...taught.map((a) => {
+        const s = sessions.find((x) => x.id === a.sessionId);
+        return { subjectId: s?.subjectId, userId: a.tutorId, at: s?.scheduledStart, own: 1 };
+      }),
+      ...demos.map((d) => ({ subjectId: d.subjectId, userId: d.tutorId, at: d.scheduledAt, own: 0 })),
+    ].filter((d): d is { subjectId: string; userId: string; at: Date; own: number } => !!d.subjectId && !!d.userId && !!d.at);
+    found.sort((a, b) => b.at.getTime() - a.at.getTime() || b.own - a.own);
+    const latest = found.filter((d, i) => found.findIndex((x) => x.subjectId === d.subjectId) === i);
+    if (latest.length === 0) return [];
+    const employees = await db.employee.findMany({ where: { userId: { in: latest.map((d) => d.userId) } } });
+    const profiles = await db.tutorProfile.findMany({ where: { employeeId: { in: employees.map((e) => e.id) } } });
+    return latest.map((d) => {
+      const e = employees.find((x) => x.userId === d.userId);
+      return { subjectId: d.subjectId, tutorProfileId: profiles.find((p) => p.employeeId === e?.id)?.id ?? null, tutorName: e ? `${e.firstName} ${e.lastName}`.trim() : 'Tutor' };
+    });
   }
 
   /** The student's tutors for the workspace page. */
