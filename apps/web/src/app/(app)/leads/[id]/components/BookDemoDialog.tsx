@@ -5,7 +5,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
-import { businessLocalInputToIso, fmtClock } from '@/lib/time';
+import { businessLocalInputToIso, fmtClock, istOfUaeInput } from '@/lib/time';
 import { bookDemoAction, saveStudentBundleAction } from '../../actions';
 import { getSubjectsAction, getGradesAction, getCurriculaAction } from '@/app/(app)/settings/actions';
 import { AddEditRequirementDialog } from './AddEditRequirementDialog';
@@ -878,7 +878,7 @@ export function BookDemoDialog({
                     </div>
 
                     <div>
-                      <label htmlFor={`demo-row-start-${index}`} className="text-xs font-medium text-slate-600 mb-1 block">Start Time *</label>
+                      <label htmlFor={`demo-row-start-${index}`} className="text-xs font-medium text-slate-600 mb-1 block">Start (UAE time) *</label>
                       <Input
                         id={`demo-row-start-${index}`}
                         type="time"
@@ -889,7 +889,7 @@ export function BookDemoDialog({
                     </div>
 
                     <div>
-                      <label htmlFor={`demo-row-end-${index}`} className="text-xs font-medium text-slate-600 mb-1 block">End Time *</label>
+                      <label htmlFor={`demo-row-end-${index}`} className="text-xs font-medium text-slate-600 mb-1 block">End (UAE time) *</label>
                       <Input
                         id={`demo-row-end-${index}`}
                         type="time"
@@ -903,7 +903,7 @@ export function BookDemoDialog({
                   {dur > 0 && (
                     <div className={`text-xs flex items-center gap-1.5 ${dur < 15 || dur > 180 ? 'text-red-500' : 'text-slate-500'}`}>
                       <ArrowRight className="w-3 h-3" />
-                      <span>Duration: <strong>{dur} mins</strong></span>
+                      <span><strong>{dur} min</strong>, {istOfUaeInput(row.date || date, row.startTime, row.endTime)}</span>
                       {dur < 15 && <span className="text-red-500">(min 15 min)</span>}
                       {dur > 180 && <span className="text-red-500">(max 180 min)</span>}
                     </div>

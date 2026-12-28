@@ -35,6 +35,8 @@ export interface CalendarOptions {
   /** Show the student behind a booked class. Off for anyone who may not see other students. */
   withStudentNames: boolean;
   timeZone: string;
+  /** Leave demos out, for a caller that checks them itself (choosing a demo's tutor, where that demo must not count). */
+  withoutDemos?: boolean;
   /**
    * When tutors are being matched for one subject of one student: that subject's own current assignment is left out
    * (it is being replaced or re-checked), and this student's other subjects count as this student's own.
@@ -153,7 +155,7 @@ export async function loadCalendars(db: PrismaTxClient, tutors: readonly TutorRe
   const profileOf = new Map(tutors.map((t) => [t.userId, t.tutorProfileId]));
   if (userIds.length > 0) {
     const [demos, classes] = await Promise.all([
-      db.demoSessionTutorAssignment.findMany({ where: { tutorId: { in: userIds }, status: 'ACTIVE' }, include: { session: true } }),
+      opts.withoutDemos ? [] : db.demoSessionTutorAssignment.findMany({ where: { tutorId: { in: userIds }, status: 'ACTIVE' }, include: { session: true } }),
       db.tutorClassRecord.findMany({ where: { tutorId: { in: userIds }, cancellation: 'NOT_CANCELLED' } }),
     ]);
     const place = (tutorUserId: string, start: Date, end: Date, label: string) => {

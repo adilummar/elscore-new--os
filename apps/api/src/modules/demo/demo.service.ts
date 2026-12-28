@@ -28,10 +28,12 @@ import { RbacService } from '../../common/rbac/rbac.service';
 import { PaymentAlertsService } from '../finance/income/payment-alerts.service';
 import { OPEN_ACTIVATION_STATUSES } from '../mentoring/mentoring-handover.service';
 import { isNewChildOfEnrolledFamily } from '../mentoring/second-child';
+import { AvailabilityWindow, DayNumber, minutesToClock } from '../tutor/tutor-availability';
+import { checkWindow, resolveDay } from '../tutor/tutor-calendar';
+import { loadCalendars, localMoment } from '../tutor/tutor-calendar.data';
 
 import { DEMO_BACKFILL_NAMESPACE } from './backfill/demo-backfill.service';
 import { DemoMultiSessionService } from './demo-multisession.service';
-
 import {
   CreateDemoDto,
   RescheduleDemoDto,
@@ -47,6 +49,8 @@ import {
   UpdateDemoReportDto,
 } from './dto/demo.dto';
 
+/** Tutors who may take a demo. A hired tutor stays PENDING_SETUP until the first sign-in, the same rule as for Mentors. */
+const DEMO_TUTOR_USER_STATUSES: UserStatus[] = [UserStatus.ACTIVE, UserStatus.PENDING_SETUP];
 /** Demos that are still to happen. */
 const OPEN_BOOKING_STATUSES: DemoBookingStatus[] = [DemoBookingStatus.SCHEDULED, DemoBookingStatus.ASSIGNED, DemoBookingStatus.IN_PROGRESS];
 /** A lead can be booked for more demos (another child or subject) while it is in the demo stage. */
@@ -1096,6 +1100,11 @@ export class DemoService {
     };
   }
 
+  /**
+   * Tutors to suggest for a demo, best match first. Left out are only those who cannot take it: another demo or a class at that
+   * very time, blocked time, or a day they are away. Set hours decide the availability match but hide nobody, as the Demo
+   * team may still agree a time with the tutor.
+   */
   async getTutorSuggestions(id: string, user: ValidatedUser) {
     const demo = await this.prisma.demo.findUnique({
       where: { id },
@@ -1110,13 +1119,12 @@ export class DemoService {
     if (!demo) throw new NotFoundException('Demo not found');
 
     const scheduledDate = new Date(demo.scheduledAt);
-    const dayOfWeek = scheduledDate.getDay();
     const durationMinutes = demo.durationMinutes || 60;
     const end = new Date(scheduledDate.getTime() + durationMinutes * 60000);
 
     const tutors = await (this.prisma.user as any).findMany({
       where: {
-        status: UserStatus.ACTIVE,
+        status: { in: DEMO_TUTOR_USER_STATUSES },
         userRoles: {
           some: {
             role: { code: 'TUTOR' },
@@ -1131,7 +1139,7 @@ export class DemoService {
                 subjects: { where: { isActive: true } },
                 grades: { where: { isActive: true } },
                 curricula: { where: { isActive: true } },
-                availability: true,
+                availability: { where: { isActive: true } },
               },
             },
           },
@@ -1139,37 +1147,31 @@ export class DemoService {
       },
     });
 
+    const busy = await this.tutorsInAnotherDemo(demo.id, (tutors as any[]).map((t) => t.id), scheduledDate, end);
+    const from = localMoment(scheduledDate, BUSINESS_TIMEZONE);
+    const until = localMoment(end, BUSINESS_TIMEZONE);
+    const endMinute = until.date === from.date ? until.minutes : 24 * 60;
+    const clock = (t: Date) => minutesToClock(t.getUTCHours() * 60 + t.getUTCMinutes());
+    const calendars = await loadCalendars(
+      this.prisma as unknown as PrismaTxClient,
+      (tutors as any[]).filter((t) => t.employee?.tutorProfile).map((t) => ({
+        tutorProfileId: t.employee.tutorProfile.id,
+        userId: t.id,
+        employeeId: t.employee.id,
+        windows: t.employee.tutorProfile.availability.map((s: any): AvailabilityWindow => ({ day: s.dayOfWeek as DayNumber, start: clock(s.startTime), end: clock(s.endTime) })),
+      })),
+      { from: from.date, to: from.date, withStudentNames: false, timeZone: BUSINESS_TIMEZONE, withoutDemos: true },
+    );
+
     const suggestions = [];
 
     for (const tutor of (tutors as any[])) {
-      // Check overlap with legacy demos
-      const hasDemoOverlap = await this.prisma.demo.findFirst({
-        where: {
-          tutorId: tutor.id,
-          status: { in: [DemoStatus.SCHEDULED, DemoStatus.ASSIGNED] },
-          scheduledAt: { lt: end },
-        },
-      });
-
-      let hasSessionOverlap = false;
-      if (this.prisma.demoSessionTutorAssignment) {
-        const activeAssignment = await this.prisma.demoSessionTutorAssignment.findFirst({
-          where: {
-            tutorId: tutor.id,
-            status: TutorAssignmentStatus.ACTIVE,
-            session: {
-              status: { in: [DemoSessionStatus.SCHEDULED, DemoSessionStatus.ASSIGNED, DemoSessionStatus.IN_PROGRESS] },
-              scheduledStart: { lt: end },
-              scheduledEnd: { gt: scheduledDate },
-            },
-          },
-        });
-        if (activeAssignment) hasSessionOverlap = true;
-      }
-
-      if (hasDemoOverlap || hasSessionOverlap) {
-        continue;
-      }
+      if (busy.has(tutor.id)) continue;
+      const calendar = calendars.get(tutor.employee?.tutorProfile?.id);
+      const day = calendar && resolveDay(calendar, from.date);
+      if (day?.closed) continue;
+      if (day?.classes.some((c) => c.startMinute < endMinute && from.minutes < c.endMinute)) continue;
+      if (day?.blocked.some((b) => b.start < endMinute && from.minutes < b.end)) continue;
 
       const emp = tutor.employee;
       const profile = emp?.tutorProfile;
@@ -1189,10 +1191,12 @@ export class DemoService {
           score += 20;
           matchReasons.push('Curriculum match');
         }
-        const timeSlotMatch = profile.availability?.some((slot: any) => slot.dayOfWeek === dayOfWeek);
-        if (timeSlotMatch) {
+        // Hours until midnight are stored as 23:59.
+        if (day && checkWindow(day, from.minutes, Math.min(endMinute, 24 * 60 - 1)).status === 'AVAILABLE') {
           score += 10;
           matchReasons.push('Availability match');
+        } else if (day?.configured) {
+          matchReasons.push('Outside their hours');
         }
       }
 
@@ -1212,10 +1216,37 @@ export class DemoService {
     return suggestions;
   }
 
+  /** Which of these tutors have another open demo at the same time. An old demo that was never closed does not count. */
+  private async tutorsInAnotherDemo(demoId: string, tutorIds: string[], start: Date, end: Date): Promise<Set<string>> {
+    const [demos, assignments] = await Promise.all([
+      this.prisma.demo.findMany({
+        where: { id: { not: demoId }, tutorId: { in: tutorIds }, status: { in: [DemoStatus.SCHEDULED, DemoStatus.ASSIGNED] }, scheduledAt: { lt: end } },
+        select: { tutorId: true, scheduledAt: true, durationMinutes: true },
+      }),
+      this.prisma.demoSessionTutorAssignment.findMany({
+        where: {
+          tutorId: { in: tutorIds },
+          status: TutorAssignmentStatus.ACTIVE,
+          session: {
+            status: { in: [DemoSessionStatus.SCHEDULED, DemoSessionStatus.ASSIGNED, DemoSessionStatus.IN_PROGRESS] },
+            scheduledStart: { lt: end },
+            scheduledEnd: { gt: start },
+          },
+        },
+        select: { tutorId: true, session: { select: { booking: { select: { id: true, legacyDemoId: true } } } } },
+      }),
+    ]);
+    const busy = new Set<string>();
+    for (const d of demos) if (d.tutorId && d.scheduledAt.getTime() + d.durationMinutes * 60000 > start.getTime()) busy.add(d.tutorId);
+    // This demo's own sessions do not count, the same as when a tutor is assigned.
+    for (const a of assignments) if (a.session.booking.legacyDemoId !== demoId && a.session.booking.id !== demoId) busy.add(a.tutorId);
+    return busy;
+  }
+
   async searchTutors(query: string) {
     const tutors = await (this.prisma.user as any).findMany({
       where: {
-        status: UserStatus.ACTIVE,
+        status: { in: DEMO_TUTOR_USER_STATUSES },
         userRoles: {
           some: {
             role: { code: 'TUTOR' },
@@ -1407,6 +1438,8 @@ export class DemoService {
           entityType: { in: ['demo', 'Demo', 'demo_booking', 'DemoBooking'] },
           entityId: { in: entityIds },
         },
+        // The history names the person, never their id.
+        include: { actor: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } } },
         orderBy: { timestamp: 'desc' },
       });
       auditLogs = events.map((e: any) => ({

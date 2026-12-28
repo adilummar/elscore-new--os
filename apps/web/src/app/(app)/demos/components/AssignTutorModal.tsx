@@ -1,6 +1,6 @@
 'use client';
 
-import { fmtDateTimeMedium } from '@/lib/time';
+import { fmtIstDateTime } from '@/lib/time';
 import * as React from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -163,7 +163,7 @@ export function AssignTutorModal({ isOpen, onClose, demo, onSuccess, session }: 
         </div>
         <p className="text-slate-500 text-xs mt-1 flex items-center gap-1">
           <Clock className="w-3.5 h-3.5" />
-          {startsAt ? fmtDateTimeMedium(new Date(startsAt)) : ''}
+          {startsAt ? fmtIstDateTime(new Date(startsAt)) : ''}
         </p>
       </div>
 
@@ -180,7 +180,7 @@ export function AssignTutorModal({ isOpen, onClose, demo, onSuccess, session }: 
 
           {suggestions.length > 0 ? (
             <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-              {suggestions.filter((t) => t.id !== currentTutorId).slice(0, 4).map((tutor) => (
+              {suggestions.filter((t) => t.id !== currentTutorId).slice(0, 8).map((tutor) => (
                 <div
                   key={tutor.id}
                   className="p-2.5 bg-white border border-slate-200 hover:border-brand-300 rounded-lg flex items-center justify-between gap-3 text-sm transition-colors"

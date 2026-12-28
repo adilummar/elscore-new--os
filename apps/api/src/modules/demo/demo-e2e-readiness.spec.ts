@@ -396,11 +396,12 @@ describe('Demo Module Test Environment and Tutor Metadata Readiness (20 E2E Scen
             firstName: 'Perfect',
             lastName: 'Tutor',
             tutorProfile: {
+              id: 'tp-perfect',
               teachingExperience: 5,
               subjects: [{ subjectId: 'subj-math', isActive: true }],
               grades: [{ gradeId: 'grd-10', isActive: true }],
               curricula: [{ curriculumId: 'curr-cbse', isActive: true }],
-              availability: [{ dayOfWeek: futureDate.getDay(), isActive: true }],
+              availability: [0, 1, 2, 3, 4, 5, 6].map((dayOfWeek) => ({ dayOfWeek, startTime: new Date('1970-01-01T00:00:00Z'), endTime: new Date('1970-01-01T23:59:00Z'), isActive: true })),
             },
           },
         },
@@ -411,6 +412,7 @@ describe('Demo Module Test Environment and Tutor Metadata Readiness (20 E2E Scen
             firstName: 'Partial',
             lastName: 'Tutor',
             tutorProfile: {
+              id: 'tp-partial',
               teachingExperience: 2,
               subjects: [{ subjectId: 'subj-math', isActive: true }],
               grades: [],
@@ -421,8 +423,15 @@ describe('Demo Module Test Environment and Tutor Metadata Readiness (20 E2E Scen
         },
       ]);
 
-      mockPrisma.demo.findFirst.mockResolvedValue(null);
-      mockPrisma.demoSessionTutorAssignment.findFirst.mockResolvedValue(null);
+      mockPrisma.demo.findMany = jest.fn().mockResolvedValue([]);
+      mockPrisma.demoSessionTutorAssignment.findMany = jest.fn().mockResolvedValue([]);
+      Object.assign(mockPrisma, {
+        tutorAvailabilityException: { findMany: jest.fn().mockResolvedValue([]) },
+        employeeLeaveRequest: { findMany: jest.fn().mockResolvedValue([]) },
+        mentoringTutorAssignment: { findMany: jest.fn().mockResolvedValue([]) },
+        mentoringTutorAssignmentSession: { findMany: jest.fn().mockResolvedValue([]) },
+        tutorClassRecord: { findMany: jest.fn().mockResolvedValue([]) },
+      });
 
       const suggestions = await demoService.getTutorSuggestions('demo-sugg', { id: 'coord-1' } as any);
 

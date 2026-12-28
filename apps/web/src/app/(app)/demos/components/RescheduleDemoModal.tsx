@@ -1,6 +1,6 @@
 'use client';
 
-import { fmtDateTimeMedium, businessLocalInputToIso, toBusinessLocalInput } from '@/lib/time';
+import { fmtIstDateTime, istOfUaeInput, businessLocalInputToIso, toBusinessLocalInput } from '@/lib/time';
 import * as React from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -107,7 +107,7 @@ export function RescheduleDemoModal({ isOpen, onClose, demo, onSuccess }: Resche
             {demo?.student?.firstName} {demo?.student?.lastName}
           </p>
           <p className="text-slate-500 line-through mt-2 pl-6">
-            Current: {demo?.scheduledAt ? fmtDateTimeMedium(new Date(demo.scheduledAt)) : ''}
+            Current: {demo?.scheduledAt ? fmtIstDateTime(new Date(demo.scheduledAt)) : ''}
           </p>
         </div>
         {(demo?.booking?.sessions?.length ?? 0) > 1 && (
@@ -136,7 +136,7 @@ export function RescheduleDemoModal({ isOpen, onClose, demo, onSuccess }: Resche
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="text-sm font-medium text-slate-700 mb-1.5 block">From *</label>
+              <label className="text-sm font-medium text-slate-700 mb-1.5 block">From (UAE time) *</label>
               <div className="relative">
                 <Input 
                   type="time"
@@ -148,7 +148,7 @@ export function RescheduleDemoModal({ isOpen, onClose, demo, onSuccess }: Resche
               </div>
             </div>
             <div>
-              <label className="text-sm font-medium text-slate-700 mb-1.5 block">To *</label>
+              <label className="text-sm font-medium text-slate-700 mb-1.5 block">To (UAE time) *</label>
               <div className="relative">
                 <Input 
                   type="time"
@@ -162,9 +162,9 @@ export function RescheduleDemoModal({ isOpen, onClose, demo, onSuccess }: Resche
           </div>
           
           {duration > 0 && (
-            <div className={`text-sm mt-2 flex items-center gap-2 ${duration < 15 ? 'text-red-500' : 'text-slate-500'}`}>
+            <div className={`text-sm mt-2 flex items-center gap-2 ${duration < 15 ? 'text-red-600' : 'text-slate-600'}`}>
               <ArrowRight className="w-4 h-4" />
-              Duration: <span className="font-semibold">{duration} minutes</span>
+              <span><span className="font-semibold">{duration} minutes</span>, {istOfUaeInput(date, startTime, endTime)}</span>
             </div>
           )}
           {duration < 0 && (

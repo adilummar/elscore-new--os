@@ -1,6 +1,6 @@
 "use client";
 
-import { fmtDateTimeMedium, fmtTime, fmtTimeRange } from '@/lib/time';
+import { fmtIstDateTime, fmtIstTimeRange } from '@/lib/time';
 import * as React from 'react';
 import Link from 'next/link';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
@@ -253,7 +253,7 @@ export function DemosTab({
                     Student: <span className="font-medium text-slate-700">{demo.studentName}</span>
                   </p>
                   <p>
-                    Scheduled: <span className="font-medium text-slate-700">{fmtDateTimeMedium(demo.scheduledAt)} ({demo.totalDurationMin} min)</span>
+                    Scheduled: <span className="font-medium text-slate-700">{fmtIstDateTime(demo.scheduledAt)} ({demo.totalDurationMin} min)</span>
                   </p>
                   {demo.coordinatorName && (
                     <p>
@@ -298,7 +298,7 @@ export function DemosTab({
                               <Badge variant="default" className="text-[10px] px-1.5 py-0">{s.status}</Badge>
                             </div>
                             <div className="text-slate-500">
-                              {fmtTimeRange(s.scheduledStart, s.scheduledEnd)} ({s.durationMinutes} min)
+                              {fmtIstTimeRange(s.scheduledStart, s.scheduledEnd)} ({s.durationMinutes} min)
                             </div>
                             <div className="text-slate-600">
                               Tutor: <span className="font-medium text-slate-700">{sessionTutorName}</span>

@@ -1022,10 +1022,16 @@ describe('Demo Module — Lead-to-Demo Booking Workflow', () => {
   describe('Demo Module — Source of Truth Specification Requirements', () => {
     it('returns scored and ranked tutor suggestions matching subject, grade, curriculum, and availability', async () => {
       const demoDate = new Date(Date.now() + 48 * 3600 * 1000);
-      const dayOfWeek = demoDate.getDay();
 
       const mockPrisma: any = {
+        tutorAvailabilityException: { findMany: jest.fn().mockResolvedValue([]) },
+        employeeLeaveRequest: { findMany: jest.fn().mockResolvedValue([]) },
+        mentoringTutorAssignment: { findMany: jest.fn().mockResolvedValue([]) },
+        mentoringTutorAssignmentSession: { findMany: jest.fn().mockResolvedValue([]) },
+        tutorClassRecord: { findMany: jest.fn().mockResolvedValue([]) },
+        demoSessionTutorAssignment: { findMany: jest.fn().mockResolvedValue([]) },
         demo: {
+          findMany: jest.fn().mockResolvedValue([]),
           findUnique: jest.fn().mockResolvedValue({
             id: 'demo-sugg-1',
             scheduledAt: demoDate,
@@ -1045,11 +1051,12 @@ describe('Demo Module — Lead-to-Demo Booking Workflow', () => {
                 firstName: 'Alice',
                 lastName: 'Smith',
                 tutorProfile: {
+                  id: 'tp-perfect',
                   teachingExperience: 5,
                   subjects: [{ subjectId: 'sub-math', isActive: true }],
                   grades: [{ gradeId: 'grd-10', isActive: true }],
                   curricula: [{ curriculumId: 'cur-cbse', isActive: true }],
-                  availability: [{ dayOfWeek, startTime: '10:00', endTime: '18:00' }],
+                  availability: [0, 1, 2, 3, 4, 5, 6].map((dayOfWeek) => ({ dayOfWeek, startTime: new Date('1970-01-01T00:00:00Z'), endTime: new Date('1970-01-01T23:59:00Z') })),
                 },
               },
             },
@@ -1060,6 +1067,7 @@ describe('Demo Module — Lead-to-Demo Booking Workflow', () => {
                 firstName: 'Bob',
                 lastName: 'Jones',
                 tutorProfile: {
+                  id: 'tp-partial',
                   teachingExperience: 2,
                   subjects: [{ subjectId: 'sub-math', isActive: true }],
                   grades: [],
