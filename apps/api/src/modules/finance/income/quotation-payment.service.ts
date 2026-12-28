@@ -11,7 +11,7 @@ import { assertNoRegistrationFeeFromAcademics, BillService } from './bill.servic
 import { SendQuotationPaymentDto } from './dto/income.dto';
 import { firstOfMonth, lockBill } from './income.util';
 import { PaymentAlertsService } from './payment-alerts.service';
-import { assertPaymentDetails } from './payment-verification.service';
+import { assertPaymentDetails, paidInto } from './payment-verification.service';
 import { billLinesFromQuotation, releaseQuotation, splitExtra } from './quotation-flow.util';
 
 /**
@@ -132,7 +132,7 @@ export class QuotationPaymentService {
           extraReceived: extra,
           paymentDate: new Date(dto.paymentDate),
           paymentMethod: dto.paymentMethod,
-          receivedInto: dto.receivedInto,
+          ...(await paidInto(tx, dto, q.currency)),
           transactionReference: dto.transactionReference?.trim() || null,
           evidenceUrl: dto.evidenceUrl?.trim() || null,
           billRevision: bill.revision,

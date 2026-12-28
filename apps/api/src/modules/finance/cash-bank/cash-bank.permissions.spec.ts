@@ -53,6 +53,7 @@ describe('Cash & Bank permission contract', () => {
     expect(requiredOn(ReconciliationController, 'approve')).toEqual(['finance.reconciliation.approve']);
     expect(requiredOn(IncomeController, 'verify')).toEqual(['finance.submission.verify']);
     expect(requiredOn(IncomeController, 'submit')).toEqual(['finance.submission.create']);
+    expect(requiredOn(IncomeController, 'paymentAccounts')).toEqual(['finance.submission.create']);
     expect(requiredOn(IncomeController, 'reverseCollection')).toEqual(['finance.collection.reverse']);
     expect(requiredOn(IncomeController, 'cancelBill')).toEqual(['finance.bill.cancel']);
     expect(requiredOn(IncomeController, 'updateBill')).toEqual(['finance.bill.update']);

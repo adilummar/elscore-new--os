@@ -14,6 +14,7 @@ import {
   CreateBillDto,
   ListBillsQueryDto,
   ListSubmissionsQueryDto,
+  PaymentAccountsQueryDto,
   ResubmitPaymentDto,
   ReverseCollectionDto,
   ReviewNoteDto,
@@ -116,6 +117,13 @@ export class IncomeController {
   }
 
   // ── Payment submissions ─────────────────────────────────────────────────────
+
+  @Get('payment-accounts')
+  @RequirePermissions('finance.submission.create')
+  @ApiOperation({ summary: 'Names of the open accounts a parent can have paid into, for the payment form (no balances)' })
+  paymentAccounts(@Query() query: PaymentAccountsQueryDto) {
+    return this.verification.paymentAccounts(query.currency);
+  }
 
   @Post('bills/:id/submissions')
   @RequirePermissions('finance.submission.create')

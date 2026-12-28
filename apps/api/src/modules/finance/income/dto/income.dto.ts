@@ -100,6 +100,7 @@ export class SubmitPaymentDto {
   @IsIn(PAYMENT_METHODS, { message: `paymentMethod ${PAYMENT_METHOD_MESSAGE}` }) paymentMethod: string;
   @ApiProperty({ enum: FinanceAccountType, description: 'Whether the money went to a bank account or was taken as cash. Finance picks the exact account when verifying.' })
   @IsEnum(FinanceAccountType, { message: 'receivedInto must be BANK or CASH' }) receivedInto: FinanceAccountType;
+  @ApiPropertyOptional({ description: 'The bank or cash account the parent paid into. It decides receivedInto.' }) @IsOptional() @IsUUID() accountId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) transactionReference?: string;
   @ApiPropertyOptional({ description: 'Link to the screenshot, receipt or bank reference' }) @IsOptional() @IsString() @MaxLength(500) evidenceUrl?: string;
   @ApiProperty({ description: 'Client-generated unique key so a retry never creates a second submission' })
@@ -114,6 +115,7 @@ export class SendQuotationPaymentDto {
   @ApiProperty({ example: '2026-12-22' }) @IsDateString() paymentDate: string;
   @ApiProperty({ enum: PAYMENT_METHODS }) @IsIn(PAYMENT_METHODS, { message: `paymentMethod ${PAYMENT_METHOD_MESSAGE}` }) paymentMethod: string;
   @ApiProperty({ enum: FinanceAccountType }) @IsEnum(FinanceAccountType, { message: 'receivedInto must be BANK or CASH' }) receivedInto: FinanceAccountType;
+  @ApiPropertyOptional({ description: 'The bank or cash account the parent paid into. It decides receivedInto.' }) @IsOptional() @IsUUID() accountId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) transactionReference?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) evidenceUrl?: string;
   @ApiPropertyOptional({ description: 'Required when the parent paid only part: when the rest is due' }) @IsOptional() @IsDateString() restDueDate?: string;
@@ -122,11 +124,16 @@ export class SendQuotationPaymentDto {
   @ApiPropertyOptional({ description: 'The person saw the "may be for the same thing" warning and wants the bill anyway' }) @IsOptional() @IsBoolean() confirmDuplicate?: boolean;
 }
 
+export class PaymentAccountsQueryDto {
+  @ApiProperty({ enum: Currency }) @IsEnum(Currency) currency: Currency;
+}
+
 export class ResubmitPaymentDto {
   @ApiProperty() @Matches(MONEY, { message: 'amountReceived must be an amount with at most 2 decimals' }) amountReceived: string;
   @ApiProperty() @IsDateString() paymentDate: string;
   @ApiProperty({ enum: PAYMENT_METHODS }) @IsIn(PAYMENT_METHODS, { message: `paymentMethod ${PAYMENT_METHOD_MESSAGE}` }) paymentMethod: string;
   @ApiProperty({ enum: FinanceAccountType }) @IsEnum(FinanceAccountType, { message: 'receivedInto must be BANK or CASH' }) receivedInto: FinanceAccountType;
+  @ApiPropertyOptional({ description: 'The bank or cash account the parent paid into. It decides receivedInto.' }) @IsOptional() @IsUUID() accountId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) transactionReference?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) evidenceUrl?: string;
   @ApiPropertyOptional({ description: 'The sender saw the "looks like the same payment" warning and says it is a different one' }) @IsOptional() @IsBoolean() confirmDuplicate?: boolean;

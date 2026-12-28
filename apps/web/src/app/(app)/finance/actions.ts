@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 
 import { fetchApi } from '@/lib/api/client';
-import type { EnrolmentOutcome, BillDetail, StudentOption, Submission } from '@/lib/finance/money-in';
+import type { EnrolmentOutcome, BillDetail, PaymentAccount, StudentOption, Submission } from '@/lib/finance/money-in';
 import type { QuotationPrice } from '@/app/(app)/mentoring/payment-view';
 import type { Expense, ExpenseDetail } from '@/lib/finance/expenses';
 import type { AdvanceRow, PayrollRunDetail } from '@/lib/finance/payroll';
@@ -185,9 +185,14 @@ export async function cancelBillAction(id: string, reason: string) {
   return result;
 }
 
+/** The open accounts in one currency, by name, for the payment form. */
+export async function getPaymentAccountsAction(currency: string) {
+  return run(() => fetchApi<PaymentAccount[]>(`/finance/payment-accounts?currency=${encodeURIComponent(currency)}`));
+}
+
 export async function submitPaymentAction(
   billId: string,
-  input: { amountReceived: string; paymentDate: string; paymentMethod: string; receivedInto: 'BANK' | 'CASH'; transactionReference?: string; evidenceUrl?: string; idempotencyKey: string; confirmDuplicate?: boolean },
+  input: { amountReceived: string; paymentDate: string; paymentMethod: string; receivedInto: 'BANK' | 'CASH'; accountId?: string; transactionReference?: string; evidenceUrl?: string; idempotencyKey: string; confirmDuplicate?: boolean },
 ) {
   const result = await run(() => post<Submission>(`/finance/bills/${billId}/submissions`, input));
   if (result.ok) refreshMoneyIn(billId);
@@ -198,7 +203,7 @@ export async function submitPaymentAction(
 export async function resubmitPaymentAction(
   billId: string,
   submissionId: string,
-  input: { amountReceived: string; paymentDate: string; paymentMethod: string; receivedInto: 'BANK' | 'CASH'; transactionReference?: string; evidenceUrl?: string; confirmDuplicate?: boolean },
+  input: { amountReceived: string; paymentDate: string; paymentMethod: string; receivedInto: 'BANK' | 'CASH'; accountId?: string; transactionReference?: string; evidenceUrl?: string; confirmDuplicate?: boolean },
 ) {
   const result = await run(() => post<Submission>(`/finance/submissions/${submissionId}/resubmit`, input));
   if (result.ok) refreshMoneyIn(billId);

@@ -6378,6 +6378,7 @@ model FinanceAccount {
   transfersOut  FundTransfer[]  @relation("TransferSource")
   transfersIn   FundTransfer[]  @relation("TransferDestination")
   borrowingMovements BorrowingMovement[]
+  paymentSubmissions PaymentSubmission[]
 
   @@index([status, currency])
   @@map("finance_accounts")
@@ -6865,6 +6866,8 @@ model PaymentSubmission {
   paymentMethod        String              @map("payment_method")
   /// Whether the submitter says the money went to a bank account or was taken as cash. Finance picks the exact account when verifying.
   receivedInto         FinanceAccountType? @map("received_into")
+  /// The account the submitter chose. Empty on older payments. Finance confirms or changes it when verifying.
+  paidIntoAccountId    String?             @map("paid_into_account_id")
   transactionReference String?             @map("transaction_reference")
   evidenceUrl          String?             @map("evidence_url")
   /// Bill revision this submission was made against; if the bill changed since, Finance must re-check the amount.
@@ -6879,8 +6882,9 @@ model PaymentSubmission {
   /// When Finance was last asked to check it (submitted, or sent again after a return).
   pendingSince         DateTime            @default(now()) @map("pending_since")
 
-  invoice    Invoice     @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
-  collection Collection?
+  invoice         Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  paidIntoAccount FinanceAccount? @relation(fields: [paidIntoAccountId], references: [id], onDelete: Restrict)
+  collection      Collection?
 
   @@index([verification, submittedAt])
   @@index([invoiceId])

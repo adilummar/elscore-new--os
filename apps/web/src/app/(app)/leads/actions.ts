@@ -316,6 +316,8 @@ export interface QuotationPaymentInput {
   paymentDate: string;
   paymentMethod: string;
   receivedInto: 'BANK' | 'CASH';
+  /** The account the parent paid into. */
+  accountId?: string;
   transactionReference?: string;
   evidenceUrl?: string;
   /** When the parent paid only part. */

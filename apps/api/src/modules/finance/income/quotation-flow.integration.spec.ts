@@ -180,6 +180,38 @@ describeDb('Quotation to enrolment (real database)', () => {
     expect(await prisma.notification.count({ where: { entityId: activation.id, recipientUserId: mentoringHead } })).toBe(1);
   });
 
+  it('keeps the bank Sales chose, shows it to Finance, and refuses one Finance could not verify into', async () => {
+    const lead = await newLead();
+    const student = await newStudent(lead.id);
+    const q = await quote(lead.id, student.id);
+    const account = (over: object) => prisma.financeAccount.create({ data: { businessId: `ACC-${run}${++seq}`, name: `Pick ${seq}`, type: 'BANK', currency: 'AED', openingBalanceDate: new Date('2026-01-01'), createdBy: exec, ...over } });
+    const [cash, rupees, closed] = [await account({ type: 'CASH' }), await account({ currency: 'INR' }), await account({ status: 'INACTIVE' })];
+
+    const offered = await income.paymentAccounts('AED');
+    expect(offered.map((a) => a.id)).toEqual(expect.arrayContaining([aed, cash.id]));
+    expect(offered.map((a) => a.id)).not.toEqual(expect.arrayContaining([rupees.id]));
+    expect(offered.map((a) => a.id)).not.toEqual(expect.arrayContaining([closed.id]));
+    expect(Object.keys(offered[0]).sort()).toEqual(['id', 'name', 'type']);
+
+    await expect(send.send(q.id, paid('560.00', { accountId: rupees.id }), sales)).rejects.toThrow(/Choose an account in AED/);
+    await expect(send.send(q.id, paid('560.00', { accountId: closed.id }), sales)).rejects.toThrow(/not open any more/);
+    expect(await prisma.invoice.count({ where: { quotationId: q.id } })).toBe(0);
+
+    // The account's own type is what counts, whatever the form said.
+    await send.send(q.id, paid('560.00', { accountId: cash.id, receivedInto: 'BANK' }), sales);
+    const bill = await billOf(q.id);
+    expect(bill.paymentSubmissions[0]).toMatchObject({ receivedInto: 'CASH', paidIntoAccountId: cash.id });
+    const queue = await income.list({ search: bill.businessId } as never);
+    expect((queue.data[0] as unknown as { paidIntoAccount: object }).paidIntoAccount).toEqual({ id: cash.id, name: cash.name, type: 'CASH' });
+
+    // Corrected to the bank account after Finance sent it back; Finance still has the last word on the account.
+    await income.returnToSubmitter(bill.paymentSubmissions[0].id, 'It came to the bank', exec);
+    await income.resubmit(bill.paymentSubmissions[0].id, paid('560.00', { accountId: aed }), sales);
+    expect((await billOf(q.id)).paymentSubmissions[0]).toMatchObject({ receivedInto: 'BANK', paidIntoAccountId: aed });
+    await income.verify(bill.paymentSubmissions[0].id, { accountId: aed }, exec);
+    expect((await billOf(q.id)).status).toBe('PAID');
+  });
+
   it('pressing Send twice at once makes one bill', async () => {
     const lead = await newLead();
     const student = await newStudent(lead.id);
