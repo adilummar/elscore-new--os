@@ -5,7 +5,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
-import { PhoneInput } from '@/components/ui/PhoneInput';
+import { PhoneInput, phoneLengthError } from '@/components/ui/PhoneInput';
 import { Alert } from '@/components/ui/Alert';
 import { cleanPhone, emailError } from '@/lib/leads/parent-contact';
 import { ExtraPhones, ParentEmailField } from './ParentContactFields';
@@ -168,6 +168,10 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
     if (!parent.primaryPhone || !phoneStripped) {
       errs['parent.primaryPhone'] = 'Primary phone is required';
     }
+    // The box itself says what is wrong with a part number; this keeps the form on step 1.
+    if ([parent.primaryPhone, parent.whatsappNumber, parent.altPhone1, parent.altPhone2].some(phoneLengthError)) {
+      errs['parent.phones'] = 'Complete the phone number first';
+    }
     const badEmail = emailError(parent.email);
     if (badEmail) errs['parent.email'] = badEmail;
     if (!parent.source) errs['parent.source'] = 'Source is required';
@@ -284,7 +288,10 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
             label="Primary Phone"
             required
             value={parent.primaryPhone}
-            onChange={v => setParent({ ...parent, primaryPhone: v })}
+            onChange={v => {
+              setParent({ ...parent, primaryPhone: v });
+              setValidationErrors(({ 'parent.primaryPhone': _fixed, ...rest }) => rest);
+            }}
             error={validationErrors['parent.primaryPhone']}
           />
         </div>

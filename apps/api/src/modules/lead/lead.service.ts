@@ -18,6 +18,7 @@ import { ReassignLeadDto } from './dto/reassign-lead.dto';
 import { UpdateLeadStatusDto } from './dto/update-lead-status.dto';
 import { UpdateLeadDto } from './dto/update-lead.dto';
 import { UpdateSalesNoteDto } from './dto/update-sales-note.dto';
+import { hasIncompleteNewPhone, INCOMPLETE_PHONE_MESSAGE } from './lead-phone';
 
 /** Lead statuses only the demo workflow sets; Change Status refuses them. */
 export const SYSTEM_ONLY_LEAD_STATUSES: LeadStatus[] = [LeadStatus.DEMO_BOOKED, LeadStatus.DEMO_COMPLETED];
@@ -491,6 +492,7 @@ export class LeadService {
     }
 
     const oldLead = await this.prisma.lead.findUnique({ where: { id } });
+    if (hasIncompleteNewPhone(dto, oldLead)) throw new BadRequestException(INCOMPLETE_PHONE_MESSAGE);
 
     const newLead = await this.prisma.$transaction(async (tx: PrismaTxClient) => {
       // The family's details lock once every child is handed over to Mentoring; while a sibling is still with Sales or
