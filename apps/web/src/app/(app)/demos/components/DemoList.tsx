@@ -9,6 +9,7 @@ import { canRunDemoOperations, hasDemoStarted, isDemoCompanyWide, isSalesHeadDem
 import { applyDemoFilters, NO_DEMO_FILTERS } from '@/lib/demo/demo-list-filter';
 import { DemoListFilterBar } from './DemoListFilterBar';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { ROW_BUTTON, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { RescheduleDemoModal } from './RescheduleDemoModal';
@@ -22,20 +23,7 @@ import { MeetingLinkModal } from './MeetingLinkModal';
 import { ParentConfirmationModal } from './ParentConfirmationModal';
 import { ReassignCoordinatorModal } from './ReassignCoordinatorModal';
 import { WhatsAppPreviewModal } from './WhatsAppPreviewModal';
-import { 
-  Share2, 
-  CheckCircle, 
-  Link2, 
-  BookOpen, 
-  UserCheck, 
-  Calendar, 
-  MoreHorizontal, 
-  CheckCircle2, 
-  AlertCircle, 
-  RotateCcw,
-  ExternalLink,
-  Award
-} from 'lucide-react';
+
 
 function formatDate(dateStr: string) {
   if (!dateStr) return 'Pending';
@@ -48,14 +36,6 @@ function formatTime(dateStr: string) {
 }
 
 type NextStepTone = 'todo' | 'waiting' | 'ready' | 'done' | 'alert';
-
-const NEXT_STEP_TONE: Record<NextStepTone, string> = {
-  todo: 'font-medium text-slate-800',
-  waiting: 'text-amber-700',
-  ready: 'text-teal-700',
-  done: 'text-slate-400',
-  alert: 'font-medium text-rose-700',
-};
 
 /**
  * What happens next for a demo, in words, for the list. The list only says it; the buttons for it are on the demo page.
@@ -123,6 +103,48 @@ export function OperationalStageBadge({ stage, isRescheduled }: { stage?: string
         </span>
       )}
     </div>
+  );
+}
+
+const STAGE_LABEL: Record<string, { label: string; dot: string }> = {
+  VALID_DEMO: { label: 'Valid demo', dot: 'bg-blue-500' },
+  PREPARATION: { label: 'Preparation', dot: 'bg-amber-500' },
+  TUTOR_ASSIGNED: { label: 'Tutor assigned', dot: 'bg-purple-500' },
+  LINK_SHARED: { label: 'Link shared', dot: 'bg-indigo-500' },
+  PARENT_CONFIRMATION: { label: 'Parent confirmed', dot: 'bg-teal-500' },
+  COMPLETED: { label: 'Completed', dot: 'bg-emerald-500' },
+  NOT_SHOW: { label: 'No-show', dot: 'bg-rose-500' },
+  CANCELLED: { label: 'Cancelled', dot: 'bg-slate-400' },
+  RESCHEDULED: { label: 'Rescheduled', dot: 'bg-orange-500' },
+};
+
+/** The stage in the list: one quiet label with a coloured dot. */
+function StageLabel({ stage }: { stage: string }) {
+  const { label, dot } = STAGE_LABEL[stage] ?? { label: stage, dot: 'bg-slate-400' };
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-800">
+      <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${dot}`} />
+      {label}
+    </span>
+  );
+}
+
+/** A coordinator or tutor in the list, with the one action the person may take. */
+function PersonCell({ name, role, canChange, canAssign, onPick }: { name: string | null; role: 'coordinator' | 'tutor'; canChange: boolean; canAssign: boolean; onPick: () => void }) {
+  if (!name) {
+    return canAssign
+      ? <button type="button" onClick={onPick} aria-label={`Assign a ${role}`} className={ROW_BUTTON}>Assign</button>
+      : <span className="text-slate-500">Not assigned yet</span>;
+  }
+  return (
+    <>
+      <div>{name}</div>
+      {canChange && (
+        <button type="button" onClick={onPick} aria-label={`Change the ${role} (${name})`} className="text-xs font-medium text-brand-700 hover:underline">
+          Change
+        </button>
+      )}
+    </>
   );
 }
 
@@ -246,19 +268,20 @@ export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
     <>
       <DemoListFilterBar demos={data} shown={shown.length} filters={filters} onChange={setFilters} />
       {shown.length === 0 && <EmptyState title="No Demos Found" description="No demo matches these filters." />}
-      <div className={shown.length === 0 ? 'hidden' : 'overflow-x-auto'}>
-        <table className="w-full text-left text-sm text-slate-600">
-          <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
-            <tr>
-              <th className="px-6 py-3.5 font-medium">Student & Requirement</th>
-              <th className="px-6 py-3.5 font-medium">Schedule</th>
-              <th className="px-6 py-3.5 font-medium">Operational Stage</th>
-              <th className="px-6 py-3.5 font-medium">Coordinator</th>
-              <th className="px-6 py-3.5 font-medium">Tutor</th>
-              <th className="px-6 py-3.5 font-medium text-right">Next step</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 bg-white">
+      <div className={shown.length === 0 ? 'hidden' : undefined}>
+        <Table look="clean">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Student</TableHead>
+              <TableHead>Class time</TableHead>
+              <TableHead>Stage</TableHead>
+              <TableHead>Coordinator</TableHead>
+              <TableHead>Tutor</TableHead>
+              <TableHead>Next step</TableHead>
+              <TableHead pinned><span className="sr-only">Open</span></TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {shown.map((demo) => {
               const studentName = personName(demo.student?.firstName, demo.student?.lastName);
               const subjectName = demo.subject?.name || demo.booking?.sessions?.[0]?.subject?.name || 'Subject';
@@ -281,125 +304,80 @@ export function DemoList({ view = 'all', stage = '' }: DemoListProps) {
 
 
               return (
-                <tr key={demo.id} className="hover:bg-slate-50/60 transition-colors">
-                  {/* Student & Requirement */}
-                  <td className="px-6 py-4">
-                    <Link href={`/demos/${demo.id}`} className="font-semibold text-slate-900 hover:text-blue-600 transition-colors">
+                <TableRow key={demo.id}>
+                  <TableCell className="min-w-[11rem]">
+                    <Link href={`/demos/${demo.id}`} className="font-medium text-slate-900 hover:underline">
                       {studentName}
                     </Link>
-                    <div className="text-slate-500 mt-0.5 text-xs flex items-center gap-1.5">
-                      <span>{subjectName}</span>
-                      {gradeName && <span>• {gradeName}</span>}
-                      {demo.businessId && (
-                        <span className="font-mono text-[10px] text-slate-400">({demo.businessId})</span>
-                      )}
-                    </div>
-                  </td>
+                    <div className="text-xs text-slate-600">{[subjectName, gradeName].filter(Boolean).join(' · ')}</div>
+                    {demo.businessId && <div className="text-xs text-slate-500">{demo.businessId}</div>}
+                  </TableCell>
 
-                  {/* Schedule */}
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="text-slate-900 font-medium">{formatDate(demo.scheduledAt)}</div>
-                    <div className="text-slate-500 mt-0.5 text-xs">{formatTime(demo.scheduledAt)}</div>
-                  </td>
+                  <TableCell className="whitespace-nowrap">
+                    <div>{formatDate(demo.scheduledAt)}</div>
+                    {/* India time, then UAE time under it, so the column stays narrow. */}
+                    {formatTime(demo.scheduledAt).split(/ (?=\()/).map((part) => (
+                      <div key={part} className="text-xs text-slate-600">{part.replace(/[()]/g, '')}</div>
+                    ))}
+                  </TableCell>
 
-                  {/* Operational Stage */}
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <OperationalStageBadge stage={stage} isRescheduled={demo.isRescheduled} />
-                    {demo.parentConfirmedAt ? (
-                      <div 
-                        className="text-[11px] text-teal-600 font-medium mt-1 flex items-center gap-1"
+                  <TableCell className="whitespace-nowrap">
+                    <StageLabel stage={stage} />
+                    {demo.isRescheduled && stage !== 'RESCHEDULED' && <div className="mt-1 text-xs text-slate-600">Rescheduled</div>}
+                    {demo.parentConfirmedAt && stage !== 'PARENT_CONFIRMATION' && (
+                      <div
+                        className="mt-1 text-xs text-slate-600"
                         title={demo.parentConfirmedByUser ? `Confirmed by ${demo.parentConfirmedByUser.employee?.firstName || demo.parentConfirmedByUser.email} on ${formatDate(demo.parentConfirmedAt)}` : undefined}
                       >
-                        <CheckCircle className="w-3 h-3" /> Parent Confirmed
+                        Parent confirmed
                       </div>
-                    ) : (stage === 'LINK_SHARED' || stage === 'TUTOR_ASSIGNED') ? (
-                      <div className="text-[11px] text-amber-600 font-medium mt-1 flex items-center gap-1">
-                        <AlertCircle className="w-3 h-3" /> Awaiting Confirmation
-                      </div>
-                    ) : null}
-                  </td>
-
-                  {/* Coordinator */}
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    {coordinatorName ? (
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-slate-900 text-xs font-medium">{coordinatorName}</span>
-                        {canManageCoord && (
-                          <button
-                            onClick={() => { setActiveDemo(demo); setModalState('reassignCoord'); }}
-                            title="Reassign coordinator"
-                            className="text-slate-400 hover:text-blue-600 text-[10px] underline"
-                          >
-                            Change
-                          </button>
-                        )}
-                      </div>
-                    ) : !canManageCoord ? (
-                      <span className="text-xs text-slate-500">Not assigned yet</span>
-                    ) : (
-                      <button
-                        onClick={() => { setActiveDemo(demo); setModalState('reassignCoord'); }}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100"
-                      >
-                        <UserCheck className="w-3 h-3" />
-                        <span>Assign</span>
-                      </button>
                     )}
-                  </td>
+                  </TableCell>
 
-                  {/* Tutor */}
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    {tutorName ? (
-                      <span className="inline-flex items-center gap-2">
-                        <span className="text-slate-900 text-xs font-medium">{tutorName}</span>
-                        {canAssign && !isTerminal && !isNoShow && (
-                          <button
-                            type="button"
-                            onClick={() => { setActiveDemo(demo); setModalState('assign'); }}
-                            className="text-xs font-medium text-purple-700 underline-offset-2 hover:underline"
-                            aria-label={`Change the tutor (${tutorName})`}
-                          >
-                            Change
-                          </button>
-                        )}
-                      </span>
-                    ) : canAssign ? (
-                      <button
-                        onClick={() => { setActiveDemo(demo); setModalState('assign'); }}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100"
-                      >
-                        <span>Assign Tutor</span>
-                      </button>
-                    ) : (
-                      <span className="text-xs text-slate-500">Not assigned yet</span>
-                    )}
-                  </td>
+                  <TableCell className="min-w-[8.5rem]">
+                    <PersonCell
+                      name={coordinatorName}
+                      canChange={canManageCoord}
+                      canAssign={canManageCoord}
+                      role="coordinator"
+                      onPick={() => { setActiveDemo(demo); setModalState('reassignCoord'); }}
+                    />
+                  </TableCell>
+
+                  <TableCell>
+                    <PersonCell
+                      name={tutorName}
+                      canChange={canAssign && !isTerminal && !isNoShow}
+                      canAssign={canAssign}
+                      role="tutor"
+                      onPick={() => { setActiveDemo(demo); setModalState('assign'); }}
+                    />
+                  </TableCell>
 
                   {/* Next step: what happens next for this demo, in words. Actions live on the demo page. */}
-                  <td className="px-6 py-4">
-                    <div className="flex items-center justify-end gap-3 text-xs">
-                      {(() => {
-                        const next = nextStepFor(demo, stage, Boolean(tutorName), nowMs);
-                        return (
-                          <span className={`text-right ${NEXT_STEP_TONE[next.tone]}`}>
-                            {next.overdue && <span className="mr-1 font-semibold text-rose-700">Overdue ·</span>}
-                            {next.text}
-                          </span>
-                        );
-                      })()}
-                      <Link
-                        href={`/demos/${demo.id}`}
-                        className="text-blue-600 hover:text-blue-800 font-medium hover:underline shrink-0"
-                      >
-                        View
-                      </Link>
-                    </div>
-                  </td>
-                </tr>
+                  <TableCell>
+                    {(() => {
+                      const next = nextStepFor(demo, stage, Boolean(tutorName), nowMs);
+                      return (
+                        <span className={next.tone === 'alert' ? 'text-rose-700' : next.tone === 'done' ? 'text-slate-500' : 'text-slate-800'}>
+                          {next.overdue && <span className="mr-1 font-medium text-rose-700">Overdue ·</span>}
+                          {/* The stage already says it is cancelled. */}
+                          {next.text === 'Cancelled' ? 'None' : next.text}
+                        </span>
+                      );
+                    })()}
+                  </TableCell>
+
+                  <TableCell pinned>
+                    <Link href={`/demos/${demo.id}`} aria-label={`View the demo of ${studentName}`} className={ROW_BUTTON}>
+                      View
+                    </Link>
+                  </TableCell>
+                </TableRow>
               );
             })}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
 
       {activeDemo && (
