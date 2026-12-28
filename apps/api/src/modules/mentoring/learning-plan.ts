@@ -90,6 +90,22 @@ export function checkSubjectPlan(raw: unknown, ctx: { scheduleStart: string | nu
   return { ok: true, value: { description, objectives, topics, outcomes, startsOn, endsOn } };
 }
 
+/**
+ * The dates of a subject's plan when the Mentor sends none, as the form no longer asks for them (owner request 2026-12-28). It starts with
+ * the first class and ends on the review meeting. Dates already saved are kept while they still fit the schedule and the meeting.
+ */
+export function plannedDates(
+  subject: Pick<EnrolledSubject, 'scheduleStart' | 'firstClass'>,
+  meetingDate: string | null,
+  saved: Pick<SubjectPlanFields, 'startsOn' | 'endsOn'> | null,
+  today: string,
+): { startsOn: string; endsOn: string | null } {
+  const keepStart = saved?.startsOn && (!subject.scheduleStart || saved.startsOn >= subject.scheduleStart) && (!meetingDate || saved.startsOn <= meetingDate);
+  const startsOn = keepStart ? (saved.startsOn as string) : (subject.firstClass ?? subject.scheduleStart ?? today);
+  const keepEnd = meetingDate && saved?.endsOn && saved.endsOn <= meetingDate && saved.endsOn >= startsOn;
+  return { startsOn, endsOn: keepEnd ? saved.endsOn : meetingDate };
+}
+
 /** Is this a date the next phase may schedule the meeting on? It cannot fall before a subject's plan has started. */
 export function meetingDateProblem(date: unknown, plannedStarts: readonly string[]): string | null {
   if (typeof date !== 'string' || !isDateString(date)) return 'Choose a real meeting date, written like 2026-12-10.';
@@ -134,7 +150,7 @@ export function readinessProblems(enrolled: readonly EnrolledSubject[], plans: R
   for (const s of enrolled) {
     const st = subjectStatus(plans.get(s.subjectId), meetingDate);
     if (st === 'NOT_STARTED') out.push(`${s.subjectName}: no learning plan yet.`);
-    else if (st === 'DRAFT') out.push(`${s.subjectName}: the description and start date are required.`);
+    else if (st === 'DRAFT') out.push(`${s.subjectName}: the description is required.`);
   }
   if (!meetingDate) out.push(`${PENDING_REVIEW_MESSAGE}. ${PENDING_REVIEW_EXPLANATION}`);
   return out;

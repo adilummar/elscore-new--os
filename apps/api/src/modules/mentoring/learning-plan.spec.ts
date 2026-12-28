@@ -1,5 +1,5 @@
 import {
-  EnrolledSubject, PENDING_REVIEW_EXPLANATION, PENDING_REVIEW_MESSAGE, SubjectPlanFields, changedFields, checkSubjectPlan, firstClassDate, meetingDateProblem, overallStatus, readinessProblems, subjectStatus, syncedEndDate,
+  EnrolledSubject, PENDING_REVIEW_EXPLANATION, PENDING_REVIEW_MESSAGE, SubjectPlanFields, changedFields, checkSubjectPlan, firstClassDate, meetingDateProblem, overallStatus, plannedDates, readinessProblems, subjectStatus, syncedEndDate,
 } from './learning-plan';
 
 const full = (over: Partial<SubjectPlanFields> = {}): SubjectPlanFields => ({ description: 'Improve problem solving.', objectives: 'Algebra', topics: 'Equations', outcomes: 'Solves Grade 10 problems', startsOn: '2026-11-10', endsOn: null, ...over });
@@ -101,7 +101,7 @@ describe('the status of each subject and of the whole plan', () => {
 
   it('says in words what stops the plan being ready, including the pending meeting', () => {
     const problems = readinessProblems(all, plans([['sub-ma', full()], ['sub-en', full({ description: '' })]]), null);
-    expect(problems).toEqual(['English: the description and start date are required.', 'Science: no learning plan yet.', `${PENDING_REVIEW_MESSAGE}. ${PENDING_REVIEW_EXPLANATION}`]);
+    expect(problems).toEqual(['English: the description is required.', 'Science: no learning plan yet.', `${PENDING_REVIEW_MESSAGE}. ${PENDING_REVIEW_EXPLANATION}`]);
     expect(readinessProblems(all, plans(all.map((s) => [s.subjectId, full({ endsOn: MEETING })] as [string, SubjectPlanFields])), MEETING)).toEqual([]);
   });
 });
@@ -129,5 +129,18 @@ describe('following the monthly review meeting date', () => {
     expect(changedFields(null, full())).toEqual(['created']);
     expect(changedFields(full(), full({ objectives: 'Geometry', startsOn: '2026-11-11' }))).toEqual(['objectives', 'startsOn']);
     expect(changedFields(full(), full())).toEqual([]);
+  });
+});
+
+describe('the dates nobody types', () => {
+  const s = { scheduleStart: '2026-11-10', firstClass: '2026-11-12' };
+  it('starts with the first class and ends on the meeting', () => {
+    expect(plannedDates(s, MEETING, null, '2026-11-01')).toEqual({ startsOn: '2026-11-12', endsOn: MEETING });
+    expect(plannedDates(s, null, null, '2026-11-01')).toEqual({ startsOn: '2026-11-12', endsOn: null });
+    expect(plannedDates({ scheduleStart: null, firstClass: null }, null, null, '2026-11-01').startsOn).toBe('2026-11-01');
+  });
+  it('keeps saved dates only while they fit the schedule and the meeting', () => {
+    expect(plannedDates(s, MEETING, { startsOn: '2026-11-15', endsOn: '2026-12-01' }, 'x')).toEqual({ startsOn: '2026-11-15', endsOn: '2026-12-01' });
+    expect(plannedDates(s, MEETING, { startsOn: '2026-11-01', endsOn: '2027-01-01' }, 'x')).toEqual({ startsOn: '2026-11-12', endsOn: MEETING });
   });
 });
