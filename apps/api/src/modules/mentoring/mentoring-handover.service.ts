@@ -1,16 +1,11 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
-import { DemoStatus, EnrollmentState, HoursPeriod, LeadStatus, Prisma } from '@prisma/client';
+import { DemoStatus, EnrollmentState, LeadStatus, Prisma } from '@prisma/client';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 
 import { liveSalesValues } from './handover-sales-live';
-import { wouldExceed } from './mentor-capacity';
 import { MentoringAllocationService } from './mentoring-allocation.service';
-import { MentoringCapacityService } from './mentoring-capacity.service';
-import { loadLockedActivation } from './mentoring-guards';
-import { MentoringHistoryService } from './mentoring-history.service';
-import { reconcileSectionVerifications } from './section-verification';
 
 /** The only Sales status transition that starts a Mentoring handover. PAID never does. */
 export const HANDOVER_TRIGGER_STATUS: LeadStatus = LeadStatus.ENROLLED;
@@ -421,54 +416,6 @@ export class MentoringHandoverService {
     if (handover) throw new ForbiddenException(STUDENT_LOCKED_MESSAGE);
   }
 
-  /**
-   * Sales adds a subject the parent asked for after the student went to Mentoring (owner request 2026-12-28). The same rules as when the
-   * Mentor adds one: hours are needed, a subject is not taken twice, and the hours must fit the Mentor's limit. The Mentor is told, and
-   * sets its schedule and tutor.
-   */
-  async addSubjectFromSalesInTx(
-    tx: PrismaTxClient,
-    studentId: string,
-    dto: { subjectId: string; curriculumId: string; gradeId: string; monthlyHours?: number | null; hoursPeriod?: HoursPeriod; syllabus?: string; notes?: string },
-    businessId: string,
-    userId: string,
-  ) {
-    const found = await tx.mentoringActivation.findUnique({ where: { studentId }, select: { id: true } });
-    if (!found) throw new ForbiddenException(STUDENT_LOCKED_MESSAGE);
-    const activation = await loadLockedActivation(tx, found.id);
-    if (activation.status === 'STUDENT_STOPPED' || activation.status === 'CANCELLED') throw new ConflictException('This student has stopped. Ask the Mentor to restart them, then add the subject.');
-    const hours = Number(dto.monthlyHours ?? 0);
-    if (!(hours > 0)) throw new BadRequestException('Enter the hours agreed with the parent.');
-    const subject = await tx.subject.findUnique({ where: { id: dto.subjectId } });
-    if (!subject) throw new BadRequestException('That subject is not in the subject list.');
-    if (await tx.requirement.findFirst({ where: { studentId, subjectId: dto.subjectId, removedAt: null }, select: { id: true } })) {
-      throw new ConflictException(`${subject.name} is already one of this student's subjects.`);
-    }
-    const mentorId = activation.currentMentorUserId;
-    if (mentorId) {
-      const cap = await new MentoringCapacityService(this.prisma).capacityOf(tx, mentorId);
-      if (wouldExceed(cap.limitHours, cap.allocatedHours, hours)) {
-        throw new ConflictException("These hours do not fit the Mentor's monthly limit. Ask the Mentoring Head to raise it or add the subject.");
-      }
-    }
-    const requirement = await tx.requirement.create({ data: { ...dto, studentId, businessId } });
-    await new MentoringHistoryService(this.audit).record(tx, {
-      activationId: activation.id,
-      type: 'MENTORING_SUBJECT_ADDED',
-      actorUserId: userId,
-      payload: { requirementId: requirement.id, subjectId: subject.id, subjectName: subject.name, monthlyHours: hours, hoursPeriod: requirement.hoursPeriod, source: 'SALES' },
-    });
-    await reconcileSectionVerifications(tx, activation.id, userId);
-    if (mentorId && mentorId !== userId) {
-      const student = await tx.student.findUnique({ where: { id: studentId }, select: { firstName: true, lastName: true } });
-      const name = [student?.firstName, student?.lastName].filter(Boolean).join(' ').trim() || 'a student';
-      await tx.notification.create({
-        data: { recipientUserId: mentorId, type: 'MENTORING_SUBJECT_ADDED_BY_SALES', entityType: 'MentoringActivation', entityId: activation.id, action: `/mentoring/students/${activation.id}`, message: `Sales added ${subject.name} for ${name}. Set its schedule and tutor.`, dedupeKey: `subject-added:${requirement.id}` },
-      });
-    }
-    return requirement;
-  }
-
   /** Safe retry for a lead whose handover is missing or incomplete (idempotent). */
   async retryForLead(leadId: string, actorUserId: string): Promise<HandoverResult> {
     const lead = await this.prisma.lead.findUnique({ where: { id: leadId }, select: { id: true } });
@@ -501,12 +448,38 @@ export class MentoringHandoverService {
             completedAt: true,
             missingFields: true,
             lastError: true,
-            activation: { select: { id: true, status: true, currentStage: true } },
+            activation: { select: { id: true, status: true, currentStage: true, currentMentorUserId: true } },
           },
         },
       },
     });
 
+    const mentorIds = students.map((s) => s.enrollmentHandover?.activation?.currentMentorUserId).filter((id): id is string => !!id);
+    const mentors = new Map<string, string>();
+    if (mentorIds.length > 0) {
+      for (const e of await this.prisma.employee.findMany({ where: { userId: { in: [...new Set(mentorIds)] } }, select: { userId: true, firstName: true, lastName: true } })) {
+        mentors.set(e.userId, `${e.firstName} ${e.lastName}`.trim());
+      }
+    }
+    // Classes done are the ones the Mentor verified as held.
+    const activationIds = students.map((s) => s.enrollmentHandover?.activation?.id).filter((id): id is string => !!id);
+    const done = new Map<string, number>();
+    if (activationIds.length > 0) {
+      const counts = await this.prisma.mentoringClassSession.groupBy({
+        by: ['activationId'],
+        where: { activationId: { in: activationIds }, status: 'VERIFIED', verifiedMinutes: { gt: 0 } },
+        _count: { _all: true },
+      });
+      for (const c of counts) done.set(c.activationId, c._count._all);
+    }
+    const activationOf = (a: { id: string; status: string; currentStage: number; currentMentorUserId: string | null } | null) =>
+      a && {
+        id: a.id,
+        status: a.status,
+        currentStage: a.currentStage,
+        mentorName: a.currentMentorUserId ? mentors.get(a.currentMentorUserId) ?? null : null,
+        classesDone: done.get(a.id) ?? 0,
+      };
     return students.map((s) => ({
       studentId: s.id,
       studentBusinessId: s.businessId,
@@ -522,7 +495,7 @@ export class MentoringHandoverService {
               ? s.enrollmentHandover.missingFields.length
               : 0,
             lastError: s.enrollmentHandover.lastError,
-            activation: s.enrollmentHandover.activation,
+            activation: activationOf(s.enrollmentHandover.activation),
           }
         : null,
     }));

@@ -43,6 +43,15 @@ describe('demoHistory', () => {
     expect(html).not.toContain('>By ');
   });
 
+  it('shows only the step, with who and when closed until it is clicked', () => {
+    const html = renderToStaticMarkup(React.createElement(DemoHistory, { demo: { auditLogs: [audit('1', 'DEMO_BOOKED', '2026-12-28T05:20:00Z')] } }));
+    const [closed, inside] = html.split('</summary>');
+    expect(closed).toContain('Demo booked');
+    expect(closed).not.toContain('System Admin');
+    expect(closed).not.toMatch(/<details[^>]* open/);
+    expect(inside).toContain('By System Admin');
+  });
+
   it('shows the five newest steps first, with a way to see the rest', () => {
     const auditLogs = Array.from({ length: 7 }, (_, i) => audit(String(i), 'DEMO_WHATSAPP_SHARED', `2026-12-28T0${i}:00:00Z`));
     const html = renderToStaticMarkup(React.createElement(DemoHistory, { demo: { auditLogs } }));

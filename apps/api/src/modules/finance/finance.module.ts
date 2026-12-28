@@ -34,6 +34,7 @@ import { InvoiceController } from './invoice.controller';
 import { InvoiceService } from './invoice.service';
 import { PayrollController } from './payroll/payroll.controller';
 import { PayrollService } from './payroll/payroll.service';
+import { ClassStatementService } from './receivables/class-statement.service';
 import { ClassesWithoutBillService } from './receivables/classes-without-bill.service';
 import { DirectoryService } from './receivables/directory.service';
 import { HoursAlertProcessor } from './receivables/hours-alert.processor';
@@ -72,6 +73,7 @@ import { TutorPaymentsService } from './tutor-payments/tutor-payments.service';
     ReceivablesService,
     StudentAccountsService,
     ClassesWithoutBillService,
+    ClassStatementService,
     ExpenseService,
     TutorPaymentsService,
     PayrollService,

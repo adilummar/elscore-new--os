@@ -50,11 +50,14 @@ subject with no new tables.
   - the lead moves to `DEMO_COMPLETED` only when none of its demos is still open and at least
     one was completed;
   - `NEGOTIATION`, `ENROLLED` and `PAID` are never moved back (as today).
+  - if every demo was cancelled or missed, `DEMO_BOOKED` goes back to `INTERESTED`, and closed leads
+    (`LOST`, `NOT_INTERESTED`, `JUNK`) are never moved by a demo (owner decision 2026-12-28).
 - Existing bookings that already hold several subjects keep working as they are.
 
 ### Stage 2: booking screen (done)
 
-- The Book Demo button shows while the lead is Interested, Demo booked or Demo completed.
+- The Book Demo button shows at every open stage, Negotiation included (owner decision 2026-12-28;
+  before that only while Interested, Demo booked or Demo completed).
 - In the dialog, pick a child and add one row per subject. Each row can have its own date;
   empty uses the main demo date. Each row becomes its own demo.
 - One child per booking: open the dialog again for the next child. (Booking several children
@@ -81,7 +84,9 @@ both Sales and the Demo team, by anyone working on the lead.
 - A completed demo's report (feedback, roadmap, academic plan) can be corrected without
   completing it again: `PATCH /demos/:id/report`, by the lead owner, `lead.read-all`, the
   demo's coordinator, or Demo Head/Admin. The "Edit report" button is on the demo page.
-- After the student is handed over to Mentoring, all of it is locked.
+- After the student is handed over to Mentoring, all of it is locked. One exception since 2026-12-28:
+  Sales (not the Demo team) may add a subject. The Mentor is told, the Mentor's monthly limit applies,
+  and the new subject may get an optional demo.
 - Every change is audited with who made it (`DEMO_REPORT_EDITED` for reports).
 - On staging the new permissions must be inserted, with the owner's go-ahead.
 

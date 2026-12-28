@@ -1,8 +1,7 @@
 "use client";
 
 import * as React from 'react';
-import { fmtShortDate } from '@/lib/time';
-
+import { mentoringSummary } from '@/lib/leads/mentoring-summary';
 import { getMentoringHandoverAction } from '../../actions';
 
 interface StudentHandover {
@@ -12,11 +11,15 @@ interface StudentHandover {
   enrollmentState: string;
   requirementCount: number;
   handover: {
+    id: string;
+    status: string;
     completedAt: string | null;
+    missingFieldCount: number;
+    lastError: string | null;
+    activation: { id: string; status: string; currentStage: number; mentorName: string | null; classesDone: number } | null;
   } | null;
 }
 
-/** Whether each child is with Mentoring, and since when. How far the Mentor has come is not shown to Sales (owner request 2026-12-28). */
 export function MentoringHandoverStatus({ leadId }: { leadId: string }) {
   const [rows, setRows] = React.useState<StudentHandover[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -51,7 +54,7 @@ export function MentoringHandoverStatus({ leadId }: { leadId: string }) {
             </span>
             {row.handover ? (
               <span className="text-gray-600">
-                {row.handover.completedAt ? `With Mentoring since ${fmtShortDate(row.handover.completedAt)}` : 'With Mentoring'}
+                {mentoringSummary(row.handover.activation)}
               </span>
             ) : (
               <span className="text-gray-500">

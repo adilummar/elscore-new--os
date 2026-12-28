@@ -42,7 +42,7 @@ export default function TutorPortalPage() {
         <h1 className="text-xl font-semibold text-slate-900">My classes</h1>
         {calendar && <p className="text-sm text-slate-600">{calendar.tutor.name}. {calendar.tutor.subjects.join(', ') || 'No subjects listed'}.</p>}
       </header>
-      <TutorTimetable calendar={calendar} selected={selected} mode={mode} loading={loading} error={error} onSelect={setSelected} onMode={setMode} />
+      <TutorTimetable simple calendar={calendar} selected={selected} mode={mode} loading={loading} error={error} onSelect={setSelected} onMode={setMode} />
     </div>
   );
 }

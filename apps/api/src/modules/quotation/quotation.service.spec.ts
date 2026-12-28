@@ -170,6 +170,24 @@ describe('QuotationService', () => {
     }
   });
 
+  it('TEST 7c: a child with a completed demo gets a quotation at any open stage, never on a closed lead (owner decision 2026-12-28)', async () => {
+    const withDemo = async (status: string) => {
+      setupMockStudent(status);
+      const student = await mockPrisma.student.findUnique({});
+      mockPrisma.student.findUnique.mockResolvedValue({ ...student, demos: [{ id: 'd1' }] });
+      return service.generateQuotation({ studentId: 's1' }, testUser('u1'));
+    };
+    for (const status of ['NEW', 'CONTACTED', 'INTERESTED', 'DEMO_BOOKED', 'NURTURE', 'NO_RESPONSE']) {
+      expect(await withDemo(status)).toMatchObject({ quotationNumber: 'QUO-0001' });
+    }
+    expect(mockPrisma.student.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ include: expect.objectContaining({ demos: expect.objectContaining({ where: { status: 'COMPLETED' } }) }) }),
+    );
+    for (const status of ['PAID', 'LOST', 'NOT_INTERESTED', 'JUNK']) {
+      await expect(withDemo(status)).rejects.toThrow(/completed demo/);
+    }
+  });
+
   describe('registration fee of a second child (owner decision 2026-12-23)', () => {
     const noFee = { studentId: 's1', removeFee: true, feeRemovedReason: ' Brother of Jane ' };
 

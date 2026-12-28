@@ -6,11 +6,14 @@ import { Select } from '@/components/ui/Select';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { updateLeadStatusAction } from '../../actions';
-import { MANUAL_LEAD_STATUSES, leadStatusLabel } from '@/lib/leads/lead-status';
+import { CLOSED_LEAD_STATUSES, MANUAL_LEAD_STATUSES, leadStatusLabel, type OpenDemo } from '@/lib/leads/lead-status';
+import { fmtDateTimeMedium } from '@/lib/time';
 
-export function LeadStatusChangeDialog({ leadId, currentStatus, isOpen, onClose, onSuccess }: { leadId: string, currentStatus: string, isOpen: boolean, onClose: () => void, onSuccess: () => void }) {
+export function LeadStatusChangeDialog({ leadId, currentStatus, openDemos = [], isOpen, onClose, onSuccess }: { leadId: string, currentStatus: string, openDemos?: OpenDemo[], isOpen: boolean, onClose: () => void, onSuccess: () => void }) {
   const [status, setStatus] = React.useState(currentStatus);
   const [reason, setReason] = React.useState('');
+  const [cancelDemos, setCancelDemos] = React.useState(true);
+  const closing = CLOSED_LEAD_STATUSES.includes(status) && status !== currentStatus && openDemos.length > 0;
   const [loading, setLoading] = React.useState(false);
 
   const [error, setError] = React.useState<string | null>(null);
@@ -25,7 +28,11 @@ export function LeadStatusChangeDialog({ leadId, currentStatus, isOpen, onClose,
     setLoading(true);
     setError(null);
     try {
-      await updateLeadStatusAction(leadId, status, reason);
+      const res = await updateLeadStatusAction(leadId, status, reason, closing && cancelDemos);
+      if (!res.ok) {
+        setError(res.message);
+        return;
+      }
       onSuccess();
       onClose();
     } catch (e: any) {
@@ -54,6 +61,20 @@ export function LeadStatusChangeDialog({ leadId, currentStatus, isOpen, onClose,
             Demo Booked and Demo Completed are set automatically by the demos. Enrolled needs at least one completed demo.
           </p>
         </div>
+        {closing && (
+          <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            <p className="font-medium">{openDemos.length === 1 ? 'This lead still has an open demo' : `This lead still has ${openDemos.length} open demos`}</p>
+            <ul className="mt-1 space-y-0.5 text-xs">
+              {openDemos.map((d) => (
+                <li key={d.id}>{[d.businessId, d.label, d.scheduledAt && fmtDateTimeMedium(d.scheduledAt)].filter(Boolean).join(' · ')}</li>
+              ))}
+            </ul>
+            <label className="mt-2 flex items-center gap-2 font-medium">
+              <input type="checkbox" checked={cancelDemos} onChange={(e) => setCancelDemos(e.target.checked)} className="h-4 w-4" />
+              {openDemos.length === 1 ? 'Cancel this demo' : 'Cancel these demos'}
+            </label>
+          </div>
+        )}
         <div>
           <label htmlFor="lead-status-reason" className="text-sm font-medium">Reason *</label>
           <Input id="lead-status-reason" required value={reason} onChange={e => setReason(e.target.value)} placeholder="Required reason for change..." />

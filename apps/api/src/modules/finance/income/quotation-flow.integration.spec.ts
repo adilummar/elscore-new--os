@@ -6,7 +6,11 @@ import { BadRequestException, ForbiddenException } from '@nestjs/common';
 
 import { IdGeneratorService } from '../../../common/id-generator/id-generator.service';
 import { PrismaService } from '../../../common/prisma/prisma.service';
+import { MentoringAccessService } from '../../mentoring/mentoring-access.service';
 import { MentoringHandoverService } from '../../mentoring/mentoring-handover.service';
+import { MentoringHistoryService } from '../../mentoring/mentoring-history.service';
+import { MentoringTutorService } from '../../mentoring/mentoring-tutor.service';
+import { MentoringWorkflowService } from '../../mentoring/mentoring-workflow.service';
 import { StudentService } from '../../student/student.service';
 import { businessTodayIso } from '../business-day';
 import { AccountService } from '../cash-bank/account.service';
@@ -217,9 +221,11 @@ describeDb('Quotation to enrolment (real database)', () => {
     const student = await newStudent(lead.id);
     await sendAndVerify((await quote(lead.id, student.id)).id, paid('560.00'));
     expect(await isEnrolled(student.id)).toBe(true);
-    const students = new StudentService(prisma, { recordInTx: jest.fn() } as never, new IdGeneratorService(prisma), handover);
     // The counters come with the seed, not the migrations.
     for (const key of ['RQT', 'STU']) await prisma.sequence.upsert({ where: { entityType: key }, update: {}, create: { entityType: key, prefix: key } });
+    const history = new MentoringHistoryService({ recordInTx: jest.fn() } as never);
+    const workflow = new MentoringWorkflowService(prisma, new MentoringAccessService({} as never), history, new MentoringTutorService(prisma, history));
+    const students = new StudentService(prisma, { recordInTx: jest.fn() } as never, new IdGeneratorService(prisma), handover, undefined, undefined, workflow);
     const code = `S${run}${++seq}`.toUpperCase();
     const science = await prisma.subject.create({ data: { code, name: `Science ${code}` } });
 

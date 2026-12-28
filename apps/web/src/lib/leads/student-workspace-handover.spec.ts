@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-jest.mock('@/components/providers/AuthProvider', () => ({ usePermissions: () => ({ hasPermission: () => true }) }));
+jest.mock('@/components/providers/AuthProvider', () => ({ usePermissions: () => ({ hasPermission: () => true }), useAuth: () => ({ effectiveUser: { id: 'sales-1' } }) }));
 
 import { StudentWorkspace } from '@/app/(app)/leads/[id]/components/StudentWorkspace';
 

@@ -135,7 +135,7 @@ export class MentoringExamService {
    */
   private async announce(tx: PrismaTxClient, exam: ExamRow, mentorUserId: string, type?: string, lead = ''): Promise<string[]> {
     const what = await this.describe(tx, exam);
-    const conductor = exam.responsibleName ?? (await this.personName(tx, exam.responsibleUserId)) ?? (exam.responsibleType === 'MENTOR' ? 'The Mentor' : 'The tutor');
+    const conductor = exam.responsibleName ?? (await this.personName(tx, exam.responsibleUserId)) ?? ({ MENTOR: 'The Mentor', PARENT: 'The parent', OTHER: 'Another person' }[exam.responsibleType as string] ?? 'The tutor');
     const told = [...new Set([exam.responsibleUserId, exam.tutorUserId, mentorUserId].filter((x): x is string => !!x))];
     for (const userId of told) {
       const mine = userId === exam.responsibleUserId;
@@ -404,7 +404,7 @@ export class MentoringExamService {
       await this.logEvent(tx, examId, 'DETAILS_CHANGED', userId, null, { title: v.title, chapters: v.chapters, startMinute: v.startMinute, endMinute: v.endMinute, responsibleType: v.responsibleType });
       const changed = (await tx.mentoringExam.findUnique({ where: { id: examId } })) as ExamRow;
       await this.renewReminder(tx, changed, userId, now);
-      const newConductor = changed.responsibleUserId !== exam.responsibleUserId || changed.responsibleName !== exam.responsibleName;
+      const newConductor = changed.responsibleType !== exam.responsibleType || changed.responsibleUserId !== exam.responsibleUserId || changed.responsibleName !== exam.responsibleName;
       if (newConductor || changed.startMinute !== exam.startMinute || changed.endMinute !== exam.endMinute) {
         if (newConductor && exam.responsibleUserId) await this.notify(tx, exam.responsibleUserId, 'MENTORING_EXAM_NOT_YOURS', changed, `You no longer have to conduct this exam: ${await this.describe(tx, changed)}.`, this.pageFor(exam.responsibleUserId, changed, userId));
         await this.announce(tx, changed, userId);

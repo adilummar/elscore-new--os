@@ -74,6 +74,7 @@ export function PhoneInput({
   className,
   disabled,
 }: PhoneInputProps) {
+  const inputId = React.useId();
   const { country: initialCountry, subscriber: initialSubscriber } = parseStoredValue(value);
 
   const [country, setCountry] = React.useState<CountryOption>(initialCountry);
@@ -149,7 +150,7 @@ export function PhoneInput({
   return (
     <div className={cn('w-full', className)}>
       {label && (
-        <label className="block text-sm font-medium mb-1">
+        <label htmlFor={inputId} className="block text-sm font-medium mb-1">
           {label}
           {required && <span className="text-red-500 ml-1">*</span>}
         </label>
@@ -167,7 +168,7 @@ export function PhoneInput({
         )}
       >
         {/* ── Country Picker ── */}
-        <div className="relative" ref={dropdownRef}>
+        <div className="relative shrink-0" ref={dropdownRef}>
           <button
             type="button"
             disabled={disabled}
@@ -230,8 +231,9 @@ export function PhoneInput({
         </div>
 
         {/* ── Number Input ── */}
-        <div className="flex-1 flex items-center relative">
+        <div className="flex-1 min-w-0 flex items-center">
           <input
+            id={inputId}
             type="text"
             inputMode="numeric"
             pattern="[0-9]*"
@@ -240,21 +242,16 @@ export function PhoneInput({
             onChange={handleSubscriberChange}
             onKeyDown={handleKeyDown}
             placeholder={placeholder ?? `${country.subscriberDigits} digits`}
-            className="w-full h-full px-3 bg-transparent focus:outline-none placeholder:text-slate-400 text-sm disabled:cursor-not-allowed"
+            className="min-w-0 flex-1 h-full pl-3 pr-1 rounded-r-md bg-transparent focus:outline-none placeholder:text-slate-400 text-sm disabled:cursor-not-allowed"
           />
-          {/* Digit counter */}
-          <span
-            className={cn(
-              'absolute right-3 text-xs font-mono tabular-nums pointer-events-none',
-              isLengthError
-                ? 'text-red-400'
-                : isComplete
-                ? 'text-emerald-500'
-                : 'text-slate-300'
-            )}
-          >
-            {subscriber.length}/{country.subscriberDigits}
-          </span>
+          {/* Digits so far, then a tick. It sits beside the number, never on top of it. */}
+          {isComplete ? (
+            <Check className="w-4 h-4 shrink-0 mr-2 text-emerald-600" aria-label="Number complete" />
+          ) : (
+            <span className={cn('shrink-0 pr-2 text-xs tabular-nums pointer-events-none', isLengthError ? 'text-red-600' : 'text-slate-500')}>
+              {subscriber.length}/{country.subscriberDigits}
+            </span>
+          )}
         </div>
       </div>
 

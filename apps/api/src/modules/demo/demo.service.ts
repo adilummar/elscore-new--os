@@ -27,7 +27,7 @@ import { QUEUES } from '../../common/queue/queue.constants';
 import { RbacService } from '../../common/rbac/rbac.service';
 import { PaymentAlertsService } from '../finance/income/payment-alerts.service';
 import { OPEN_ACTIVATION_STATUSES } from '../mentoring/mentoring-handover.service';
-import { isNewChildOfEnrolledFamily } from '../mentoring/second-child';
+import { isNewChildOfEnrolledFamily, subjectsAddedAfterEnrolment } from '../mentoring/second-child';
 import { AvailabilityWindow, DayNumber, minutesToClock } from '../tutor/tutor-availability';
 import { checkWindow, resolveDay } from '../tutor/tutor-calendar';
 import { loadCalendars, localMoment } from '../tutor/tutor-calendar.data';
@@ -53,10 +53,26 @@ import {
 const DEMO_TUTOR_USER_STATUSES: UserStatus[] = [UserStatus.ACTIVE, UserStatus.PENDING_SETUP];
 /** Demos that are still to happen. */
 const OPEN_BOOKING_STATUSES: DemoBookingStatus[] = [DemoBookingStatus.SCHEDULED, DemoBookingStatus.ASSIGNED, DemoBookingStatus.IN_PROGRESS];
-/** A lead can be booked for more demos (another child or subject) while it is in the demo stage. */
-const BOOKABLE_LEAD_STATUSES: LeadStatus[] = [LeadStatus.INTERESTED, LeadStatus.DEMO_BOOKED, LeadStatus.DEMO_COMPLETED];
-/** Later sales stages that demo activity never moves back. */
-const PROTECTED_LEAD_STATUSES: LeadStatus[] = [LeadStatus.NEGOTIATION, LeadStatus.ENROLLED, LeadStatus.PAID];
+/** The demo stage itself: a cancelled or missed demo moves the lead only from here. */
+const DEMO_STAGE_LEAD_STATUSES: LeadStatus[] = [LeadStatus.INTERESTED, LeadStatus.DEMO_BOOKED, LeadStatus.DEMO_COMPLETED];
+/** A demo can be booked at every open stage, also during Negotiation (owner decision 2026-12-28). */
+const BOOKABLE_LEAD_STATUSES: LeadStatus[] = [
+  LeadStatus.NEW,
+  LeadStatus.CONTACTED,
+  ...DEMO_STAGE_LEAD_STATUSES,
+  LeadStatus.NEGOTIATION,
+  LeadStatus.NURTURE,
+  LeadStatus.NO_RESPONSE,
+];
+/** Statuses that demo activity never changes: the later sales stages, and closed leads (owner decision 2026-12-28). */
+const PROTECTED_LEAD_STATUSES: LeadStatus[] = [
+  LeadStatus.NEGOTIATION,
+  LeadStatus.ENROLLED,
+  LeadStatus.PAID,
+  LeadStatus.NOT_INTERESTED,
+  LeadStatus.LOST,
+  LeadStatus.JUNK,
+];
 
 /** Refuses completing or marking a no-show before the demo's start time. Unknown start times are not blocked. */
 export function assertDemoStarted(start: Date | string | null | undefined, action: string, now: Date = new Date()): void {
@@ -288,14 +304,25 @@ export class DemoService {
       const lead = student.lead;
 
       // 3. Status eligibility: a family can have several children and subjects, each with its own demo, so booking
-      // stays open while the lead is in the demo stage, not just before the first demo (owner decision 2026-12-10).
-      // Once the family is enrolled, only a child who is not enrolled yet can still get one (owner decision 2026-12-23).
-      const bookable =
-        BOOKABLE_LEAD_STATUSES.includes(lead.status) ||
-        (OPEN_ACTIVATION_STATUSES.includes(lead.status) && (await isNewChildOfEnrolledFamily(tx, lead.id, student.id)));
-      if (!bookable) {
+      // stays open at every open stage, Negotiation included (owner decisions 2026-12-10 and 2026-12-28).
+      // Once the family is enrolled, a child who is not enrolled yet can still get one (owner decision 2026-12-23), and an
+      // enrolled child can get one for a subject added after the enrolment (owner decision 2026-12-28).
+      const familyEnrolled = OPEN_ACTIVATION_STATUSES.includes(lead.status);
+      const newChild = familyEnrolled && (await isNewChildOfEnrolledFamily(tx, lead.id, student.id));
+      const newSubjects = familyEnrolled && !newChild ? await subjectsAddedAfterEnrolment(tx, student.id) : new Set<string>();
+      const forEnrolledStudent = newSubjects.size > 0;
+      if (forEnrolledStudent) {
+        const asked = dto.sessions?.length ? dto.sessions.map((s) => s.requirementId) : [dto.requirementId ?? ''];
+        if (!asked.every((id) => newSubjects.has(id))) {
+          throw new BadRequestException('This student is already enrolled, so a demo can be booked only for a subject added after the enrolment.');
+        }
+      }
+      if (dto.enrolledStudent && !forEnrolledStudent) {
+        throw new BadRequestException('Add the new subject to this enrolled student first, then book its demo.');
+      }
+      if (!BOOKABLE_LEAD_STATUSES.includes(lead.status) && !newChild && !forEnrolledStudent) {
         throw new BadRequestException(
-          `Cannot book demo for a lead with status ${lead.status || 'UNKNOWN'}. Lead must be Interested, Demo booked or Demo completed to book a demo. In an enrolled family, only a child who is not enrolled yet can get one.`,
+          `Cannot book demo for a lead with status ${lead.status || 'UNKNOWN'}. Reopen a Lost, Not Interested or Junk lead first. In an enrolled family, only a child who is not enrolled yet, or a subject added after the enrolment, can get one.`,
         );
       }
 
@@ -390,8 +417,8 @@ export class DemoService {
         await this.checkOverlap(tx, dto.studentId, null, s.scheduledStart, s.scheduledEnd);
       }
 
-      // Keep the student record in step with what was agreed at booking time.
-      if (tx.student?.update && dto.classStartTime && dto.classEndTime && teachingLanguage) {
+      // Keep the student record in step with what was agreed at booking time. An enrolled child's schedule belongs to the Mentor.
+      if (!forEnrolledStudent && tx.student?.update && dto.classStartTime && dto.classEndTime && teachingLanguage) {
         await tx.student.update({
           where: { id: student.id },
           data: {
@@ -601,7 +628,8 @@ export class DemoService {
   /**
    * Keeps the lead's status in step with all of its demos (owner decision 2026-12-10): Demo booked while any demo is
    * still open; Demo completed once none is open and at least one was completed. If every demo ended as a no-show or
-   * cancelled, the status is left alone. Negotiation, Enrolled and Paid are never moved back.
+   * cancelled, Demo booked goes back to Interested (owner decision 2026-12-28). Negotiation, Enrolled, Paid and closed
+   * leads are never moved.
    */
   private async syncLeadDemoStatus(
     tx: PrismaTxClient,
@@ -626,7 +654,7 @@ export class DemoService {
       ? 1
       : await tx.demo.count({ where: { student: { leadId }, status: { in: [DemoStatus.SCHEDULED, DemoStatus.ASSIGNED] } } });
     const completed = open > 0 ? 0 : await tx.demo.count({ where: { student: { leadId }, status: DemoStatus.COMPLETED } });
-    const target = open > 0 ? LeadStatus.DEMO_BOOKED : completed > 0 ? LeadStatus.DEMO_COMPLETED : null;
+    const target = open > 0 ? LeadStatus.DEMO_BOOKED : completed > 0 ? LeadStatus.DEMO_COMPLETED : lead.status === LeadStatus.DEMO_BOOKED ? LeadStatus.INTERESTED : null;
     if (!target || target === lead.status) return;
 
     await tx.lead.update({ where: { id: leadId }, data: { status: target } });
@@ -1557,7 +1585,7 @@ export class DemoService {
           scheduledAt: true,
           bookedByUserId: true,
           studentId: true,
-          student: { select: { lead: { select: { assignedToUserId: true } } } },
+          student: { select: { leadId: true, lead: { select: { assignedToUserId: true } } } },
         },
       });
       if (!demo) throw new NotFoundException('Demo not found');
@@ -1709,6 +1737,14 @@ export class DemoService {
           rescheduledByUserId: user.id
         }
       });
+
+      // A missed demo with a new time is open again, so the lead is Demo booked again.
+      if (demo.status === DemoStatus.NO_SHOW && demo.student?.leadId) {
+        await this.syncLeadDemoStatus(tx, demo.student.leadId, user.id, 'Missed demo given a new time', {
+          onlyFrom: DEMO_STAGE_LEAD_STATUSES,
+          hasOpenDemo: true,
+        });
+      }
 
       await this.audit.recordInTx(tx, {
         entityType: 'demo',
@@ -2444,76 +2480,115 @@ export class DemoService {
         throw new ForbiddenException('Cannot cancel another users demo');
       }
 
-      const updated = await tx.demo.update({
-        where: { id },
-        data: { 
-          status: DemoStatus.CANCELLED,
-          cancelledAt: new Date(),
-          cancelReason: dto.reason
-        }
-      });
+      const updated = await this.writeCancellation(tx, demo, booking as { id: string; operationalStage?: DemoOperationalStage | null } | null, user.id, dto.reason);
 
-      if (tx.demoBooking) {
-        const oldStage = booking?.operationalStage;
-        await tx.demoBooking.updateMany({
-          where: { id: booking?.id || id },
-          data: {
-            status: DemoBookingStatus.CANCELLED,
-            operationalStage: DemoOperationalStage.CANCELLED,
-            cancelledAt: new Date(),
-            cancelReason: dto.reason,
-          },
-        });
-
-        if (tx.demoOperationalStageHistory) {
-          await tx.demoOperationalStageHistory.create({
-            data: {
-              bookingId: booking?.id || id,
-              previousStage: oldStage,
-              newStage: DemoOperationalStage.CANCELLED,
-              changedByUserId: user.id,
-              reason: dto.reason,
-            },
-          });
-        }
-      }
-
-      if (tx.demoSession) {
-        await tx.demoSession.updateMany({
-          where: { bookingId: booking?.id || id },
-          data: { status: DemoSessionStatus.CANCELLED },
-        });
-      }
-
-      // If this was the family's last open demo and an earlier one was completed, the lead is now Demo completed.
+      // If this was the family's last open demo, the lead is now Demo completed, or Interested when none was completed.
       if (demo.student?.leadId) {
         await this.syncLeadDemoStatus(tx, demo.student.leadId, user.id, 'Demo cancelled; all demos for this lead are finished', {
-          onlyFrom: BOOKABLE_LEAD_STATUSES,
-        });
-      }
-
-      await this.audit.recordInTx(tx, {
-        entityType: 'demo',
-        entityId: id,
-        action: 'DEMO_CANCELLED',
-        actorUserId: user.id,
-        oldValue: { status: demo.status },
-        newValue: { status: DemoStatus.CANCELLED },
-        reason: dto.reason
-      });
-
-      if (demo.tutorId) {
-        await this.notificationsQueue.add('send', {
-          recipientUserId: demo.tutorId,
-          type: 'DEMO_CANCELLED',
-          entityType: 'demo',
-          entityId: demo.id,
-          message: 'Your assigned Demo has been cancelled',
+          onlyFrom: DEMO_STAGE_LEAD_STATUSES,
         });
       }
 
       return updated;
     });
+  }
+
+  /** Writes one demo's cancellation: demo, booking, sessions, stage history, audit and the tutor's notice. The caller checks who may do it. */
+  private async writeCancellation(
+    tx: PrismaTxClient,
+    demo: { id: string; status: DemoStatus; tutorId: string | null },
+    booking: { id: string; operationalStage?: DemoOperationalStage | null } | null,
+    actorUserId: string,
+    reason: string,
+  ) {
+    const updated = await tx.demo.update({
+      where: { id: demo.id },
+      data: { 
+        status: DemoStatus.CANCELLED,
+        cancelledAt: new Date(),
+        cancelReason: reason
+      }
+    });
+
+    if (tx.demoBooking) {
+      const oldStage = booking?.operationalStage;
+      await tx.demoBooking.updateMany({
+        where: { id: booking?.id || demo.id },
+        data: {
+          status: DemoBookingStatus.CANCELLED,
+          operationalStage: DemoOperationalStage.CANCELLED,
+          cancelledAt: new Date(),
+          cancelReason: reason,
+        },
+      });
+
+      if (tx.demoOperationalStageHistory) {
+        await tx.demoOperationalStageHistory.create({
+          data: {
+            bookingId: booking?.id || demo.id,
+            previousStage: oldStage,
+            newStage: DemoOperationalStage.CANCELLED,
+            changedByUserId: actorUserId,
+            reason,
+          },
+        });
+      }
+    }
+
+    if (tx.demoSession) {
+      await tx.demoSession.updateMany({
+        where: { bookingId: booking?.id || demo.id },
+        data: { status: DemoSessionStatus.CANCELLED },
+      });
+    }
+
+    await this.audit.recordInTx(tx, {
+      entityType: 'demo',
+      entityId: demo.id,
+      action: 'DEMO_CANCELLED',
+      actorUserId: actorUserId,
+      oldValue: { status: demo.status },
+      newValue: { status: DemoStatus.CANCELLED },
+      reason
+    });
+
+    if (demo.tutorId) {
+      await this.notificationsQueue.add('send', {
+        recipientUserId: demo.tutorId,
+        type: 'DEMO_CANCELLED',
+        entityType: 'demo',
+        entityId: demo.id,
+        message: 'Your assigned Demo has been cancelled',
+      });
+    }
+
+    return updated;
+  }
+
+  /**
+   * Cancels every demo of a family that is still open, when Sales closes the lead and asks for it (owner decision
+   * 2026-12-28). It runs in the caller's transaction; LeadService has already checked who may close the lead. The
+   * coordinators are told as well, because they did not cancel these demos themselves.
+   */
+  async cancelOpenDemosForLead(tx: PrismaTxClient, leadId: string, actorUserId: string, reason: string): Promise<number> {
+    const demos = await tx.demo.findMany({
+      where: { student: { leadId }, status: { in: [DemoStatus.SCHEDULED, DemoStatus.ASSIGNED] } },
+      select: { id: true, businessId: true, status: true, tutorId: true },
+    });
+    for (const demo of demos) {
+      const booking = await tx.demoBooking.findFirst({ where: { OR: [{ id: demo.id }, { legacyDemoId: demo.id }] } });
+      await this.writeCancellation(tx, demo, booking, actorUserId, reason);
+      if (booking?.coordinatorId && booking.coordinatorId !== actorUserId) {
+        await this.notificationsQueue.add('send', {
+          recipientUserId: booking.coordinatorId,
+          type: 'DEMO_CANCELLED',
+          entityType: 'demo',
+          entityId: demo.id,
+          message: `Demo ${demo.businessId} was cancelled because Sales closed the lead`,
+        });
+      }
+    }
+    return demos.length;
   }
 
   async markNoShow(id: string, dto: NoShowDemoDto, user: ValidatedUser) {
@@ -2618,12 +2693,12 @@ export class DemoService {
         }
       }
 
-      // If this was the family's last open demo and an earlier one was completed, the lead is now Demo completed.
+      // If this was the family's last open demo, the lead is now Demo completed, or Interested when none was completed.
       if (shouldUpdateBookingToNoShow && tx.student?.findUnique) {
         const owner = await tx.student.findUnique({ where: { id: demo.studentId }, select: { leadId: true } });
         if (owner?.leadId) {
           await this.syncLeadDemoStatus(tx, owner.leadId, user.id, 'Demo marked no-show; all demos for this lead are finished', {
-            onlyFrom: BOOKABLE_LEAD_STATUSES,
+            onlyFrom: DEMO_STAGE_LEAD_STATUSES,
           });
         }
       }

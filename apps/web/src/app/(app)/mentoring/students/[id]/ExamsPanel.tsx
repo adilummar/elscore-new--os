@@ -167,18 +167,12 @@ export function ExamForm({
         </div>
         <label className="block text-sm">
           <span className="mb-1 block font-medium text-slate-700">Who conducts the exam</span>
-          <Select value={draft.responsibleType} onChange={(e) => set('responsibleType', e.target.value)}>
+          <Select value={draft.responsibleType} onChange={(e) => onChange({ ...draft, responsibleType: e.target.value, responsibleName: '' })}>
             {RESPONSIBLE_CHOICES.map(([v, l]) => (
               <option key={v} value={v}>{l}</option>
             ))}
           </Select>
         </label>
-        {!conductsInApp(draft.responsibleType) && (
-          <label className="block text-sm">
-            <span className="mb-1 block font-medium text-slate-700">Their name <span className="text-red-600">required</span></span>
-            <Input placeholder="Name of the parent or person" value={draft.responsibleName} onChange={(e) => set('responsibleName', e.target.value)} />
-          </label>
-        )}
         <label className="block text-sm sm:col-span-2">
           <span className="mb-1 block font-medium text-slate-700">Instructions</span>
           <textarea className={AREA} rows={2} placeholder="Exam day instructions (e.g., closed book, calculator permitted)" value={draft.instructions} onChange={(e) => set('instructions', e.target.value)} />
@@ -193,7 +187,7 @@ export function ExamForm({
             ? 'The tutor and the Mentor. The tutor is reminded at 7:00 AM on the day.'
             : draft.responsibleType === 'MENTOR'
               ? 'The Mentor and the tutor. The Mentor is reminded at 7:00 AM on the day.'
-              : 'The tutor and the Mentor. The Mentor tells this person and records it here.'}
+              : `The tutor and the Mentor. The Mentor tells ${draft.responsibleType === 'PARENT' ? 'the parent' : 'this person'} and records it here.`}
         </p>
       </div>
 

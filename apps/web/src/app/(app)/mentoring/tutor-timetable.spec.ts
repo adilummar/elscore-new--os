@@ -43,6 +43,20 @@ describe('the tutor timetable for a chosen date', () => {
     expect(t).toContain('7:30 PM to 8:00 PM Available');
   });
 
+  it('on the tutor\'s own page shows only occupied, available and time blocked', () => {
+    const own = (days: CalendarDay[]) => render({ simple: true, calendar: calendar(days) });
+    const markup = own([monday]);
+    expect(Array.from(markup.matchAll(/data-state="(\w+)"/g)).map((m) => m[1])).toEqual(['CLASS', 'CLASS', 'BLOCKED', 'CLASS', 'FREE', 'CLASS', 'FREE']);
+    const t = text(markup);
+    expect(t).toContain('4:00 PM to 4:30 PM Time blocked');
+    expect(t).toMatch(/Occupied by a student\s+Available\s+Time blocked\s*$/);
+    expect(t).not.toMatch(/break|leave|holiday|not working|not configured/i);
+    const away = text(own([leave]));
+    expect(away).toContain('All day Time blocked');
+    expect(away).toContain('3:00 PM to 4:00 PM, Biology, Synthetic Student E');
+    expect(text(own([sunday]))).toContain('No working hours');
+  });
+
   it('does not list the long stretches outside working time on a working day', () => {
     expect(render()).not.toContain('data-state="NOT_WORKING"'); // the key still names it, but no stretch is drawn
   });

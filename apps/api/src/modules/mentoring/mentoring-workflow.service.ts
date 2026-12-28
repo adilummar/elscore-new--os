@@ -43,6 +43,13 @@ export interface ChecklistUpdateInput {
   evidenceRef?: string | null;
 }
 
+export interface AddSubjectInput {
+  subjectId?: unknown;
+  monthlyHours?: unknown;
+  hoursPeriod?: unknown;
+  overCapacityReason?: unknown;
+}
+
 const PARENT_CONTACT_FIELDS = new Set(['parent.primaryPhone', 'parent.altPhone1', 'parent.altPhone2', 'parent.whatsappNumber']);
 
 @Injectable()
@@ -350,7 +357,46 @@ export class MentoringWorkflowService {
    * subject. The Mentor cannot approve going over the limit: that stays with the Mentoring Head, who raises the limit or moves a student.
    * Adding a subject returns a verified Subjects section to Not verified, and is recorded with who added it and when.
    */
-  async addSubject(activationId: string, userId: string, dto: { subjectId?: unknown; monthlyHours?: unknown; hoursPeriod?: unknown; overCapacityReason?: unknown }, perms?: ReadonlySet<string>) {
+  async addSubject(activationId: string, userId: string, dto: AddSubjectInput, perms?: ReadonlySet<string>) {
+    const wanted = this.readSubjectInput(dto);
+    return this.prisma.$transaction(async (tx: PrismaTxClient) => {
+      const activation = await this.loadLocked(tx, activationId);
+      MentoringAllocationService.assertCanManageSubjects(activation, userId, perms);
+      assertSubjectsOpen(activation);
+      const added = await this.addSubjectInTx(tx, activation, userId, wanted, { perms });
+      return { requirementId: added.requirementId, subjectName: added.subjectName, monthlyHours: added.monthlyHours, sectionsReset: added.sectionsReset };
+    });
+  }
+
+  /**
+   * Sales adds a subject the parent asked for after the enrolment (owner decision 2026-12-28). The same rules as the Mentor's own
+   * Add subject apply, the monthly limit included, and the Mentor is told to set its days, time and tutor. Sales does not wait for
+   * the Meeting with Parents: the Mentor sees the subject when that stage starts. Runs in the caller's transaction.
+   */
+  async addSubjectFromSales(tx: PrismaTxClient, studentId: string, userId: string, dto: AddSubjectInput & { notes?: string; syllabus?: string; gradeId?: string; curriculumId?: string }) {
+    const wanted = this.readSubjectInput(dto);
+    const found = await tx.mentoringActivation.findUnique({ where: { studentId }, select: { id: true } });
+    if (!found) throw new ConflictException('This student has no Mentoring record yet. Ask the Mentoring Head to check the handover.');
+    const activation = await this.loadLocked(tx, found.id);
+    if (activation.status === 'PENDING_FINAL_APPROVAL') throw new ConflictException('This student is waiting for final approval. Add the subject once they are Active.');
+    // Just enrolled and without a Mentor yet: nothing to interrupt, and the Mentoring Head is told instead.
+    if (activation.status !== 'ACTIVATED' && activation.status !== 'AWAITING_ALLOCATION') this.assertWorkable(activation);
+
+    const result = await this.addSubjectInTx(tx, activation, userId, wanted, { fromSales: { notes: dto.notes, syllabus: dto.syllabus, gradeId: dto.gradeId, curriculumId: dto.curriculumId } });
+    const student = await tx.student.findUnique({ where: { id: studentId }, select: { firstName: true, lastName: true } });
+    const name = [student?.firstName, student?.lastName].filter(Boolean).join(' ').trim() || 'a student';
+    await this.history.notify(tx, {
+      recipientUserIds: activation.currentMentorUserId ? [activation.currentMentorUserId] : await this.history.headUserIds(tx),
+      type: 'MENTORING_SUBJECT_ADDED',
+      activationId: activation.id,
+      message: `Sales added ${result.subjectName} for ${name}. Set its days, time and tutor.`,
+      dedupeKey: `subject-added:${result.requirementId}`,
+      excludeUserId: userId,
+    });
+    return result.requirement;
+  }
+
+  private readSubjectInput(dto: AddSubjectInput) {
     const subjectId = typeof dto.subjectId === 'string' ? dto.subjectId.trim() : '';
     const hours = typeof dto.monthlyHours === 'number' ? dto.monthlyHours : Number(dto.monthlyHours);
     if (!subjectId) throw new BadRequestException('Choose the subject to add.');
@@ -359,61 +405,68 @@ export class MentoringWorkflowService {
     // How the parent agreed the hours. The hours themselves are always sent as the four-week amount.
     const hoursPeriod = (dto.hoursPeriod ?? 'MONTHLY') as Frequency;
     if (!FREQUENCIES.includes(hoursPeriod)) throw new BadRequestException('Choose whether the hours are per week, per two weeks or per month.');
+    return { subjectId, monthlyHours, hoursPeriod, overCapacityReason: dto.overCapacityReason };
+  }
 
-    return this.prisma.$transaction(async (tx: PrismaTxClient) => {
-      const activation = await this.loadLocked(tx, activationId);
-      MentoringAllocationService.assertCanManageSubjects(activation, userId, perms);
-      assertSubjectsOpen(activation);
+  private async addSubjectInTx(
+    tx: PrismaTxClient,
+    activation: { id: string; studentId: string; currentMentorUserId: string | null },
+    userId: string,
+    { subjectId, monthlyHours, hoursPeriod, overCapacityReason }: { subjectId: string; monthlyHours: number; hoursPeriod: Frequency; overCapacityReason?: unknown },
+    { perms, fromSales }: { perms?: ReadonlySet<string>; fromSales?: { notes?: string; syllabus?: string; gradeId?: string; curriculumId?: string } },
+  ) {
+    const activationId = activation.id;
+    const student = await tx.student.findUnique({ where: { id: activation.studentId }, select: { id: true, gradeId: true, curriculumId: true } });
+    if (!student) throw new NotFoundException('Student not found');
+    const subject = await tx.subject.findUnique({ where: { id: subjectId } });
+    if (!subject) throw new BadRequestException('That subject is not in the subject list.');
+    const existing = await tx.requirement.findMany({ where: { studentId: student.id, removedAt: null }, select: { subjectId: true, gradeId: true, curriculumId: true } });
+    if (existing.some((r) => r.subjectId === subjectId)) throw new ConflictException(`${subject.name} is already one of this student's subjects.`);
+    const gradeId = student.gradeId ?? existing[0]?.gradeId ?? fromSales?.gradeId;
+    const curriculumId = student.curriculumId ?? existing[0]?.curriculumId ?? fromSales?.curriculumId;
+    if (!gradeId || !curriculumId) throw new BadRequestException("Set the student's grade and curriculum before adding a subject.");
 
-      const student = await tx.student.findUnique({ where: { id: activation.studentId }, select: { id: true, gradeId: true, curriculumId: true } });
-      if (!student) throw new NotFoundException('Student not found');
-      const subject = await tx.subject.findUnique({ where: { id: subjectId } });
-      if (!subject) throw new BadRequestException('That subject is not in the subject list.');
-      const existing = await tx.requirement.findMany({ where: { studentId: student.id, removedAt: null }, select: { subjectId: true, gradeId: true, curriculumId: true } });
-      if (existing.some((r) => r.subjectId === subjectId)) throw new ConflictException(`${subject.name} is already one of this student's subjects.`);
-      const gradeId = student.gradeId ?? existing[0]?.gradeId;
-      const curriculumId = student.curriculumId ?? existing[0]?.curriculumId;
-      if (!gradeId || !curriculumId) throw new BadRequestException("Set the student's grade and curriculum before adding a subject.");
-
-      // The same gate as an assignment: the added hours must fit the Mentor's monthly limit.
-      if (activation.currentMentorUserId) {
-        const cap = await new MentoringCapacityService(this.prisma).capacityOf(tx, activation.currentMentorUserId);
-        if (wouldExceed(cap.limitHours, cap.allocatedHours, monthlyHours)) {
-          // Only the Mentoring Head can approve going over the limit, with a reason that is stored and audited, like an over-capacity assignment.
-          const reason = typeof dto.overCapacityReason === 'string' ? dto.overCapacityReason.trim() : '';
-          if (reason && perms?.has('mentoring.exception.authorize')) {
-            await tx.mentoringCapacityException.create({
-              data: { mentorUserId: activation.currentMentorUserId, activationId, action: 'SUBJECT_ADDED', studentHours: monthlyHours, allocatedBefore: cap.allocatedHours, allocatedAfter: Math.round((cap.allocatedHours + monthlyHours) * 100) / 100, limitAtApproval: cap.limitHours, reason, approvedByUserId: userId },
-            });
-            await tx.auditEvent.create({
-              data: { entityType: 'MentorCapacity', entityId: activation.currentMentorUserId, action: 'OVER_CAPACITY_APPROVED', actorUserId: userId, newValue: { activationId, action: 'SUBJECT_ADDED', studentHours: monthlyHours, allocatedBefore: cap.allocatedHours, limitHours: cap.limitHours, reason } },
-            });
-          } else
-          throw new ConflictException({
-            code: 'MENTOR_OVER_CAPACITY',
-            message: perms?.has('mentoring.exception.authorize')
-              ? `Adding ${monthlyHours} hours would put this Mentor over their monthly limit (${cap.allocatedHours} of ${cap.limitHours} hours used). Enter a reason to approve it, or raise the limit first.`
-              : `Adding ${monthlyHours} hours would put you over your monthly limit (${cap.allocatedHours} of ${cap.limitHours} hours used). Ask the Mentoring Head to raise your limit or approve it.`,
-            allocatedHours: cap.allocatedHours,
-            limitHours: cap.limitHours,
-            monthlyHours,
+    // The same gate as an assignment: the added hours must fit the Mentor's monthly limit.
+    if (activation.currentMentorUserId) {
+      const cap = await new MentoringCapacityService(this.prisma).capacityOf(tx, activation.currentMentorUserId);
+      if (wouldExceed(cap.limitHours, cap.allocatedHours, monthlyHours)) {
+        // Only the Mentoring Head can approve going over the limit, with a reason that is stored and audited, like an over-capacity assignment.
+        const reason = typeof overCapacityReason === 'string' ? overCapacityReason.trim() : '';
+        if (reason && perms?.has('mentoring.exception.authorize')) {
+          await tx.mentoringCapacityException.create({
+            data: { mentorUserId: activation.currentMentorUserId, activationId, action: 'SUBJECT_ADDED', studentHours: monthlyHours, allocatedBefore: cap.allocatedHours, allocatedAfter: Math.round((cap.allocatedHours + monthlyHours) * 100) / 100, limitAtApproval: cap.limitHours, reason, approvedByUserId: userId },
           });
-        }
+          await tx.auditEvent.create({
+            data: { entityType: 'MentorCapacity', entityId: activation.currentMentorUserId, action: 'OVER_CAPACITY_APPROVED', actorUserId: userId, newValue: { activationId, action: 'SUBJECT_ADDED', studentHours: monthlyHours, allocatedBefore: cap.allocatedHours, limitHours: cap.limitHours, reason } },
+          });
+        } else
+        throw new ConflictException({
+          code: 'MENTOR_OVER_CAPACITY',
+          message: fromSales
+            ? `Adding ${monthlyHours} hours a month would put this student's Mentor over their monthly limit (${cap.allocatedHours} of ${cap.limitHours} hours used). Ask the Mentoring Head to add this subject or raise the limit.`
+            : perms?.has('mentoring.exception.authorize')
+            ? `Adding ${monthlyHours} hours would put this Mentor over their monthly limit (${cap.allocatedHours} of ${cap.limitHours} hours used). Enter a reason to approve it, or raise the limit first.`
+            : `Adding ${monthlyHours} hours would put you over your monthly limit (${cap.allocatedHours} of ${cap.limitHours} hours used). Ask the Mentoring Head to raise your limit or approve it.`,
+          allocatedHours: cap.allocatedHours,
+          limitHours: cap.limitHours,
+          monthlyHours,
+        });
       }
+    }
 
-      const requirement = await tx.requirement.create({
-        data: {
-          businessId: `REQ-MA-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
-          studentId: student.id, subjectId, curriculumId, gradeId, monthlyHours, hoursPeriod,
-        },
-      });
-      await this.history.record(tx, {
-        activationId, type: 'MENTORING_SUBJECT_ADDED', actorUserId: userId,
-        payload: { requirementId: requirement.id, subjectId, subjectName: subject.name, monthlyHours, hoursPeriod },
-      });
-      const reset = await reconcileSectionVerifications(tx, activationId, userId);
-      return { requirementId: requirement.id, subjectName: subject.name, monthlyHours, sectionsReset: reset };
+    const requirement = await tx.requirement.create({
+      data: {
+        businessId: `REQ-MA-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+        studentId: student.id, subjectId, curriculumId, gradeId, monthlyHours, hoursPeriod,
+        ...(fromSales?.notes ? { notes: fromSales.notes } : {}), ...(fromSales?.syllabus ? { syllabus: fromSales.syllabus } : {}),
+      },
     });
+    await this.history.record(tx, {
+      activationId, type: 'MENTORING_SUBJECT_ADDED', actorUserId: userId,
+      payload: { requirementId: requirement.id, subjectId, subjectName: subject.name, monthlyHours, hoursPeriod, ...(fromSales ? { source: 'SALES' } : {}) },
+    });
+    const reset = await reconcileSectionVerifications(tx, activationId, userId);
+    return { requirement, requirementId: requirement.id, subjectName: subject.name, monthlyHours, sectionsReset: reset };
   }
 
   /**

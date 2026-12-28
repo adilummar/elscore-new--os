@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
 import { canBookDemoForLead } from '@/lib/demo/booking-rules';
+import { openDemosOf } from '@/lib/leads/lead-status';
 import Link from 'next/link';
 import { Mail, User, Phone, Clock, FileText, CheckCircle, Calendar, Users, DollarSign, Activity, AlertCircle, MessageSquare, RefreshCw, ArrowLeft } from 'lucide-react';
 import { LeadStatusChangeDialog } from './LeadStatusChangeDialog';
@@ -298,7 +299,7 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
         </div>
       </div>
 
-      {isStatusOpen && <LeadStatusChangeDialog leadId={leadId} currentStatus={lead.status} isOpen={isStatusOpen} onClose={() => setIsStatusOpen(false)} onSuccess={loadLead} />}
+      {isStatusOpen && <LeadStatusChangeDialog leadId={leadId} currentStatus={lead.status} openDemos={openDemosOf(lead)} isOpen={isStatusOpen} onClose={() => setIsStatusOpen(false)} onSuccess={loadLead} />}
       {isDemoOpen && canBookDemoForLead(lead) && (
         <BookDemoDialog
           lead={lead}

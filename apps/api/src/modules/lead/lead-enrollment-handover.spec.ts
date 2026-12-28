@@ -21,8 +21,9 @@ function setup(oldStatus: string, completedDemos = 1) {
     assertCanLeaveEnrolled: jest.fn().mockResolvedValue(undefined),
     ensureHandoverInTx: jest.fn().mockResolvedValue({ created: [] }),
   };
-  const service = new LeadService(prisma as any, audit as any, {} as any, {} as any, handover as any);
-  return { service, tx, handover };
+  const demos = { cancelOpenDemosForLead: jest.fn().mockResolvedValue(1) };
+  const service = new LeadService(prisma as any, audit as any, {} as any, {} as any, handover as any, undefined, demos as any);
+  return { service, tx, handover, demos };
 }
 
 const dto = (status: string) => ({ status, reason: 'test' }) as any;
@@ -111,6 +112,30 @@ describe('LeadService.updateStatus owner rules (staging walk-through 2026-12-12)
     const { service, tx } = setup('NEW');
 
     await expect(service.updateStatus('lead-1', dto(status), 'u-1', false)).rejects.toThrow(/set automatically/);
+    expect(tx.lead.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('LeadService.updateStatus closing a lead with open demos (owner decision 2026-12-28)', () => {
+  it.each(['LOST', 'NOT_INTERESTED', 'JUNK'])('cancels the open demos in the same transaction when asked (%s)', async (status) => {
+    const { service, tx, demos } = setup('DEMO_BOOKED');
+
+    await service.updateStatus('lead-1', { ...dto(status), cancelOpenDemos: true }, 'u-1', false);
+    expect(demos.cancelOpenDemosForLead).toHaveBeenCalledWith(tx, 'lead-1', 'u-1', 'Lead closed: test');
+  });
+
+  it('leaves the demos alone when not asked', async () => {
+    const { service, demos } = setup('DEMO_BOOKED');
+
+    await service.updateStatus('lead-1', dto('LOST'), 'u-1', false);
+    expect(demos.cancelOpenDemosForLead).not.toHaveBeenCalled();
+  });
+
+  it('refuses to cancel demos with a status that keeps the lead open', async () => {
+    const { service, tx, demos } = setup('DEMO_BOOKED');
+
+    await expect(service.updateStatus('lead-1', { ...dto('NEGOTIATION'), cancelOpenDemos: true }, 'u-1', false)).rejects.toThrow(/only when it is closed/);
+    expect(demos.cancelOpenDemosForLead).not.toHaveBeenCalled();
     expect(tx.lead.update).not.toHaveBeenCalled();
   });
 });

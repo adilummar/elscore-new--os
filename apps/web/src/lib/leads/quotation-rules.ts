@@ -4,8 +4,16 @@
  */
 export const QUOTATION_LEAD_STATUSES = ['DEMO_COMPLETED', 'NEGOTIATION', 'ENROLLED'] as const;
 
-export function canGenerateQuotation(leadStatus: string | null | undefined): boolean {
-  return !!leadStatus && (QUOTATION_LEAD_STATUSES as readonly string[]).includes(leadStatus);
+/** Earlier open stages, where a child with a completed demo may get one too (owner decision 2026-12-28). */
+export const QUOTATION_AFTER_DEMO_LEAD_STATUSES = ['NEW', 'CONTACTED', 'INTERESTED', 'DEMO_BOOKED', 'NURTURE', 'NO_RESPONSE'] as const;
+
+export function canGenerateQuotation(
+  leadStatus: string | null | undefined,
+  student?: { demos?: Array<{ status?: string | null }> | null } | null,
+): boolean {
+  if (!leadStatus) return false;
+  if ((QUOTATION_LEAD_STATUSES as readonly string[]).includes(leadStatus)) return true;
+  return (QUOTATION_AFTER_DEMO_LEAD_STATUSES as readonly string[]).includes(leadStatus) && (student?.demos ?? []).some((d) => d.status === 'COMPLETED');
 }
 
 export interface QuotationFlow {

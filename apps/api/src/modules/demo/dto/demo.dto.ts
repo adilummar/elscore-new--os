@@ -1,4 +1,4 @@
-import { ArrayUnique, IsString, IsNotEmpty, IsDateString, IsNumber, Matches, MaxLength, Min, Max, IsOptional, IsArray, ValidateNested, MinLength, IsUrl, IsEnum, IsIn } from 'class-validator';
+import { ArrayUnique, IsString, IsNotEmpty, IsDateString, IsNumber, Matches, MaxLength, Min, Max, IsOptional, IsArray, ValidateNested, MinLength, IsUrl, IsEnum, IsIn, IsBoolean, ValidateIf } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ParentConfirmationChannel } from '@prisma/client';
 import { OmitType, PartialType } from '@nestjs/swagger';
@@ -73,11 +73,18 @@ export class CreateDemoDto {
   @IsOptional()
   idempotencyKey?: string;
 
+  /** A demo for a subject added after the enrolment. The child already has a class schedule with the Mentor, so none is sent or saved. */
+  @IsBoolean()
+  @IsOptional()
+  enrolledStudent?: boolean;
+
   /** Regular class start time, HH:mm (24h). Required by validation (typed optional so internal callers compile); saved on the student. */
+  @ValidateIf((o: CreateDemoDto) => o.enrolledStudent !== true)
   @Matches(HH_MM, { message: 'classStartTime must be in HH:mm format' })
   classStartTime?: string;
 
   /** Regular class end time, HH:mm (24h). Required; must be after classStartTime. */
+  @ValidateIf((o: CreateDemoDto) => o.enrolledStudent !== true)
   @Matches(HH_MM, { message: 'classEndTime must be in HH:mm format' })
   classEndTime?: string;
 
@@ -89,6 +96,7 @@ export class CreateDemoDto {
   classDays?: string[];
 
   /** Teaching language. Required; saved on the student. */
+  @ValidateIf((o: CreateDemoDto) => o.enrolledStudent !== true)
   @IsString()
   @IsNotEmpty()
   @MaxLength(50)

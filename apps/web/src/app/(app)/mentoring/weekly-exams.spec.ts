@@ -34,8 +34,8 @@ describe('the exam form', () => {
     expect(examProblems(emptyExamDraft())).toEqual(['a title', 'the subject', 'at least one chapter', 'the date', 'the start and end times']);
     expect(examProblems(full)).toEqual([]);
     expect(examProblems({ ...full, end: '09:00' })).toEqual(['an end time after the start time']);
-    expect(examProblems({ ...full, responsibleType: 'PARENT' })).toEqual(['the name of the person who conducts it']);
-    expect(examProblems({ ...full, responsibleType: 'PARENT', responsibleName: 'Parent A' })).toEqual([]);
+    expect(examProblems({ ...full, responsibleType: 'PARENT' })).toEqual([]);
+    expect(examProblems({ ...full, responsibleType: 'OTHER' })).toEqual([]);
   });
 
   it('turns chapters typed on lines or with commas into a list, so several chapters make one exam', () => {
@@ -43,8 +43,18 @@ describe('the exam form', () => {
     expect(payloadOfExam(full)).toMatchObject({ title: 'Unit test 1', subjectId: 'sub-en', chapters: ['Tenses', 'Nouns', 'Articles'], date: '2026-11-12', start: '10:00', end: '11:00', responsibleType: 'TUTOR' });
   });
 
-  it('sends no name for the tutor, and the name for a parent or another person', () => {
+  it('shows no name box for a parent or another person', () => {
+    for (const responsibleType of ['PARENT', 'OTHER']) {
+      const html = renderToStaticMarkup(React.createElement(ExamForm, { subjects: [], draft: { ...full, responsibleType }, heading: 'Schedule an exam', submitLabel: 'Schedule the exam', onChange: () => undefined, onSubmit: () => undefined, onCancel: () => undefined }));
+      expect(html).not.toContain('Their name');
+      expect(html).not.toContain('Name of the parent');
+      expect(html).not.toContain('Still needed');
+    }
+  });
+
+  it('asks for no name, and keeps one saved earlier when the exam is edited', () => {
     expect(payloadOfExam(full).responsibleName).toBeUndefined();
+    expect(payloadOfExam({ ...full, responsibleType: 'PARENT' }).responsibleName).toBeUndefined();
     expect(payloadOfExam({ ...full, responsibleType: 'PARENT', responsibleName: 'Parent A' }).responsibleName).toBe('Parent A');
   });
 

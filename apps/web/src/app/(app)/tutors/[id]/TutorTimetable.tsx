@@ -65,10 +65,27 @@ const hoursAndMinutes = (minutes: number) => {
   return h && m ? `${h} h ${m} min` : h ? `${h} h` : `${m} min`;
 };
 
+const DAY_END = 24 * 60;
+
+/**
+ * The tutor's own page shows three kinds of time only: occupied, available and time blocked (owner decision 2026-12-28).
+ * A break, leave, a holiday or a day off is time nobody can book, so it reads as time blocked. Times outside working hours are left out.
+ */
+export function simpleSegments(segments: Segment[]): Segment[] {
+  return segments
+    .filter((s) => s.state !== 'NOT_WORKING' && s.state !== 'NOT_CONFIGURED')
+    .map((s) => {
+      if (s.state === 'CLASS' || s.state === 'FREE' || s.state === 'BLOCKED') return s;
+      // Leave, a holiday and a day off close the whole day; the calendar only gives them its visible hours.
+      return s.state === 'BREAK' ? { ...s, state: 'BLOCKED' as const } : { start: 0, end: DAY_END, state: 'BLOCKED' as const };
+    });
+}
+
 /** The stretches of one day. A long stretch outside working time is left out unless the whole day is closed. */
-function SegmentList({ day, compact }: { day: CalendarDay; compact?: boolean }) {
+function SegmentList({ day, compact, simple }: { day: CalendarDay; compact?: boolean; simple?: boolean }) {
   const allOff = day.segments.length === 1 && day.segments[0].state === 'NOT_WORKING';
-  const shown = day.segments.filter((s) => s.state !== 'NOT_WORKING' || allOff);
+  const shown = simple ? simpleSegments(day.segments) : day.segments.filter((s) => s.state !== 'NOT_WORKING' || allOff);
+  if (simple && shown.length === 0) return <p className="text-xs text-slate-500" data-date={day.date}>No working hours</p>;
   return (
     <ul role="list" className="space-y-1" data-date={day.date}>
       {shown.map((s) => {
@@ -79,7 +96,7 @@ function SegmentList({ day, compact }: { day: CalendarDay; compact?: boolean }) 
               <span className="font-medium">{style.word}{s.note ? `: ${s.note}` : ''}</span>
             ) : (
               <>
-                <span className="font-medium">{formatRange(s.start, s.end)}</span>
+                <span className="font-medium">{s.start === 0 && s.end === DAY_END ? 'All day' : formatRange(s.start, s.end)}</span>
                 <span className="ml-2">
                   {s.state === 'CLASS' ? `${s.label?.subject ?? 'Class'}${s.label ? `, ${s.label.student ?? 'Booked'}` : ''}${s.moved ? ' (moved here)' : ''}, ${style.word.toLowerCase()}` : style.word}
                 </span>
@@ -92,7 +109,7 @@ function SegmentList({ day, compact }: { day: CalendarDay; compact?: boolean }) 
   );
 }
 
-function DayCard({ day, compact }: { day: CalendarDay; compact?: boolean }) {
+function DayCard({ day, compact, simple }: { day: CalendarDay; compact?: boolean; simple?: boolean }) {
   const working = day.segments.some((s) => s.state === 'FREE' || s.state === 'CLASS');
   return (
     <section aria-label={day.label} className="rounded-md border border-slate-200 bg-white p-3" data-testid="calendar-day">
@@ -100,11 +117,11 @@ function DayCard({ day, compact }: { day: CalendarDay; compact?: boolean }) {
         <h3 className="text-sm font-semibold text-slate-900">{day.label}</h3>
         {working && !day.closed && (
           <p className="text-xs text-slate-500">
-            {hoursAndMinutes(day.totals.freeMinutes)} free, {hoursAndMinutes(day.totals.bookedMinutes)} booked{day.totals.breakMinutes ? `, ${hoursAndMinutes(day.totals.breakMinutes)} break` : ''}
+            {hoursAndMinutes(day.totals.freeMinutes)} free, {hoursAndMinutes(day.totals.bookedMinutes)} booked{!simple && day.totals.breakMinutes ? `, ${hoursAndMinutes(day.totals.breakMinutes)} break` : ''}
           </p>
         )}
       </div>
-      <SegmentList day={day} compact={compact} />
+      <SegmentList day={day} compact={compact} simple={simple} />
       {day.affected.length > 0 && (
         <div role="alert" className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-xs text-amber-900" data-testid="calendar-affected">
           <p className="font-medium">Classes on a day the tutor is away. Nothing is cancelled until someone decides.</p>
@@ -117,18 +134,22 @@ function DayCard({ day, compact }: { day: CalendarDay; compact?: boolean }) {
 
 const LEGEND: Array<[SegmentState, string]> = [['CLASS', 'Occupied by a student'], ['FREE', 'Available'], ['BREAK', 'Break'], ['BLOCKED', 'Time blocked'], ['NOT_WORKING', 'Not working'], ['LEAVE', 'Leave'], ['HOLIDAY', 'Public holiday'], ['NOT_CONFIGURED', 'Availability not configured']];
 
+const SIMPLE_LEGEND = LEGEND.filter(([state]) => state === 'CLASS' || state === 'FREE' || state === 'BLOCKED');
+
 interface Props {
   calendar: TutorCalendar | null;
   selected: string;
   mode: 'day' | 'week';
   loading?: boolean;
+  /** The tutor's own page: only occupied, available and time blocked. */
+  simple?: boolean;
   error?: string | null;
   onSelect: (date: string) => void;
   onMode: (mode: 'day' | 'week') => void;
 }
 
 /** A tutor's timetable for one chosen date or one week, with the controls to move through the calendar. */
-export function TutorTimetable({ calendar, selected, mode, loading = false, error = null, onSelect, onMode }: Props) {
+export function TutorTimetable({ calendar, selected, mode, simple = false, loading = false, error = null, onSelect, onMode }: Props) {
   const step = mode === 'week' ? 7 : 1;
   const heading = mode === 'week' ? `Week of ${mondayOf(selected)}` : selected;
   return (
@@ -156,13 +177,13 @@ export function TutorTimetable({ calendar, selected, mode, loading = false, erro
       {loading && !calendar && <p className="text-sm text-slate-500">Loading the timetable</p>}
       {calendar && (
         <div className={mode === 'week' ? 'grid gap-2 md:grid-cols-2 xl:grid-cols-4' : 'space-y-2'} data-testid="calendar-days" data-mode={mode}>
-          {calendar.days.map((d) => <DayCard key={d.date} day={d} compact={mode === 'week'} />)}
+          {calendar.days.map((d) => <DayCard key={d.date} day={d} compact={mode === 'week'} simple={simple} />)}
         </div>
       )}
       {calendar && !calendar.canSeeStudents && <p className="text-xs text-slate-500">You can see that a time is booked and for which subject. The student is shown only to people who may see that student.</p>}
 
       <ul role="list" aria-label="Key" className="flex flex-wrap gap-2 text-xs text-slate-600">
-        {LEGEND.map(([state, text]) => (
+        {(simple ? SIMPLE_LEGEND : LEGEND).map(([state, text]) => (
           <li key={state} className={`rounded-sm px-2 py-0.5 ${STYLE[state].box}`}>{text}</li>
         ))}
       </ul>

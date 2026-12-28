@@ -39,12 +39,13 @@ export async function updateLeadDetailsAction(id: string, data: any) {
   return res;
 }
 
-export async function updateLeadStatusAction(id: string, status: string, reason: string) {
-  const res = await fetchApi<any>(`/leads/${id}/status`, {
+/** Answers with the server's reason when it refuses, because a thrown message is hidden from the browser in production. */
+export async function updateLeadStatusAction(id: string, status: string, reason: string, cancelOpenDemos = false) {
+  const res = await toActionResult(() => fetchApi<any>(`/leads/${id}/status`, {
     method: 'POST',
-    body: JSON.stringify({ status, reason }),
-  });
-  revalidatePath(`/leads/${id}`);
+    body: JSON.stringify({ status, reason, ...(cancelOpenDemos ? { cancelOpenDemos } : {}) }),
+  }));
+  if (res.ok) revalidatePath(`/leads/${id}`);
   return res;
 }
 
@@ -192,22 +193,20 @@ export async function updateStudentAction(id: string, data: any, leadId?: string
 }
 
 // Requirements
-/** Returns the message instead of throwing: production hides the text of errors thrown by server actions. */
-export async function createRequirementAction(studentId: string, data: any): Promise<{ ok: true } | { ok: false; error: string }> {
-  try {
-    await fetchApi<any>(`/students/${studentId}/requirements`, { method: 'POST', body: JSON.stringify(data) });
-    return { ok: true };
-  } catch (e: any) {
-    if (e?.message === 'UNAUTHORIZED') throw e;
-    return { ok: false, error: e?.message || 'The subject could not be added.' };
-  }
+export async function createRequirementAction(studentId: string, data: any, leadId?: string) {
+  const res = await toActionResult(() => fetchApi<any>(`/students/${studentId}/requirements`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }));
+  if (leadId) revalidatePath(`/leads/${leadId}`);
+  return res;
 }
 
 export async function updateRequirementAction(id: string, data: any, leadId?: string) {
-  const res = await fetchApi<any>(`/requirements/${id}`, {
+  const res = await toActionResult(() => fetchApi<any>(`/requirements/${id}`, {
     method: 'PATCH',
     body: JSON.stringify(data),
-  });
+  }));
   if (leadId) revalidatePath(`/leads/${leadId}`);
   return res;
 }

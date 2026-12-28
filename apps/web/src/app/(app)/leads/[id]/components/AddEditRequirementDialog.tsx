@@ -40,6 +40,8 @@ export function AddEditRequirementDialog({
   const storedHours = String(toAgreed(requirement?.monthlyHours, storedPeriod) ?? '');
   const [hours, setHours] = React.useState(storedHours);
   const [hoursPeriod, setHoursPeriod] = React.useState<HoursPeriod>(storedPeriod);
+  // The Mentor's monthly limit counts these hours, so they are needed once the student is enrolled.
+  const enrolled = !requirement && Boolean(student?.enrollmentHandover);
   const [notes, setNotes] = React.useState(requirement?.notes || '');
 
   React.useEffect(() => {
@@ -79,6 +81,10 @@ export function AddEditRequirementDialog({
       setError('Subject, Curriculum, and Grade are required');
       return;
     }
+    if (enrolled && !(Number(hours) > 0)) {
+      setError('Enter the hours agreed with the parent.');
+      return;
+    }
     
     setLoading(true);
     setError(null);
@@ -93,14 +99,12 @@ export function AddEditRequirementDialog({
         notes,
       };
 
-      if (requirement) {
-        await updateRequirementAction(requirement.id, payload);
-      } else {
-        const added = await createRequirementAction(student.id, payload);
-        if (!added.ok) {
-          setError(added.error);
-          return;
-        }
+      const saved = requirement
+        ? await updateRequirementAction(requirement.id, payload)
+        : await createRequirementAction(student.id, payload);
+      if (!saved.ok) {
+        setError(saved.message);
+        return;
       }
       
       onSuccess();
@@ -116,7 +120,8 @@ export function AddEditRequirementDialog({
     <Modal isOpen={isOpen} onClose={onClose}>
       <h2 className="text-lg font-bold mb-4">{requirement ? 'Edit Subject' : 'Add Subject'}</h2>
       <form onSubmit={handleSubmit} className="space-y-4">
-        {error && <div className="p-3 bg-red-50 text-red-600 rounded-md text-sm">{error}</div>}
+        {enrolled && <p className="text-sm text-slate-600">This student is enrolled. The Mentor is told, and sets the days, time and tutor.</p>}
+        {error && <div role="alert" className="p-3 bg-red-50 text-red-600 rounded-md text-sm">{error}</div>}
         
         {fetchingRefs ? (
           <div className="py-8 text-center text-slate-500">Loading reference data...</div>
@@ -169,8 +174,8 @@ export function AddEditRequirementDialog({
             )}
 
             <div className="space-y-2">
-              <label htmlFor="requirement-hours" className="text-sm font-medium">Hours agreed with the parent</label>
-              <AgreedHoursInput id="requirement-hours" hours={hours} period={hoursPeriod} onHours={setHours} onPeriod={setHoursPeriod} />
+              <label htmlFor="requirement-hours" className="text-sm font-medium">Hours agreed with the parent{enrolled ? ' *' : ''}</label>
+              <AgreedHoursInput required={enrolled} id="requirement-hours" hours={hours} period={hoursPeriod} onHours={setHours} onPeriod={setHoursPeriod} />
             </div>
 
             <div className="space-y-2">

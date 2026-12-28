@@ -1,5 +1,5 @@
 import { Injectable, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { DemoStatus, Prisma } from '@prisma/client';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { RequestUser } from '../../common/auth/decorators/current-user.decorator';
@@ -87,8 +87,14 @@ export class QuotationService {
   /** Lead stages that may get a quotation (owner decision 2026-12-14). */
   public static readonly QUOTATION_LEAD_STATUSES: readonly string[] = ['DEMO_COMPLETED', 'NEGOTIATION', 'ENROLLED'];
 
-  public canGenerateQuotation(lead: { status: string }): boolean {
-    return QuotationService.QUOTATION_LEAD_STATUSES.includes(lead?.status);
+  /** Earlier open stages, where a child with a completed demo may get one too (owner decision 2026-12-28). */
+  public static readonly QUOTATION_AFTER_DEMO_LEAD_STATUSES: readonly string[] = ['NEW', 'CONTACTED', 'INTERESTED', 'DEMO_BOOKED', 'NURTURE', 'NO_RESPONSE'];
+
+  public canGenerateQuotation(lead: { status: string }, hasCompletedDemo = false): boolean {
+    return (
+      QuotationService.QUOTATION_LEAD_STATUSES.includes(lead?.status) ||
+      (hasCompletedDemo && QuotationService.QUOTATION_AFTER_DEMO_LEAD_STATUSES.includes(lead?.status))
+    );
   }
 
   /**
@@ -307,6 +313,7 @@ export class QuotationService {
       where: { id: dto.studentId },
       include: {
         lead: true,
+        demos: { where: { status: DemoStatus.COMPLETED }, take: 1, select: { id: true } },
         requirements: {
           where: { removedAt: null },
           include: { subject: true, curriculum: true, grade: true },
@@ -320,8 +327,8 @@ export class QuotationService {
     // After handover the student is already enrolled and the registration fee is paid: Mentoring quotes
     // the monthly fee from the 2nd month on, whatever the lead stage, and never charges the fee again.
     const handedOver = await this.mentoringHandover.isHandedOver(tx, student.id);
-    if (!handedOver && !this.canGenerateQuotation(student.lead)) {
-      throw new BadRequestException('A quotation can only be generated when the lead is Demo Completed, Negotiation or Enrolled.');
+    if (!handedOver && !this.canGenerateQuotation(student.lead, (student.demos?.length ?? 0) > 0)) {
+      throw new BadRequestException('A quotation can be generated once this child has a completed demo, or when the lead is Demo Completed, Negotiation or Enrolled.');
     }
 
     const financeSetting = await this.loadAuthoritativeFinanceSetting(tx);

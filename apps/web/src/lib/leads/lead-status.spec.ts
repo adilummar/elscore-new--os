@@ -1,4 +1,4 @@
-import { MANUAL_LEAD_STATUSES, leadStatusLabel } from './lead-status';
+import { MANUAL_LEAD_STATUSES, leadStatusLabel, openDemosOf } from './lead-status';
 
 describe('leadStatusLabel', () => {
   it('shows readable names instead of codes like DEMO_BOOKED', () => {
@@ -18,5 +18,18 @@ describe('MANUAL_LEAD_STATUSES', () => {
     expect(MANUAL_LEAD_STATUSES).not.toContain('DEMO_BOOKED');
     expect(MANUAL_LEAD_STATUSES).not.toContain('DEMO_COMPLETED');
     expect(MANUAL_LEAD_STATUSES).toContain('ENROLLED');
+  });
+});
+
+describe('openDemosOf', () => {
+  it('lists the demos still to happen in the whole family, soonest first', () => {
+    const lead = {
+      students: [
+        { firstName: 'Jini', demos: [{ id: 'c', status: 'COMPLETED' }, { id: 'b', businessId: 'DMO-2', status: 'ASSIGNED', subject: { name: 'Maths' }, scheduledAt: '2026-12-30T06:00:00Z' }] },
+        { firstName: 'Zayd', demos: [{ id: 'a', status: 'SCHEDULED', subject: { name: 'Hindi' }, scheduledAt: '2026-12-29T06:00:00Z' }] },
+      ],
+    };
+    expect(openDemosOf(lead).map((d) => [d.id, d.label])).toEqual([['a', 'Zayd, Hindi'], ['b', 'Jini, Maths']]);
+    expect(openDemosOf(null)).toEqual([]);
   });
 });

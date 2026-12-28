@@ -1,12 +1,17 @@
 /**
  * A family can have several children and subjects, each with its own demo, so a lead can be booked
- * again while it is in the demo stage, not only before its first demo (owner decision 2026-12-10).
+ * again at every open stage, Negotiation included (owner decisions 2026-12-10 and 2026-12-28).
  * The API enforces the same rule; this keeps the buttons and messages in step with it.
  */
-export const DEMO_BOOKABLE_LEAD_STATUSES = ['INTERESTED', 'DEMO_BOOKED', 'DEMO_COMPLETED'] as const;
+export const DEMO_BOOKABLE_LEAD_STATUSES = [
+  'NEW', 'CONTACTED', 'INTERESTED', 'DEMO_BOOKED', 'DEMO_COMPLETED', 'NEGOTIATION', 'NURTURE', 'NO_RESPONSE',
+] as const;
 
-type FamilyLead = { status?: string | null; students?: Array<{ enrollmentState?: string | null }> | null } | null | undefined;
-const inDemoStage = (lead: FamilyLead) => (DEMO_BOOKABLE_LEAD_STATUSES as readonly string[]).includes(lead?.status ?? '');
+type Handover = { createdAt?: string | null } | null;
+type SubjectOnFile = { createdAt?: string | null; removedAt?: string | null };
+
+type FamilyLead = { status?: string | null; students?: Array<{ enrollmentState?: string | null; enrollmentHandover?: Handover; requirements?: SubjectOnFile[] | null }> | null } | null | undefined;
+const isOpenLead = (lead: FamilyLead) => (DEMO_BOOKABLE_LEAD_STATUSES as readonly string[]).includes(lead?.status ?? '');
 
 /**
  * A child who is not enrolled yet, while a brother or sister already is (owner decision 2026-12-23). The lead stays
@@ -20,17 +25,39 @@ export function isNewChildOfEnrolledFamily(lead: FamilyLead, student: { enrollme
   );
 }
 
-/** The children who can get a demo now: everyone in the demo stage, later only a child who is not enrolled yet. */
-export function childrenForDemo<T extends { enrollmentState?: string | null }>(lead: { status?: string | null; students?: T[] | null } | null | undefined): T[] {
+/** The subjects added to a child after the enrolment. An enrolled child can get a demo for these only, and it is optional (owner decision 2026-12-28). */
+export function subjectsAddedAfterEnrolment<R extends SubjectOnFile>(student: { enrollmentHandover?: Handover; requirements?: R[] | null } | null | undefined): R[] {
+  const enrolledAt = Date.parse(student?.enrollmentHandover?.createdAt ?? '');
+  if (Number.isNaN(enrolledAt)) return [];
+  return (student?.requirements ?? []).filter((r) => !r.removedAt && Date.parse(r.createdAt ?? '') > enrolledAt);
+}
+
+/** The child is already enrolled, so a demo is only for a new subject and the class schedule stays with the Mentor. */
+export function isEnrolledChild(lead: FamilyLead, student: { enrollmentHandover?: Handover } | null | undefined): boolean {
+  return (lead?.status === 'ENROLLED' || lead?.status === 'PAID') && Boolean(student?.enrollmentHandover);
+}
+
+/**
+ * The children who can get a demo now: everyone while the lead is open. Later, a child who is not enrolled yet, and an
+ * enrolled child with a subject added since, who is returned with those subjects only.
+ */
+export function childrenForDemo<T extends { enrollmentState?: string | null; enrollmentHandover?: Handover; requirements?: SubjectOnFile[] | null }>(
+  lead: { status?: string | null; students?: T[] | null } | null | undefined,
+): T[] {
   const students = lead?.students ?? [];
-  return inDemoStage(lead) ? students : students.filter((s) => isNewChildOfEnrolledFamily(lead, s));
+  if (isOpenLead(lead)) return students;
+  return students.flatMap((s) => {
+    if (isNewChildOfEnrolledFamily(lead, s)) return [s];
+    const added = isEnrolledChild(lead, s) ? subjectsAddedAfterEnrolment(s) : [];
+    return added.length > 0 ? [{ ...s, requirements: added }] : [];
+  });
 }
 
 export function canBookDemoForLead(lead: FamilyLead): boolean {
-  return inDemoStage(lead) || childrenForDemo(lead).length > 0;
+  return isOpenLead(lead) || childrenForDemo(lead).length > 0;
 }
 
-export const DEMO_BOOKABLE_LEAD_STATUS_TEXT = 'Interested, Demo booked or Demo completed';
+export const DEMO_BOOKABLE_LEAD_STATUS_TEXT = 'open. Reopen a Lost, Not Interested or Junk lead first; after enrolment only a child who is not enrolled yet, or a subject added since, can get one';
 
 export type NewChildDemo = 'NEEDED' | 'BOOKED' | 'COMPLETED' | 'SKIPPED';
 
