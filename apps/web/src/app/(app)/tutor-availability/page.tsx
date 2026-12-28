@@ -24,7 +24,7 @@ export default function MyAvailabilityPage() {
     return () => {
       cancelled = true;
     };
-  }, [version]);
+  }, []);
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 p-4">
@@ -37,7 +37,8 @@ export default function MyAvailabilityPage() {
           name={state.name}
           initial={state.windows}
           onSave={async (windows) => {
-            await saveMyAvailability(windows);
+            // The editor starts again from the hours the server saved, never from the ones loaded before.
+            setState(await saveMyAvailability(windows));
             setSaved(true);
             setVersion((v) => v + 1);
           }}
