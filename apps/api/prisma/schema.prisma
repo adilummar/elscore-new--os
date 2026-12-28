@@ -1403,6 +1403,7 @@ model Lead {
   altPhone1             String?                @map("alt_phone_1")
   altPhone2             String?                @map("alt_phone_2")
   whatsappNumber        String?                @map("whatsapp_number")
+  email                 String?
   source                LeadSource
   creationChannel       LeadCreationChannel    @map("creation_channel")
   status                LeadStatus             @default(NEW)

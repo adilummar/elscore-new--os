@@ -717,7 +717,7 @@ describe('Demo Operations Workflow Specification & Stage Lifecycle Tests', () =>
         expect(preview.waUrl).toContain('https://wa.me/919876543210?text=');
       });
 
-      it('rejects Demo Coordinator from previewing sales outreach', async () => {
+      it('rejects a Demo Coordinator of another demo from previewing sales outreach', async () => {
         await expect(
           demoService.getWhatsAppPreview('booking-1', coordinatorUser),
         ).rejects.toThrow(ForbiddenException);
@@ -750,7 +750,7 @@ describe('Demo Operations Workflow Specification & Stage Lifecycle Tests', () =>
         });
       });
 
-      it('rejects Demo Coordinator from initiating WhatsApp outreach', async () => {
+      it('rejects a Demo Coordinator of another demo from initiating WhatsApp outreach', async () => {
         await expect(
           demoService.recordWhatsAppOutreach('booking-1', coordinatorUser),
         ).rejects.toThrow(ForbiddenException);
@@ -821,7 +821,7 @@ describe('Demo Operations Workflow Specification & Stage Lifecycle Tests', () =>
         });
       });
 
-      it('rejects Demo Coordinator from confirming parent meeting', async () => {
+      it('rejects a Demo Coordinator of another demo from confirming parent meeting', async () => {
         await expect(
           demoService.confirmParentMeeting(
             'booking-1',
@@ -862,21 +862,14 @@ describe('Demo Operations Workflow Specification & Stage Lifecycle Tests', () =>
         });
       });
 
-      it('permits Sales Head to confirm parent meeting even if not assigned to lead', async () => {
-        await demoService.confirmParentMeeting(
-          'booking-1',
-          { confirmationChannel: ParentConfirmationChannel.PHONE_CALL },
-          salesHeadUser,
-        );
-
-        expect(mockPrisma.demoBooking.update).toHaveBeenCalledWith({
-          where: { id: 'booking-1' },
-          data: expect.objectContaining({
-            confirmationChannel: ParentConfirmationChannel.PHONE_CALL,
-            parentConfirmedByUserId: salesHeadUser.id,
-            operationalStage: DemoOperationalStage.PARENT_CONFIRMATION,
-          }),
-        });
+      it('refuses the Sales Head, who only views demos (owner decision 2026-12-28)', async () => {
+        await expect(
+          demoService.confirmParentMeeting(
+            'booking-1',
+            { confirmationChannel: ParentConfirmationChannel.PHONE_CALL },
+            salesHeadUser,
+          ),
+        ).rejects.toThrow(ForbiddenException);
       });
 
       it('permits CEO to confirm parent meeting even if not assigned to lead', async () => {
@@ -1290,34 +1283,41 @@ describe('Demo Operations Workflow Specification & Stage Lifecycle Tests', () =>
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it('rejects Demo Head from confirming parent meeting (cannot silently impersonate Sales owner)', async () => {
-      mockPrisma.demoBooking.findFirst.mockResolvedValue({
-        id: 'booking-1',
-        meetingLink: 'https://meet.google.com/abc-xyz',
-        operationalStage: DemoOperationalStage.LINK_SHARED,
-        status: DemoBookingStatus.SCHEDULED,
-        lead: { assignedToUserId: 'sales-owner-id' },
-      });
-
-      const demoHeadUser: ValidatedUser = {
-        id: 'demo-head-id',
-        email: 'demohead@elscore.com',
-        mustChangePassword: false,
+    describe('Demo team shares with and confirms the parent (owner decision 2026-12-28)', () => {
+      const act = async (roles: string[], coordinatorId: string | null, userId: string) => {
+        mockPrisma.demoBooking.findFirst.mockResolvedValue({
+          id: 'booking-1',
+          coordinatorId,
+          scheduledDate: futureDate,
+          meetingLink: 'https://meet.google.com/abc-xyz',
+          operationalStage: DemoOperationalStage.LINK_SHARED,
+          status: DemoBookingStatus.SCHEDULED,
+          student: { firstName: 'Alice', lastName: 'Smith' },
+          lead: { id: 'lead-1', assignedToUserId: 'sales-owner-id', primaryPhone: '9876543210' },
+        });
+        mockRbac.getPermissionsForUser.mockResolvedValue(new Set(['demo.manage_team']));
+        mockPrisma.userRole.findMany.mockResolvedValue(roles.map((code) => ({ role: { code } })));
+        const user: ValidatedUser = { id: userId, email: 'demo@elscore.com', mustChangePassword: false };
+        await demoService.getWhatsAppPreview('booking-1', user);
+        await demoService.recordWhatsAppOutreach('booking-1', user);
+        await demoService.confirmParentMeeting('booking-1', { confirmationChannel: 'WHATSAPP_CHAT' }, user);
       };
 
-      mockRbac.getPermissionsForUser.mockResolvedValue(new Set(['demo.manage_team', 'demo.manage_all', 'demo.manage_operations']));
-      mockRbac.hasPermissions.mockResolvedValue(false);
-      mockPrisma.userRole.findMany.mockResolvedValue([
-        { role: { code: 'DEMO_HEAD' } },
-      ]);
+      it.each([
+        ['Demo Head', ['DEMO_HEAD'], null],
+        ['Demo Admin', ['DEMO_ADMIN'], null],
+        ["the demo's coordinator", ['DEMO_COORDINATOR'], 'demo-user'],
+      ])('allows %s and records them as the person who confirmed', async (_name, roles, coordinatorId) => {
+        await act(roles, coordinatorId, 'demo-user');
+        expect(mockPrisma.demoBooking.update).toHaveBeenCalledWith({
+          where: { id: 'booking-1' },
+          data: expect.objectContaining({ parentConfirmedByUserId: 'demo-user', operationalStage: DemoOperationalStage.PARENT_CONFIRMATION }),
+        });
+      });
 
-      await expect(
-        demoService.confirmParentMeeting(
-          'booking-1',
-          { confirmationChannel: 'WHATSAPP_CHAT' },
-          demoHeadUser,
-        ),
-      ).rejects.toThrow(ForbiddenException);
+      it('still refuses the Sales Head', async () => {
+        await expect(act(['SALES_HEAD'], 'demo-user', 'demo-user')).rejects.toThrow('Sales Head can view demos but not change them.');
+      });
     });
   });
 

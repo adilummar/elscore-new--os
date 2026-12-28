@@ -5,7 +5,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { getDemoById, recordWhatsAppOutreach } from '../../actions';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
-import { canRunDemoOperations, hasDemoStarted, isDemoCompanyWide, isSalesOnlyDemoViewer } from '@/lib/demo/demo-access';
+import { canRunDemoOperations, hasDemoStarted, isDemoCompanyWide, isDemoTeamFor, isSalesOnlyDemoViewer } from '@/lib/demo/demo-access';
 
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -248,7 +248,9 @@ export function DemoDetailClient({
   const isSalesHead = hasPermission('demo.manage_team') || (effectiveUser?.roles?.includes('SALES_HEAD') ?? false);
   const isCeo = hasPermission('analytics.ceo.read') || (effectiveUser?.roles?.includes('CEO') ?? false);
   const canManageSales = Boolean(isCeo || isSalesHead || hasPermission('lead.manage_all') || hasPermission('demo.manage_all'));
-  const canSalesOutreach = Boolean(isLeadOwner || isBooker || canManageSales);
+  const canSalesOutreach = Boolean(
+    isLeadOwner || isBooker || canManageSales || isDemoTeamFor(effectiveUser?.roles, demo.coordinatorId || demo.booking?.coordinatorId, currentUserId),
+  );
 
   // Permissions
   const canReschedule = hasPermission('demo.reschedule') || hasPermission('demo.reschedule_own') || hasPermission('demo.manage_team') || hasPermission('demo.manage_all') || hasPermission('demo.manage_operations');
@@ -263,7 +265,7 @@ export function DemoDetailClient({
   const isDemoCoordinator = Boolean(currentUserId && (demo.coordinatorId || demo.booking?.coordinatorId) === currentUserId);
   // Preparation and the meeting link: demo staff, or this demo's coordinator (as the API decides).
   const canOperate = canRunDemoOperations(isDemoCompanyWide(hasPermission, effectiveUser?.roles), demo.coordinatorId || demo.booking?.coordinatorId, currentUserId);
-  // Sales Counsellors only follow the demo: stage and subject status, no actions (owner decision 2026-12-14).
+  // Sales Counsellors and the Sales Head only follow the demo: stage and subject status, no actions (owner decisions 2026-12-14, 2026-12-28).
   const salesView = isSalesOnlyDemoViewer(hasPermission, effectiveUser?.roles, demo.coordinatorId || demo.booking?.coordinatorId, currentUserId);
   const canEditReport =
     !salesView &&
@@ -682,7 +684,7 @@ export function DemoDetailClient({
                 </div>
               ) : (
                 <p className="text-xs text-slate-400 italic bg-slate-50 p-3 rounded-lg border border-slate-100">
-                  Meeting link has not been recorded yet. Sales outreach is gated until internal link sharing.
+                  Meeting link has not been recorded yet. The parent can be messaged once the link is added.
                 </p>
               )}
 
@@ -710,7 +712,7 @@ export function DemoDetailClient({
                   </div>
                   <div>
                     <h3 className="text-sm font-semibold text-slate-900">Parent Confirmation</h3>
-                    <p className="text-[11px] text-slate-500">Sales outreach & attendance RSVP</p>
+                    <p className="text-[11px] text-slate-500">WhatsApp share & attendance RSVP</p>
                   </div>
                 </div>
                 {demo.parentConfirmedAt ? (
@@ -719,7 +721,7 @@ export function DemoDetailClient({
                   </span>
                 ) : (
                   <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-                    Awaiting Sales Confirmation
+                    Awaiting Confirmation
                   </span>
                 )}
               </div>
@@ -740,7 +742,7 @@ export function DemoDetailClient({
                       Preview & Share WhatsApp
                     </button>
                   ) : (
-                    <span className="text-slate-400 italic">Pending Sales Outreach</span>
+                    <span className="text-slate-400 italic">Not shared yet</span>
                   )}
                 </div>
 

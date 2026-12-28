@@ -1,5 +1,6 @@
 import { LeadSource } from '@prisma/client';
-import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsEmail, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class UpdateLeadDto {
   @IsString()
@@ -31,6 +32,13 @@ export class UpdateLeadDto {
   @IsOptional()
   @MaxLength(50)
   whatsappNumber?: string;
+
+  /** The parent's email. An empty box clears it. */
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() || null : value))
+  @IsEmail({}, { message: 'Enter a valid email address' })
+  @IsOptional()
+  @MaxLength(254)
+  email?: string | null;
 
   @IsEnum(LeadSource)
   @IsOptional()

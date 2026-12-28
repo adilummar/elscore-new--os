@@ -1,6 +1,6 @@
 import { LeadSource } from '@prisma/client';
-import { Type } from 'class-transformer';
-import { IsArray, IsDate, IsEnum, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength, ValidateNested, IsBoolean } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { IsArray, IsDate, IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength, ValidateNested, IsBoolean } from 'class-validator';
 
 export class NestedRequirementDto {
   @IsUUID()
@@ -101,6 +101,13 @@ export class CreateLeadDto {
   @IsOptional()
   @MaxLength(50)
   whatsappNumber?: string;
+
+  /** The parent's email. An empty box clears it. */
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() || null : value))
+  @IsEmail({}, { message: 'Enter a valid email address' })
+  @IsOptional()
+  @MaxLength(254)
+  email?: string | null;
 
   @IsEnum(LeadSource)
   @IsNotEmpty()

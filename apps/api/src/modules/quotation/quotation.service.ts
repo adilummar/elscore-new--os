@@ -191,7 +191,7 @@ export class QuotationService {
         curriculum: true,
         grade: true,
         requirements: { where: { removedAt: null }, include: { subject: true, curriculum: true, grade: true } },
-        lead: { select: { id: true, businessId: true, status: true, firstName: true, lastName: true, primaryPhone: true, assignedToUserId: true } },
+        lead: { select: { id: true, businessId: true, status: true, firstName: true, lastName: true, primaryPhone: true, email: true, assignedToUserId: true } },
       },
     });
     if (!student) throw new NotFoundException('Student not found');
@@ -219,12 +219,12 @@ export class QuotationService {
     });
   }
 
-  private snapshotParent(lead: { firstName?: string | null; lastName?: string | null; primaryPhone?: string | null }) {
+  private snapshotParent(lead: { firstName?: string | null; lastName?: string | null; primaryPhone?: string | null; email?: string | null }) {
     const parentName = [lead.firstName, lead.lastName].filter(Boolean).join(' ').trim();
     return {
       parentName: parentName || 'Unknown',
       parentPhone: lead.primaryPhone || 'Unknown',
-      parentEmail: null as string | null,
+      parentEmail: lead.email || null,
     };
   }
 
