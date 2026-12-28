@@ -86,11 +86,21 @@ describe('a separate learning plan for every subject', () => {
     expect(() => w.db.mentoringLearningPlanSubject.create({ data: { planId: w.db.rows('mentoringLearningPlan')[0].id, subjectId: 'sub-ma', description: 'x', createdByUserId: 'mentor-1' } })).toThrow(/Unique constraint/);
   });
 
-  it('refuses a subject that is not in the saved schedule, and a plan with no description or start date', async () => {
+  it('works out the dates when none are sent: from the first class to the review meeting, and keeps saved dates that still fit', async () => {
+    const w = world();
+    const texts = (name: string) => ({ ...plan(name), startsOn: undefined });
+    await w.service.saveSubject('act-1', 'sub-en', texts('English'), 'mentor-1');
+    const saved = async (id: string) => (await w.service.get('act-1', MENTOR)).subjects.find((s) => s.subjectId === id)?.plan;
+    expect(await saved('sub-en')).toMatchObject({ startsOn: '2026-11-11', endsOn: null });
+    await w.service.saveSubject('act-1', 'sub-ma', plan('Mathematics', { startsOn: '2026-11-17' }), 'mentor-1');
+    await w.service.saveSubject('act-1', 'sub-ma', texts('Maths again'), 'mentor-1');
+    expect(await saved('sub-ma')).toMatchObject({ description: 'Maths again plan', startsOn: '2026-11-17' });
+  });
+
+  it('refuses a subject that is not in the saved schedule, and a plan with no description', async () => {
     const w = world();
     await expect(w.service.saveSubject('act-1', 'sub-history', plan('History'), 'mentor-1')).rejects.toBeInstanceOf(BadRequestException);
     await expect(w.service.saveSubject('act-1', 'sub-ma', { ...plan('Mathematics'), description: '' }, 'mentor-1')).rejects.toThrow('description');
-    await expect(w.service.saveSubject('act-1', 'sub-ma', { ...plan('Mathematics'), startsOn: undefined }, 'mentor-1')).rejects.toThrow('start date');
     await expect(w.service.saveSubject('act-1', 'sub-ma', plan('Mathematics', { startsOn: '2026-11-09' }), 'mentor-1')).rejects.toThrow('before the classes start');
     expect(w.db.rows('mentoringLearningPlan')).toHaveLength(0);
   });

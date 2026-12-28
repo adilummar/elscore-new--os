@@ -86,14 +86,28 @@ const names = (list: { tutors: Array<{ name: string }> }) => list.tutors.map((t)
 describe('The demo tutor', () => {
   const demo = (db: FakeDb, tutor: string, subjectId = 'sub-en', over: object = {}) => db.seed('demo', { studentId: 'stu-1', subjectId, tutorId: `u-${tutor}`, status: 'COMPLETED', scheduledAt: new Date('2026-11-01T10:00:00Z'), ...over });
 
-  it('is listed even when their profile does not have the subject, with the reason, and cannot be assigned by that alone', async () => {
+  it('is listed and can be assigned without the subject or level on their profile, for this student and subject only', async () => {
     const w = world();
     addTutor(w.db, 'anjali', 'Anjali Nair', { hours: ALL_DAYS });
-    addTutor(w.db, 'rahul', 'Rahul Menon', { subjects: ['sub-ma'], hours: ALL_DAYS });
+    addTutor(w.db, 'rahul', 'Rahul Menon', { subjects: ['sub-ma'], grades: ['g-10'], hours: ALL_DAYS });
     demo(w.db, 'rahul');
+    addStudent(w.db, 2, plan(english()));
     const list = await w.tutors.candidates('act-1', 'sub-en', 'mentor-1', false);
-    expect(list.tutors.map((t) => [t.name, t.demoTutor, t.canAssign, t.ineligible])).toEqual([['Anjali Nair', false, true, null], ['Rahul Menon', true, false, 'Does not teach English.']]);
-    await expect(w.tutors.assign('act-1', 'sub-en', 'tp-rahul', 'mentor-1')).rejects.toThrow('Does not teach English.');
+    expect(list.tutors.find((t) => t.name === 'Rahul Menon')).toMatchObject({ demoTutor: true, canAssign: true, ineligible: null });
+    expect(names(await w.tutors.candidates('act-2', 'sub-en', 'mentor-1', false))).toEqual(['Anjali Nair']);
+    await expect(w.tutors.assign('act-2', 'sub-en', 'tp-rahul', 'mentor-1')).rejects.toThrow('Does not teach English.');
+    await expect(w.tutors.assign('act-1', 'sub-en', 'tp-rahul', 'mentor-1')).resolves.toMatchObject({ tutorName: 'Rahul Menon', status: 'ACTIVE' });
+  });
+
+  it('must still be active and free', async () => {
+    const w = world();
+    addTutor(w.db, 'rahul', 'Rahul Menon', { subjects: [], active: false, hours: ALL_DAYS });
+    demo(w.db, 'rahul');
+    await expect(w.tutors.assign('act-1', 'sub-en', 'tp-rahul', 'mentor-1')).rejects.toThrow('Not active for new assignments.');
+    const busy = world();
+    addTutor(busy.db, 'rahul', 'Rahul Menon', { subjects: [], hours: [[MON, '14:00', '18:00']] });
+    demo(busy.db, 'rahul');
+    await expect(busy.tutors.assign('act-1', 'sub-en', 'tp-rahul', 'mentor-1')).rejects.toThrow('not available for every session');
   });
 
   it('is marked, and can be assigned, when they teach the subject and are free', async () => {

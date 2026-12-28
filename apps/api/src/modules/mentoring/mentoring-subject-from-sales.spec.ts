@@ -50,6 +50,13 @@ describe('Sales adds a subject to an enrolled student', () => {
     expect(db.rows('requirement')).toHaveLength(2);
   });
 
+  it('works right after the enrolment, before a Mentor is assigned', async () => {
+    const { db, students, physics } = world({ status: 'AWAITING_ALLOCATION', stage2: 'NOT_STARTED' });
+    Object.assign(db.rows('mentoringActivation')[0], { currentMentorUserId: null });
+    await students.createRequirement('stu-1', physics, 'sales-1', false);
+    expect(db.rows('requirement')).toHaveLength(2);
+  });
+
   it('needs the hours, and refuses a subject the student already has', async () => {
     const { students, physics } = world();
     await expect(students.createRequirement('stu-1', { ...physics, monthlyHours: undefined }, 'sales-1', false)).rejects.toThrow(/hours/);

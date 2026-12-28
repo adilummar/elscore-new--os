@@ -4,11 +4,11 @@ import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.servic
 
 import {
   EnrolledSubject, OverallStatus, PENDING_REVIEW_EXPLANATION, PENDING_REVIEW_MESSAGE, PlanSnapshot, SubjectPlanFields, SubjectStatus,
-  changedFields, checkSubjectPlan, enrolledFrom, meetingDateProblem, overallStatus, readinessProblems, sameFields, subjectStatus, syncedEndDate,
+  changedFields, checkSubjectPlan, enrolledFrom, meetingDateProblem, overallStatus, plannedDates, readinessProblems, sameFields, subjectStatus, syncedEndDate,
 } from './learning-plan';
 import { MentoringAccessService, MentoringScope } from './mentoring-access.service';
 import { MentoringAllocationService } from './mentoring-allocation.service';
-import { assertWorkable, loadLockedActivation } from './mentoring-guards';
+import { assertWorkable, businessDate, loadLockedActivation } from './mentoring-guards';
 import { MentoringHistoryService } from './mentoring-history.service';
 import { planFromSchedule } from './student-timetable';
 import { isScheduleValue } from './subject-schedule';
@@ -185,7 +185,8 @@ export class MentoringLearningPlanService {
       const subject = state.enrolled.find((s) => s.subjectId === subjectId);
       if (!subject) throw new BadRequestException('This subject is not in the student\'s saved schedule, so it has no learning plan.');
 
-      const checked = checkSubjectPlan({ ...input }, { scheduleStart: subject.scheduleStart, meetingDate: state.meetingDate });
+      const dates = plannedDates(subject, state.meetingDate, state.rows.get(subjectId) ?? null, await businessDate(tx));
+      const checked = checkSubjectPlan({ ...input, startsOn: input.startsOn ?? dates.startsOn, endsOn: input.endsOn ?? dates.endsOn }, { scheduleStart: subject.scheduleStart, meetingDate: state.meetingDate });
       if (!checked.ok) throw new BadRequestException(checked.message);
       const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
       if (state.plan?.status === 'APPROVED' && !reason) throw new BadRequestException('This plan is approved. Say why it is being changed.');

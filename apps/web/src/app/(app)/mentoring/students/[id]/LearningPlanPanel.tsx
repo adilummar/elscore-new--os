@@ -1,10 +1,11 @@
 "use client";
 
 import * as React from 'react';
+import { CalendarClock } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
 import { mentoringApi } from '../../mentoring-client';
+import { linkButton } from '../../mentoring-ui';
 import {
   Draft, HISTORY_LABELS, LearningPlanData, LearningPlanSubject, OVERALL_LABELS, SUBJECT_LABELS, draftOf, formatDate, formatDateTime, isDirty, missingFor, payloadOf,
 } from '../../learning-plan-view';
@@ -50,10 +51,25 @@ export function PlanSummary({ data }: { data: LearningPlanData }) {
   );
 }
 
+// ─── The monthly review meeting ──────────────────────────────────────────────────────────────────────────────────
+/** The plans cannot be finished without the review meeting, so scheduling it is a section of its own, not a small link. */
+export function ReviewMeetingCard({ date, href }: { date: string | null; href: string }) {
+  return (
+    <section aria-labelledby="plan-review-meeting" data-testid="plan-review-meeting" data-scheduled={date ? 'true' : undefined}
+      className={`flex flex-col gap-4 rounded-lg border p-5 sm:flex-row sm:items-center ${date ? 'border-slate-200 bg-white' : 'border-brand-300 bg-brand-50'}`}>
+      <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-100 text-brand-700"><CalendarClock className="h-6 w-6" /></span>
+      <div className="min-w-0 flex-1">
+        <h3 id="plan-review-meeting" className="text-base font-semibold text-slate-900">{date ? `Monthly review meeting: ${formatDate(date)}` : 'Schedule the monthly review meeting'}</h3>
+        <p className="mt-0.5 text-sm text-slate-700">{date ? 'Every plan runs until this date.' : 'The plans run until this meeting, so it is needed to finish them.'}</p>
+      </div>
+      <a href={href} className={`${linkButton(date ? 'secondary' : 'primary')} min-h-11 w-full px-5 text-base sm:w-auto`}>{date ? 'Open the meeting' : 'Schedule the meeting'}</a>
+    </section>
+  );
+}
+
 // ─── One subject ─────────────────────────────────────────────────────────────────────────────────────────────────
 interface CardProps {
   subject: LearningPlanSubject;
-  meetingDate: string | null;
   draft: Draft;
   canEdit: boolean;
   needsReason: boolean;
@@ -63,13 +79,11 @@ interface CardProps {
   onChange: (next: Draft) => void;
   onReason: (reason: string) => void;
   onSave: () => void;
-  /** Where the monthly review meeting is scheduled, so an end date that is still pending has a next step. */
-  reviewHref?: string;
 }
 
-export function SubjectPlanCard({ subject, meetingDate, draft, canEdit, needsReason, reason, busy = false, error = null, onChange, onReason, onSave, reviewHref }: CardProps) {
-  const set = (k: keyof Draft) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange({ ...draft, [k]: e.target.value });
-  const dirty = isDirty(draft, subject, meetingDate);
+export function SubjectPlanCard({ subject, draft, canEdit, needsReason, reason, busy = false, error = null, onChange, onReason, onSave }: CardProps) {
+  const set = (k: keyof Draft) => (e: React.ChangeEvent<HTMLTextAreaElement>) => onChange({ ...draft, [k]: e.target.value });
+  const dirty = isDirty(draft, subject);
   const missing = missingFor(draft);
   const id = (k: string) => `plan-${subject.subjectId}-${k}`;
   return (
@@ -95,28 +109,6 @@ export function SubjectPlanCard({ subject, meetingDate, draft, canEdit, needsRea
           <span className="mb-1 block font-medium text-slate-700">Expected learning outcomes</span>
           <textarea id={id('outcomes')} rows={2} className={AREA} value={draft.outcomes} onChange={set('outcomes')} disabled={!canEdit} />
         </label>
-        <div className="text-sm">
-          <label htmlFor={id('start')} className="mb-1 block font-medium text-slate-700">Start date <span className="text-red-600">required</span></label>
-          <Input id={id('start')} type="date" value={draft.startsOn} min={subject.scheduleStart ?? undefined} max={meetingDate ?? undefined} onChange={set('startsOn')} disabled={!canEdit} />
-          <p className="mt-1 text-xs text-slate-500">
-            {!subject.plan && subject.defaultStart ? `Suggested: ${formatDate(subject.defaultStart)}. ` : ''}
-            {subject.scheduleStart ? `Classes start on ${formatDate(subject.scheduleStart)}.` : ''}
-          </p>
-        </div>
-        <div className="text-sm">
-          <label htmlFor={id('end')} className="mb-1 block font-medium text-slate-700">End date</label>
-          {meetingDate ? (
-            <>
-              <Input id={id('end')} type="date" value={draft.endsOn} min={draft.startsOn || undefined} max={meetingDate} onChange={set('endsOn')} disabled={!canEdit} />
-              <p className="mt-1 text-xs text-slate-500">On or before the review meeting, {formatDate(meetingDate)}.</p>
-            </>
-          ) : (
-            <>
-              <p id={id('end')} className="rounded-md border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-slate-600" data-testid="end-pending">Pending</p>
-              <p className="mt-1 text-xs text-slate-600">{!reviewHref && <>Set when the review meeting is scheduled.</>}{reviewHref ? <> <a href={reviewHref} className="font-medium text-brand-700 underline">Schedule the meeting</a></> : null}</p>
-            </>
-          )}
-        </div>
       </div>
       {needsReason && canEdit && (
         <label className="mt-3 block text-sm" htmlFor={id('reason')}>
@@ -171,7 +163,7 @@ export function LearningPlanPanel({ activationId }: { activationId: string }) {
       const next: LearningPlanData = await mentoringApi(base);
       setData(next);
       // Keep what is being typed; fill the subjects that have nothing typed yet.
-      setDrafts((cur) => Object.fromEntries(next.subjects.map((s) => [s.subjectId, cur[s.subjectId] && isDirty(cur[s.subjectId], s, next.meeting?.date ?? null) ? cur[s.subjectId] : draftOf(s, next.meeting?.date ?? null)])));
+      setDrafts((cur) => Object.fromEntries(next.subjects.map((s) => [s.subjectId, cur[s.subjectId] && isDirty(cur[s.subjectId], s) ? cur[s.subjectId] : draftOf(s)])));
       setError(null);
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : 'The learning plan could not be loaded.');
@@ -198,7 +190,8 @@ export function LearningPlanPanel({ activationId }: { activationId: string }) {
   const meetingDate = data.meeting?.date ?? null;
   return (
     <section aria-label="Individual learning plan" className="space-y-3" data-testid="stage-learning-plan">
-      <PlanSummary data={data} />
+      <PlanSummary data={data.canEdit ? { ...data, pendingMessage: null } : data} />
+      {data.canEdit && data.subjects.length > 0 && <ReviewMeetingCard date={meetingDate} href={`/mentoring/students/${activationId}?panel=review`} />}
       {!data.canEdit && data.stageStatus === 'COMPLETED' && (
         <p className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900" data-testid="plan-next-month">
           Each month’s plan is written in the monthly review.{' '}
@@ -206,11 +199,6 @@ export function LearningPlanPanel({ activationId }: { activationId: string }) {
         </p>
       )}
       {!data.canEdit && data.stageStatus !== 'COMPLETED' && <p className="text-xs text-slate-500">{data.stageStatus === 'NOT_STARTED' ? 'Start this stage to write the plans.' : 'View only. The assigned Mentor writes these plans.'}</p>}
-      {data.canEdit && !meetingDate && data.subjects.length > 0 && (
-        <p className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900" data-testid="plan-next-step">
-          Schedule the review meeting to finish these plans. <a href={`/mentoring/students/${activationId}?panel=review`} className="font-semibold underline">Schedule</a>
-        </p>
-      )}
       {data.subjects.length === 0 ? (
         <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-700">No subject has a schedule yet. Set the days and times in the Meeting with Parents step first.</p>
       ) : (
@@ -219,8 +207,7 @@ export function LearningPlanPanel({ activationId }: { activationId: string }) {
             <SubjectPlanCard
               key={s.subjectId}
               subject={s}
-              meetingDate={meetingDate}
-              draft={drafts[s.subjectId] ?? draftOf(s, meetingDate)}
+              draft={drafts[s.subjectId] ?? draftOf(s)}
               canEdit={data.canEdit}
               needsReason={data.planStatus === 'APPROVED'}
               reason={reasons[s.subjectId] ?? ''}
@@ -228,8 +215,7 @@ export function LearningPlanPanel({ activationId }: { activationId: string }) {
               error={errors[s.subjectId] ?? null}
               onChange={(next) => setDrafts((cur) => ({ ...cur, [s.subjectId]: next }))}
               onReason={(r) => setReasons((cur) => ({ ...cur, [s.subjectId]: r }))}
-              reviewHref={`/mentoring/students/${activationId}?panel=review`}
-              onSave={() => act(s.subjectId, () => mentoringApi(`${base}/subjects/${s.subjectId}`, 'PUT', payloadOf(drafts[s.subjectId] ?? draftOf(s, meetingDate), meetingDate, reasons[s.subjectId] ?? '')))}
+              onSave={() => act(s.subjectId, () => mentoringApi(`${base}/subjects/${s.subjectId}`, 'PUT', payloadOf(drafts[s.subjectId] ?? draftOf(s), reasons[s.subjectId] ?? '')))}
             />
           ))}
         </div>

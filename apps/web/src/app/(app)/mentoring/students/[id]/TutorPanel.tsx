@@ -124,7 +124,7 @@ function TutorCard({ tutor, tools, busy, onSelect, onUpdateHours }: CardProps) {
       </div>
       <FitBar tutor={tutor} />
       {!full && blockers && <p className="mt-1 text-xs text-slate-800" data-testid="tutor-blockers"><span className="font-medium">Not free:</span> {blockers}</p>}
-      {tutor.ineligible && <p className="mt-1 text-xs font-medium text-slate-700">{tutor.ineligible}{tutor.demoTutor && ' Ask HR to update their profile, then select them here.'}</p>}
+      {tutor.ineligible && <p className="mt-1 text-xs font-medium text-slate-700">{tutor.ineligible}</p>}
 
       {full ? <SessionList sessions={tutor.sessions} /> : (
         <details className="group mt-2 text-xs">

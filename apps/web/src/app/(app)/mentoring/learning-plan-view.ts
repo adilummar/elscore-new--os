@@ -56,7 +56,7 @@ export const OVERALL_LABELS: Record<OverallStatus, string> = {
 export const SUBJECT_LABELS: Record<SubjectStatus, string> = {
   NOT_STARTED: 'Not started',
   DRAFT: 'Incomplete',
-  PENDING_END_DATE: 'Incomplete, end date pending',
+  PENDING_END_DATE: 'Waiting for the review meeting',
   COMPLETE: 'Complete',
 };
 
@@ -80,37 +80,31 @@ export interface Draft {
   objectives: string;
   topics: string;
   outcomes: string;
-  startsOn: string;
-  endsOn: string;
 }
 
-/** The saved plan if there is one. Otherwise empty, with the planned first class offered as the start date. */
-export function draftOf(subject: LearningPlanSubject, meetingDate: string | null): Draft {
+/** The saved plan if there is one. Its dates are not typed: it starts with the first class and ends on the review meeting. */
+export function draftOf(subject: LearningPlanSubject): Draft {
   const p = subject.plan;
   return {
     description: p?.description ?? '',
     objectives: p?.objectives ?? '',
     topics: p?.topics ?? '',
     outcomes: p?.outcomes ?? '',
-    startsOn: p?.startsOn ?? subject.defaultStart ?? '',
-    endsOn: p?.endsOn ?? meetingDate ?? '',
   };
 }
 
-export const isDirty = (draft: Draft, subject: LearningPlanSubject, meetingDate: string | null): boolean => {
-  const saved = draftOf(subject, meetingDate);
+export const isDirty = (draft: Draft, subject: LearningPlanSubject): boolean => {
+  const saved = draftOf(subject);
   return !subject.plan || (Object.keys(saved) as Array<keyof Draft>).some((k) => saved[k] !== draft[k]);
 };
 
-/** The request for one subject. The end date is sent only when a meeting is scheduled: until then there is none to send. */
-export function payloadOf(draft: Draft, meetingDate: string | null, reason: string): Record<string, unknown> {
+/** The request for one subject. The server works out the dates. */
+export function payloadOf(draft: Draft, reason: string): Record<string, unknown> {
   return {
     description: draft.description,
     objectives: draft.objectives,
     topics: draft.topics,
     outcomes: draft.outcomes,
-    startsOn: draft.startsOn || undefined,
-    ...(meetingDate ? { endsOn: draft.endsOn || meetingDate } : {}),
     ...(reason.trim() ? { reason: reason.trim() } : {}),
   };
 }
@@ -119,6 +113,5 @@ export function payloadOf(draft: Draft, meetingDate: string | null, reason: stri
 export function missingFor(draft: Draft): string[] {
   const out: string[] = [];
   if (!draft.description.trim()) out.push('the description');
-  if (!draft.startsOn) out.push('the start date');
   return out;
 }

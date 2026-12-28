@@ -5,10 +5,6 @@ import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 
 import { liveSalesValues } from './handover-sales-live';
-import { HANDOVER_FIELD_LABELS, isMeaningfulValue } from './mentoring-handover-fields';
-
-/** What the Mentor learns from the parents that Sales sees on the lead: the Student Learning Profile section. */
-export const MENTOR_NOTES_FOR_SALES = ['parentExpectations', 'studentEngagement', 'student.learningConcerns'] as const;
 import { MentoringAllocationService } from './mentoring-allocation.service';
 
 /** The only Sales status transition that starts a Mentoring handover. PAID never does. */
@@ -24,7 +20,7 @@ export const MONTHLY_HOURS_LOCKED_MESSAGE =
   'This student has been handed over to Mentoring, so monthly hours can no longer be changed through a quotation. Request the correction through Mentoring, then generate the quotation using the verified hours.';
 
 export const STUDENT_LOCKED_MESSAGE =
-  'This student has been handed over to Mentoring. Sales can no longer change the student or their subject requirements.';
+  'This student has been handed over to Mentoring. Sales can still add a subject or another child. Other changes are made by the Mentor.';
 
 /** Stage 1 is created at handover; the remaining six stages belong to the WP3 workflow engine. */
 const STAGE_ONE = { stageNumber: 1, key: 'ADMISSION_HANDOVER' } as const;
@@ -453,21 +449,16 @@ export class MentoringHandoverService {
             missingFields: true,
             lastError: true,
             activation: { select: { id: true, status: true, currentStage: true, currentMentorUserId: true } },
-            fields: {
-              where: { fieldKey: { in: [...MENTOR_NOTES_FOR_SALES] }, origin: { in: ['MENTORING_UPDATED', 'MENTOR_COLLECTED'] } },
-              select: { fieldKey: true, value: true, updatedByUserId: true, updatedAt: true },
-            },
           },
         },
       },
     });
 
     const mentorIds = students.map((s) => s.enrollmentHandover?.activation?.currentMentorUserId).filter((id): id is string => !!id);
-    const authorIds = [...new Set([...students.flatMap((s) => (s.enrollmentHandover?.fields ?? []).map((f) => f.updatedByUserId)), ...mentorIds])];
-    const authors = new Map<string, string>();
-    if (authorIds.length > 0) {
-      for (const e of await this.prisma.employee.findMany({ where: { userId: { in: authorIds } }, select: { userId: true, firstName: true, lastName: true } })) {
-        authors.set(e.userId, `${e.firstName} ${e.lastName}`.trim());
+    const mentors = new Map<string, string>();
+    if (mentorIds.length > 0) {
+      for (const e of await this.prisma.employee.findMany({ where: { userId: { in: [...new Set(mentorIds)] } }, select: { userId: true, firstName: true, lastName: true } })) {
+        mentors.set(e.userId, `${e.firstName} ${e.lastName}`.trim());
       }
     }
     // Classes done are the ones the Mentor verified as held.
@@ -486,15 +477,9 @@ export class MentoringHandoverService {
         id: a.id,
         status: a.status,
         currentStage: a.currentStage,
-        mentorName: a.currentMentorUserId ? authors.get(a.currentMentorUserId) ?? null : null,
+        mentorName: a.currentMentorUserId ? mentors.get(a.currentMentorUserId) ?? null : null,
         classesDone: done.get(a.id) ?? 0,
       };
-    const notesOf = (fields: Array<{ fieldKey: string; value: unknown; updatedByUserId: string; updatedAt: Date }>) =>
-      MENTOR_NOTES_FOR_SALES.flatMap((key) => {
-        const row = fields.find((f) => f.fieldKey === key && isMeaningfulValue(f.value) && typeof f.value === 'string');
-        return row ? [{ field: key, label: HANDOVER_FIELD_LABELS[key] ?? key, value: String(row.value).trim(), updatedBy: authors.get(row.updatedByUserId) ?? null, updatedAt: row.updatedAt }] : [];
-      });
-
     return students.map((s) => ({
       studentId: s.id,
       studentBusinessId: s.businessId,
@@ -511,7 +496,6 @@ export class MentoringHandoverService {
               : 0,
             lastError: s.enrollmentHandover.lastError,
             activation: activationOf(s.enrollmentHandover.activation),
-            mentorNotes: notesOf(s.enrollmentHandover.fields ?? []),
           }
         : null,
     }));

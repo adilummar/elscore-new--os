@@ -39,6 +39,9 @@ function StatusCell({ cell }: { cell: Cell }) {
 }
 
 const COLUMNS = ['Scheduled', 'Student and subject', 'Tutor', 'Class', 'Tutor reminder', 'Tutor update', 'Voice recording', 'After-class checklist', 'Mentor verification'];
+/** The Mentoring Head and the CEO see every Mentor's classes, so the list also says whose each one is. */
+const headingOf = (column: string, showMentor: boolean) => (column === 'Tutor' && showMentor ? 'Tutor and Mentor' : column);
+const mentorText = (r: ListRow) => `Mentor: ${r.mentorName ?? 'not assigned'}`;
 /** A class that waits on a person gets an amber edge on its first cell, so the eye finds it without a coloured row. */
 const EDGE = 'shadow-[inset_3px_0_0_0_#d97706]';
 
@@ -52,7 +55,7 @@ function ConsumptionLines({ r }: { r: ListRow }) {
   );
 }
 
-function RowCells({ r, many }: { r: ListRow; many: boolean }) {
+function RowCells({ r, many, showMentor }: { r: ListRow; many: boolean; showMentor: boolean }) {
   const actual = actualText(r);
   return (
     <>
@@ -63,7 +66,7 @@ function RowCells({ r, many }: { r: ListRow; many: boolean }) {
         <Link href={classHref(r.key)} className={`${linkButton(needsAction(r) ? 'primary' : 'secondary')} mt-2`} aria-label={`Open the ${r.subjectName} class of ${r.studentName}`}>Open</Link>
       </td>
       <td className={TD}><div className="font-medium text-slate-900">{r.studentName}{r.studentId ? <span className="ml-1.5 text-xs font-normal text-slate-600">{r.studentId}</span> : null}</div><div className="text-slate-700">{r.subjectName}</div></td>
-      <td className={`${TD} text-slate-800`}>{r.tutorName}</td>
+      <td className={`${TD} text-slate-800`}>{r.tutorName}{showMentor && <div className="mt-0.5 text-xs text-slate-600" data-testid="row-mentor">{mentorText(r)}</div>}</td>
       <td className={TD} data-testid="row-class-status">
         <StatusChip tone={chipTone(STATE_TONE[r.state])}>{r.stateLabel}</StatusChip>
         {r.classStatusLabel && <div className="mt-1 text-xs text-slate-700">{r.classStatusLabel}</div>}
@@ -79,7 +82,7 @@ function RowCells({ r, many }: { r: ListRow; many: boolean }) {
   );
 }
 
-function RowCard({ r, many }: { r: ListRow; many: boolean }) {
+export function RowCard({ r, many, showMentor }: { r: ListRow; many: boolean; showMentor: boolean }) {
   const actual = actualText(r);
   const cells: Array<[string, Cell]> = [['Reminder', reminderCell(r)], ['Tutor update', updateCell(r)], ['Voice', voiceCell(r)], ['Checklist', checklistCell(r)], ['Verification', verificationCell(r)]];
   return (
@@ -88,6 +91,7 @@ function RowCard({ r, many }: { r: ListRow; many: boolean }) {
         <div className="min-w-0">
           <p className="font-semibold text-slate-900">{r.studentName}</p>
           <p className="text-sm text-slate-700">{r.subjectName} with {r.tutorName}</p>
+          {showMentor && <p className="text-sm text-slate-700" data-testid="row-mentor">{mentorText(r)}</p>}
           <p className="mt-1 text-sm font-medium text-slate-900">{many ? `${longDayLabel(r.date)}, ` : ''}{scheduledText(r)}</p>
           {actual && <p className={`text-xs ${actualDiffers(r) ? 'font-medium text-amber-900' : 'text-slate-600'}`}>Actual {actual}</p>}
         </div>
@@ -115,7 +119,7 @@ export function ClassListClient({ initialDate = '', initialFrom = '', initialTo 
   const [search, setSearch] = React.useState(initialStudent);
   const [page, setPage] = React.useState(1);
   const [data, setData] = React.useState<ListData | null>(null);
-  const [known, setKnown] = React.useState<{ mentors: Map<string, string>; tutors: Map<string, string>; subjects: Map<string, string> }>({ mentors: new Map(), tutors: new Map(), subjects: new Map() });
+  const [known, setKnown] = React.useState<{ tutors: Map<string, string>; subjects: Map<string, string> }>({ tutors: new Map(), subjects: new Map() });
   const [error, setError] = React.useState<string | null>(null);
   const [attention, setAttention] = React.useState<AttentionTile[] | null>(null);
 
@@ -139,11 +143,10 @@ export function ClassListClient({ initialDate = '', initialFrom = '', initialTo 
       const d: ListData = await mentoringApi(`/mentoring/class-workspace/list${query}`);
       setData(d);
       setKnown((k) => {
-        const mentors = new Map(k.mentors);
         const tutors = new Map(k.tutors);
         const subjects = new Map(k.subjects);
-        for (const r of d.rows) { if (r.mentorUserId && r.mentorName) mentors.set(r.mentorUserId, r.mentorName); tutors.set(r.tutorProfileId, r.tutorName); subjects.set(r.subjectId, r.subjectName); }
-        return { mentors, tutors, subjects };
+        for (const r of d.rows) { tutors.set(r.tutorProfileId, r.tutorName); subjects.set(r.subjectId, r.subjectName); }
+        return { tutors, subjects };
       });
       setError(null);
     } catch (e) {
@@ -180,6 +183,8 @@ export function ClassListClient({ initialDate = '', initialFrom = '', initialTo 
   const bannerCard = f.card && CARD_LABELS[f.card] && view === 'other';
   const filtered = f.mentorUserId || f.studentQuery || f.tutorProfileId || f.subjectId || (f.state && view === 'other') || bannerCard;
   const many = mode !== 'day' || view !== 'all';
+  const mentors = data?.mentors ?? [];
+  const showMentor = mentors.length > 0;
   const title = mode === 'day' ? longDayLabel(f.date) : `${longDayLabel(f.from || f.date)} to ${longDayLabel(f.to || f.from || f.date)}`;
   const count = (k: string) => attention?.find((t) => t.key === k)?.count;
   const tabCounts: Record<string, number | undefined> = { verify: count('verify'), update: count('update'), returned: count('returned') };
@@ -233,7 +238,7 @@ export function ClassListClient({ initialDate = '', initialFrom = '', initialTo 
           <label className="text-sm"><span className={FIELD_LABEL}>Subject</span><Select value={f.subjectId} onChange={(e) => set({ subjectId: e.target.value })}><option value="">All subjects</option>{[...known.subjects].map(([id, n]) => <option key={id} value={id}>{n}</option>)}</Select></label>
           <label className="text-sm"><span className={FIELD_LABEL}>Tutor</span><Select value={f.tutorProfileId} onChange={(e) => set({ tutorProfileId: e.target.value })}><option value="">All tutors</option>{[...known.tutors].map(([id, n]) => <option key={id} value={id}>{n}</option>)}</Select></label>
           <label className="text-sm"><span className={FIELD_LABEL}>Class status</span><Select value={f.state} onChange={(e) => set({ state: e.target.value })}><option value="">Any</option>{STATE_CHOICES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></label>
-          {(known.mentors.size > 1 || f.mentorUserId) && <label className="text-sm"><span className={FIELD_LABEL}>Mentor</span><Select value={f.mentorUserId} onChange={(e) => set({ mentorUserId: e.target.value })}><option value="">All Mentors</option>{[...known.mentors].map(([id, n]) => <option key={id} value={id}>{n}</option>)}</Select></label>}
+          {(showMentor || f.mentorUserId) && <label className="text-sm"><span className={FIELD_LABEL}>Mentor</span><Select value={f.mentorUserId} onChange={(e) => set({ mentorUserId: e.target.value })}><option value="">All Mentors</option>{mentors.map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}</Select></label>}
         </div>
         {filtered && <div className="mt-3"><Button type="button" size="sm" variant="ghost" onClick={() => { setSearch(''); set({ mentorUserId: '', studentQuery: '', tutorProfileId: '', subjectId: '', state: '', card: '' }); }}>Clear the filters</Button></div>}
       </section>
@@ -250,20 +255,20 @@ export function ClassListClient({ initialDate = '', initialFrom = '', initialTo 
           <div className={`${TABLE_WRAP} hidden xl:block`}>
             <table className={TABLE} data-testid="class-table">
               <caption className="sr-only">Classes from {f.from || f.date} to {f.to || f.date}</caption>
-              <thead className={THEAD}><tr>{COLUMNS.map((h, i) => <th key={`${h}-${i}`} scope="col" className={TH}>{h || <span className="sr-only">Open</span>}</th>)}</tr></thead>
+              <thead className={THEAD}><tr>{COLUMNS.map((h, i) => <th key={`${h}-${i}`} scope="col" className={TH}>{headingOf(h, showMentor) || <span className="sr-only">Open</span>}</th>)}</tr></thead>
               <tbody>
                 {data.rows.map((r, i) => (
                   <React.Fragment key={r.key}>
                     {many && (i === 0 || data.rows[i - 1].date !== r.date) && (
                       <tr><th colSpan={COLUMNS.length} scope="colgroup" className="bg-slate-50 px-3 py-1.5 text-left text-xs font-semibold text-slate-700">{longDayLabel(r.date)}</th></tr>
                     )}
-                    <tr className={TR} data-testid="class-row" data-state={r.state}><RowCells r={r} many={false} /></tr>
+                    <tr className={TR} data-testid="class-row" data-state={r.state}><RowCells r={r} many={false} showMentor={showMentor} /></tr>
                   </React.Fragment>
                 ))}
               </tbody>
             </table>
           </div>
-          <ul className="space-y-3 xl:hidden" aria-label="Classes">{data.rows.map((r) => <RowCard key={r.key} r={r} many={many} />)}</ul>
+          <ul className="space-y-3 xl:hidden" aria-label="Classes">{data.rows.map((r) => <RowCard key={r.key} r={r} many={many} showMentor={showMentor} />)}</ul>
         </>
       )}
       {data && data.pages > 1 && (

@@ -72,12 +72,11 @@ describe('the tutor list for a subject', () => {
     expect(t.indexOf('Meera Iyer')).toBeLessThan(t.indexOf('Neha Rao'));
   });
 
-  it('puts the demo tutor first, once, and says what to do when their profile does not fit', () => {
+  it('puts the demo tutor first, and only once', () => {
     const t = text(choices(list({ tutors: [rahul, anjali, { ...neha, demoTutor: true }] })));
     expect(t.indexOf('Demo tutor')).toBeLessThan(t.indexOf('Neha Rao'));
     expect(t.indexOf('Neha Rao')).toBeLessThan(t.indexOf('Rahul Menon'));
     expect(t.split('Neha Rao')).toHaveLength(2);
-    expect(t).toContain('Ask HR to update their profile, then select them here.');
     expect(text(choices(list()))).not.toContain('Demo tutor');
   });
 

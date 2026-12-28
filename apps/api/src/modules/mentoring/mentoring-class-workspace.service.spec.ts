@@ -725,6 +725,10 @@ describe('the daily class list', () => {
     const all = await w.ws.list(head, { date: MON }, AFTER);
     expect(all.rows.map((r) => [r.startMinute, r.studentName, r.studentId, r.mentorName, r.tutorName])).toEqual([[900, 'Asha Menon', 'STU-0001', 'Mira Staff', 'Meera Thomas'], [900, 'Basil Nair', 'STU-0002', 'Mohan Staff', 'Rahul Nair'], [1020, 'Hema Pillai', 'STU-0003', 'Hari Staff', 'Meera Thomas']]);
     expect((await w.ws.list(head, { date: MON, mentorUserId: 'mentor-2' }, AFTER)).rows.map((r) => r.studentName)).toEqual(['Basil Nair']);
+    // The Head can choose any Mentor, also while one is chosen; a Mentor is not told about the others.
+    expect(all.mentors?.map((m) => m.userId)).toEqual(expect.arrayContaining(['mentor-1', 'mentor-2']));
+    expect((await w.ws.list(head, { date: MON, mentorUserId: 'mentor-2' }, AFTER)).mentors).toEqual(all.mentors);
+    expect((await w.ws.list(await w.scope('mentor-1'), { date: MON }, AFTER)).mentors).toBeNull();
     expect((await w.ws.list(head, { date: MON, studentQuery: 'stu-0003' }, AFTER)).rows.map((r) => r.studentName)).toEqual(['Hema Pillai']);
     expect((await w.ws.list(head, { date: MON, tutorProfileId: 'tp-rahul' }, AFTER)).total).toBe(1);
     expect((await w.ws.list(head, { date: MON, subjectId: 'sub-xx' }, AFTER)).total).toBe(0);
