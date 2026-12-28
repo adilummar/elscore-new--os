@@ -398,8 +398,8 @@ describe('Demo Module — Requirement Autofill & Multi-Session Booking', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('Rejects booking if lead status is not INTERESTED (e.g. NEW or CONTACTED)', async () => {
-      const { demoService } = buildMockDemoService(LeadStatus.CONTACTED);
+    it('Rejects booking if the lead is closed (e.g. LOST)', async () => {
+      const { demoService } = buildMockDemoService(LeadStatus.LOST);
 
       const user = { id: 'counsellor-01', email: 'counsellor@elscore.com' } as any;
 

@@ -7,6 +7,7 @@ import { demoTeamLeadWhere, demoTeamWorksOnLead } from '../../common/lead-access
 import { encodeCursor, decodeCursor } from '../../common/pagination/paginate.util';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 import { RbacService } from '../../common/rbac/rbac.service';
+import { DemoService } from '../demo/demo.service';
 import { HANDOVER_TRIGGER_STATUS, MentoringHandoverService, OPEN_ACTIVATION_STATUSES } from '../mentoring/mentoring-handover.service';
 import { RoundRobinService } from '../round-robin/round-robin.service';
 
@@ -20,6 +21,8 @@ import { UpdateSalesNoteDto } from './dto/update-sales-note.dto';
 
 /** Lead statuses only the demo workflow sets; Change Status refuses them. */
 export const SYSTEM_ONLY_LEAD_STATUSES: LeadStatus[] = [LeadStatus.DEMO_BOOKED, LeadStatus.DEMO_COMPLETED];
+/** A closed lead: no demo is booked for it, and its open demos can be cancelled with it. */
+export const CLOSED_LEAD_STATUSES: LeadStatus[] = [LeadStatus.NOT_INTERESTED, LeadStatus.LOST, LeadStatus.JUNK];
 
 @Injectable()
 export class LeadService {
@@ -30,6 +33,7 @@ export class LeadService {
     private readonly roundRobin: RoundRobinService,
     private readonly mentoringHandover: MentoringHandoverService,
     @Optional() private readonly rbac?: RbacService,
+    @Optional() private readonly demos?: DemoService,
   ) {}
 
   private async permissionsOf(userId: string): Promise<ReadonlySet<string>> {
@@ -392,6 +396,8 @@ export class LeadService {
         students: { 
           include: { 
             requirements: { include: { subject: true, grade: true, curriculum: true } },
+            // When the child enrolled: a subject added later can still get a demo.
+            enrollmentHandover: { select: { createdAt: true } },
             demos: {
               include: {
                 subject: true,
@@ -528,6 +534,9 @@ export class LeadService {
       if (SYSTEM_ONLY_LEAD_STATUSES.includes(dto.status) && dto.status !== oldLead.status) {
         throw new BadRequestException('Demo Booked and Demo Completed are set automatically when a demo is booked or completed.');
       }
+      if (dto.cancelOpenDemos && !CLOSED_LEAD_STATUSES.includes(dto.status)) {
+        throw new BadRequestException('Open demos are cancelled together with the lead only when it is closed as Lost, Not Interested or Junk.');
+      }
       // Enrolled hands the student to Mentoring, so it needs at least one completed demo for the family.
       if (dto.status === LeadStatus.ENROLLED && oldLead.status !== LeadStatus.ENROLLED) {
         const completedDemos = await tx.demo.count({ where: { student: { leadId: id }, status: DemoStatus.COMPLETED } });
@@ -596,6 +605,11 @@ export class LeadService {
         oldValue: oldLead,
         newValue: updated,
       });
+
+      if (dto.cancelOpenDemos) {
+        if (!this.demos) throw new Error('DemoService is needed to cancel open demos');
+        await this.demos.cancelOpenDemosForLead(tx, id, userId, `Lead closed: ${dto.reason}`);
+      }
 
       // Sales enrollment hands the student(s) over to Mentoring in the same transaction, so a lead is
       // never ENROLLED without its handover. Only ENROLLED triggers this (PAID never does). Idempotent.

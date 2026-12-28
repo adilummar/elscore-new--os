@@ -118,7 +118,7 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
 
   const getRequirementOptions = () => {
     if (!selectedLead || !selectedStudent) return [];
-    const student = selectedLead.students.find((s: any) => s.id === selectedStudent);
+    const student = getStudentOptions().find((s: any) => s.id === selectedStudent);
     if (!student || !student.requirements) return [];
     return student.requirements;
   };

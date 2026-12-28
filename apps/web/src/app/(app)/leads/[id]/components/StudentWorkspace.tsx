@@ -5,7 +5,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { agreedLabel } from '@/lib/agreed-hours';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { usePermissions } from '@/components/providers/AuthProvider';
+import { useAuth, usePermissions } from '@/components/providers/AuthProvider';
 import { AddEditStudentDialog } from './AddEditStudentDialog';
 import { NewChildDemoNote } from './NewChildDemoNote';
 import { AddEditRequirementDialog } from './AddEditRequirementDialog';
@@ -16,6 +16,9 @@ import { StudentNotesView } from '@/components/StudentNotesView';
 
 export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () => void }) {
   const { hasPermission } = usePermissions();
+  const { effectiveUser } = useAuth();
+  // After the enrolment only Sales (the lead's owner, or whoever sees every lead) may add a subject; the Demo team may not.
+  const isSalesHere = hasPermission('lead.read-all') || (!!effectiveUser?.id && lead.assignedToUserId === effectiveUser.id);
   const [editingStudent, setEditingStudent] = React.useState<any>(null);
   const [isStudentDialogOpen, setIsStudentDialogOpen] = React.useState(false);
   
@@ -156,7 +159,7 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
                 <div className="flex justify-between items-center mb-2">
                   <h3 className="text-sm font-bold text-slate-700 uppercase tracking-wider">Subjects</h3>
                   <div className="flex gap-2">
-                    {hasPermission('requirement.create') && (
+                    {hasPermission('requirement.create') && (!student.enrollmentHandover || isSalesHere) && (
                       <Button variant="outline" size="sm" onClick={() => openAddRequirement(student.id)}>Add Subject</Button>
                     )}
                   </div>

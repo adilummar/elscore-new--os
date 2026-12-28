@@ -34,8 +34,6 @@ export function LeadQuotations({ lead, onUpdate }: { lead: any; onUpdate: () => 
 
   if (!hasPermission('quotation.read')) return null;
 
-  const stageOpen = canGenerateQuotation(lead?.status);
-
   return (
     <section aria-labelledby="quotations-heading" className="space-y-4">
       <div>
@@ -62,7 +60,7 @@ export function LeadQuotations({ lead, onUpdate }: { lead: any; onUpdate: () => 
                 </p>
               </div>
               {canCreate && (
-                stageOpen ? (
+                canGenerateQuotation(lead?.status, student) ? (
                   <Button size="sm" className="gap-1.5 self-start sm:self-auto" onClick={() => setBuilderFor(student)}>
                     <FileText className="h-4 w-4" aria-hidden="true" />
                     Generate Quotation
@@ -70,7 +68,7 @@ export function LeadQuotations({ lead, onUpdate }: { lead: any; onUpdate: () => 
                 ) : (
                   <span className="inline-flex items-center gap-1.5 self-start rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-600 sm:self-auto">
                     <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                    Quotation opens at Demo Completed, Negotiation or Enrolled
+                    Quotation opens after a completed demo
                   </span>
                 )
               )}

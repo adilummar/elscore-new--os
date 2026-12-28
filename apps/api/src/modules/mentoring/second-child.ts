@@ -12,6 +12,17 @@ export async function isNewChildOfEnrolledFamily(client: Pick<PrismaTxClient, 'e
   return enrolled.length > 0 && !enrolled.some((h) => h.studentId === studentId);
 }
 
+/**
+ * The subjects of an enrolled child that were added after the enrolment. Only these can still get a demo, and it is
+ * optional (owner decision 2026-12-28). Empty for a child who is not enrolled.
+ */
+export async function subjectsAddedAfterEnrolment(client: Pick<PrismaTxClient, 'enrollmentHandover' | 'requirement'>, studentId: string): Promise<Set<string>> {
+  const handover = await client.enrollmentHandover.findUnique({ where: { studentId }, select: { createdAt: true } });
+  if (!handover) return new Set();
+  const added = await client.requirement.findMany({ where: { studentId, removedAt: null, createdAt: { gt: handover.createdAt } }, select: { id: true } });
+  return new Set(added.map((r) => r.id));
+}
+
 /** The family pays, or was quoted, the registration fee for another child, so it may be removed for this one. */
 export async function familyHasFeeForAnotherChild(client: Pick<PrismaTxClient, 'enrollmentHandover' | 'quotation'>, leadId: string, studentId: string): Promise<boolean> {
   if (await isNewChildOfEnrolledFamily(client, leadId, studentId)) return true;

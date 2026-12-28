@@ -7,7 +7,16 @@ describe('canGenerateQuotation', () => {
     expect(canGenerateQuotation('ENROLLED')).toBe(true);
   });
 
-  it('refuses every other stage', () => {
+  it('allows a child with a completed demo at any open stage, but not on a closed lead', () => {
+    const done = { demos: [{ status: 'SCHEDULED' }, { status: 'COMPLETED' }] };
+    for (const s of ['NEW', 'CONTACTED', 'INTERESTED', 'DEMO_BOOKED', 'NURTURE', 'NO_RESPONSE']) {
+      expect(canGenerateQuotation(s, done)).toBe(true);
+      expect(canGenerateQuotation(s, { demos: [{ status: 'SCHEDULED' }] })).toBe(false);
+    }
+    for (const s of ['PAID', 'NOT_INTERESTED', 'LOST', 'JUNK']) expect(canGenerateQuotation(s, done)).toBe(false);
+  });
+
+  it('refuses every other stage without a completed demo', () => {
     for (const s of ['NEW', 'CONTACTED', 'INTERESTED', 'DEMO_BOOKED', 'NURTURE', 'PAID', 'NOT_INTERESTED', 'LOST', 'JUNK', '', null, undefined]) {
       expect(canGenerateQuotation(s)).toBe(false);
     }

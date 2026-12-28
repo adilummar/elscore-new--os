@@ -1,14 +1,14 @@
-import { canBookDemoForLead, childrenForDemo, firstPastStart, newChildDemo } from './booking-rules';
+import { canBookDemoForLead, childrenForDemo, firstPastStart, isEnrolledChild, newChildDemo } from './booking-rules';
 
 describe('canBookDemoForLead', () => {
-  it('allows booking while the lead is in the demo stage, so every child and subject can be booked', () => {
-    expect(canBookDemoForLead({ status: 'INTERESTED' })).toBe(true);
-    expect(canBookDemoForLead({ status: 'DEMO_BOOKED' })).toBe(true);
-    expect(canBookDemoForLead({ status: 'DEMO_COMPLETED' })).toBe(true);
+  it('allows booking at every open stage, Negotiation included', () => {
+    for (const status of ['NEW', 'CONTACTED', 'INTERESTED', 'DEMO_BOOKED', 'DEMO_COMPLETED', 'NEGOTIATION', 'NURTURE', 'NO_RESPONSE']) {
+      expect(canBookDemoForLead({ status })).toBe(true);
+    }
   });
 
-  it('refuses earlier, later and closed stages', () => {
-    for (const s of ['NEW', 'CONTACTED', 'NEGOTIATION', 'ENROLLED', 'PAID', 'LOST', 'JUNK', 'NOT_INTERESTED', undefined, null, '']) {
+  it('refuses enrolled and closed leads', () => {
+    for (const s of ['ENROLLED', 'PAID', 'LOST', 'JUNK', 'NOT_INTERESTED', undefined, null, '']) {
       expect(canBookDemoForLead({ status: s })).toBe(false);
     }
   });
@@ -37,6 +37,25 @@ describe('a second child of an enrolled family', () => {
     expect(newChildDemo(lead, { ...second, demos: [{ status: 'SCHEDULED' }] })).toBe('BOOKED');
     expect(newChildDemo(lead, { ...second, demoSkippedAt: '2026-12-23', demos: [{ status: 'SCHEDULED' }] })).toBe('SKIPPED');
     expect(newChildDemo(lead, { ...second, demos: [{ status: 'COMPLETED' }] })).toBe('COMPLETED');
+  });
+});
+
+describe('a subject added after the enrolment', () => {
+  const old = { id: 'r1', createdAt: '2026-12-01T00:00:00Z' };
+  const added = { id: 'r2', createdAt: '2026-12-20T00:00:00Z' };
+  const child = { id: 'a', enrollmentState: 'ENROLLED', enrollmentHandover: { createdAt: '2026-12-10T00:00:00Z' }, requirements: [old, added] };
+
+  it('can get a demo, and only that subject is offered', () => {
+    const lead = { status: 'ENROLLED', students: [child] };
+    expect(canBookDemoForLead(lead)).toBe(true);
+    expect(childrenForDemo(lead)[0].requirements).toEqual([added]);
+    expect(isEnrolledChild(lead, child)).toBe(true);
+  });
+
+  it('gives no demo when nothing was added, or the Mentor removed it, or the lead was lost', () => {
+    expect(canBookDemoForLead({ status: 'ENROLLED', students: [{ ...child, requirements: [old] }] })).toBe(false);
+    expect(canBookDemoForLead({ status: 'ENROLLED', students: [{ ...child, requirements: [old, { ...added, removedAt: '2026-12-21' }] }] })).toBe(false);
+    expect(canBookDemoForLead({ status: 'LOST', students: [child] })).toBe(false);
   });
 });
 

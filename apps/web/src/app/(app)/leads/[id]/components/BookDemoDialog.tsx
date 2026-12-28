@@ -9,7 +9,7 @@ import { businessLocalInputToIso, fmtClock } from '@/lib/time';
 import { bookDemoAction, saveStudentBundleAction } from '../../actions';
 import { getSubjectsAction, getGradesAction, getCurriculaAction } from '@/app/(app)/settings/actions';
 import { AddEditRequirementDialog } from './AddEditRequirementDialog';
-import { canBookDemoForLead, childrenForDemo, DEMO_BOOKABLE_LEAD_STATUS_TEXT, firstPastStart } from '@/lib/demo/booking-rules';
+import { canBookDemoForLead, childrenForDemo, DEMO_BOOKABLE_LEAD_STATUS_TEXT, firstPastStart, isEnrolledChild } from '@/lib/demo/booking-rules';
 import { usePermissions } from '@/components/providers/AuthProvider';
 import {
   Calendar,
@@ -184,6 +184,8 @@ export function BookDemoDialog({
   }, [isOpen, students, studentId, lead?.firstName, lead?.lastName]);
 
   const selectedStudent = students.find((s: any) => s.id === studentId);
+  // An enrolled child: only the subjects added since, and the class schedule stays with the Mentor.
+  const enrolledChild = isEnrolledChild(lead, selectedStudent);
 
   // Prefill from what is already saved on the student
   React.useEffect(() => {
@@ -244,7 +246,7 @@ export function BookDemoDialog({
 
   // Build selectable subjects list
   const availableSubjectOptions: SubjectOption[] = React.useMemo(() => {
-    if (subjectsRef.length > 0) {
+    if (subjectsRef.length > 0 && !enrolledChild) {
       const options: SubjectOption[] = subjectsRef.map((s: any) => {
         const req = studentRequirements.find((r: any) => r.subjectId === s.id);
         return {
@@ -277,7 +279,7 @@ export function BookDemoDialog({
       requirementId: r.id,
       isExisting: true,
     }));
-  }, [subjectsRef, studentRequirements]);
+  }, [subjectsRef, studentRequirements, enrolledChild]);
 
   // Update a specific session row
   const handleSessionChange = (index: number, field: keyof SessionRow, value: string) => {
@@ -374,15 +376,15 @@ export function BookDemoDialog({
       return;
     }
 
-    if (!classStartTime || !classEndTime) {
+    if (!enrolledChild && (!classStartTime || !classEndTime)) {
       setError('Please enter the class start and end time.');
       return;
     }
-    if (classTimeInvalid) {
+    if (!enrolledChild && classTimeInvalid) {
       setError('Class end time must be after the class start time.');
       return;
     }
-    if (!teachingLanguage.trim()) {
+    if (!enrolledChild && !teachingLanguage.trim()) {
       setError('Please enter the teaching language.');
       return;
     }
@@ -548,10 +550,14 @@ export function BookDemoDialog({
         durationMinutes: totalDuration,
         idempotencyKey,
         sessions,
-        classStartTime,
-        classEndTime,
-        classDays: WEEKDAYS.map(d => d.value).filter(d => classDays.includes(d)),
-        teachingLanguage: teachingLanguage.trim(),
+        ...(enrolledChild
+          ? { enrolledStudent: true }
+          : {
+              classStartTime,
+              classEndTime,
+              classDays: WEEKDAYS.map(d => d.value).filter(d => classDays.includes(d)),
+              teachingLanguage: teachingLanguage.trim(),
+            }),
       };
 
       const booked = await bookDemoAction(payload);
@@ -916,7 +922,7 @@ export function BookDemoDialog({
             })}
           </div>
 
-          <Button
+          {(!enrolledChild || sessionRows.length < availableSubjectOptions.length) && <Button
             type="button"
             variant="outline"
             size="sm"
@@ -924,7 +930,7 @@ export function BookDemoDialog({
             className="w-full flex items-center justify-center gap-1 text-slate-600 border-dashed"
           >
             <Plus className="w-4 h-4" /> Add Another Subject
-          </Button>
+          </Button>}
 
           {totalDuration > 0 && (
             <div className="text-sm pt-2 flex items-center justify-between border-t border-slate-200">
@@ -941,7 +947,7 @@ export function BookDemoDialog({
           )}
         </div>
 
-        <div className="space-y-4 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
+        {!enrolledChild && <div className="space-y-4 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
               <Clock className="w-4 h-4 text-slate-400" aria-hidden="true" />
@@ -1025,7 +1031,7 @@ export function BookDemoDialog({
           </div>
           </>
           )}
-        </div>
+        </div>}
         </>
         )}
 
@@ -1035,7 +1041,7 @@ export function BookDemoDialog({
           </Button>
           <Button
             type="submit"
-            disabled={loading || (hasExistingStudents && !studentId) || !date || totalDuration <= 0 || hasOverlap || hasInvalidDuration || classTimeInvalid || !canBookDemoForLead(lead)}
+            disabled={loading || (hasExistingStudents && !studentId) || !date || totalDuration <= 0 || hasOverlap || hasInvalidDuration || (!enrolledChild && classTimeInvalid) || !canBookDemoForLead(lead)}
             className="min-w-36"
           >
             {loading

@@ -452,7 +452,7 @@ export class MentoringHandoverService {
             completedAt: true,
             missingFields: true,
             lastError: true,
-            activation: { select: { id: true, status: true, currentStage: true } },
+            activation: { select: { id: true, status: true, currentStage: true, currentMentorUserId: true } },
             fields: {
               where: { fieldKey: { in: [...MENTOR_NOTES_FOR_SALES] }, origin: { in: ['MENTORING_UPDATED', 'MENTOR_COLLECTED'] } },
               select: { fieldKey: true, value: true, updatedByUserId: true, updatedAt: true },
@@ -462,13 +462,33 @@ export class MentoringHandoverService {
       },
     });
 
-    const authorIds = [...new Set(students.flatMap((s) => (s.enrollmentHandover?.fields ?? []).map((f) => f.updatedByUserId)))];
+    const mentorIds = students.map((s) => s.enrollmentHandover?.activation?.currentMentorUserId).filter((id): id is string => !!id);
+    const authorIds = [...new Set([...students.flatMap((s) => (s.enrollmentHandover?.fields ?? []).map((f) => f.updatedByUserId)), ...mentorIds])];
     const authors = new Map<string, string>();
     if (authorIds.length > 0) {
       for (const e of await this.prisma.employee.findMany({ where: { userId: { in: authorIds } }, select: { userId: true, firstName: true, lastName: true } })) {
         authors.set(e.userId, `${e.firstName} ${e.lastName}`.trim());
       }
     }
+    // Classes done are the ones the Mentor verified as held.
+    const activationIds = students.map((s) => s.enrollmentHandover?.activation?.id).filter((id): id is string => !!id);
+    const done = new Map<string, number>();
+    if (activationIds.length > 0) {
+      const counts = await this.prisma.mentoringClassSession.groupBy({
+        by: ['activationId'],
+        where: { activationId: { in: activationIds }, status: 'VERIFIED', verifiedMinutes: { gt: 0 } },
+        _count: { _all: true },
+      });
+      for (const c of counts) done.set(c.activationId, c._count._all);
+    }
+    const activationOf = (a: { id: string; status: string; currentStage: number; currentMentorUserId: string | null } | null) =>
+      a && {
+        id: a.id,
+        status: a.status,
+        currentStage: a.currentStage,
+        mentorName: a.currentMentorUserId ? authors.get(a.currentMentorUserId) ?? null : null,
+        classesDone: done.get(a.id) ?? 0,
+      };
     const notesOf = (fields: Array<{ fieldKey: string; value: unknown; updatedByUserId: string; updatedAt: Date }>) =>
       MENTOR_NOTES_FOR_SALES.flatMap((key) => {
         const row = fields.find((f) => f.fieldKey === key && isMeaningfulValue(f.value) && typeof f.value === 'string');
@@ -490,7 +510,7 @@ export class MentoringHandoverService {
               ? s.enrollmentHandover.missingFields.length
               : 0,
             lastError: s.enrollmentHandover.lastError,
-            activation: s.enrollmentHandover.activation,
+            activation: activationOf(s.enrollmentHandover.activation),
             mentorNotes: notesOf(s.enrollmentHandover.fields ?? []),
           }
         : null,

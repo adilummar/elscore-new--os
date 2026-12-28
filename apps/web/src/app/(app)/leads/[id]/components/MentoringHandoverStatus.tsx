@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from 'react';
+import { mentoringSummary } from '@/lib/leads/mentoring-summary';
 import { getMentoringHandoverAction } from '../../actions';
 
 interface StudentHandover {
@@ -15,12 +16,8 @@ interface StudentHandover {
     completedAt: string | null;
     missingFieldCount: number;
     lastError: string | null;
-    activation: { id: string; status: string; currentStage: number } | null;
+    activation: { id: string; status: string; currentStage: number; mentorName: string | null; classesDone: number } | null;
   } | null;
-}
-
-function label(value: string) {
-  return value.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 }
 
 export function MentoringHandoverStatus({ leadId }: { leadId: string }) {
@@ -57,9 +54,7 @@ export function MentoringHandoverStatus({ leadId }: { leadId: string }) {
             </span>
             {row.handover ? (
               <span className="text-gray-600">
-                {label(row.handover.activation?.status ?? row.handover.status)}
-                {row.handover.activation ? ` · Stage ${row.handover.activation.currentStage}` : ''}
-                {row.handover.missingFieldCount > 0 ? ` · ${row.handover.missingFieldCount} items to collect` : ''}
+                {mentoringSummary(row.handover.activation)}
               </span>
             ) : (
               <span className="text-gray-500">

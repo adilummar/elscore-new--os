@@ -107,12 +107,12 @@ export function EditLeadDialog({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose}>
+    <Modal isOpen={isOpen} onClose={onClose} size="lg">
       <h2 className="text-lg font-bold mb-4">Edit Lead (Parent/Contact)</h2>
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && <div className="p-3 bg-red-50 text-red-600 rounded-md text-sm">{error}</div>}
         
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-2">
             <label className="text-sm font-medium">First Name *</label>
             <Input 
@@ -132,10 +132,10 @@ export function EditLeadDialog({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-2">
             <PhoneInput
-              label="Primary Phone *"
+              label="Primary Phone"
               required
               value={primaryPhone}
               onChange={v => setPrimaryPhone(v)}

@@ -88,6 +88,6 @@ import { TutorStudentsService } from './tutor-students.service';
     MentoringWorkflowService,
     MentoringStudentStatusService,
   ],
-  exports: [MentoringHandoverService, MentoringPaymentService],
+  exports: [MentoringHandoverService, MentoringPaymentService, MentoringWorkflowService],
 })
 export class MentoringModule {}

@@ -20,6 +20,12 @@ function statusOf(fup: any): { label: string; variant: 'success' | 'danger' | 'w
   return { label: 'SCHEDULED', variant: 'warning' };
 }
 
+function historyDetail(fup: any): string {
+  const created = `Created by ${personName(fup.createdByUser)} on ${fmt(fup.createdAt)}`;
+  if (fup.status !== 'COMPLETED' || !fup.completedAt) return created;
+  return `${created}\nCompleted by ${personName(fup.completedByUser)} on ${fmt(fup.completedAt)}`;
+}
+
 export function FollowUpHistory({ followUps }: { followUps: any[] }) {
   const items = [...(followUps || [])].sort(
     (a, b) => new Date(b.scheduledAt).getTime() - new Date(a.scheduledAt).getTime(),
@@ -74,11 +80,9 @@ export function FollowUpHistory({ followUps }: { followUps: any[] }) {
                       ))}
                     </ul>
                   )}
-                  <p className="text-xs text-slate-400">
-                    Created by {personName(fup.createdByUser)} on {fmt(fup.createdAt)}
-                    {fup.status === 'COMPLETED' && fup.completedAt && (
-                      <> · Completed by {personName(fup.completedByUser)} on {fmt(fup.completedAt)}</>
-                    )}
+                  {/* Only who. The exact times are on hover here, and in the lead's timeline. */}
+                  <p className="text-xs text-slate-500" title={historyDetail(fup)}>
+                    {fup.status === 'COMPLETED' && fup.completedByUser ? `Done by ${personName(fup.completedByUser)}` : `Added by ${personName(fup.createdByUser)}`}
                   </p>
                 </li>
               );

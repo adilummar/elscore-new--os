@@ -8,6 +8,7 @@ import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.servic
 import { RbacService } from '../../common/rbac/rbac.service';
 import { PaymentAlertsService } from '../finance/income/payment-alerts.service';
 import { MentoringHandoverService } from '../mentoring/mentoring-handover.service';
+import { MentoringWorkflowService } from '../mentoring/mentoring-workflow.service';
 import { isNewChildOfEnrolledFamily } from '../mentoring/second-child';
 
 import { CreateRequirementDto } from './dto/create-requirement.dto';
@@ -28,6 +29,7 @@ export class StudentService {
     private readonly mentoringHandover: MentoringHandoverService,
     @Optional() private readonly rbac?: RbacService,
     @Optional() private readonly paymentAlerts?: PaymentAlertsService,
+    @Optional() private readonly mentoringWorkflow?: MentoringWorkflowService,
   ) {}
 
   /**
@@ -39,7 +41,7 @@ export class StudentService {
     if (studentId) await this.mentoringHandover.assertStudentEditableBySales(tx, studentId);
   }
 
-  private async checkLeadOwnership(leadId: string, userId: string, hasReadAll: boolean) {
+  private async checkLeadOwnership(leadId: string, userId: string, hasReadAll: boolean): Promise<'SALES' | 'DEMO_TEAM'> {
     const lead = await this.prisma.lead.findUnique({
       where: { id: leadId },
       select: { assignedToUserId: true },
@@ -50,9 +52,10 @@ export class StudentService {
       // The Demo team works on the families whose demos it handles (lead.work.demo). What it may change is still
       // decided by the endpoint permission, and handed-over students stay locked (assertStudentEditableBySales).
       const permissions = this.rbac ? await this.rbac.getPermissionsForUser(userId) : new Set<string>();
-      if (await demoTeamWorksOnLead(this.prisma, leadId, userId, permissions)) return;
+      if (await demoTeamWorksOnLead(this.prisma, leadId, userId, permissions)) return 'DEMO_TEAM';
       throw new ForbiddenException('You do not have access to this lead');
     }
+    return 'SALES';
   }
 
   async create(dto: CreateStudentDto, userId: string, hasReadAll: boolean) {
@@ -152,10 +155,17 @@ export class StudentService {
   async createRequirement(studentId: string, dto: CreateRequirementDto, userId: string, hasReadAll: boolean) {
     const student = await this.prisma.student.findUnique({ where: { id: studentId } });
     if (!student) throw new NotFoundException('Student not found');
-    await this.checkLeadOwnership(student.leadId, userId, hasReadAll);
+    const access = await this.checkLeadOwnership(student.leadId, userId, hasReadAll);
 
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
-      await this.lockLeadAndAssertEditable(tx, student.leadId, studentId);
+      await this.lockLeadAndAssertEditable(tx, student.leadId);
+      // An enrolled student stays locked, but Sales may still add a subject the parent asks for (owner decision 2026-12-28).
+      if (access === 'SALES' && this.mentoringWorkflow && (await this.mentoringHandover.isHandedOver(tx, studentId))) {
+        const added = await this.mentoringWorkflow.addSubjectFromSales(tx, studentId, userId, dto);
+        await this.audit.recordInTx(tx, { entityType: 'Requirement', entityId: added.id, action: 'CREATE', actorUserId: userId, newValue: added });
+        return added;
+      }
+      await this.mentoringHandover.assertStudentEditableBySales(tx, studentId);
 
       const businessId = await this.idGen.nextIdInTx(tx, 'RQT');
 

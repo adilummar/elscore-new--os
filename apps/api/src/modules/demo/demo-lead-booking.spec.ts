@@ -1,5 +1,7 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { DemoStatus, DemoBookingStatus, DemoSessionStatus, LeadStatus, DemoOperationalStage } from '@prisma/client';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { v5 as uuidv5 } from 'uuid';
 
 import { DemoService } from './demo.service';
@@ -7,6 +9,7 @@ import { LeadService } from '../lead/lead.service';
 import { StudentService } from '../student/student.service';
 import { DEMO_BACKFILL_NAMESPACE } from './backfill/demo-backfill.service';
 import { DemoController } from './demo.controller';
+import { CreateDemoDto } from './dto/demo.dto';
 
 describe('Demo Module — Lead-to-Demo Booking Workflow', () => {
   const futureDate = new Date(Date.now() + 24 * 60 * 60 * 1000);
@@ -86,7 +89,7 @@ describe('Demo Module — Lead-to-Demo Booking Workflow', () => {
       leadStatusHistory: {
         create: jest.fn().mockResolvedValue({ id: 'lsh-1' }),
       },
-      enrollmentHandover: { findMany: jest.fn().mockResolvedValue([]) },
+      enrollmentHandover: { findMany: jest.fn().mockResolvedValue([]), findUnique: jest.fn().mockResolvedValue(null) },
       demo: {
         findMany: jest.fn().mockResolvedValue([]),
         findUnique: jest.fn().mockResolvedValue(null),
@@ -500,6 +503,26 @@ describe('Demo Module — Lead-to-Demo Booking Workflow', () => {
       expect(mockTx.lead.update).toHaveBeenCalledWith({ where: { id: 'lead-1' }, data: { status: LeadStatus.DEMO_BOOKED } });
     });
 
+    it('books another demo during Negotiation and leaves the lead in Negotiation (owner decision 2026-12-28)', async () => {
+      const { demoService, mockTx } = buildMockContext(['demo.book', 'lead.view_all']);
+      mockTx.student.findUnique.mockResolvedValue(studentOf(LeadStatus.NEGOTIATION));
+
+      await expect(book(demoService)).resolves.toBeDefined();
+      expect(mockTx.demoBooking.create).toHaveBeenCalledTimes(1);
+      expect(mockTx.lead.update).not.toHaveBeenCalled();
+    });
+
+    it.each([LeadStatus.NEW, LeadStatus.CONTACTED, LeadStatus.NURTURE, LeadStatus.NO_RESPONSE])(
+      'books straight from %s and moves the lead to Demo booked',
+      async (status) => {
+        const { demoService, mockTx } = buildMockContext(['demo.book', 'lead.view_all']);
+        mockTx.student.findUnique.mockResolvedValue(studentOf(status));
+
+        await expect(book(demoService)).resolves.toBeDefined();
+        expect(mockTx.lead.update).toHaveBeenCalledWith({ where: { id: 'lead-1' }, data: { status: LeadStatus.DEMO_BOOKED } });
+      },
+    );
+
     it('refuses a second open demo for the same student and subject', async () => {
       const { demoService, mockTx } = buildMockContext(['demo.book', 'lead.view_all']);
       mockTx.student.findUnique.mockResolvedValue(studentOf(LeadStatus.DEMO_BOOKED));
@@ -548,99 +571,7 @@ describe('Demo Module — Lead-to-Demo Booking Workflow', () => {
     });
   });
 
-  describe('Scenario 6: Lead status guard — only leads in the demo stage (Interested, Demo booked, Demo completed) can have demos booked', () => {
-    it('rejects booking for lead status NEW with BadRequestException', async () => {
-      const { demoService, mockTx } = buildMockContext(['demo.book', 'lead.view_all']);
-      const studentWithNewLead = {
-        id: 'student-1',
-        leadId: 'lead-1',
-        lead: {
-          id: 'lead-1',
-          status: LeadStatus.NEW,
-          assignedToUserId: 'counsellor-1',
-        },
-        requirements: [
-          {
-            id: 'req-1',
-            studentId: 'student-1',
-            subjectId: 'sub-1',
-            curriculumId: 'cur-1',
-            gradeId: 'grd-1',
-            subject: { id: 'sub-1', name: 'Math' },
-            curriculum: { id: 'cur-1', name: 'CBSE' },
-            grade: { id: 'grd-1', name: 'Grade 10' },
-          },
-        ],
-      };
-      mockTx.student.findUnique.mockResolvedValue(studentWithNewLead);
-      mockTx.requirement.findUnique.mockResolvedValue({
-        id: 'req-1',
-        studentId: 'student-1',
-        subjectId: 'sub-1',
-        curriculumId: 'cur-1',
-        gradeId: 'grd-1',
-        student: studentWithNewLead,
-      });
-
-      await expect(
-        demoService.bookDemo(
-          {
-            studentId: 'student-1',
-            requirementId: 'req-1',
-            scheduledAt: futureIso,
-            durationMinutes: 60,
-          },
-          { id: 'counsellor-1', email: 'c@example.com' } as any,
-        ),
-      ).rejects.toThrow(BadRequestException);
-    });
-
-    it('rejects booking for lead status CONTACTED with BadRequestException', async () => {
-      const { demoService, mockTx } = buildMockContext(['demo.book', 'lead.view_all']);
-      const studentWithContactedLead = {
-        id: 'student-1',
-        leadId: 'lead-1',
-        lead: {
-          id: 'lead-1',
-          status: LeadStatus.CONTACTED,
-          assignedToUserId: 'counsellor-1',
-        },
-        requirements: [
-          {
-            id: 'req-1',
-            studentId: 'student-1',
-            subjectId: 'sub-1',
-            curriculumId: 'cur-1',
-            gradeId: 'grd-1',
-            subject: { id: 'sub-1', name: 'Math' },
-            curriculum: { id: 'cur-1', name: 'CBSE' },
-            grade: { id: 'grd-1', name: 'Grade 10' },
-          },
-        ],
-      };
-      mockTx.student.findUnique.mockResolvedValue(studentWithContactedLead);
-      mockTx.requirement.findUnique.mockResolvedValue({
-        id: 'req-1',
-        studentId: 'student-1',
-        subjectId: 'sub-1',
-        curriculumId: 'cur-1',
-        gradeId: 'grd-1',
-        student: studentWithContactedLead,
-      });
-
-      await expect(
-        demoService.bookDemo(
-          {
-            studentId: 'student-1',
-            requirementId: 'req-1',
-            scheduledAt: futureIso,
-            durationMinutes: 60,
-          },
-          { id: 'counsellor-1', email: 'c@example.com' } as any,
-        ),
-      ).rejects.toThrow(BadRequestException);
-    });
-
+  describe('Scenario 6: Lead status guard — closed leads and enrolled children cannot have demos booked', () => {
     it('books a demo for a new child of an enrolled family, never for the enrolled child, and the lead stays Enrolled', async () => {
       const { demoService, mockTx } = buildMockContext(['demo.book', 'lead.view_all']);
       mockTx.student.findUnique.mockResolvedValue({
@@ -662,12 +593,47 @@ describe('Demo Module — Lead-to-Demo Booking Workflow', () => {
       expect(mockTx.lead.update).not.toHaveBeenCalled();
     });
 
+    it('books an optional demo for a subject added after the enrolment, and leaves the class schedule alone', async () => {
+      const { demoService, mockTx } = buildMockContext(['demo.book', 'lead.view_all']);
+      const level = { studentId: 'student-1', curriculumId: 'cur-1', gradeId: 'grd-1' };
+      mockTx.student.findUnique.mockResolvedValue({
+        id: 'student-1',
+        leadId: 'lead-1',
+        firstName: 'First',
+        lead: { id: 'lead-1', status: LeadStatus.ENROLLED, assignedToUserId: 'counsellor-1' },
+        requirements: [
+          { id: 'req-1', subjectId: 'sub-1', subject: { id: 'sub-1', name: 'Math' }, ...level },
+          { id: 'req-new', subjectId: 'sub-2', subject: { id: 'sub-2', name: 'Physics' }, ...level },
+        ],
+      });
+      const enrolledAt = new Date('2026-12-10T00:00:00Z');
+      mockTx.enrollmentHandover.findMany.mockResolvedValue([{ studentId: 'student-1' }]);
+      mockTx.enrollmentHandover.findUnique.mockResolvedValue({ createdAt: enrolledAt });
+      mockTx.requirement.findMany.mockResolvedValue([{ id: 'req-new' }]);
+      const book = (requirementId: string) =>
+        demoService.bookDemo(
+          { studentId: 'student-1', requirementId, scheduledAt: futureIso, durationMinutes: 60, enrolledStudent: true, classStartTime: '17:00', classEndTime: '18:00', teachingLanguage: 'English' },
+          { id: 'counsellor-1', email: 'c@example.com' } as any,
+        );
+
+      await expect(book('req-1')).rejects.toThrow(/added after the enrolment/);
+      await book('req-new');
+      expect(mockTx.requirement.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { studentId: 'student-1', removedAt: null, createdAt: { gt: enrolledAt } } }));
+      expect(mockTx.demo.create).toHaveBeenCalledTimes(1);
+      expect(mockTx.student.update).not.toHaveBeenCalled();
+      expect(mockTx.lead.update).not.toHaveBeenCalled();
+    });
+
+    it('asks for the class schedule unless the child is already enrolled', async () => {
+      const problems = async (extra: object) =>
+        (await validate(plainToInstance(CreateDemoDto, { studentId: 'student-1', requirementId: 'req-new', scheduledAt: futureIso, durationMinutes: 60, ...extra }))).map((e) => e.property);
+      expect(await problems({})).toEqual(['classStartTime', 'classEndTime', 'teachingLanguage']);
+      expect(await problems({ enrolledStudent: true })).toEqual([]);
+    });
+
     it.each([
-      LeadStatus.NEGOTIATION,
       LeadStatus.ENROLLED,
       LeadStatus.PAID,
-      LeadStatus.NURTURE,
-      LeadStatus.NO_RESPONSE,
       LeadStatus.LOST,
       LeadStatus.NOT_INTERESTED,
       LeadStatus.JUNK,
