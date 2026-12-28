@@ -185,6 +185,7 @@ export function TutorChoices({ data, tools, busy, onSelect, onUpdateHours }: Cho
       <p className="text-xs text-slate-600">
         Class times: {data.sessions.map((s) => s.label).join('; ')}
       </p>
+      {data.demoTutorNote && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="demo-tutor-note"><span className="font-medium">Demo tutor:</span> {data.demoTutorNote}</p>}
       {data.tutors.length === 0 && <p className="text-sm text-slate-600">No active tutor teaches {data.subjectName} yet. Ask HR.</p>}
       {demo.length > 0 && (
         <div data-testid="demo-tutor-choice">
@@ -399,10 +400,12 @@ function LiveSuggestions({ subjectId, draft, tools }: { subjectId: string; draft
   if (!data.ready) return <p className="mt-2 text-xs text-amber-900">{data.notReady}</p>;
   // The demo tutor leads the short list, whatever their fit, as the family already knows them.
   const top = [...data.tutors.filter((t) => t.demoTutor), ...data.tutors.filter((t) => !t.demoTutor && t.verdict !== 'NOT_ELIGIBLE').slice(0, 3)];
-  if (top.length === 0) return <p className="mt-2 text-xs text-slate-700" data-testid="tutor-live">No active tutor teaches this subject at this level yet.</p>;
+  if (top.length === 0 && !data.demoTutorNote) return <p className="mt-2 text-xs text-slate-700" data-testid="tutor-live">No active tutor teaches this subject at this level yet.</p>;
   return (
     <div className="mt-2" data-testid="tutor-live">
       <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Tutors who fit these times</p>
+      {data.demoTutorNote && <p className="mt-1 text-xs text-amber-900" data-testid="demo-tutor-note"><span className="font-medium">Demo tutor:</span> {data.demoTutorNote}</p>}
+      {top.length === 0 && <p className="mt-1 text-xs text-slate-700">No active tutor teaches this subject at this level yet.</p>}
       <ul role="list" className="mt-1 space-y-1">
         {top.map((t) => (
           <li key={t.tutorProfileId} className="flex flex-wrap items-center gap-x-2 text-sm text-slate-800">

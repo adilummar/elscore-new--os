@@ -116,6 +116,8 @@ export interface CandidateList {
   notReady: string | null;
   sessions: Array<{ key: string; label: string }>;
   tutors: TutorView[];
+  /** Why the tutor who taught the demo is not in the list, or null when they are listed or there was no demo. */
+  demoTutorNote: string | null;
   current: AssignmentView | null;
   canUpdateAvailability: boolean;
 }
@@ -395,11 +397,12 @@ export class MentoringTutorService {
       current: currentView,
       canUpdateAvailability,
     };
-    if (!resolved.ok) return { ...base, ready: false, notReady: resolved.message, sessions: [], tutors: [] };
+    if (!resolved.ok) return { ...base, ready: false, notReady: resolved.message, sessions: [], tutors: [], demoTutorNote: null };
 
     const links = await db.tutorSubject.findMany({ where: { subjectId, isActive: true } });
     // The demo tutor is always listed, even when their profile does not have this subject.
-    const demoTutorId = (await this.demoTutorsFor(activation.studentId)).find((d) => d.subjectId === subjectId)?.tutorProfileId ?? null;
+    const demo = (await this.demoTutorsFor(activation.studentId)).find((d) => d.subjectId === subjectId);
+    const demoTutorId = demo?.tutorProfileId ?? null;
     const tutors = await this.loadTutors(db, [...new Set([...links.map((l) => l.tutorProfileId), ...(demoTutorId ? [demoTutorId] : [])])]);
     const matches = await this.matchTutors(db, tutors, resolved.subject, resolved.required, resolved.target, { activationId });
     // What separates two fully available tutors: how many students each already teaches, and their years of teaching.
@@ -424,6 +427,7 @@ export class MentoringTutorService {
       notReady: null,
       sessions: resolved.required.map((r) => ({ key: r.key, label: r.label })),
       tutors: ranked,
+      demoTutorNote: demo && !demoTutorId ? `${demo.tutorName} taught the demo but has no tutor profile. Ask HR to add one.` : null,
     };
   }
 

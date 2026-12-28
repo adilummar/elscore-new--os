@@ -96,6 +96,8 @@ export interface CandidateList {
   notReady: string | null;
   sessions: Array<{ key: string; label: string }>;
   tutors: TutorView[];
+  /** Why the demo tutor is not in the list. Absent from an older API. */
+  demoTutorNote?: string | null;
   current: AssignmentView | null;
   canUpdateAvailability: boolean;
 }

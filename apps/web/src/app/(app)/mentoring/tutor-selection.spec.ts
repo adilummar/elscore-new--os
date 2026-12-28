@@ -80,6 +80,13 @@ describe('the tutor list for a subject', () => {
     expect(text(choices(list()))).not.toContain('Demo tutor');
   });
 
+  it('says why the demo tutor is not in the list', () => {
+    const note = 'Sara Thomas taught the demo but has no tutor profile. Ask HR to add one.';
+    const t = text(choices(list({ demoTutorNote: note })));
+    expect(t).toContain(`Demo tutor: ${note}`);
+    expect(t.indexOf(note)).toBeLessThan(t.indexOf('Rahul Menon'));
+  });
+
   it('says what each tutor teaches, the levels, and the working hours', () => {
     const t = text(choices(list()));
     expect(t).toContain('Rahul Menon Teaches Mathematics Levels: Grade 8, Grade 9, Grade 10');

@@ -220,7 +220,7 @@ export function evaluateTutor(required: readonly RequiredSession[], tutor: Tutor
   const total = sessions.length;
 
   let ineligible: string | null = null;
-  if (!tutor.active) ineligible = 'Not active for new assignments.';
+  if (!tutor.active) ineligible = 'Inactive. Ask HR to make this tutor active.';
   else if (!tutor.subjectIds.includes(target.subjectId)) ineligible = `Does not teach ${target.subjectName}.`;
   else if (!tutor.gradeIds.includes(target.gradeId)) ineligible = `${target.gradeName} is not one of this tutor's levels.`;
 
@@ -252,7 +252,7 @@ export function evaluateTutorDates(required: readonly RequiredSession[], tutor: 
   const total = sessions.length;
   const allDates = sessions.flatMap((s) => s.dates ?? []);
   let ineligible: string | null = null;
-  if (!tutor.active) ineligible = 'Not active for new assignments.';
+  if (!tutor.active) ineligible = 'Inactive. Ask HR to make this tutor active.';
   else if (!tutor.subjectIds.includes(target.subjectId)) ineligible = `Does not teach ${target.subjectName}.`;
   else if (!tutor.gradeIds.includes(target.gradeId)) ineligible = `${target.gradeName} is not one of this tutor's levels.`;
   const verdict: Verdict = ineligible ? 'NOT_ELIGIBLE' : total > 0 && availableCount === total ? 'FULL' : availableCount > 0 ? 'PARTIAL' : 'NONE';

@@ -103,7 +103,7 @@ describe('The demo tutor', () => {
     const w = world();
     addTutor(w.db, 'rahul', 'Rahul Menon', { subjects: [], active: false, hours: ALL_DAYS });
     demo(w.db, 'rahul');
-    await expect(w.tutors.assign('act-1', 'sub-en', 'tp-rahul', 'mentor-1')).rejects.toThrow('Not active for new assignments.');
+    await expect(w.tutors.assign('act-1', 'sub-en', 'tp-rahul', 'mentor-1')).rejects.toThrow('Inactive. Ask HR to make this tutor active.');
     const busy = world();
     addTutor(busy.db, 'rahul', 'Rahul Menon', { subjects: [], hours: [[MON, '14:00', '18:00']] });
     demo(busy.db, 'rahul');
@@ -115,6 +115,22 @@ describe('The demo tutor', () => {
     addTutor(w.db, 'anjali', 'Anjali Nair', { hours: ALL_DAYS });
     demo(w.db, 'anjali');
     expect((await w.tutors.candidates('act-1', 'sub-en', 'mentor-1', false)).tutors).toEqual([expect.objectContaining({ name: 'Anjali Nair', demoTutor: true, canAssign: true })]);
+  });
+
+  it('is listed with the reason when inactive, and named in a note when they have no tutor profile', async () => {
+    const w = world();
+    addTutor(w.db, 'rahul', 'Rahul Menon', { active: false, hours: ALL_DAYS });
+    demo(w.db, 'rahul');
+    const inactive = await w.tutors.candidates('act-1', 'sub-en', 'mentor-1', false);
+    expect(inactive.tutors).toEqual([expect.objectContaining({ name: 'Rahul Menon', demoTutor: true, canAssign: false, ineligible: 'Inactive. Ask HR to make this tutor active.' })]);
+    expect(inactive.demoTutorNote).toBeNull();
+
+    const none = world();
+    none.db.seed('employee', { id: 'e-sara', userId: 'u-sara', firstName: 'Sara', lastName: 'Thomas', employmentStatus: 'ACTIVE' });
+    demo(none.db, 'sara');
+    const list = await none.tutors.candidates('act-1', 'sub-en', 'mentor-1', false);
+    expect(list.tutors).toEqual([]);
+    expect(list.demoTutorNote).toBe('Sara Thomas taught the demo but has no tutor profile. Ask HR to add one.');
   });
 
   it('is the tutor of the latest completed demo of each subject, from the sessions when a demo had several subjects', async () => {
@@ -159,7 +175,7 @@ describe('Tutors for a subject', () => {
     const w = world();
     addTutor(w.db, 'old', 'Old Timer', { active: false, hours: ALL_DAYS });
     const list = await w.tutors.candidates('act-1', 'sub-en', 'mentor-1', false);
-    expect(list.tutors[0]).toMatchObject({ verdict: 'NOT_ELIGIBLE', canAssign: false, ineligible: 'Not active for new assignments.' });
+    expect(list.tutors[0]).toMatchObject({ verdict: 'NOT_ELIGIBLE', canAssign: false, ineligible: 'Inactive. Ask HR to make this tutor active.' });
   });
 
   it('ranks fully available first, then partial, then none, and says why for every session', async () => {
@@ -258,7 +274,7 @@ describe('Assigning a tutor', () => {
   it.each([
     ['does not teach the subject', { subjects: ['sub-ma'] }, /Does not teach English/],
     ['does not teach the level', { grades: ['g-10'] }, /Grade 8 is not one of this tutor's levels/],
-    ['is not active', { active: false }, /Not active for new assignments/],
+    ['is not active', { active: false }, /Inactive. Ask HR/],
   ])('refuses a tutor who %s, even when fully free', async (_label, over, message) => {
     const w = world();
     addTutor(w.db, 'x', 'Xavier Roy', { hours: ALL_DAYS, ...over });
