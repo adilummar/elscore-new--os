@@ -73,10 +73,3 @@ export async function deleteTeamTargetAction(departmentId: string, month: number
   revalidatePath('/sales/targets');
   return res;
 }
-
-export async function getMomReportsAction(month?: string, year?: string) {
-  const params = new URLSearchParams();
-  if (month) params.append('month', month);
-  if (year) params.append('year', year);
-  return fetchApi<any>(`/sales-targets/reports/mom?${params.toString()}`);
-}

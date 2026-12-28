@@ -431,6 +431,37 @@ describe('PerformanceService', () => {
   // ===========================================================================
   // 3. REVIEWS & SEPARATION OF DUTIES TESTS
   // ===========================================================================
+  describe('a department head manages their own team only', () => {
+    it('allows their department and refuses another one, for a person and for each kind of record', async () => {
+      for (const target of [{ employeeId: 'emp-1' }, { goalId: 'g' }, { reviewId: 'r' }, { pipId: 'p' }]) {
+        await expect(service.assertManages(mockManagerUserId, target)).resolves.toBeUndefined();
+      }
+      const stranger = { departmentId: 'dept-1', reportingManagerId: null };
+      prisma.employee.findUnique.mockResolvedValue(stranger);
+      prisma.employeeGoal.findUnique.mockResolvedValue({ reviewerId: null, employee: stranger });
+      prisma.performanceReview.findUnique.mockResolvedValue({ reviewerId: null, employee: stranger });
+      prisma.performanceImprovementPlan.findUnique.mockResolvedValue({ managerId: null, employee: stranger });
+      for (const target of [{ employeeId: 'emp-1' }, { goalId: 'g' }, { reviewId: 'r' }, { pipId: 'p' }]) {
+        await expect(service.assertManages(mockOtherUserId, target)).rejects.toBeInstanceOf(ForbiddenException);
+      }
+    });
+
+    it('allows the reviewer HR named, whatever their department', async () => {
+      prisma.performanceReview.findUnique.mockResolvedValue({ reviewerId: 'emp-other-1', employee: { departmentId: 'dept-1', reportingManagerId: null } });
+      await expect(service.assertManages(mockOtherUserId, { reviewId: 'r' })).resolves.toBeUndefined();
+    });
+
+    it('lists goals and improvement plans of the team, and everyone for HR', async () => {
+      const mine = (who: string) => [{ employee: { departmentId: 'dept-1' } }, { [who]: 'emp-mgr-1' }, { employeeId: 'emp-mgr-1' }];
+      await service.listGoals({} as any, mockManagerUserId, true, false);
+      expect(prisma.employeeGoal.findMany.mock.calls[0][0].where).toEqual({ OR: mine('reviewerId') });
+      await service.listPips({} as any, mockManagerUserId, true, false);
+      expect(prisma.performanceImprovementPlan.findMany.mock.calls[0][0].where).toEqual({ OR: mine('managerId') });
+      await service.listGoals({} as any, mockHrUserId, true, true);
+      expect(prisma.employeeGoal.findMany.mock.calls[1][0].where).toEqual({});
+    });
+  });
+
   describe('Performance Reviews & Separation of Duties', () => {
     it('creates review successfully with REV-0001 and default status DRAFT', async () => {
       const res = await service.createReview(

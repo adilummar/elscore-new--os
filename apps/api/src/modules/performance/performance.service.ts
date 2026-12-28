@@ -42,6 +42,9 @@ import {
   UpdateSelfReviewDto,
 } from './dto';
 
+/** Who a performance action is about: a person, or the person on an existing record. */
+export type ManagedTarget = { employeeId: string } | { goalId: string } | { reviewId: string } | { pipId: string };
+
 @Injectable()
 export class PerformanceService {
   constructor(
@@ -235,6 +238,25 @@ export class PerformanceService {
   // 2. EMPLOYEE GOALS & OBJECTIVES
   // ===========================================================================
 
+  /** Refuses someone outside the actor's department, unless the actor is their manager or was named on the record. */
+  async assertManages(actorUserId: string, target: ManagedTarget): Promise<void> {
+    const person = { select: { departmentId: true, reportingManagerId: true } };
+    const record =
+      'goalId' in target ? await this.prisma.employeeGoal.findUnique({ where: { id: target.goalId }, select: { reviewerId: true, employee: person } })
+      : 'reviewId' in target ? await this.prisma.performanceReview.findUnique({ where: { id: target.reviewId }, select: { reviewerId: true, employee: person } })
+      : 'pipId' in target ? await this.prisma.performanceImprovementPlan.findUnique({ where: { id: target.pipId }, select: { managerId: true, employee: person } })
+      : { employee: await this.prisma.employee.findUnique({ where: { id: target.employeeId }, ...person }) };
+    if (!record?.employee) return; // The action itself says what was not found.
+    const actor = await this.prisma.employee.findFirst({ where: { userId: actorUserId }, select: { id: true, departmentId: true } });
+    const named = 'reviewerId' in record ? record.reviewerId : 'managerId' in record ? record.managerId : null;
+    const theirs = actor && (
+      (actor.departmentId && actor.departmentId === record.employee.departmentId) ||
+      record.employee.reportingManagerId === actor.id ||
+      named === actor.id
+    );
+    if (!theirs) throw new ForbiddenException({ code: 'NOT_YOUR_TEAM', message: 'You can only do this for people in your own team' });
+  }
+
   async createGoal(dto: CreateEmployeeGoalDto, actorUserId: string) {
     const employee = await this.prisma.employee.findUnique({
       where: { id: dto.employeeId },
@@ -403,7 +425,7 @@ export class PerformanceService {
     });
   }
 
-  async listGoals(query: QueryGoalsDto, actorUserId: string, hasTeamOrAllRead = true) {
+  async listGoals(query: QueryGoalsDto, actorUserId: string, hasTeamOrAllRead = true, hasOrgWideRead = true) {
     // If not management or HR, restrict strictly to own employee ID
     let effectiveEmployeeId = query.employeeId;
     if (!hasTeamOrAllRead) {
@@ -415,8 +437,18 @@ export class PerformanceService {
       effectiveEmployeeId = actorEmployee.id;
     }
 
+    // A department head sees their own department and the people they look after, not the whole company.
+    const actor = hasTeamOrAllRead && !hasOrgWideRead
+      ? await this.prisma.employee.findFirst({ where: { userId: actorUserId }, select: { id: true, departmentId: true } })
+      : null;
+    if (hasTeamOrAllRead && !hasOrgWideRead && !actor) return [];
+    const teamOnly = actor
+      ? { OR: [...(actor.departmentId ? [{ employee: { departmentId: actor.departmentId } }] : []), { reviewerId: actor.id }, { employeeId: actor.id }] }
+      : {};
+
     return this.prisma.employeeGoal.findMany({
       where: {
+        ...teamOnly,
         ...(effectiveEmployeeId ? { employeeId: effectiveEmployeeId } : {}),
         ...(query.cycleId ? { cycleId: query.cycleId } : {}),
         ...(query.measurementPeriod ? { measurementPeriod: query.measurementPeriod } : {}),
@@ -1352,7 +1384,7 @@ export class PerformanceService {
     });
   }
 
-  async listPips(query: QueryPipsDto, actorUserId: string, hasTeamOrAllRead = true) {
+  async listPips(query: QueryPipsDto, actorUserId: string, hasTeamOrAllRead = true, hasOrgWideRead = true) {
     let effectiveEmployeeId = query.employeeId;
     if (!hasTeamOrAllRead) {
       const actorEmployee = await this.prisma.employee.findFirst({
@@ -1363,8 +1395,18 @@ export class PerformanceService {
       effectiveEmployeeId = actorEmployee.id;
     }
 
+    // A department head sees their own department and the people they look after, not the whole company.
+    const actor = hasTeamOrAllRead && !hasOrgWideRead
+      ? await this.prisma.employee.findFirst({ where: { userId: actorUserId }, select: { id: true, departmentId: true } })
+      : null;
+    if (hasTeamOrAllRead && !hasOrgWideRead && !actor) return [];
+    const teamOnly = actor
+      ? { OR: [...(actor.departmentId ? [{ employee: { departmentId: actor.departmentId } }] : []), { managerId: actor.id }, { employeeId: actor.id }] }
+      : {};
+
     return this.prisma.performanceImprovementPlan.findMany({
       where: {
+        ...teamOnly,
         ...(effectiveEmployeeId ? { employeeId: effectiveEmployeeId } : {}),
         ...(query.managerId ? { managerId: query.managerId } : {}),
         ...(query.status ? { status: query.status } : {}),

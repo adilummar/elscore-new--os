@@ -21,39 +21,47 @@ export function EditDemoModal({ isOpen, onClose, demo, onSuccess, lead }: EditDe
   const [studentId, setStudentId] = React.useState('');
   const [requirementId, setRequirementId] = React.useState('');
   const [fetchedLead, setFetchedLead] = React.useState<any>(null);
+  const [isLoadingLead, setIsLoadingLead] = React.useState(false);
+  const [error, setError] = React.useState('');
+  // The demo pages pass only the lead's id. The students and subjects then come from the lead itself.
+  const hasStudents = Array.isArray(lead?.students);
+  const leadId = hasStudents ? undefined : lead?.id || demo?.student?.lead?.id || demo?.student?.leadId;
 
   React.useEffect(() => {
     if (demo && isOpen) {
-      setStudentId(demo.studentId || '');
+      setStudentId(demo.studentId || demo.student?.id || '');
       setRequirementId(demo.requirementId || '');
-      
-      if (!lead && demo.student?.leadId) {
-        setIsLoading(true);
-        getLeadAction(demo.student.leadId).then(res => {
-           setFetchedLead(res);
-           setIsLoading(false);
-        }).catch(() => setIsLoading(false));
-      }
+      setError('');
     }
-  }, [demo, isOpen, lead]);
+  }, [demo, isOpen]);
 
-  const actualLead = lead || fetchedLead;
+  React.useEffect(() => {
+    if (!isOpen || !leadId) return;
+    let current = true;
+    setIsLoadingLead(true);
+    getLeadAction(leadId)
+      .then((res) => { if (current) setFetchedLead(res); })
+      .catch(() => { if (current) setError('The students could not be loaded. Close this and try again.'); })
+      .finally(() => { if (current) setIsLoadingLead(false); });
+    return () => { current = false; };
+  }, [isOpen, leadId]);
+
+  const actualLead = hasStudents ? lead : fetchedLead;
   const students = actualLead?.students || [];
   const selectedStudent = students.find((s: any) => s.id === studentId) || demo?.student;
-  const requirements = selectedStudent?.requirements || [];
+  const requirements = (selectedStudent?.requirements || []).filter((r: any) => !r.removedAt || r.id === demo?.requirementId);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     setIsLoading(true);
+    setError('');
     try {
-      await editDemo(demo.id, {
-        studentId: studentId,
-        requirementId: requirementId,
-      });
-      onSuccess();
-    } catch (err: any) {
-      alert(err.message || 'Failed to edit demo');
+      const result = await editDemo(demo.id, { studentId, requirementId });
+      if (result.ok) onSuccess();
+      else setError(result.message);
+    } catch {
+      setError('The demo could not be saved. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -80,8 +88,10 @@ export function EditDemoModal({ isOpen, onClose, demo, onSuccess, lead }: EditDe
           
           <div className="grid gap-4">
             <div>
-              <label className="text-sm font-medium text-slate-700 mb-1.5 block">Student *</label>
+              <label htmlFor="edit-demo-student" className="text-sm font-medium text-slate-700 mb-1.5 block">Student *</label>
               <Select 
+                id="edit-demo-student"
+                disabled={isLoadingLead}
                 required 
                 value={studentId} 
                 onChange={(e) => {
@@ -89,7 +99,7 @@ export function EditDemoModal({ isOpen, onClose, demo, onSuccess, lead }: EditDe
                   setRequirementId('');
                 }}
               >
-                <option value="">Select Student...</option>
+                <option value="">{isLoadingLead ? 'Loading...' : 'Select Student...'}</option>
                 {students.map((s: any) => (
                   <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>
                 ))}
@@ -97,14 +107,15 @@ export function EditDemoModal({ isOpen, onClose, demo, onSuccess, lead }: EditDe
             </div>
             
             <div>
-              <label className="text-sm font-medium text-slate-700 mb-1.5 block">Subject *</label>
+              <label htmlFor="edit-demo-subject" className="text-sm font-medium text-slate-700 mb-1.5 block">Subject *</label>
               <Select 
+                id="edit-demo-subject"
                 required 
                 value={requirementId} 
                 onChange={(e) => setRequirementId(e.target.value)} 
-                disabled={!studentId}
+                disabled={!studentId || isLoadingLead}
               >
-                <option value="">Select Subject...</option>
+                <option value="">{isLoadingLead ? 'Loading...' : 'Select Subject...'}</option>
                 {requirements.map((r: any) => (
                   <option key={r.id} value={r.id}>{r.subject?.name}</option>
                 ))}
@@ -113,6 +124,8 @@ export function EditDemoModal({ isOpen, onClose, demo, onSuccess, lead }: EditDe
           </div>
         </div>
 
+        {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+
         <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
           <Button type="button" variant="outline" onClick={onClose} className="w-24">
             Cancel
@@ -120,7 +133,7 @@ export function EditDemoModal({ isOpen, onClose, demo, onSuccess, lead }: EditDe
           <Button 
             type="submit" 
             isLoading={isLoading}
-            disabled={!studentId || !requirementId || (studentId === demo?.studentId && requirementId === demo?.requirementId)}
+            disabled={isLoadingLead || !studentId || !requirementId || (studentId === demo?.studentId && requirementId === demo?.requirementId)}
             className="w-32"
           >
             {isLoading ? 'Saving...' : 'Save Changes'}

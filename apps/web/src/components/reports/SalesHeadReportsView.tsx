@@ -1,195 +1,227 @@
-import { fmtDateTimeMedium } from '@/lib/time';
 import * as React from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
+import Link from 'next/link';
+import { ChevronRight } from 'lucide-react';
+
+import { Alert } from '@/components/ui/Alert';
+import { Card } from '@/components/ui/Card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
 import { fetchApi } from '@/lib/api/client';
-import { Users, AlertCircle, TrendingUp, Calendar, CheckCircle2, Clock, XCircle } from 'lucide-react';
-import { resolvePeriodToQueryString } from '../ceo/utils';
+import { leadStatusLabel } from '@/lib/leads/lead-status';
+import { aed, ATTENTION, isMonth, monthLabel, percent, sourceLabel, targetText, type MonthFigures, type SalesReport } from '@/lib/reports/sales-report';
+import { fmtDate } from '@/lib/time';
+import { cn } from '@/lib/utils';
 
-export async function SalesHeadReportsView({ searchParams }: { searchParams: { from?: string; to?: string; period?: string } }) {
-  const apiQs = resolvePeriodToQueryString(searchParams);
-  
-  let teamPerformance: any = null;
-  let pipeline: any = null;
-  let demos: any = null;
-  let error = null;
+import { SalesReportControls } from './SalesReportControls';
 
-  try {
-    const [teamRes, pipelineRes, demosRes] = await Promise.all([
-      fetchApi<any>(`/analytics/sales-reports/team-performance${apiQs}`),
-      fetchApi<any>(`/analytics/sales-reports/pipeline${apiQs}`),
-      fetchApi<any>(`/analytics/sales-reports/demos${apiQs}`)
-    ]);
-
-    teamPerformance = teamRes.data;
-    pipeline = pipelineRes.data;
-    demos = demosRes.data;
-  } catch (e: any) {
-    error = e.message;
-  }
-
-  if (error) {
-    return (
-      <div className="bg-red-50 text-red-600 p-4 rounded-lg border border-red-200">
-        Failed to load sales reports: {error}
+function Section({ title, note, children, className }: { title: string; note?: string; children: React.ReactNode; className?: string }) {
+  return (
+    <Card className={cn('overflow-hidden', className)}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-slate-200 px-4 py-3">
+        <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+        {note && <p className="text-xs text-slate-500">{note}</p>}
       </div>
-    );
+      {children}
+    </Card>
+  );
+}
+
+/** Twelve columns have to fit beside the menu on a laptop. */
+const tight = '[&_td]:px-2 [&_th]:px-2 [&_td:first-child]:pl-4 [&_th:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:last-child]:pr-4 [&_th]:tracking-normal';
+const number = 'text-right tabular-nums whitespace-nowrap';
+
+export async function SalesHeadReportsView({ searchParams }: { searchParams: { month?: string; person?: string } }) {
+  const query = new URLSearchParams();
+  if (isMonth(searchParams.month)) query.set('month', searchParams.month);
+  if (searchParams.person) query.set('person', searchParams.person);
+
+  let report: SalesReport;
+  try {
+    report = (await fetchApi<{ data: SalesReport }>(`/analytics/sales-reports/overview?${query}`)).data;
+  } catch (e) {
+    return <Alert variant="error">The Sales report did not load. {e instanceof Error ? e.message : ''}</Alert>;
   }
 
-  if (!teamPerformance || !pipeline || !demos) {
-    return <div>Loading reports...</div>;
-  }
+  const { figures, before, funnel } = report;
+  const lastMonth = monthLabel(report.trend[report.trend.length - 2]?.month ?? report.month, 'short');
+  const nameOf = new Map(report.team.map((t) => [t.id, t.name]));
+  const owner = (id: string | null) => (id ? nameOf.get(id) ?? 'Not in Sales' : 'No owner');
+  const personLink = (id: string) => `/reports?${new URLSearchParams({ month: report.month, person: id })}`;
 
-  // Calculate some aggregates
-  const totalPipelineLeads = pipeline.reduce((acc: number, item: any) => acc + item.count, 0);
+  const cards: Array<{ label: string; value: string; of: keyof MonthFigures; money?: boolean; note?: string }> = [
+    { label: 'Collected', of: 'collected', money: true, value: aed(figures.collected), note: report.target ? `${percent(figures.collected, report.target)} of ${aed(report.target)} target` : 'No target set' },
+    { label: 'Enrolled', of: 'enrolled', value: String(figures.enrolled) },
+    { label: 'New leads', of: 'leads', value: String(figures.leads) },
+    { label: 'Demos done', of: 'demosDone', value: String(figures.demosDone), note: `${figures.demosMissed} missed, ${figures.demosCancelled} cancelled` },
+    { label: 'Families quoted', of: 'quoted', value: String(figures.quoted) },
+  ];
+  const steps = [
+    ['New leads', funnel.leads], ['Contacted', funnel.contacted], ['Demo done', funnel.demoDone], ['Quoted', funnel.quoted], ['Enrolled', funnel.enrolled],
+  ] as const;
+  const attention = ATTENTION.map((a) => ({ ...a, ...report.attention[a.key] })).filter((a) => a.count > 0);
 
   return (
-    <div className="space-y-6 mb-8">
-      <div className="flex items-center space-x-4 bg-brand-900 text-white p-6 rounded-xl shadow-lg">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight text-white">Sales Team Performance</h2>
-          <p className="text-brand-200 text-sm mt-1">Counsellor activity, lead pipeline, and demo analytics</p>
+    <div className="mb-8 space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          Sales report{report.person ? `: ${owner(report.person)}` : ''}
+        </h1>
+        <SalesReportControls report={{ month: report.month, person: report.person, team: report.team, rows: report.rows }} />
+      </div>
+
+      <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        {cards.map((c) => (
+          <Card key={c.label} className="p-4">
+            <dt className="text-sm text-slate-600">{c.label}</dt>
+            <dd className="mt-1 text-2xl font-bold tabular-nums text-slate-900">{c.value}</dd>
+            <dd className="mt-1 text-xs text-slate-500">{lastMonth}: {c.money ? aed(before[c.of]) : before[c.of]}</dd>
+            {c.note && <dd className="text-xs text-slate-500">{c.note}</dd>}
+          </Card>
+        ))}
+      </dl>
+
+      <Section title="Needs attention" note="As of now">
+        {attention.length === 0 && <p className="px-4 py-6 text-sm text-slate-500">Nothing is waiting.</p>}
+        <div className="divide-y divide-slate-100">
+          {attention.map((a) => (
+            <details key={a.key} className="group">
+              <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-3 px-4 py-2 text-sm hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+                <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 transition-transform group-open:rotate-90" aria-hidden />
+                <span className="flex-1 font-medium text-slate-800">{a.title}</span>
+                <span className="text-base font-semibold tabular-nums text-slate-900">{a.count}</span>
+              </summary>
+              <ul className="px-4 pb-3 pl-11 text-sm">
+                {a.leads.map((l) => (
+                  <li key={l.leadId} className="flex flex-wrap items-center gap-x-3 py-1.5">
+                    <Link href={`/leads/${l.leadId}`} className="font-medium text-brand-700 hover:underline">{l.name}</Link>
+                    <span className="text-slate-500">{owner(l.ownerId)}{a.since ? `, ${a.since} ${fmtDate(l.since)}` : ''}</span>
+                  </li>
+                ))}
+                {a.count > a.leads.length && <li className="py-1.5 text-slate-500">and {a.count - a.leads.length} more</li>}
+              </ul>
+            </details>
+          ))}
         </div>
+      </Section>
+
+      <Section title="Team" note={monthLabel(report.month)}>
+        <Table className={tight}>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Person</TableHead>
+              {['Collected', lastMonth, 'Target', 'Reached', 'Enrolled', 'Leads', 'Demos', 'Missed', 'Quoted', 'Open', 'Overdue'].map((h) => (
+                <TableHead key={h} className="whitespace-nowrap text-right">{h}</TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {report.rows.map((r) => {
+              const t = targetText(r);
+              return (
+                <TableRow key={r.id ?? 'others'} className={r.id && r.id === report.person ? 'bg-brand-50' : undefined}>
+                  <TableCell className="min-w-[8rem] font-medium">
+                    {r.id ? <Link href={personLink(r.id)} className="text-brand-700 hover:underline">{r.name}</Link> : r.name}
+                  </TableCell>
+                  <TableCell className={cn(number, 'font-semibold')}>{aed(r.collected)}</TableCell>
+                  <TableCell className={cn(number, 'text-slate-500')}>{aed(r.collectedBefore)}</TableCell>
+                  <TableCell className={cn(number, 'text-slate-500')}>{r.id ? t.target : '-'}</TableCell>
+                  <TableCell className={number}>{t.reached}</TableCell>
+                  <TableCell className={number}>{r.enrolled}</TableCell>
+                  <TableCell className={number}>{r.leads}</TableCell>
+                  <TableCell className={number}>{r.demosDone}</TableCell>
+                  <TableCell className={number}>{r.demosMissed}</TableCell>
+                  <TableCell className={number}>{r.quoted}</TableCell>
+                  <TableCell className={number}>{r.openLeads}</TableCell>
+                  <TableCell className={cn(number, r.overdue > 0 && 'font-semibold text-red-700')}>{r.overdue}</TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </Section>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Section title="How far new leads got">
+          <ol className="space-y-3 p-4">
+            {steps.map(([label, count]) => (
+              <li key={label} className="text-sm">
+                <div className="flex justify-between gap-3">
+                  <span className="text-slate-700">{label}</span>
+                  <span className="tabular-nums text-slate-900"><strong>{count}</strong> <span className="text-slate-500">{percent(count, funnel.leads)}</span></span>
+                </div>
+                <div className="mt-1 h-1.5 rounded-full bg-slate-100" aria-hidden>
+                  <div className="h-full rounded-full bg-brand-600" style={{ width: `${funnel.leads ? (count / funnel.leads) * 100 : 0}%` }} />
+                </div>
+              </li>
+            ))}
+          </ol>
+        </Section>
+
+        <Section title="Where leads came from">
+          <Table className={tight}>
+            <TableHeader><TableRow><TableHead>Source</TableHead><TableHead className="text-right">Leads</TableHead><TableHead className="text-right">Enrolled</TableHead></TableRow></TableHeader>
+            <TableBody>
+              {report.sources.length === 0 && <TableRow><TableCell colSpan={3} className="py-6 text-slate-500">No new leads this month.</TableCell></TableRow>}
+              {report.sources.map((s) => (
+                <TableRow key={s.source}>
+                  <TableCell>{sourceLabel(s.source)}</TableCell>
+                  <TableCell className={number}>{s.leads}</TableCell>
+                  <TableCell className={number}>{s.enrolled} <span className="text-slate-500">({percent(s.enrolled, s.leads)})</span></TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Section>
+
+        <Section title="Open leads" note="As of now">
+          <ul className="divide-y divide-slate-100">
+            {report.pipeline.map((p) => (
+              <li key={p.status} className="flex justify-between px-4 py-2.5 text-sm">
+                <span className="text-slate-700">{leadStatusLabel(p.status)}</span>
+                <span className="font-semibold tabular-nums text-slate-900">{p.count}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Pipeline Snapshot */}
-        <Card className="md:col-span-1 shadow-sm border-t-4 border-t-blue-500">
-          <CardHeader>
-            <CardTitle className="text-sm uppercase tracking-wider text-slate-500">Pipeline Snapshot</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              <div className="flex justify-between items-end border-b pb-2">
-                <span className="text-2xl font-bold text-slate-800">{totalPipelineLeads}</span>
-                <span className="text-xs text-slate-500 font-medium">TOTAL ACTIVE LEADS</span>
-              </div>
-              
-              <div className="space-y-2">
-                {pipeline.map((stage: any) => (
-                  <div key={stage.status} className="flex justify-between text-sm">
-                    <span className="text-slate-600">{stage.status}</span>
-                    <span className="font-semibold text-slate-900">{stage.count}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <Section title="Last 6 months">
+          <Table className={tight}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Month</TableHead>
+                {['Leads', 'Demos', 'Quoted', 'Enrolled', 'Collected'].map((h) => <TableHead key={h} className="text-right">{h}</TableHead>)}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {[...report.trend].reverse().map((m) => (
+                <TableRow key={m.month}>
+                  <TableCell className="whitespace-nowrap">{monthLabel(m.month, 'short')}</TableCell>
+                  <TableCell className={number}>{m.leads}</TableCell>
+                  <TableCell className={number}>{m.demosDone}</TableCell>
+                  <TableCell className={number}>{m.quoted}</TableCell>
+                  <TableCell className={number}>{m.enrolled}</TableCell>
+                  <TableCell className={number}>{aed(m.collected)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Section>
 
-        {/* Demo Analytics */}
-        <Card className="md:col-span-2 shadow-sm border-t-4 border-t-purple-500">
-          <CardHeader>
-            <CardTitle className="text-sm uppercase tracking-wider text-slate-500">Demo Performance</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="bg-slate-50 p-4 rounded-lg text-center">
-                <Calendar className="w-6 h-6 text-slate-400 mx-auto mb-2" />
-                <span className="block text-2xl font-bold text-slate-800">{demos.total}</span>
-                <span className="text-xs text-slate-500">Total Booked</span>
-              </div>
-              <div className="bg-emerald-50 p-4 rounded-lg text-center">
-                <CheckCircle2 className="w-6 h-6 text-emerald-500 mx-auto mb-2" />
-                <span className="block text-2xl font-bold text-emerald-700">{demos.completed}</span>
-                <span className="text-xs text-emerald-600">Completed</span>
-              </div>
-              <div className="bg-rose-50 p-4 rounded-lg text-center">
-                <XCircle className="w-6 h-6 text-rose-500 mx-auto mb-2" />
-                <span className="block text-2xl font-bold text-rose-700">{demos.noShow}</span>
-                <span className="text-xs text-rose-600">No Shows</span>
-              </div>
-              <div className="bg-purple-50 p-4 rounded-lg text-center flex flex-col justify-center border border-purple-100">
-                <span className="block text-3xl font-black text-purple-700">{demos.completionRate}</span>
-                <span className="text-xs font-semibold text-purple-600 mt-1">SHOW RATE</span>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+        <Section title={`Lost leads: ${report.lost.count}`} note={report.lost.byStatus.map((s) => `${leadStatusLabel(s.status)} ${s.count}`).join(', ')}>
+          {report.lost.count === 0 && <p className="px-4 py-6 text-sm text-slate-500">None this month.</p>}
+          <ul className="divide-y divide-slate-100">
+            {report.lost.leads.map((l) => (
+              <li key={l.leadId} className="px-4 py-2.5 text-sm">
+                <Link href={`/leads/${l.leadId}`} className="font-medium text-brand-700 hover:underline">{l.name}</Link>
+                <span className="text-slate-500"> {owner(l.ownerId)}</span>
+                <p className="break-words text-slate-700">{l.reason}</p>
+              </li>
+            ))}
+            {report.lost.count > report.lost.leads.length && <li className="px-4 py-2.5 text-sm text-slate-500">and {report.lost.count - report.lost.leads.length} more</li>}
+          </ul>
+        </Section>
       </div>
-
-      {/* Counsellor Leaderboard */}
-      <Card className="shadow-sm border border-slate-200">
-        <CardHeader className="bg-slate-50 border-b border-slate-100 pb-4">
-          <CardTitle className="text-base font-semibold text-slate-800 flex items-center gap-2">
-            <Users className="w-5 h-5 text-brand-600" />
-            Counsellor Activity & Discipline
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left text-slate-600">
-              <thead className="text-xs text-slate-500 uppercase bg-slate-50/50 border-b">
-                <tr>
-                  <th className="px-6 py-4 font-semibold">Counsellor</th>
-                  <th className="px-6 py-4 font-semibold text-center">Assigned Leads</th>
-                  <th className="px-6 py-4 font-semibold text-center">Contacted</th>
-                  <th className="px-6 py-4 font-semibold text-center">Enrolled</th>
-                  <th className="px-6 py-4 font-semibold text-center">Conversion</th>
-                  <th className="px-6 py-4 font-semibold text-center">Overdue Follow-ups</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {teamPerformance.performance.map((c: any) => (
-                  <tr key={c.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-6 py-4 font-medium text-slate-900">{c.name}</td>
-                    <td className="px-6 py-4 text-center">{c.assigned}</td>
-                    <td className="px-6 py-4 text-center">{c.contacted}</td>
-                    <td className="px-6 py-4 text-center font-semibold text-emerald-600">{c.enrolled}</td>
-                    <td className="px-6 py-4 text-center">{c.conversionRate}</td>
-                    <td className="px-6 py-4 text-center">
-                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${c.overdueFollowups > 0 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>
-                        {c.overdueFollowups > 0 && <AlertCircle className="w-3.5 h-3.5" />}
-                        {c.overdueFollowups}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-                {teamPerformance.performance.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="px-6 py-8 text-center text-slate-500">
-                      No counsellor data found.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
-      
-      {/* Top Overdue Follow-ups */}
-      {teamPerformance.recentOverdueFollowups?.length > 0 && (
-        <Card className="shadow-sm border-t-4 border-t-rose-500">
-          <CardHeader>
-            <CardTitle className="text-sm font-semibold text-slate-800 flex items-center gap-2">
-              <Clock className="w-4 h-4 text-rose-500" />
-              Recent Overdue Follow-ups (Requires Attention)
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-             <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left text-slate-600">
-                <thead className="text-xs text-slate-500 uppercase bg-slate-50/50 border-b">
-                  <tr>
-                    <th className="px-6 py-3">Lead Name</th>
-                    <th className="px-6 py-3">Assigned To</th>
-                    <th className="px-6 py-3">Scheduled For</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {teamPerformance.recentOverdueFollowups.map((fup: any) => (
-                    <tr key={fup.id}>
-                      <td className="px-6 py-3 font-medium">{fup.lead.firstName} {fup.lead.lastName}</td>
-                      <td className="px-6 py-3">{fup.lead.assignedToUser?.employee?.firstName || fup.lead.assignedToUser?.email || 'Unassigned'}</td>
-                      <td className="px-6 py-3 text-rose-600 font-medium">{fmtDateTimeMedium(fup.scheduledAt)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </CardContent>
-        </Card>
-      )}
     </div>
   );
 }

@@ -34,7 +34,7 @@ import {
   UpdatePipObjectiveStatusDto,
   UpdateSelfReviewDto,
 } from './dto';
-import { PerformanceService } from './performance.service';
+import { ManagedTarget, PerformanceService } from './performance.service';
 
 @ApiTags('HR Performance Management')
 @ApiBearerAuth()
@@ -45,6 +45,12 @@ export class PerformanceController {
     private readonly performanceService: PerformanceService,
     private readonly rbacService: RbacService,
   ) {}
+
+  /** HR and the CEO manage everybody; a department head manages their own team only. */
+  private async assertManages(user: RequestUser, target: ManagedTarget) {
+    const perms = await this.rbacService.getPermissionsForUser(user.id);
+    if (!perms.has('performance.read.all')) await this.performanceService.assertManages(user.id, target);
+  }
 
   // ===========================================================================
   // DASHBOARD
@@ -110,6 +116,7 @@ export class PerformanceController {
     @Body() dto: CreateEmployeeGoalDto,
     @CurrentUser() user: RequestUser,
   ) {
+    await this.assertManages(user, { employeeId: dto.employeeId });
     return this.performanceService.createGoal(dto, user.id);
   }
 
@@ -121,6 +128,7 @@ export class PerformanceController {
     @Body() dto: UpdateEmployeeGoalDto,
     @CurrentUser() user: RequestUser,
   ) {
+    await this.assertManages(user, { goalId: id });
     return this.performanceService.updateGoal(id, dto, user.id);
   }
 
@@ -145,8 +153,9 @@ export class PerformanceController {
     @CurrentUser() user: RequestUser,
   ) {
     const perms = await this.rbacService.getPermissionsForUser(user.id);
-    const hasTeamOrAll = perms.has('performance.read.all') || perms.has('performance.read.team') || perms.has('performance.goal.manage');
-    return this.performanceService.listGoals(query, user.id, hasTeamOrAll);
+    const hasOrgWide = perms.has('performance.read.all');
+    const hasTeamOrAll = hasOrgWide || perms.has('performance.read.team') || perms.has('performance.goal.manage');
+    return this.performanceService.listGoals(query, user.id, hasTeamOrAll, hasOrgWide);
   }
 
   // ===========================================================================
@@ -160,6 +169,7 @@ export class PerformanceController {
     @Body() dto: CreatePerformanceReviewDto,
     @CurrentUser() user: RequestUser,
   ) {
+    await this.assertManages(user, { employeeId: dto.employeeId });
     return this.performanceService.createReview(dto, user.id);
   }
 
@@ -208,6 +218,7 @@ export class PerformanceController {
     @Body() dto: EvaluatePerformanceReviewDto,
     @CurrentUser() user: RequestUser,
   ) {
+    await this.assertManages(user, { reviewId: id });
     return this.performanceService.evaluateReview(id, dto, user.id);
   }
 
@@ -255,6 +266,7 @@ export class PerformanceController {
     @Body() dto: CreatePipDto,
     @CurrentUser() user: RequestUser,
   ) {
+    await this.assertManages(user, { employeeId: dto.employeeId });
     return this.performanceService.createPip(dto, user.id);
   }
 
@@ -266,6 +278,7 @@ export class PerformanceController {
     @Body() dto: UpdatePipDto,
     @CurrentUser() user: RequestUser,
   ) {
+    await this.assertManages(user, { pipId: id });
     return this.performanceService.updatePip(id, dto, user.id);
   }
 
@@ -277,6 +290,7 @@ export class PerformanceController {
     @Body() dto: TransitionPipStatusDto,
     @CurrentUser() user: RequestUser,
   ) {
+    await this.assertManages(user, { pipId: id });
     return this.performanceService.transitionPipStatus(id, dto, user.id);
   }
 
@@ -289,6 +303,7 @@ export class PerformanceController {
     @Body() dto: UpdatePipObjectiveStatusDto,
     @CurrentUser() user: RequestUser,
   ) {
+    await this.assertManages(user, { pipId: id });
     return this.performanceService.updatePipObjectiveStatus(id, objectiveId, dto.status, user.id);
   }
 
@@ -313,7 +328,8 @@ export class PerformanceController {
     @CurrentUser() user: RequestUser,
   ) {
     const perms = await this.rbacService.getPermissionsForUser(user.id);
-    const hasTeamOrAll = perms.has('performance.read.all') || perms.has('performance.read.team') || perms.has('performance.pip.manage');
-    return this.performanceService.listPips(query, user.id, hasTeamOrAll);
+    const hasOrgWide = perms.has('performance.read.all');
+    const hasTeamOrAll = hasOrgWide || perms.has('performance.read.team') || perms.has('performance.pip.manage');
+    return this.performanceService.listPips(query, user.id, hasTeamOrAll, hasOrgWide);
   }
 }

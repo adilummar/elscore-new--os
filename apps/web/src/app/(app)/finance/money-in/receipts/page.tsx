@@ -68,7 +68,7 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Sea
         dateLabel="Receipt date"
         selects={[
           { name: 'status', label: 'Status', allLabel: 'All', options: Object.entries(RECEIPT_STATUS_LABELS).map(([value, label]) => ({ value, label })) },
-          { name: 'department', label: 'Source department', allLabel: 'All departments', options: Object.entries(DEPARTMENT_LABELS).map(([value, label]) => ({ value, label })) },
+          ...(access.canFilterDepartments ? [{ name: 'department', label: 'Source department', allLabel: 'All departments', options: Object.entries(DEPARTMENT_LABELS).map(([value, label]) => ({ value, label })) }] : []),
           { name: 'month', label: 'Billing month', allLabel: 'Any month', options: billingMonthOptions() },
         ]}
       />

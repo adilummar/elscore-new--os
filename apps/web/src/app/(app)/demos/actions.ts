@@ -2,6 +2,7 @@
 
 import { fetchApi } from '@/lib/api/client';
 import { revalidatePath } from 'next/cache';
+import { toActionResult } from '@/lib/api/action-result';
 
 export async function getDemos(params: {
   view?: string;
@@ -115,14 +116,16 @@ export async function updateStudentLanguage(studentId: string, teachingLanguage:
   }
 }
 
-export async function editDemo(id: string, data: any) {
-  const result = await fetchApi<any>(`/demos/${id}`, {
-    method: 'PATCH',
-    body: JSON.stringify(data),
+export async function editDemo(id: string, data: { studentId: string; requirementId: string }) {
+  return toActionResult(async () => {
+    const result = await fetchApi<any>(`/demos/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+    revalidatePath('/demos');
+    revalidatePath(`/demos/${id}`);
+    return result;
   });
-  revalidatePath('/demos');
-  revalidatePath(`/demos/${id}`);
-  return result;
 }
 
 export async function cancelDemo(id: string, data: any) {

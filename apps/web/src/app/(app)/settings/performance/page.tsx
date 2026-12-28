@@ -30,29 +30,30 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
+import type { ActionResult } from '@/lib/api/action-result';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
 
 import {
   acknowledgePerformanceReviewAction,
   amendPerformanceReviewAction,
-  createPerformanceCycleAction,
-  createPerformanceGoalAction,
-  createPerformancePipAction,
-  createPerformanceReviewAction,
   evaluatePerformanceReviewAction,
   finalizePerformanceReviewAction,
   getPerformanceCyclesAction,
   getPerformanceDashboardAction,
   getPerformanceGoalsAction,
   getPerformancePipsAction,
-  getPerformanceReviewDetailAction,
   getPerformanceReviewsAction,
-  transitionPerformancePipStatusAction,
-  updatePerformanceGoalAction,
-  updatePipObjectiveStatusAction,
   updateSelfReviewAction,
 } from '../actions';
+import { NewCycleDialog, NewGoalDialog, NewPipDialog, NewReviewDialog, PipDialog, SalesNumbers, UpdateGoalDialog } from './PerformanceDialogs';
+
+/** A refused save carries its reason; turn it into an error so the form shows it and stays open. */
+async function saved<T>(action: Promise<ActionResult<T>>): Promise<T> {
+  const result = await action;
+  if (!result.ok) throw new Error(result.message);
+  return result.data;
+}
 
 export default function PerformanceManagementPage() {
   const { hasPermission } = usePermissions();
@@ -73,6 +74,7 @@ export default function PerformanceManagementPage() {
 
   // Selected item detail
   const [selectedReview, setSelectedReview] = React.useState<any>(null);
+  const [selectedGoal, setSelectedGoal] = React.useState<any>(null);
   const [selectedPip, setSelectedPip] = React.useState<any>(null);
 
   // Modals
@@ -86,13 +88,6 @@ export default function PerformanceManagementPage() {
   const [showNewCycleModal, setShowNewCycleModal] = React.useState(false);
 
   // Form states
-  const [newReviewForm, setNewReviewForm] = React.useState({
-    employeeId: '',
-    period: new Date().toISOString().slice(0, 7),
-    reviewType: 'MONTHLY',
-    cycleId: '',
-  });
-
   const [evalForm, setEvalForm] = React.useState({
     rating: 3,
     strengths: '',
@@ -121,39 +116,6 @@ export default function PerformanceManagementPage() {
     managerFeedback: '',
     strengths: '',
     areasForImprovement: '',
-  });
-
-  const [newGoalForm, setNewGoalForm] = React.useState({
-    employeeId: '',
-    title: '',
-    target: '',
-    measurementPeriod: new Date().toISOString().slice(0, 7),
-    category: 'GENERAL',
-    measurementMethod: 'NUMERICAL',
-    weight: 0,
-    description: '',
-  });
-
-  const [newPipForm, setNewPipForm] = React.useState({
-    employeeId: '',
-    reason: '',
-    performanceGap: '',
-    expectedStandard: '',
-    supportProvided: '',
-    startDate: new Date().toISOString().slice(0, 10),
-    targetCompletionDate: '',
-    reviewDate: '',
-    objectiveTitle: '',
-    objectiveCriteria: '',
-    objectiveTargetDate: '',
-  });
-
-  const [newCycleForm, setNewCycleForm] = React.useState({
-    name: '',
-    reviewType: 'MONTHLY',
-    startDate: '',
-    endDate: '',
-    dueDate: '',
   });
 
   const fetchData = React.useCallback(async () => {
@@ -185,23 +147,13 @@ export default function PerformanceManagementPage() {
     fetchData();
   }, [fetchData]);
 
-  // Handlers
-  const handleCreateReview = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      setActionLoading(true);
-      setError(null);
-      await createPerformanceReviewAction(newReviewForm);
-      setSuccess('Performance review initiated successfully');
-      setShowNewReviewModal(false);
-      fetchData();
-    } catch (err: any) {
-      setError(err?.message || 'Failed to initiate review');
-    } finally {
-      setActionLoading(false);
-    }
+  const finished = (close: () => void) => (message: string) => {
+    close();
+    setSuccess(message);
+    fetchData();
   };
 
+  // Handlers
   const handleEvaluate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedReview) return;
@@ -211,7 +163,7 @@ export default function PerformanceManagementPage() {
 
       if (evalForm.finalizeImmediately) {
         if (selectedReview.status === 'DRAFT' || selectedReview.status === 'SELF_REVIEW') {
-          await evaluatePerformanceReviewAction(selectedReview.id, {
+          await saved(evaluatePerformanceReviewAction(selectedReview.id, {
             rating: Number(evalForm.rating),
             managerFeedback: evalForm.managerFeedback || undefined,
             strengths: evalForm.strengths || undefined,
@@ -221,9 +173,9 @@ export default function PerformanceManagementPage() {
             confidentialNotes: evalForm.confidentialNotes || undefined,
             recommendedTraining: evalForm.recommendedTraining || undefined,
             pipRecommended: evalForm.pipRecommended,
-          });
+          }));
         }
-        await finalizePerformanceReviewAction(selectedReview.id, {
+        await saved(finalizePerformanceReviewAction(selectedReview.id, {
           rating: Number(evalForm.rating),
           managerFeedback: evalForm.managerFeedback,
           strengths: evalForm.strengths,
@@ -233,10 +185,10 @@ export default function PerformanceManagementPage() {
           confidentialNotes: evalForm.confidentialNotes || undefined,
           recommendedTraining: evalForm.recommendedTraining || undefined,
           pipRecommended: evalForm.pipRecommended,
-        });
+        }));
         setSuccess('Review finalized and completed successfully');
       } else {
-        await evaluatePerformanceReviewAction(selectedReview.id, {
+        await saved(evaluatePerformanceReviewAction(selectedReview.id, {
           rating: Number(evalForm.rating),
           managerFeedback: evalForm.managerFeedback || undefined,
           strengths: evalForm.strengths || undefined,
@@ -246,8 +198,8 @@ export default function PerformanceManagementPage() {
           confidentialNotes: evalForm.confidentialNotes || undefined,
           recommendedTraining: evalForm.recommendedTraining || undefined,
           pipRecommended: evalForm.pipRecommended,
-        });
-        setSuccess('Review evaluation updated');
+        }));
+        setSuccess(hasPermission('performance.review.finalize') ? 'Review evaluation updated' : 'Saved. HR completes the review.');
       }
 
       setShowEvaluateModal(false);
@@ -266,7 +218,7 @@ export default function PerformanceManagementPage() {
     try {
       setActionLoading(true);
       setError(null);
-      await updateSelfReviewAction(selectedReview.id, selfReviewForm);
+      await saved(updateSelfReviewAction(selectedReview.id, selfReviewForm));
       setSuccess('Self-review comments submitted');
       setShowSelfReviewModal(false);
       setSelectedReview(null);
@@ -284,7 +236,7 @@ export default function PerformanceManagementPage() {
     try {
       setActionLoading(true);
       setError(null);
-      await acknowledgePerformanceReviewAction(selectedReview.id, ackForm);
+      await saved(acknowledgePerformanceReviewAction(selectedReview.id, ackForm));
       setSuccess('Review acknowledged successfully');
       setShowAcknowledgeModal(false);
       setSelectedReview(null);
@@ -302,86 +254,19 @@ export default function PerformanceManagementPage() {
     try {
       setActionLoading(true);
       setError(null);
-      await amendPerformanceReviewAction(selectedReview.id, {
+      await saved(amendPerformanceReviewAction(selectedReview.id, {
         reason: amendForm.reason,
         newRating: Number(amendForm.newRating),
         managerFeedback: amendForm.managerFeedback || undefined,
         strengths: amendForm.strengths || undefined,
         areasForImprovement: amendForm.areasForImprovement || undefined,
-      });
+      }));
       setSuccess('Review amended with audit trail');
       setShowAmendModal(false);
       setSelectedReview(null);
       fetchData();
     } catch (err: any) {
       setError(err?.message || 'Failed to amend review');
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  const handleCreateGoal = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      setActionLoading(true);
-      setError(null);
-      await createPerformanceGoalAction({
-        ...newGoalForm,
-        weight: Number(newGoalForm.weight),
-      });
-      setSuccess('Goal created successfully');
-      setShowNewGoalModal(false);
-      fetchData();
-    } catch (err: any) {
-      setError(err?.message || 'Failed to create goal');
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  const handleCreatePip = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      setActionLoading(true);
-      setError(null);
-      await createPerformancePipAction({
-        employeeId: newPipForm.employeeId,
-        reason: newPipForm.reason,
-        performanceGap: newPipForm.performanceGap,
-        expectedStandard: newPipForm.expectedStandard,
-        supportProvided: newPipForm.supportProvided,
-        startDate: newPipForm.startDate,
-        targetCompletionDate: newPipForm.targetCompletionDate,
-        reviewDate: newPipForm.reviewDate || undefined,
-        objectives: [
-          {
-            title: newPipForm.objectiveTitle,
-            successCriteria: newPipForm.objectiveCriteria,
-            targetDate: newPipForm.objectiveTargetDate || newPipForm.targetCompletionDate,
-          },
-        ],
-      });
-      setSuccess('Performance Improvement Plan initiated');
-      setShowNewPipModal(false);
-      fetchData();
-    } catch (err: any) {
-      setError(err?.message || 'Failed to create PIP');
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  const handleCreateCycle = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      setActionLoading(true);
-      setError(null);
-      await createPerformanceCycleAction(newCycleForm);
-      setSuccess('Review cycle created');
-      setShowNewCycleModal(false);
-      fetchData();
-    } catch (err: any) {
-      setError(err?.message || 'Failed to create review cycle');
     } finally {
       setActionLoading(false);
     }
@@ -710,12 +595,13 @@ export default function PerformanceManagementPage() {
                 <TableHead>Actual Result</TableHead>
                 <TableHead>Weight</TableHead>
                 <TableHead>Status</TableHead>
+                {hasPermission('performance.goal.manage') && <TableHead className="text-right">Actions</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
               {goals.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-8 text-slate-500">
+                  <TableCell colSpan={8} className="text-center py-8 text-slate-500">
                     No employee goals configured.
                   </TableCell>
                 </TableRow>
@@ -736,6 +622,9 @@ export default function PerformanceManagementPage() {
                     <TableCell>
                       <StatusBadge status={g.status} />
                     </TableCell>
+                    {hasPermission('performance.goal.manage') && (
+                      <TableCell className="text-right"><Button size="sm" variant="outline" onClick={() => setSelectedGoal(g)}>Update</Button></TableCell>
+                    )}
                   </TableRow>
                 ))
               )}
@@ -757,12 +646,13 @@ export default function PerformanceManagementPage() {
                 <TableHead>Target Date</TableHead>
                 <TableHead>Objectives</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {pips.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-8 text-slate-500">
+                  <TableCell colSpan={8} className="text-center py-8 text-slate-500">
                     No active Performance Improvement Plans.
                   </TableCell>
                 </TableRow>
@@ -784,6 +674,7 @@ export default function PerformanceManagementPage() {
                     <TableCell>
                       <StatusBadge status={p.status} />
                     </TableCell>
+                    <TableCell className="text-right"><Button size="sm" variant="outline" onClick={() => setSelectedPip(p)}>Open</Button></TableCell>
                   </TableRow>
                 ))
               )}
@@ -834,6 +725,13 @@ export default function PerformanceManagementPage() {
         </Card>
       )}
 
+      {showNewReviewModal && <NewReviewDialog cycles={cycles.filter((c) => c.status === 'ACTIVE')} onClose={() => setShowNewReviewModal(false)} onDone={finished(() => setShowNewReviewModal(false))} />}
+      {showNewGoalModal && <NewGoalDialog onClose={() => setShowNewGoalModal(false)} onDone={finished(() => setShowNewGoalModal(false))} />}
+      {showNewPipModal && <NewPipDialog onClose={() => setShowNewPipModal(false)} onDone={finished(() => setShowNewPipModal(false))} />}
+      {showNewCycleModal && <NewCycleDialog onClose={() => setShowNewCycleModal(false)} onDone={finished(() => setShowNewCycleModal(false))} />}
+      {selectedGoal && <UpdateGoalDialog goal={selectedGoal} onClose={() => setSelectedGoal(null)} onDone={finished(() => setSelectedGoal(null))} />}
+      {selectedPip && <PipDialog pip={selectedPip} canManage={hasPermission('performance.pip.manage') && selectedPip.employee?.id !== undefined && selectedPip.employee?.userId !== user?.id} onClose={() => setSelectedPip(null)} onDone={finished(() => setSelectedPip(null))} />}
+
       {/* ── MODAL: EVALUATE REVIEW ── */}
       <Modal
         isOpen={showEvaluateModal}
@@ -843,6 +741,8 @@ export default function PerformanceManagementPage() {
           Evaluate Performance Review — {selectedReview?.reviewCode}
         </h2>
         <form onSubmit={handleEvaluate} className="space-y-4">
+          {hasPermission('target.read.team') && <SalesNumbers userId={selectedReview?.employee?.userId} period={selectedReview?.period} />}
+          {error && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800">{error}</p>}
           <div>
             <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
               Rating (1 to 5)
@@ -918,7 +818,7 @@ export default function PerformanceManagementPage() {
             />
           </div>
 
-          <div className="flex items-center gap-2 pt-2">
+          {hasPermission('performance.review.finalize') && <div className="flex items-center gap-2 pt-2">
             <input
               type="checkbox"
               id="finalizeImmediately"
@@ -929,14 +829,14 @@ export default function PerformanceManagementPage() {
             <label htmlFor="finalizeImmediately" className="text-sm font-semibold text-slate-800">
               Finalize & Complete Review (Enforces Separation of Duties)
             </label>
-          </div>
+          </div>}
 
           <div className="flex justify-end gap-2 pt-4 border-t">
             <Button type="button" variant="outline" onClick={() => setShowEvaluateModal(false)}>
               Cancel
             </Button>
             <Button type="submit" disabled={actionLoading}>
-              {actionLoading ? 'Saving...' : evalForm.finalizeImmediately ? 'Finalize Review' : 'Save Draft Evaluation'}
+              {actionLoading ? 'Saving...' : evalForm.finalizeImmediately ? 'Finalize Review' : hasPermission('performance.review.finalize') ? 'Save Draft Evaluation' : 'Save and send to HR'}
             </Button>
           </div>
         </form>

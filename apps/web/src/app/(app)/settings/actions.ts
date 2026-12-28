@@ -1,6 +1,9 @@
 "use server";
 import { fetchApi } from '@/lib/api/client';
 import { toActionResult } from '@/lib/api/action-result';
+import { getSession } from '@/lib/api/auth';
+import { performanceTeam, type TeamPerson } from '@/lib/employees/performance-team';
+import type { SalesReport, TeamRow } from '@/lib/reports/sales-report';
 import { revalidatePath } from 'next/cache';
 import { API_PAGE_LIMIT, collectPages } from './collect-pages';
 
@@ -887,21 +890,25 @@ export async function getPerformanceCyclesAction(params?: Record<string, string>
 }
 
 export async function createPerformanceCycleAction(data: any) {
-  const res = await fetchApi<any>('/performance/cycles', {
-    method: 'POST',
-    body: JSON.stringify(data),
+  return toActionResult(async () => {
+    const res = await fetchApi<any>('/performance/cycles', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+    revalidatePath('/settings/performance');
+    return res;
   });
-  revalidatePath('/settings/performance');
-  return res;
 }
 
 export async function updatePerformanceCycleAction(id: string, data: any) {
-  const res = await fetchApi<any>(`/performance/cycles/${id}`, {
-    method: 'PATCH',
-    body: JSON.stringify(data),
+  return toActionResult(async () => {
+    const res = await fetchApi<any>(`/performance/cycles/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+    revalidatePath('/settings/performance');
+    return res;
   });
-  revalidatePath('/settings/performance');
-  return res;
 }
 
 export async function getPerformanceGoalsAction(params?: Record<string, string>) {
@@ -910,21 +917,25 @@ export async function getPerformanceGoalsAction(params?: Record<string, string>)
 }
 
 export async function createPerformanceGoalAction(data: any) {
-  const res = await fetchApi<any>('/performance/goals', {
-    method: 'POST',
-    body: JSON.stringify(data),
+  return toActionResult(async () => {
+    const res = await fetchApi<any>('/performance/goals', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+    revalidatePath('/settings/performance');
+    return res;
   });
-  revalidatePath('/settings/performance');
-  return res;
 }
 
 export async function updatePerformanceGoalAction(id: string, data: any) {
-  const res = await fetchApi<any>(`/performance/goals/${id}`, {
-    method: 'PATCH',
-    body: JSON.stringify(data),
+  return toActionResult(async () => {
+    const res = await fetchApi<any>(`/performance/goals/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+    revalidatePath('/settings/performance');
+    return res;
   });
-  revalidatePath('/settings/performance');
-  return res;
 }
 
 export async function getPerformanceReviewsAction(params?: Record<string, string>) {
@@ -937,57 +948,69 @@ export async function getPerformanceReviewDetailAction(id: string) {
 }
 
 export async function createPerformanceReviewAction(data: any) {
-  const res = await fetchApi<any>('/performance/reviews', {
-    method: 'POST',
-    body: JSON.stringify(data),
+  return toActionResult(async () => {
+    const res = await fetchApi<any>('/performance/reviews', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+    revalidatePath('/settings/performance');
+    return res;
   });
-  revalidatePath('/settings/performance');
-  return res;
 }
 
 export async function updateSelfReviewAction(id: string, data: { employeeComments: string }) {
-  const res = await fetchApi<any>(`/performance/reviews/${id}/self-review`, {
-    method: 'PATCH',
-    body: JSON.stringify(data),
+  return toActionResult(async () => {
+    const res = await fetchApi<any>(`/performance/reviews/${id}/self-review`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+    revalidatePath('/settings/performance');
+    return res;
   });
-  revalidatePath('/settings/performance');
-  return res;
 }
 
 export async function evaluatePerformanceReviewAction(id: string, data: any) {
-  const res = await fetchApi<any>(`/performance/reviews/${id}/evaluate`, {
-    method: 'PATCH',
-    body: JSON.stringify(data),
+  return toActionResult(async () => {
+    const res = await fetchApi<any>(`/performance/reviews/${id}/evaluate`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+    revalidatePath('/settings/performance');
+    return res;
   });
-  revalidatePath('/settings/performance');
-  return res;
 }
 
 export async function finalizePerformanceReviewAction(id: string, data: any) {
-  const res = await fetchApi<any>(`/performance/reviews/${id}/finalize`, {
-    method: 'POST',
-    body: JSON.stringify(data),
+  return toActionResult(async () => {
+    const res = await fetchApi<any>(`/performance/reviews/${id}/finalize`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+    revalidatePath('/settings/performance');
+    return res;
   });
-  revalidatePath('/settings/performance');
-  return res;
 }
 
 export async function acknowledgePerformanceReviewAction(id: string, data: any) {
-  const res = await fetchApi<any>(`/performance/reviews/${id}/acknowledge`, {
-    method: 'POST',
-    body: JSON.stringify(data),
+  return toActionResult(async () => {
+    const res = await fetchApi<any>(`/performance/reviews/${id}/acknowledge`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+    revalidatePath('/settings/performance');
+    return res;
   });
-  revalidatePath('/settings/performance');
-  return res;
 }
 
 export async function amendPerformanceReviewAction(id: string, data: any) {
-  const res = await fetchApi<any>(`/performance/reviews/${id}/amend`, {
-    method: 'POST',
-    body: JSON.stringify(data),
+  return toActionResult(async () => {
+    const res = await fetchApi<any>(`/performance/reviews/${id}/amend`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+    revalidatePath('/settings/performance');
+    return res;
   });
-  revalidatePath('/settings/performance');
-  return res;
 }
 
 export async function getPerformancePipsAction(params?: Record<string, string>) {
@@ -1000,41 +1023,60 @@ export async function getPerformancePipDetailAction(id: string) {
 }
 
 export async function createPerformancePipAction(data: any) {
-  const res = await fetchApi<any>('/performance/pips', {
-    method: 'POST',
-    body: JSON.stringify(data),
+  return toActionResult(async () => {
+    const res = await fetchApi<any>('/performance/pips', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+    revalidatePath('/settings/performance');
+    return res;
   });
-  revalidatePath('/settings/performance');
-  return res;
 }
 
 export async function updatePerformancePipAction(id: string, data: any) {
-  const res = await fetchApi<any>(`/performance/pips/${id}`, {
-    method: 'PATCH',
-    body: JSON.stringify(data),
+  return toActionResult(async () => {
+    const res = await fetchApi<any>(`/performance/pips/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+    revalidatePath('/settings/performance');
+    return res;
   });
-  revalidatePath('/settings/performance');
-  return res;
 }
 
 export async function transitionPerformancePipStatusAction(id: string, data: any) {
-  const res = await fetchApi<any>(`/performance/pips/${id}/transition`, {
-    method: 'POST',
-    body: JSON.stringify(data),
+  return toActionResult(async () => {
+    const res = await fetchApi<any>(`/performance/pips/${id}/transition`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+    revalidatePath('/settings/performance');
+    return res;
   });
-  revalidatePath('/settings/performance');
-  return res;
 }
 
 export async function updatePipObjectiveStatusAction(pipId: string, objectiveId: string, status: string) {
-  const res = await fetchApi<any>(`/performance/pips/${pipId}/objectives/${objectiveId}/status`, {
-    method: 'PATCH',
-    body: JSON.stringify({ status }),
+  return toActionResult(async () => {
+    const res = await fetchApi<any>(`/performance/pips/${pipId}/objectives/${objectiveId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+    revalidatePath('/settings/performance');
+    return res;
   });
-  revalidatePath('/settings/performance');
-  return res;
 }
 
+/** The people the viewer may review, set goals for or put on a plan. */
+export async function getPerformancePeopleAction(): Promise<TeamPerson[]> {
+  const [user, people] = await Promise.all([
+    getSession(),
+    collectPages<TeamPerson>((cursor) => fetchApi<any>(`/employees?limit=${API_PAGE_LIMIT}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)),
+  ]);
+  return performanceTeam(people, user?.id, !!user?.permissions?.includes('performance.read.all'));
+}
 
-
-
+/** One Sales person's figures for a month; null for anyone outside Sales. */
+export async function getSalesNumbersAction(month: string, userId: string): Promise<TeamRow | null> {
+  const { data } = await fetchApi<{ data: SalesReport }>(`/analytics/sales-reports/overview?${new URLSearchParams({ month })}`);
+  return data.rows.find((r) => r.id === userId) ?? null;
+}

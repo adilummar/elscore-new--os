@@ -88,7 +88,6 @@ export const STAGING_ROLE_PERMISSIONS: Record<string, string[]> = {
     'followup.read-all',
     'followup.reschedule',
     'followup.update',
-    'god-view.enter',
     'lead.archive',
     'lead.convert',
     'lead.create',

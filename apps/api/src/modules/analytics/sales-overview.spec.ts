@@ -1,0 +1,107 @@
+import { BadRequestException } from '@nestjs/common';
+
+import { businessMonthRange } from '../../common/time/business-time';
+
+import { buildSalesOverview, LIST_LIMIT, OverviewFacts } from './sales-overview';
+import { SalesOverviewService } from './sales-overview.service';
+
+const at = (iso: string) => new Date(iso);
+const NOV = { key: '2026-11', ...businessMonthRange(2026, 11) };
+const DEC = { key: '2026-12', ...businessMonthRange(2026, 12) };
+const waiting = (ownerId: string | null, leadId: string, since = '2026-12-05T00:00:00Z') => ({ ownerId, leadId, name: leadId, since: at(since) });
+
+const facts = (over: Partial<OverviewFacts> = {}): OverviewFacts => ({
+  months: [NOV, DEC],
+  team: [{ id: 'a', name: 'Asha' }, { id: 'b', name: 'Bilal' }],
+  leads: [], cohort: [], demos: [], quotations: [], enrolments: [], money: [], targets: [], teamTarget: null, open: [], lost: [],
+  attention: { overdueFollowUps: [], notContacted: [], noFollowUp: [], demoNotQuoted: [], paymentReturned: [], noOwner: [] },
+  ...over,
+});
+
+describe('Sales report figures', () => {
+  it('puts each thing in the UAE month it happened in and compares with the month before', () => {
+    const r = buildSalesOverview(facts({
+      // 30 November 21:00 in London is already 1 December in the UAE.
+      leads: [{ id: '1', ownerId: 'a', at: at('2026-11-30T21:00:00Z') }, { id: '2', ownerId: 'a', at: at('2026-11-30T19:00:00Z') }],
+      money: [{ ownerId: 'a', amount: 1200.5, at: at('2026-12-10T00:00:00Z') }, { ownerId: 'a', amount: -200, at: at('2026-12-11T00:00:00Z') }, { ownerId: 'a', amount: 300, at: at('2026-11-10T00:00:00Z') }],
+    }), null);
+    expect(r.figures).toMatchObject({ leads: 1, collected: 1000.5 });
+    expect(r.before).toMatchObject({ leads: 1, collected: 300 });
+    expect(r.trend.map((t) => [t.month, t.collected])).toEqual([['2026-11', 300], ['2026-12', 1000.5]]);
+  });
+
+  it('counts a family once however many quotations or enrolments it has', () => {
+    const twice = [{ ownerId: 'a', leadId: 'x', at: at('2026-12-02T00:00:00Z') }, { ownerId: 'a', leadId: 'x', at: at('2026-12-03T00:00:00Z') }];
+    expect(buildSalesOverview(facts({ quotations: twice, enrolments: twice }), null).figures).toMatchObject({ quoted: 1, enrolled: 1 });
+  });
+
+  it('keeps done, missed and cancelled demos apart', () => {
+    const demo = (status: 'COMPLETED' | 'NO_SHOW' | 'CANCELLED' | 'SCHEDULED') => ({ ownerId: 'a', status, at: at('2026-12-02T00:00:00Z') });
+    const r = buildSalesOverview(facts({ demos: [demo('COMPLETED'), demo('COMPLETED'), demo('NO_SHOW'), demo('CANCELLED'), demo('SCHEDULED')] }), null);
+    expect(r.figures).toMatchObject({ demosDone: 2, demosMissed: 1, demosCancelled: 1 });
+  });
+
+  it('shows work of people outside the team, so the rows add up to the total', () => {
+    const r = buildSalesOverview(facts({
+      money: [{ ownerId: 'a', amount: 100, at: at('2026-12-02T00:00:00Z') }, { ownerId: 'left', amount: 50, at: at('2026-12-02T00:00:00Z') }],
+      open: [{ ownerId: null, status: 'NEW', count: 4 }],
+    }), null);
+    expect(r.rows.map((x) => [x.name, x.collected, x.openLeads])).toEqual([['Asha', 100, 0], ['Bilal', 0, 0], ['Others or no owner', 50, 4]]);
+    expect(r.rows.reduce((s, x) => s + x.collected, 0)).toBe(r.figures.collected);
+    expect(buildSalesOverview(facts(), null).rows).toHaveLength(2);
+  });
+
+  it('limits the figures to one person but keeps the whole team in the table', () => {
+    const data = facts({
+      leads: [{ id: '1', ownerId: 'a', at: at('2026-12-02T00:00:00Z') }, { id: '2', ownerId: 'b', at: at('2026-12-02T00:00:00Z') }],
+      targets: [{ ownerId: 'a', type: 'REVENUE_AED', value: 5000, progress: 0.2 }],
+      teamTarget: 9000,
+      attention: { ...facts().attention, overdueFollowUps: [waiting('a', 'x'), waiting('b', 'y')], noOwner: [waiting(null, 'z')] },
+    });
+    const asha = buildSalesOverview(data, 'a');
+    expect(asha).toMatchObject({ person: 'a', target: 5000, figures: { leads: 1 }, attention: { overdueFollowUps: { count: 1 }, noOwner: { count: 0 } } });
+    expect(asha.rows.map((x) => x.leads)).toEqual([1, 1]);
+    // Someone who is not in Sales is not looked up: the whole team is shown.
+    expect(buildSalesOverview(data, 'stranger')).toMatchObject({ person: null, target: 9000, figures: { leads: 2 } });
+  });
+
+  it('never shows a later step bigger than the one before it', () => {
+    const r = buildSalesOverview(facts({ cohort: [
+      { ownerId: 'a', source: 'REFERRAL', status: 'ENROLLED', demoDone: false, quoted: false },
+      { ownerId: 'a', source: 'REFERRAL', status: 'NEW', demoDone: false, quoted: false },
+      { ownerId: 'a', source: 'REFERRAL', status: 'NEW', demoDone: false, quoted: true },
+      { ownerId: 'a', source: 'WEBSITE', status: 'DEMO_COMPLETED', demoDone: true, quoted: false },
+    ] }), null);
+    expect(r.funnel).toEqual({ leads: 4, contacted: 3, demoDone: 3, quoted: 2, enrolled: 1 });
+    expect(r.sources).toEqual([{ source: 'REFERRAL', leads: 3, enrolled: 1 }, { source: 'WEBSITE', leads: 1, enrolled: 0 }]);
+  });
+
+  it('counts every waiting lead but names only the oldest ones', () => {
+    const many = Array.from({ length: 14 }, (_, i) => waiting('a', `lead-${i}`, `2026-12-${String(20 - i).padStart(2, '0')}T00:00:00Z`));
+    const { overdueFollowUps } = buildSalesOverview(facts({ attention: { ...facts().attention, overdueFollowUps: many } }), null).attention;
+    expect(overdueFollowUps.count).toBe(14);
+    expect(overdueFollowUps.leads).toHaveLength(LIST_LIMIT);
+    expect(overdueFollowUps.leads[0]!.leadId).toBe('lead-13');
+  });
+});
+
+describe('Sales report service', () => {
+  const none = () => jest.fn().mockResolvedValue([]);
+  const prisma = {
+    user: { findMany: none() }, lead: { findMany: none(), groupBy: none() }, demoBooking: { findMany: none() }, quotation: { findMany: none() },
+    leadStatusHistory: { findMany: none() }, targetCreditLedger: { findMany: none() }, salesTarget: { findMany: none() },
+    teamSalesTarget: { findFirst: jest.fn().mockResolvedValue(null) }, followUp: { findMany: none() }, paymentSubmission: { findMany: none() },
+  };
+  const service = new SalesOverviewService(prisma as any, { getProgress: jest.fn() } as any);
+
+  it('looks at six months ending with the one asked for, across a new year', async () => {
+    const r = await service.getOverview({ month: '2027-02' });
+    expect(r.trend.map((t) => t.month)).toEqual(['2026-09', '2026-10', '2026-11', '2026-12', '2027-01', '2027-02']);
+    expect(prisma.targetCreditLedger.findMany.mock.calls[0][0].where.timestamp).toEqual({ gte: businessMonthRange(2026, 9).from, lt: businessMonthRange(2027, 2).to });
+  });
+
+  it('uses this month when none is given and refuses a wrong one', async () => {
+    expect((await service.getOverview({}, at('2026-12-31T19:00:00Z'))).month).toBe('2026-12');
+    await expect(service.getOverview({ month: '2026-13' })).rejects.toBeInstanceOf(BadRequestException);
+  });
+});

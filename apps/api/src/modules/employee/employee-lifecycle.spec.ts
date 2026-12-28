@@ -18,7 +18,9 @@ describe('Employee Lifecycle & Profile Management (HR Phase 1)', () => {
   beforeEach(async () => {
     prisma = {
       $transaction: jest.fn(async (cb) => cb(prisma)),
+      userRole: { findFirst: jest.fn().mockResolvedValue(null) },
       employee: {
+        findFirst: jest.fn(),
         findUnique: jest.fn(),
         findMany: jest.fn(),
         update: jest.fn(),
@@ -55,6 +57,7 @@ describe('Employee Lifecycle & Profile Management (HR Phase 1)', () => {
 
     rbacService = {
       invalidateCache: jest.fn().mockResolvedValue(undefined),
+      getPermissionsForUser: jest.fn().mockResolvedValue(new Set(['employee.read'])),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -202,6 +205,38 @@ describe('Employee Lifecycle & Profile Management (HR Phase 1)', () => {
     expect(result.personalEmail).toBe('john.personal@example.com');
     expect(result.dateOfBirth).toBe('1990-05-15');
     expect(result.emergencyContactName).toBe('Jane Doe');
+  });
+
+  describe('the Sales Head reads the Sales team only', () => {
+    const salesTeam = { OR: [{ userId: 'sh-1' }, { user: { userRoles: { some: { role: { code: { in: ['SALES_HEAD', 'SALES_COUNSELLOR'] } } } } } }] };
+    beforeEach(() => {
+      prisma.employee.findMany.mockResolvedValue([]);
+      prisma.employee.count.mockResolvedValue(0);
+      prisma.user.findUnique.mockResolvedValue({ id: 'sh-1', userRoles: [{ role: { code: 'SALES_HEAD' } }] });
+      prisma.userRole.findFirst.mockResolvedValue({ userId: 'sh-1' });
+    });
+
+    it('lists the Sales team, and everyone for another role or with employee.read-all', async () => {
+      await service.findAll({ limit: 100 }, 'sh-1');
+      expect(prisma.employee.findMany.mock.calls[0][0].where).toEqual(salesTeam);
+
+      rbacService.getPermissionsForUser.mockResolvedValue(new Set(['employee.read', 'employee.read-all']));
+      await service.findAll({ limit: 100 }, 'sh-1');
+      expect(prisma.employee.findMany.mock.calls[1][0].where).toBeUndefined();
+
+      prisma.userRole.findFirst.mockResolvedValue(null);
+      await service.findAll({ limit: 100 }, 'mentor-1');
+      expect(prisma.employee.findMany.mock.calls[2][0].where).toBeUndefined();
+    });
+
+    it('does not open anybody outside it', async () => {
+      prisma.employee.findUnique.mockResolvedValue({ ...mockEmployee, user: { userRoles: [] } });
+      prisma.employee.findFirst.mockResolvedValue(null);
+      await expect(service.findOne('emp-101', 'sh-1')).rejects.toBeInstanceOf(NotFoundException);
+      expect(prisma.employee.findFirst.mock.calls[0][0].where).toEqual({ AND: [{ id: 'emp-101' }, salesTeam] });
+      prisma.employee.findFirst.mockResolvedValue({ id: 'emp-101' });
+      await expect(service.findOne('emp-101', 'sh-1')).resolves.toMatchObject({ id: 'emp-101', personalEmail: null });
+    });
   });
 
   // Scenario 4: Transition from PROBATION to ACTIVE sets confirmation date and records status history

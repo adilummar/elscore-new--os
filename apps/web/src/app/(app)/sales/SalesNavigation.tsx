@@ -21,7 +21,7 @@ export function SalesNavigation({ isSalesHead, canManageRR }: { isSalesHead: boo
   links.push({ name: 'Targets', href: '/sales/targets' });
   
   if (isSalesHead || canManageRR) {
-    links.push({ name: 'Reports', href: '/sales/reports' });
+    links.push({ name: 'Reports', href: '/reports' });
   }
 
   return (
