@@ -275,13 +275,14 @@ export class MentoringTutorService {
    */
   private async matchTutors(
     db: PrismaTxClient,
-    tutors: Map<string, TutorRecord>,
+    listed: Map<string, TutorRecord>,
     subject: SubjectSchedule,
     required: RequiredSession[],
     target: MatchTarget,
     ctx: { activationId: string; ignoreAssignmentId?: string },
   ): Promise<Map<string, TutorMatch>> {
     const out = new Map<string, TutorMatch>();
+    const tutors = await this.withDemoTutor(db, listed, target, ctx.activationId);
     if (subject.startDate) {
       const refs: TutorRef[] = [...tutors.values()].map((t) => ({ tutorProfileId: t.tutorProfileId, userId: t.userId, employeeId: t.employeeId, windows: t.windows }));
       const calendars = await loadCalendars(db, refs, {
@@ -300,6 +301,20 @@ export class MentoringTutorService {
     const busy = await this.busyFor(db, tutors, { activationId: ctx.activationId, subjectId: subject.subjectId, ignoreAssignmentId: ctx.ignoreAssignmentId });
     for (const t of tutors.values()) out.set(t.tutorProfileId, evaluateTutor(required, t, busy.get(t.tutorProfileId) ?? [], target));
     return out;
+  }
+
+  /**
+   * The tutor who taught this student's demo in the subject may teach it to this student even when their profile does not list the subject
+   * or level (owner decision 2026-12-28). They must still be active and free. The profile itself is not changed.
+   */
+  private async withDemoTutor(db: PrismaTxClient, tutors: Map<string, TutorRecord>, target: MatchTarget, activationId: string): Promise<Map<string, TutorRecord>> {
+    const lacking = [...tutors.values()].filter((t) => !t.subjectIds.includes(target.subjectId) || !t.gradeIds.includes(target.gradeId));
+    if (lacking.length === 0) return tutors;
+    const activation = await db.mentoringActivation.findUnique({ where: { id: activationId }, select: { studentId: true } });
+    const demo = activation && (await this.demoTutorsFor(activation.studentId, db)).find((d) => d.subjectId === target.subjectId);
+    const tutor = lacking.find((t) => t.tutorProfileId === demo?.tutorProfileId);
+    if (!tutor) return tutors;
+    return new Map(tutors).set(tutor.tutorProfileId, { ...tutor, subjectIds: [...tutor.subjectIds, target.subjectId], gradeIds: [...tutor.gradeIds, target.gradeId] });
   }
 
   /** The saved subject schedule a tutor is matched against, or the reason it cannot be matched yet. */
@@ -383,7 +398,7 @@ export class MentoringTutorService {
     if (!resolved.ok) return { ...base, ready: false, notReady: resolved.message, sessions: [], tutors: [] };
 
     const links = await db.tutorSubject.findMany({ where: { subjectId, isActive: true } });
-    // The demo tutor is always listed, even when their profile does not have this subject: the Mentor sees them with the reason.
+    // The demo tutor is always listed, even when their profile does not have this subject.
     const demoTutorId = (await this.demoTutorsFor(activation.studentId)).find((d) => d.subjectId === subjectId)?.tutorProfileId ?? null;
     const tutors = await this.loadTutors(db, [...new Set([...links.map((l) => l.tutorProfileId), ...(demoTutorId ? [demoTutorId] : [])])]);
     const matches = await this.matchTutors(db, tutors, resolved.subject, resolved.required, resolved.target, { activationId });
@@ -420,8 +435,7 @@ export class MentoringTutorService {
    * Who taught the student's completed demos, one per subject, the latest first. A demo with several subjects keeps its tutors on its
    * sessions; the demo itself carries one tutor and is read when it has no such session.
    */
-  async demoTutorsFor(studentId: string): Promise<DemoTutorView[]> {
-    const db = this.prisma as unknown as PrismaTxClient;
+  async demoTutorsFor(studentId: string, db: PrismaTxClient = this.prisma): Promise<DemoTutorView[]> {
     const [demos, bookings] = await Promise.all([
       db.demo.findMany({ where: { studentId, status: 'COMPLETED' } }),
       db.demoBooking.findMany({ where: { studentId } }),
@@ -529,7 +543,7 @@ export class MentoringTutorService {
   }
 
   /**
-   * Assigns a tutor to a subject. The tutor must teach the subject at the student's level, be active, and be free for
+   * Assigns a tutor to a subject. The tutor must teach the subject at the student's level (or have taught the student's demo in it), be active, and be free for
    * every session of the saved schedule. The check runs again here, inside the transaction, with the student's row and
    * the tutor's row locked, whatever the page showed a moment ago.
    */
