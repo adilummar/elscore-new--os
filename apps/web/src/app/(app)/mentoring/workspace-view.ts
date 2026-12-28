@@ -64,7 +64,7 @@ export interface WorkspaceData {
 }
 
 export interface ListRow extends ClassItem { studentId: string | null; mentorUserId: string | null; mentorName: string | null; consumption: 'CONSUMED' | 'NOT_CONSUMED'; cancelled?: { reason: string } | null }
-export interface ListData { date: string; from?: string; to?: string; card?: string | null; counts: Record<string, number>; total: number; page: number; pageSize: number; pages: number; rows: ListRow[] }
+export interface ListData { date: string; from?: string; to?: string; card?: string | null; counts: Record<string, number>; total: number; page: number; pageSize: number; pages: number; rows: ListRow[]; /** Every Mentor the viewer may choose from. Null for a Mentor, who sees only their own classes. */ mentors?: Array<{ userId: string; name: string }> | null }
 
 export interface ListFilters { date: string; from: string; to: string; card: string; mentorUserId: string; studentQuery: string; tutorProfileId: string; subjectId: string; state: string }
 export const emptyListFilters = (date: string): ListFilters => ({ date, from: '', to: '', card: '', mentorUserId: '', studentQuery: '', tutorProfileId: '', subjectId: '', state: '' });

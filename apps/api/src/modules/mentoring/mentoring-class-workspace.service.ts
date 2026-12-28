@@ -670,6 +670,10 @@ export class MentoringClassWorkspaceService {
     const from = f.from || f.date || today;
     const to = f.to || (f.from ? f.from : f.date || today);
     let acts = await db.mentoringActivation.findMany({ where: this.access.visibilityWhere(scope) });
+    // Whoever sees every student also sees whose they are, and can choose any of those Mentors. A Mentor sees only their own.
+    const mentorChoices = scope.all
+      ? [...(await this.people(db, acts.map((a) => a.currentMentorUserId)))].map(([userId, name]) => ({ userId, name })).sort((a, b) => a.name.localeCompare(b.name))
+      : null;
     if (f.mentorUserId) acts = acts.filter((a) => a.currentMentorUserId === f.mentorUserId);
     const students = acts.length ? await db.student.findMany({ where: { id: { in: acts.map((a) => a.studentId) } } }) : [];
     const q = f.studentQuery?.trim().toLowerCase();
@@ -695,6 +699,6 @@ export class MentoringClassWorkspaceService {
     for (const c of out) counts[c.state] = (counts[c.state] ?? 0) + 1;
     const size = Math.min(100, Math.max(1, Number(f.pageSize) || 50));
     const page = Math.max(1, Math.floor(Number(f.page) || 1));
-    return { date: from, from, to, card: f.card ?? null, counts, total: out.length, page, pageSize: size, pages: Math.max(1, Math.ceil(out.length / size)), rows: out.slice((page - 1) * size, page * size) };
+    return { date: from, from, to, card: f.card ?? null, counts, total: out.length, page, pageSize: size, pages: Math.max(1, Math.ceil(out.length / size)), rows: out.slice((page - 1) * size, page * size), mentors: mentorChoices };
   }
 }
