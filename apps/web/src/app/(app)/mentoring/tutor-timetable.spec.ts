@@ -217,7 +217,7 @@ describe('the start date on a subject card', () => {
     expect(markup).toContain('type="date"');
     expect(markup).toContain('value="2026-11-09"');
     expect(text(markup)).toContain('Classes start on');
-    expect(text(markup)).toContain('Add a date to check tutor leave and holidays too.');
+    expect(text(markup)).not.toContain('Add a date to check tutor leave and holidays too.');
     expect(render()).not.toContain('value="2026-11-09"');
   });
 });

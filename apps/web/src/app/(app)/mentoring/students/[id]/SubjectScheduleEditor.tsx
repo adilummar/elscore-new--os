@@ -446,7 +446,6 @@ function SubjectCard({ index, baseId, subject, meta, takenIds, agreed, agreedFor
             }}
           />
         </div>
-        <p className="min-w-0 flex-1 basis-64 text-xs text-slate-600">Add a date to check tutor leave and holidays too.</p>
       </div>
 
       {tutorTools && subject.subjectId && <AssignedTutor subjectId={subject.subjectId} subjectName={subject.subjectName} tools={tutorTools} saved={saved} draft={subject} />}
