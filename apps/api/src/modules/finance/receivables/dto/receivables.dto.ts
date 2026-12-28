@@ -8,6 +8,17 @@ const HOURS = /^\d{1,5}(\.\d{1,2})?$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
+export class ClassStatementQueryDto {
+  @ApiPropertyOptional({ example: '2026-12-01', description: 'First day; left out means from the first class' })
+  @IsOptional()
+  @Matches(DAY, { message: 'from must look like 2026-12-01' })
+  from?: string;
+  @ApiPropertyOptional({ example: '2026-12-31', description: 'Last day; left out means today' })
+  @IsOptional()
+  @Matches(DAY, { message: 'to must look like 2026-12-31' })
+  to?: string;
+}
+
 export class ListReceivablesQueryDto {
   @ApiPropertyOptional({ enum: ['BILLED', 'UNBILLED'] }) @IsOptional() @IsString() kind?: 'BILLED' | 'UNBILLED';
   @ApiPropertyOptional({ enum: ['UNPAID', 'PARTIALLY_PAID', 'OVERDUE'] }) @IsOptional() @IsString() status?: 'UNPAID' | 'PARTIALLY_PAID' | 'OVERDUE';

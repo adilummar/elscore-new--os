@@ -168,6 +168,14 @@ export class MentoringPaymentService {
     return out;
   }
 
+  /** Whether this person may see the student's payments: the assigned Mentor, or someone who sees the whole department. */
+  async maySeePaymentsOf(studentId: string, userId: string): Promise<boolean> {
+    const scope = await this.access.scopeFor(userId);
+    if (!scope.all && !scope.assigned) return false;
+    const a = await this.db.mentoringActivation.findFirst({ where: { studentId, ...(scope.all ? {} : { currentMentorUserId: userId }) }, select: { id: true } });
+    return a !== null;
+  }
+
   private async openStops(ids: string[]): Promise<Map<string, Date>> {
     const stops = ids.length ? await this.db.mentoringPaymentStop.findMany({ where: { activationId: { in: ids }, endedAt: null } }) : [];
     return new Map(stops.map((s) => [s.activationId, s.startedAt]));

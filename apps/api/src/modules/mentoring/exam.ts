@@ -100,9 +100,8 @@ export function checkExam(raw: unknown): Checked<CheckedExam> {
   if (end > 24 * 60 || end - start > MAX_EXAM_MINUTES) return { ok: false, message: `An exam can last at most ${MAX_EXAM_MINUTES / 60} hours and must finish by midnight.` };
   if (!(RESPONSIBLE_TYPES as readonly string[]).includes(r.responsibleType as string)) return { ok: false, message: 'Choose who conducts the exam: the assigned tutor, the Mentor, the parent or another person.' };
   const type = r.responsibleType as ResponsibleType;
-  if (!conductsInApp(type) && !name) return { ok: false, message: type === 'PARENT' ? 'Write the name of the parent who is responsible.' : 'Write the name of the person who is responsible.' };
   if ((name ?? '').length > 100) return { ok: false, message: 'The name must be 100 characters or fewer.' };
-  return { ok: true, value: { title, subjectId: r.subjectId, chapters, portion: portion || null, date: r.date, startMinute: start, endMinute: end, responsibleType: type, responsibleName: conductsInApp(type) ? null : name ?? null, instructions: instructions || null } };
+  return { ok: true, value: { title, subjectId: r.subjectId, chapters, portion: portion || null, date: r.date, startMinute: start, endMinute: end, responsibleType: type, responsibleName: conductsInApp(type) ? null : name || null, instructions: instructions || null } };
 }
 
 export interface CheckedMove { date: string; startMinute: number; endMinute: number; reason: string }

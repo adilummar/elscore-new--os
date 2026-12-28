@@ -1,15 +1,19 @@
-import { BadRequestException, Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 
 import { CurrentUser, RequestUser } from '../../../common/auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../../common/auth/guards/jwt-auth.guard';
 import { RbacGuard } from '../../../common/rbac/rbac.guard';
 import { RequirePermissions } from '../../../common/rbac/require-permissions.decorator';
 
+import { renderClassStatementPdf } from './class-statement-pdf.util';
+import { ClassStatementService } from './class-statement.service';
 import { ClassesWithoutBillService } from './classes-without-bill.service';
 import {
   AssignDto,
   AssigneeQueryDto,
+  ClassStatementQueryDto,
   CloseUnbilledDto,
   CreateHourExceptionDto,
   CreateUnbilledDto,
@@ -41,6 +45,7 @@ export class ReceivablesController {
     private readonly receivables: ReceivablesService,
     private readonly accounts: StudentAccountsService,
     private readonly withoutBill: ClassesWithoutBillService,
+    private readonly statements: ClassStatementService,
   ) {}
 
   // ── Receivables ─────────────────────────────────────────────────────────────
@@ -135,6 +140,25 @@ export class ReceivablesController {
   @ApiOperation({ summary: 'One student account, if it is in your scope' })
   studentAccount(@Param('studentId') studentId: string, @CurrentUser() user: RequestUser) {
     return this.accounts.get(studentId, user.id);
+  }
+
+  @Get('student-accounts/:studentId/class-statement')
+  @ApiOperation({ summary: 'How many verified classes a class statement would list (same people as the student payments)' })
+  classStatement(@Param('studentId') studentId: string, @Query() query: ClassStatementQueryDto, @CurrentUser() user: RequestUser) {
+    return this.statements.summary(studentId, query, user.id);
+  }
+
+  @Get('student-accounts/:studentId/class-statement/pdf')
+  @ApiOperation({ summary: 'The classes a student took between two dates, as a PDF for the parent' })
+  async classStatementPdf(@Param('studentId') studentId: string, @Query() query: ClassStatementQueryDto, @CurrentUser() user: RequestUser, @Res() res: Response) {
+    const statement = await this.statements.get(studentId, query, user.id);
+    const buffer = await renderClassStatementPdf(statement);
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="Classes-${statement.student.businessId}-${statement.to}.pdf"`,
+      'Content-Length': buffer.length,
+    });
+    res.end(buffer);
   }
 
   @Post('student-accounts/:studentId/exceptions')

@@ -74,6 +74,7 @@ export interface ExamDraft {
   end: string;
   durationMinutes?: number;
   responsibleType: string;
+  /** Only on exams saved before the name was dropped from the form (owner decision 2026-12-28). Kept as it is while the exam is edited. */
   responsibleName: string;
   instructions: string;
 }
@@ -121,7 +122,6 @@ export function examProblems(d: ExamDraft): string[] {
   if (!d.date) out.push('the date');
   if (!d.start || (!d.end && !d.durationMinutes)) out.push('the start and end times');
   else if (d.end && d.end <= d.start) out.push('an end time after the start time');
-  if (!conductsInApp(d.responsibleType) && !d.responsibleName.trim()) out.push('the name of the person who conducts it');
   return out;
 }
 
@@ -142,7 +142,7 @@ export function payloadOfExam(d: ExamDraft): Record<string, unknown> {
     end,
     durationMinutes: d.durationMinutes || undefined,
     responsibleType: d.responsibleType,
-    responsibleName: conductsInApp(d.responsibleType) ? undefined : d.responsibleName,
+    responsibleName: conductsInApp(d.responsibleType) ? undefined : d.responsibleName.trim() || undefined,
     instructions: d.instructions || undefined,
   };
 }

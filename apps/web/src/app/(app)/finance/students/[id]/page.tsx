@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, FilePlus2 } from 'lucide-react';
 
+import { ClassStatement } from '@/components/finance/ClassStatement';
 import { getSession } from '@/lib/api/auth';
 import { financeAccess } from '@/lib/finance/access';
 import { financeApi } from '@/lib/finance/api';
@@ -169,6 +170,8 @@ export default async function StudentAccountPage({ params }: { params: { id: str
           </ul>
         )}
       </section>
+
+      <ClassStatement studentId={student.id} />
 
       {account.exceptions.length > 0 && (
         <section aria-label="Exceptions" className="space-y-3">

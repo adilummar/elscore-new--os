@@ -41,10 +41,10 @@ describe('scheduling an exam', () => {
     expect(checkExam(null)).toMatchObject({ ok: false });
   });
 
-  it('records who is responsible: the tutor, or a named parent or other person', () => {
-    expect(checkExam({ ...good, responsibleType: 'PARENT' })).toMatchObject({ ok: false, message: expect.stringContaining('name of the parent') });
+  it('records who is responsible: the tutor, a parent or another person, whose name is not needed', () => {
+    expect(checkExam({ ...good, responsibleType: 'PARENT' })).toMatchObject({ ok: true, value: { responsibleType: 'PARENT', responsibleName: null } });
     expect(checkExam({ ...good, responsibleType: 'PARENT', responsibleName: 'Mrs Nair' })).toMatchObject({ ok: true, value: { responsibleType: 'PARENT', responsibleName: 'Mrs Nair' } });
-    expect(checkExam({ ...good, responsibleType: 'OTHER' })).toMatchObject({ ok: false, message: expect.stringContaining('name of the person') });
+    expect(checkExam({ ...good, responsibleType: 'OTHER' })).toMatchObject({ ok: true, value: { responsibleName: null } });
     expect(checkExam({ ...good, responsibleType: 'OTHER', responsibleName: 'Aunt' })).toMatchObject({ ok: true });
     expect(checkExam({ ...good, responsibleType: 'TUTOR', responsibleName: 'ignored' })).toMatchObject({ ok: true, value: { responsibleName: null } });
     expect(checkExam({ ...good, responsibleType: 'NEIGHBOUR' })).toMatchObject({ ok: false });

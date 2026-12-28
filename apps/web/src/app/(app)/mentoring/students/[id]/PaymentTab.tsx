@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from 'react';
+import { ClassStatement } from '@/components/finance/ClassStatement';
 import { StatusChip, PANEL, MUTED, Section, Banner } from '../../mentoring-ui';
 import { dateText, minutesText } from '../../student-hub-view';
 import { PaymentData, RATE_WORDS, headline, money, segmentsOf } from '../../payment-view';
@@ -108,6 +109,8 @@ export function PaymentTab({ data, activationId }: { data: PaymentData; activati
       {data.quotation && <QuotationPriceCard q={data.quotation} />}
 
       {data.studentId && activationId && <MentorBilling studentId={data.studentId} activationId={activationId} />}
+
+      {data.studentId && <ClassStatement studentId={data.studentId} />}
 
       {(data.nextInstallment || data.overdueAmount > 0) && (
         <Section title="Still to pay">

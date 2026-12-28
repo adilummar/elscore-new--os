@@ -118,7 +118,6 @@ describe('scheduling an exam', () => {
     await expect(w.make({ date: '2026-11-08' })).rejects.toThrow('today or a later date');
     await expect(w.make({ subjectId: 'sub-xx' })).rejects.toThrow('saved schedule');
     await expect(w.make({ subjectId: 'sub-ma' })).rejects.toThrow('no assigned tutor yet');
-    await expect(w.make({ responsibleType: 'PARENT' })).rejects.toThrow('name of the parent');
     await expect(w.make({ chapters: [] })).rejects.toThrow('at least one chapter');
     await expect(w.make({ title: ' ' })).rejects.toThrow('Give the exam a title');
     await expect(w.make({ start: '10:00', durationMinutes: undefined })).rejects.toThrow('end time');
@@ -185,6 +184,12 @@ describe('who conducts the exam, and who is told', () => {
     expect(t['u-meera'].message).toMatch(/^Parent A will conduct this exam/);
     expect(t['u-meera'].message).not.toContain('Please tell them');
     expect(t['mentor-1'].message).toContain('Please tell them.');
+  });
+
+  it('says The parent when no name is saved', async () => {
+    const w = withMentor();
+    await w.make({ responsibleType: 'PARENT' });
+    expect(told(w)['u-meera'].message).toMatch(/^The parent will conduct this exam/);
   });
 
   it('when the conductor changes, tells the old one and the new one, and moves the reminder', async () => {

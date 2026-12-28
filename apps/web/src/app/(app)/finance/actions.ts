@@ -12,6 +12,7 @@ import type { RefundRow } from '@/lib/finance/refunds';
 import type { PrepareResult, PreviewRow, TutorStatementDetail } from '@/lib/finance/tutor-payments';
 import type { Assignee, ContactOutcome, OpenUnbilled, ReceivableDetail } from '@/lib/finance/receivables';
 import type { FinanceAccount, LedgerEntry, Paginated, ParsedCsv, Result, Statement, Transfer } from '@/lib/finance/types';
+import { statementQuery, type StatementRange, type StatementSummary } from '@/lib/finance/class-statement';
 import type { TeamMember, TeamPermissionState } from '@/lib/finance/team';
 
 /**
@@ -627,4 +628,9 @@ export async function decideVariablePayAction(itemId: string, approve: boolean, 
     revalidatePath('/finance/money-out/payroll', 'layout');
   }
   return result;
+}
+
+/** How many verified classes a class statement would list for these dates. */
+export async function classStatementAction(studentId: string, range: StatementRange) {
+  return run(() => fetchApi<StatementSummary>(`/finance/student-accounts/${encodeURIComponent(studentId)}/class-statement?${statementQuery(range)}`));
 }
