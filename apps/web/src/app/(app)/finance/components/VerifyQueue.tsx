@@ -67,9 +67,9 @@ function ReviewCard({
   onDone: (message: string | null) => void;
 }) {
   const router = useRouter();
-  // Accounts of the kind the submitter named (bank or cash) come first, and the first of them is picked.
+  // The account the submitter chose is picked. Without one, accounts of the kind they named (bank or cash) come first.
   const ordered = item.receivedInto ? [...accounts.filter((a) => a.type === item.receivedInto), ...accounts.filter((a) => a.type !== item.receivedInto)] : accounts;
-  const [accountId, setAccountId] = React.useState(ordered[0]?.id ?? '');
+  const [accountId, setAccountId] = React.useState((accounts.find((a) => a.id === item.paidIntoAccount?.id) ?? ordered[0])?.id ?? '');
   const picked = accounts.find((a) => a.id === accountId);
   const [confirmChange, setConfirmChange] = React.useState(false);
   const [note, setNote] = React.useState('');
@@ -123,7 +123,7 @@ function ReviewCard({
             <Detail label="Bill total">{formatMoney(item.invoice.total, item.currency)}</Detail>
             <Detail label="Still owed before this payment">{formatMoney(item.invoice.outstanding, item.currency)}</Detail>
             <Detail label="Submitted by">{item.submittedByName} · {formatDate(item.submittedAt)}</Detail>
-            <Detail label="Paid into (as submitted)">{item.receivedInto ? RECEIVED_INTO_LABELS[item.receivedInto] : 'Not stated'}</Detail>
+            <Detail label="Paid into (as submitted)">{item.paidIntoAccount?.name ?? (item.receivedInto ? RECEIVED_INTO_LABELS[item.receivedInto] : 'Not stated')}</Detail>
             <Detail label="Reference">{item.transactionReference || '—'}</Detail>
             <Detail label="Proof">
               {proof ? (
@@ -198,7 +198,12 @@ function ReviewCard({
                       </select>
                     )}
                   </Field>
-                  {item.receivedInto && picked && picked.type !== item.receivedInto && (
+                  {item.paidIntoAccount && picked && picked.id !== item.paidIntoAccount.id && (
+                    <p role="status" className="text-sm text-amber-800">
+                      The submitter said it was paid into {item.paidIntoAccount.name}. Check before verifying.
+                    </p>
+                  )}
+                  {!item.paidIntoAccount && item.receivedInto && picked && picked.type !== item.receivedInto && (
                     <p role="status" className="text-sm text-amber-800">
                       The submitter said this was paid by {RECEIVED_INTO_LABELS[item.receivedInto].toLowerCase()}, but you picked a {picked.type === 'CASH' ? 'cash' : 'bank'} account. Check before verifying.
                     </p>

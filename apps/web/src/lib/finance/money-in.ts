@@ -82,6 +82,13 @@ export interface BillCollection {
   account: { id: string; name: string };
 }
 
+/** An account a parent can pay into, as the payment form sees it: no balance. */
+export interface PaymentAccount {
+  id: string;
+  name: string;
+  type: ReceivedInto;
+}
+
 export interface Submission {
   id: string;
   businessId: string;
@@ -92,6 +99,8 @@ export interface Submission {
   paymentDate: string;
   paymentMethod: string;
   receivedInto: ReceivedInto | null;
+  /** The account the submitter chose. Null on older payments. */
+  paidIntoAccount?: PaymentAccount | null;
   transactionReference: string | null;
   evidenceUrl: string | null;
   verification: VerificationState;

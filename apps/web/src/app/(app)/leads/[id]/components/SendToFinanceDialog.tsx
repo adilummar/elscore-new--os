@@ -5,10 +5,9 @@ import { Send } from 'lucide-react';
 
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
-import { ReceivedIntoChoice } from '@/app/(app)/finance/components/BillActions';
 import { DuplicateWarning, Field, FormError, fromCents, inputClass, normaliseAmount, toCents, todayISO, useDuplicateCheck } from '@/app/(app)/finance/components/FormBits';
+import { PaidIntoField, usePaidInto } from '@/app/(app)/finance/components/PaidInto';
 import { ProofInput } from '@/app/(app)/finance/components/ProofInput';
-import type { ReceivedInto } from '@/lib/finance/money-in';
 import { PAYMENT_METHODS } from '@/lib/finance/payment-methods';
 import { amountDueLabel } from '@/lib/leads/quotation-rules';
 
@@ -41,7 +40,7 @@ export function SendToFinanceDialog({
   const [amount, setAmount] = React.useState(due);
   const [date, setDate] = React.useState(todayISO());
   const [method, setMethod] = React.useState<string>(PAYMENT_METHODS[0]);
-  const [into, setInto] = React.useState<ReceivedInto | null>('BANK');
+  const paidInto = usePaidInto(currency, 'BANK');
   const [reference, setReference] = React.useState('');
   const [proof, setProof] = React.useState('');
   const [restDue, setRestDue] = React.useState('');
@@ -65,11 +64,11 @@ export function SendToFinanceDialog({
     if (!paid) errors.amount = 'Enter an amount like 600.00';
     if (!date) errors.date = 'Add the date the parent paid';
     if (!reference.trim() && !proof.trim()) errors.reference = 'Add a transaction reference or attach the proof';
-    if (!into) errors.into = 'Choose bank or cash';
+    if (paidInto.missing) errors.into = paidInto.missing;
     if (part && !restDue) errors.restDue = 'Add the date the rest is due';
     if (mentoring && !month) errors.month = 'Choose the month';
     setFieldErrors(errors);
-    if (Object.keys(errors).length > 0 || !paid || !into) return;
+    if (Object.keys(errors).length > 0 || !paid || !paidInto.value) return;
 
     setBusy(true);
     setError(null);
@@ -79,7 +78,7 @@ export function SendToFinanceDialog({
         amountReceived: paid,
         paymentDate: date,
         paymentMethod: method,
-        receivedInto: into,
+        ...paidInto.value,
         transactionReference: reference.trim() || undefined,
         evidenceUrl: proof.trim() || undefined,
         restDueDate: part ? restDue : undefined,
@@ -131,13 +130,13 @@ export function SendToFinanceDialog({
               value={method}
               onChange={(e) => {
                 setMethod(e.target.value);
-                setInto(e.target.value === 'Cash' ? 'CASH' : 'BANK');
+                paidInto.suggest(e.target.value === 'Cash' ? 'CASH' : 'BANK');
               }}
             >
               {PAYMENT_METHODS.map((m) => <option key={m}>{m}</option>)}
             </select>
           </Field>
-          <ReceivedIntoChoice value={into} onChange={setInto} error={fieldErrors.into} />
+          <PaidIntoField paidInto={paidInto} error={fieldErrors.into} />
         </div>
         {mentoring && (
           <Field label="Month it covers" error={fieldErrors.month}>

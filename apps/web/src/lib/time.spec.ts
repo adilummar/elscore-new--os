@@ -1,6 +1,6 @@
 import {
   BUSINESS_TIMEZONE, businessLocalInputToIso, businessOffset, fmtDateTime, fmtDateTimeMedium, fmtIndiaTime,
-  fmtShortDateTime, fmtTime, fmtTimeRange, toBusinessLocalInput,
+  fmtIstDateTime, fmtIstTimeRange, fmtShortDateTime, fmtTime, fmtTimeRange, istOfUaeInput, toBusinessLocalInput,
 } from './time';
 
 describe('UAE time with India time beside it', () => {
@@ -37,5 +37,23 @@ describe('UAE time with India time beside it', () => {
     expect(businessLocalInputToIso('2026-12-12T10:30')).toBe('2026-12-12T10:30:00+04:00');
     expect(new Date(businessLocalInputToIso('2026-12-12T10:30')).toISOString()).toBe('2026-12-12T06:30:00.000Z');
     expect(toBusinessLocalInput(at)).toBe('2026-12-12T10:30');
+  });
+});
+
+describe('India time first, for the demo pages', () => {
+  it('shows India time with the UAE time beside it', () => {
+    expect(fmtIstDateTime('2026-12-28T06:10:00Z')).toBe('28 Dec 2026, 11:40 AM IST (10:10 AM UAE)');
+    expect(fmtIstDateTime('2026-12-28T06:10:00Z', false)).toBe('28 Dec, 11:40 AM IST (10:10 AM UAE)');
+    expect(fmtIstTimeRange('2026-12-28T06:10:00Z', '2026-12-28T06:50:00Z')).toBe('11:40 AM – 12:20 PM IST (10:10 AM – 10:50 AM UAE)');
+    expect(fmtIstDateTime(null)).toBe('-');
+  });
+
+  it('uses the India day, and names the UAE day when it is still the day before', () => {
+    expect(fmtIstDateTime('2026-12-12T19:00:00Z')).toBe('13 Dec 2026, 12:30 AM IST (11:00 PM UAE, Sat, 12 Dec)');
+  });
+
+  it('gives the India time for UAE times typed in a form', () => {
+    expect(istOfUaeInput('2026-12-28', '10:10', '10:50')).toBe('11:40 AM – 12:20 PM IST');
+    expect(istOfUaeInput('2026-12-28', '10:10', '')).toBe('');
   });
 });

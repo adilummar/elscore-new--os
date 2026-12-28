@@ -1,6 +1,6 @@
 'use client';
 
-import { fmtTime, BUSINESS_TIMEZONE } from '@/lib/time';
+import { fmtIstDate, fmtIstTime } from '@/lib/time';
 import * as React from 'react';
 import Link from 'next/link';
 import { getDemos, recordWhatsAppOutreach } from '../actions';
@@ -39,14 +39,12 @@ import {
 
 function formatDate(dateStr: string) {
   if (!dateStr) return 'Pending';
-  return new Intl.DateTimeFormat('en-IN', { 
-    month: 'short', day: 'numeric', year: 'numeric', timeZone: BUSINESS_TIMEZONE
-  }).format(new Date(dateStr));
+  return fmtIstDate(dateStr);
 }
 
 function formatTime(dateStr: string) {
   if (!dateStr) return '';
-  return fmtTime(dateStr);
+  return fmtIstTime(dateStr);
 }
 
 type NextStepTone = 'todo' | 'waiting' | 'ready' | 'done' | 'alert';

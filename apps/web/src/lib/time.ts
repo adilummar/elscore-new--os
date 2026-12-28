@@ -130,6 +130,47 @@ export function fmtShortDate(ts: TimeInput): string {
   });
 }
 
+// ─── India time first ─────────────────────────────────────────────────────────────────────────────────────────────
+// The demo pages are worked from India, so they show India time and the India day first (owner decision 2026-12-28).
+// "Today", reports and the times typed into forms still follow the UAE day.
+
+/** "11:40 AM IST (10:10 AM UAE)". When the UAE is still on the day before: "12:30 AM IST (11:00 PM UAE, Sat, 12 Dec)". */
+export function fmtIstTime(ts: TimeInput): string {
+  const d = toDate(ts);
+  if (!d) return '-';
+  const uaeDay = dayKey(d, INDIA_TIMEZONE) !== dayKey(d, BUSINESS_TIMEZONE) ? `, ${shortDay(d, BUSINESS_TIMEZONE)}` : '';
+  return `${clock(d, INDIA_TIMEZONE)} ${INDIA_TIMEZONE_LABEL} (${fmtUaeTime(d)}${uaeDay})`;
+}
+
+/** "28 Dec 2026" (India day), or "28 Dec" without the year. */
+export function fmtIstDate(ts: TimeInput, withYear = true): string {
+  const d = toDate(ts);
+  if (!d) return '-';
+  return d.toLocaleDateString('en-GB', { timeZone: INDIA_TIMEZONE, day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' as const } : {}) });
+}
+
+/** "28 Dec 2026, 11:40 AM IST (10:10 AM UAE)" */
+export function fmtIstDateTime(ts: TimeInput, withYear = true): string {
+  const d = toDate(ts);
+  return d ? `${fmtIstDate(d, withYear)}, ${fmtIstTime(d)}` : '-';
+}
+
+/** "11:40 AM – 12:20 PM IST (10:10 AM – 10:50 AM UAE)" */
+export function fmtIstTimeRange(start: TimeInput, end: TimeInput): string {
+  const s = toDate(start);
+  const e = toDate(end);
+  if (!s || !e) return fmtIstTime(s);
+  return `${clock(s, INDIA_TIMEZONE)} – ${clock(e, INDIA_TIMEZONE)} ${INDIA_TIMEZONE_LABEL} (${clock(s, BUSINESS_TIMEZONE)} – ${clock(e, BUSINESS_TIMEZONE)} ${BUSINESS_TIMEZONE_LABEL})`;
+}
+
+/** The India time for a UAE date and times typed in a form: "11:40 AM – 12:20 PM IST". Empty until all three are filled. */
+export function istOfUaeInput(date: string, start: string, end: string): string {
+  if (!date || !start || !end) return '';
+  const s = toDate(businessLocalInputToIso(`${date}T${start}`));
+  const e = toDate(businessLocalInputToIso(`${date}T${end}`));
+  return s && e ? `${clock(s, INDIA_TIMEZONE)} – ${fmtIndiaTime(e)}` : '';
+}
+
 /** Today's date in the business timezone, as YYYY-MM-DD (not the UTC day, which lags behind each morning). */
 export function businessTodayIso(now: Date = new Date(), timeZone: string = BUSINESS_TIMEZONE): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);

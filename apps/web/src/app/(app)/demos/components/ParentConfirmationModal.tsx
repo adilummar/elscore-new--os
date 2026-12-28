@@ -1,6 +1,6 @@
 'use client';
 
-import { fmtShortDateTime } from '@/lib/time';
+import { fmtIstDateTime } from '@/lib/time';
 import * as React from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -94,7 +94,7 @@ export function ParentConfirmationModal({ isOpen, onClose, demo, onSuccess }: Pa
             <div className="flex items-center gap-1.5 text-slate-600">
               <Calendar className="w-3.5 h-3.5 text-slate-400" />
               <span>
-                {fmtShortDateTime(scheduledTime)}
+                {fmtIstDateTime(scheduledTime)}
               </span>
             </div>
           )}

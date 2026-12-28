@@ -58,6 +58,15 @@ export interface TutorView {
   experienceYears?: number | null;
   /** The one tutor the list suggests: fully available, then the lighter load, then the more experienced. */
   recommended?: boolean;
+  /** Taught this student's demo in this subject. Absent from an older API. */
+  demoTutor?: boolean;
+}
+
+/** Who taught the student's completed demo in a subject. */
+export interface DemoTutorView {
+  subjectId: string;
+  tutorProfileId: string | null;
+  tutorName: string;
 }
 
 export interface AssignmentView {
@@ -94,6 +103,8 @@ export interface CandidateList {
 /** Everything a subject card needs to show and change its tutor. Each call goes to the API, which checks it again. */
 export interface TutorTools {
   assignments: AssignmentView[];
+  /** The tutors the family met in the demos, one per subject. */
+  demoTutors?: DemoTutorView[];
   /** The assigned Mentor, while the workflow runs and the meeting is open. */
   canAssign: boolean;
   /** Subjects of an Active student whose classes have started: their schedule and tutor are shown, not changed. */

@@ -8,9 +8,10 @@ import { Modal } from '@/components/ui/Modal';
 import { Plus, Trash2 } from 'lucide-react';
 
 import { formatMoney } from '@/lib/finance/format';
-import { leftToSend, type BillDetail, type ReceivedInto, type Submission } from '@/lib/finance/money-in';
+import { leftToSend, type BillDetail, type Submission } from '@/lib/finance/money-in';
 
 import { cancelBillAction, resubmitPaymentAction, reverseCollectionAction, submitPaymentAction, updateBillAction } from '../actions';
+import { PaidIntoField, usePaidInto } from './PaidInto';
 import { ProofInput } from './ProofInput';
 import { DuplicateWarning, Field, FormError, fromCents, inputClass, normaliseAmount, toCents, todayISO, useDuplicateCheck } from './FormBits';
 import { PAYMENT_METHODS } from '@/lib/finance/payment-methods';
@@ -148,7 +149,7 @@ function PayDialog({ bill, submission, onClose }: { bill: BillDetail; submission
   const [amount, setAmount] = React.useState(submission ? (Number(submission.amountReceived) + Number(submission.extraReceived ?? 0)).toFixed(2) : left);
   const [date, setDate] = React.useState(submission ? submission.paymentDate.slice(0, 10) : todayISO());
   const [method, setMethod] = React.useState(submission ? (METHODS.includes(submission.paymentMethod) ? submission.paymentMethod : 'Other') : METHODS[0]);
-  const [into, setInto] = React.useState<ReceivedInto | null>(submission?.receivedInto ?? null);
+  const paidInto = usePaidInto(bill.currency, submission?.receivedInto ?? null, submission?.paidIntoAccount?.id);
   const [reference, setReference] = React.useState(submission?.transactionReference ?? '');
   const [proof, setProof] = React.useState(submission?.evidenceUrl ?? '');
   const [busy, setBusy] = React.useState(false);
@@ -167,9 +168,9 @@ function PayDialog({ bill, submission, onClose }: { bill: BillDetail; submission
     // On a quotation's bill the parent may pay more: the API records the bill amount and notes the extra.
     else if (!bill.quotation && Number(normalised) > Number(bill.outstanding)) errors.amount = `That's more than the ${formatMoney(bill.outstanding, bill.currency)} still owed`;
     if (!reference.trim() && !proof.trim()) errors.reference = 'Add a transaction reference or a link to the proof';
-    if (!into) errors.into = 'Choose bank or cash';
+    if (paidInto.missing) errors.into = paidInto.missing;
     setFieldErrors(errors);
-    if (Object.keys(errors).length > 0 || !normalised || !into) return;
+    if (Object.keys(errors).length > 0 || !normalised || !paidInto.value) return;
 
     setBusy(true);
     setError(null);
@@ -177,7 +178,7 @@ function PayDialog({ bill, submission, onClose }: { bill: BillDetail; submission
       amountReceived: normalised,
       paymentDate: date,
       paymentMethod: method,
-      receivedInto: into,
+      ...paidInto.value,
       transactionReference: reference.trim() || undefined,
       evidenceUrl: proof.trim() || undefined,
       confirmDuplicate: duplicate.confirmed || undefined,
@@ -222,13 +223,13 @@ function PayDialog({ bill, submission, onClose }: { bill: BillDetail; submission
               onChange={(e) => {
                 setMethod(e.target.value);
                 // Suggest the usual answer for the method (cash in hand, otherwise a bank); the person can still change it.
-                setInto(e.target.value === 'Cash' ? 'CASH' : 'BANK');
+                paidInto.suggest(e.target.value === 'Cash' ? 'CASH' : 'BANK');
               }}
             >
               {METHODS.map((m) => <option key={m}>{m}</option>)}
             </select>
           </Field>
-          <ReceivedIntoChoice value={into} onChange={setInto} error={fieldErrors.into} />
+          <PaidIntoField paidInto={paidInto} error={fieldErrors.into} />
         </div>
         <Field label="Transaction reference" error={fieldErrors.reference} hint="From the bank or UPI app.">
           <input className={inputClass} value={reference} onChange={(e) => setReference(e.target.value)} />
@@ -393,35 +394,4 @@ function EditDialog({ bill, onClose }: { bill: BillDetail; onClose: () => void }
 /** True once any payment on the bill is verified: from then on what it charges cannot change (the API refuses it too). */
 export function billAmountsLocked(bill: Pick<BillDetail, 'amountPaid'>): boolean {
   return Number(bill.amountPaid) > 0;
-}
-
-/** Bank or cash: a required two-way choice, as large buttons that say what they are (not colour alone). */
-export function ReceivedIntoChoice({ value, onChange, error }: { value: ReceivedInto | null; onChange: (v: ReceivedInto) => void; error?: string }) {
-  const options: Array<{ value: ReceivedInto; label: string; hint: string }> = [
-    { value: 'BANK', label: 'Bank', hint: 'Transfer, UPI, card, cheque' },
-    { value: 'CASH', label: 'Cash', hint: 'Taken in hand' },
-  ];
-  return (
-    <fieldset>
-      <legend className="mb-1.5 block text-sm font-medium text-slate-700">Paid into</legend>
-      <div role="radiogroup" className="grid grid-cols-2 gap-2">
-        {options.map((o) => {
-          const on = value === o.value;
-          return (
-            <label
-              key={o.value}
-              className={`flex min-h-[44px] cursor-pointer flex-col justify-center rounded-md border px-3 py-1.5 text-sm focus-within:ring-2 focus-within:ring-brand-500/40 ${
-                on ? 'border-brand-600 bg-brand-50 text-brand-800' : 'border-slate-300 text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              <input type="radio" name="receivedInto" value={o.value} aria-label={o.label} checked={on} onChange={() => onChange(o.value)} className="sr-only" />
-              <span className="font-medium">{on ? '✓ ' : ''}{o.label}</span>
-              <span className="text-xs text-slate-500">{o.hint}</span>
-            </label>
-          );
-        })}
-      </div>
-      {error && <p className="mt-1 text-sm text-red-700" role="alert">{error}</p>}
-    </fieldset>
-  );
 }

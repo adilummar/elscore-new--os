@@ -571,7 +571,7 @@ export class BillService {
       include: {
         ...BILL_INCLUDE,
         collections: { orderBy: { createdAt: 'asc' }, include: { receipts: true, account: { select: { id: true, name: true } } } },
-        paymentSubmissions: { orderBy: { submittedAt: 'desc' } },
+        paymentSubmissions: { orderBy: { submittedAt: 'desc' }, include: { paidIntoAccount: { select: { id: true, name: true, type: true } } } },
       },
     });
     if (!bill || !(await this.canOpen(bill, access))) throw new NotFoundException('Bill not found');

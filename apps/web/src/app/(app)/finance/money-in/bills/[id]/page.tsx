@@ -150,7 +150,7 @@ export default async function BillPage({ params }: { params: { id: string } }) {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm font-medium text-slate-900">
                     {formatMoney(s.amountReceived, s.currency)} · {s.paymentMethod}
-                    {s.receivedInto && ` · paid into ${RECEIVED_INTO_LABELS[s.receivedInto].toLowerCase()}`} · {formatDate(s.paymentDate)}
+                    {(s.paidIntoAccount || s.receivedInto) && ` · paid into ${s.paidIntoAccount?.name ?? RECEIVED_INTO_LABELS[s.receivedInto!].toLowerCase()}`} · {formatDate(s.paymentDate)}
                   </p>
                   <span className="text-xs font-semibold text-slate-600">{SUBMISSION_LABELS[s.verification]}</span>
                 </div>

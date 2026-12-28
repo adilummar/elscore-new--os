@@ -64,6 +64,12 @@ describe('choosing a tutor from the subject card', () => {
   const assignments: any[] = [{ id: 'a1', subjectId: 's-math', subjectName: 'Mathematics', status: 'ACTIVE', tutorName: 'Priya Nair' }];
   const render = (over: Partial<React.ComponentProps<typeof SubjectsPanel>> = {}) => renderToStaticMarkup(React.createElement(SubjectsPanel, { lines, assignments, schedule, options: [], canAdd: true, onAdd: async () => undefined, tutorTools: tools(true), ...over }));
 
+  it('names who taught the demo on that subject only', () => {
+    const html = render({ tutorTools: { ...tools(true), demoTutors: [{ subjectId: 's-eng', tutorProfileId: null, tutorName: 'Rafsal K' }] } });
+    expect(html.match(/data-testid="demo-tutor"/g)).toHaveLength(1);
+    expect(html).toContain('Rafsal K');
+  });
+
   it('offers Select tutor on a scheduled subject with no tutor, and Change tutor where one is chosen', () => {
     const html = render();
     expect(html).toContain('Select tutor');

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from 'react';
-import { businessLocalInputToIso } from '@/lib/time';
+import { businessLocalInputToIso, istOfUaeInput } from '@/lib/time';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -303,7 +303,7 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="text-sm font-medium text-slate-700 mb-1.5 block">From *</label>
+              <label className="text-sm font-medium text-slate-700 mb-1.5 block">From (UAE time) *</label>
               <div className="relative">
                 <Input 
                   type="time"
@@ -316,7 +316,7 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
               </div>
             </div>
             <div>
-              <label className="text-sm font-medium text-slate-700 mb-1.5 block">To *</label>
+              <label className="text-sm font-medium text-slate-700 mb-1.5 block">To (UAE time) *</label>
               <div className="relative">
                 <Input 
                   type="time"
@@ -333,7 +333,7 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
           {duration > 0 && (
             <div className={`text-sm mt-2 flex items-center gap-2 ${duration < 15 ? 'text-red-500' : 'text-slate-500'}`}>
               <ArrowRight className="w-4 h-4" />
-              Duration: <span className="font-semibold">{duration} minutes</span>
+              <span><span className="font-semibold">{duration} minutes</span>, {istOfUaeInput(date, startTime, endTime)}</span>
             </div>
           )}
           {duration < 0 && (

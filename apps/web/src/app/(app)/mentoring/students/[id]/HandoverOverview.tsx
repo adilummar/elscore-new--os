@@ -4,6 +4,9 @@ import * as React from 'react';
 import { DEFAULT_PENDING_HINT, buildOverview, OverviewRow } from '../../handover-inventory';
 import { fmtDate } from '../../labels';
 import { sectionsOf } from '../../section-verification-view';
+import { subjectLines } from '../../subjects-panel-view';
+import { DemoTutorView } from '../../tutor-types';
+import { subjectEntry } from './InformationWorkspace';
 
 /** A small status dot. The meaning is also in the heading text and the accessible label, never colour alone. */
 function Dot({ tone, label }: { tone: 'green' | 'amber'; label: string }) {
@@ -53,13 +56,16 @@ function MissingTags({ rows }: { rows: OverviewRow[] }) {
 
 interface Props {
   handover: unknown;
+  /** Who taught the student's completed demos, one per subject. */
+  demoTutors?: readonly DemoTutorView[];
 }
 
 /**
  * Stage 1. What Sales handed over and what is still needed, read-only. Collecting and verifying happen in Stage 2, where the missing fields
  * sit in the same four sections they are grouped by here. The received list always shows the original Sales values.
  */
-export function HandoverOverview({ handover }: Props) {
+export function HandoverOverview({ handover, demoTutors = [] }: Props) {
+  const subjects = subjectLines(subjectEntry(handover));
   const { received, required, optional, collectedSince } = buildOverview(handover);
   const handedOver = fmtDate((handover as { completedAt?: string } | null)?.completedAt);
 
@@ -90,6 +96,17 @@ export function HandoverOverview({ handover }: Props) {
             Received from Sales <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">{received.length}</span>
           </h3>
           <div className="mt-3"><ReceivedCards rows={received} /></div>
+          {demoTutors.length > 0 && (
+            <div className="mt-2 rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200/70" data-testid="handover-demo-tutors">
+              <p className="text-xs font-medium text-slate-600">{demoTutors.length === 1 ? 'Demo tutor' : 'Demo tutors'}</p>
+              <ul role="list" className="mt-1 space-y-0.5 text-sm font-medium text-slate-900">
+                {demoTutors.map((t) => {
+                  const subject = subjects.find((s) => s.subjectId === t.subjectId)?.subject;
+                  return <li key={t.subjectId} className="break-words">{subject ? `${subject}: ${t.tutorName}` : t.tutorName}</li>;
+                })}
+              </ul>
+            </div>
+          )}
         </div>
 
         <div className="min-w-0">

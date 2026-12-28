@@ -2,7 +2,9 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import {
   BillSourceDepartment,
   CollectionStatus,
+  Currency,
   FinanceAccountStatus,
+  FinanceAccountType,
   InvoiceStatus,
   LedgerSourceModule,
   Prisma,
@@ -42,6 +44,18 @@ export function assertPaymentDetails(dto: { paymentDate: string; transactionRefe
 }
 
 /**
+ * Where the submitter says the money went. A chosen account must be open and in the bill's currency, as Finance could not verify
+ * into it otherwise, and its own type (bank or cash) is what is recorded.
+ */
+export async function paidInto(tx: PrismaTxClient, dto: { accountId?: string; receivedInto: FinanceAccountType }, currency: Currency) {
+  if (!dto.accountId) return { receivedInto: dto.receivedInto, paidIntoAccountId: null };
+  const account = await tx.financeAccount.findUnique({ where: { id: dto.accountId } });
+  if (!account || account.status !== FinanceAccountStatus.ACTIVE) throw new BadRequestException('That account is not open any more. Choose another one.');
+  if (account.currency !== currency) throw new BadRequestException(`This payment is in ${currency}. Choose an account in ${currency}.`);
+  return { receivedInto: account.type, paidIntoAccountId: account.id };
+}
+
+/**
  * Payments still waiting for Finance count against what can be sent, so one payment is not sent twice.
  * Call with the bill locked. A payment Finance sent back is not waiting, so it does not count.
  */
@@ -78,6 +92,15 @@ export class PaymentVerificationService {
     private readonly bills: BillService,
     private readonly alerts: PaymentAlertsService,
   ) {}
+
+  /** Only what the payment form needs: who sends payments may not see balances. */
+  paymentAccounts(currency: Currency) {
+    return this.prisma.financeAccount.findMany({
+      where: { currency, status: FinanceAccountStatus.ACTIVE },
+      select: { id: true, name: true, type: true },
+      orderBy: [{ type: 'asc' }, { name: 'asc' }],
+    });
+  }
 
   // ── Submit ──────────────────────────────────────────────────────────────────
 
@@ -125,7 +148,7 @@ export class PaymentVerificationService {
           extraReceived: extra,
           paymentDate: new Date(dto.paymentDate),
           paymentMethod: dto.paymentMethod.trim(),
-          receivedInto: dto.receivedInto ?? null,
+          ...(await paidInto(tx, dto, bill.currency)),
           transactionReference: dto.transactionReference?.trim() || null,
           evidenceUrl: dto.evidenceUrl?.trim() || null,
           billRevision: bill.revision,
@@ -172,7 +195,7 @@ export class PaymentVerificationService {
           pendingSince: new Date(),
           paymentDate: new Date(dto.paymentDate),
           paymentMethod: dto.paymentMethod.trim(),
-          receivedInto: dto.receivedInto ?? submission.receivedInto,
+          ...(await paidInto(tx, dto, submission.currency)),
           transactionReference: dto.transactionReference?.trim() || null,
           evidenceUrl: dto.evidenceUrl?.trim() || null,
           billRevision: submission.invoice.revision,
@@ -235,6 +258,7 @@ export class PaymentVerificationService {
       where: { AND: and },
       orderBy: queue ? [{ submittedAt: 'asc' }, { id: 'asc' }] : [{ submittedAt: 'desc' }, { id: 'desc' }],
       include: {
+        paidIntoAccount: { select: { id: true, name: true, type: true } },
         invoice: {
           select: {
             id: true,
