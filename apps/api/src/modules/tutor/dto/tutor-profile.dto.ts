@@ -1,5 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { TutorExceptionKind } from '@prisma/client';
+import { Transform } from 'class-transformer';
 import { IsArray, IsEnum, IsInt, IsOptional, IsString, Min } from 'class-validator';
 
 /** A date that changes a tutor's weekly pattern. The rules for each kind are checked by TutorExceptionService. */
@@ -30,6 +31,8 @@ export class TutorExceptionDto {
 /** The whole weekly availability. Each range is checked by validateAvailability, which is the single set of rules. */
 export class ReplaceAvailabilityDto {
   @ApiPropertyOptional({ description: 'Time ranges: { day: 0-6 (0 = Sunday), start: HH:MM, end: HH:MM }' })
+  // The pipe's implicit conversion would turn each range into an array, so the ranges are taken as they were sent.
+  @Transform(({ obj }) => obj.windows)
   @IsArray()
   windows!: unknown[];
 }
