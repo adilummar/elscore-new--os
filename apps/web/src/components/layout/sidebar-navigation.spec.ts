@@ -99,12 +99,15 @@ describe('sidebar-navigation', () => {
       expect(tutorItems[0].name).toBe('Tutor HR');
     });
 
-    it('resolves employee read alternative permissions', () => {
-      const operationalEmployeeRead = (p: string) => p === 'employee.read';
-      const items = getHrSubItems(operationalEmployeeRead, false);
-      expect(items).toHaveLength(1);
-      expect(items[0].name).toBe('Employees');
-      expect(items[0].href).toBe('/settings/employees');
+    it('shows Employees to those who manage or oversee all staff, not to everyone who can look a person up', () => {
+      const names = (perm: string) => getHrSubItems((p) => p === perm, false).map((i) => i.name);
+      expect(names('employee.update')).toEqual(['Employees']);
+      expect(names('employee.read-all')).toEqual(['Employees']);
+      expect(names('employee.read')).toEqual([]);
+    });
+
+    it('gives tutor payables alone the Payroll & Payables link, not Tutor HR', () => {
+      expect(getHrSubItems((p) => p === 'tutor.payable.read', false).map((i) => i.name)).toEqual(['Payroll & Payables']);
     });
   });
 
@@ -264,12 +267,24 @@ describe('sidebar-navigation', () => {
 
     it('gives a Mentor the Mentoring group without an Attendance link', () => {
       const { menu } = menuOf('MENTOR');
-      expect(Object.keys(menu)).toEqual(['Me', 'Mentoring', 'People', 'Finance']);
+      expect(Object.keys(menu)).toEqual(['Me', 'Mentoring', 'Finance']);
       expect(menu.Me).toEqual(['My performance']);
     });
 
     it('gives the Finance Head the Finance section with payroll', () => {
       expect(menuOf('FINANCE_HEAD').menu.Finance).toEqual(['Finance', 'Payroll & Payables']);
+    });
+
+    it.each([
+      ['SALES_HEAD', ['Staffs', 'Performance']],
+      ['FINANCE_HEAD', ['Performance']],
+      ['DEMO_HEAD', ['Performance']],
+      ['MENTOR', undefined],
+      ['MENTORING_HEAD', undefined],
+      ['DEMO_ADMIN', undefined],
+      ['DEMO_COORDINATOR', undefined],
+    ])('leaves the company-wide Employees and Tutor HR links out of the %s menu', (role, people) => {
+      expect(menuOf(role).menu.People).toEqual(people);
     });
 
     it('keeps HR work under People for an HR Manager', () => {
@@ -282,12 +297,11 @@ describe('sidebar-navigation', () => {
       expect(menuOf('DEMO_HEAD').menu).toEqual({
         Me: ['Attendance', 'Leaves'],
         Demos: ['All demos', 'Today', 'Overdue', 'No tutor', 'Families', 'Meeting links'],
-        People: ['Employees', 'Performance'],
+        People: ['Performance'],
       });
       expect(menuOf('DEMO_ADMIN').menu).toEqual({
         Me: ['Attendance', 'Leaves', 'My performance'],
         Demos: ['All demos', 'Today', 'Overdue', 'No tutor', 'Families'],
-        People: ['Employees'],
       });
     });
 

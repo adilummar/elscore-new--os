@@ -47,11 +47,12 @@ export function getHrSubItems(
 ): HrSubItem[] {
   const items: HrSubItem[] = [];
 
-  // 1. Employees (Phase 1 & 2)
+  // 1. Employees (Phase 1 & 2). The link is for people who manage staff records or oversee the whole company. employee.read alone
+  // does not earn it: Heads, Mentors and the Demo team hold it to look people up (owner decision 2026-12-28).
   if (
     isCeo ||
     hasPermission('employee.read-all') ||
-    hasPermission('employee.read') ||
+    hasPermission('employee.update') ||
     hasPermission('analytics.ceo.read')
   ) {
     items.push({
@@ -117,10 +118,11 @@ export function getHrSubItems(
     });
   }
 
-  // 7. Tutor HR (Recruitment Pipeline)
+  // 7. Tutor HR (Recruitment Pipeline). tutor.payable.read alone does not earn it: Finance works from its own section
+  // (owner decision 2026-12-28).
   if (
     isCeo ||
-    ['tutor_lead.read', 'tutor_lead.manage', 'tutor_training.read', 'tutor_hr.tutors.read', 'tutor_coordination.read', 'tutor.payable.read'].some(hasPermission)
+    ['tutor_lead.read', 'tutor_lead.manage', 'tutor_training.read', 'tutor_hr.tutors.read', 'tutor_coordination.read'].some(hasPermission)
   ) {
     items.push({
       name: 'Tutor HR',
