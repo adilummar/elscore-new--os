@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
+import { StarRating } from '@/components/ui/StarRating';
 import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
 import { CheckCircle2, UserCheck, BookOpen, MapPin, Award, AlertCircle, RefreshCw } from 'lucide-react';
@@ -470,28 +471,17 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <div className="md:col-span-2">
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    <p className="block text-xs font-semibold text-slate-700 mb-0.5">
                       Overall Demo Rating <span className="text-red-500">*</span>
-                    </label>
-                    <div className="flex flex-wrap gap-2.5">
-                      {[1, 2, 3, 4, 5].map((r) => (
-                        <button
-                          key={r}
-                          type="button"
-                          onClick={() => {
-                            markFieldEdited('rating');
-                            setRating(r.toString());
-                          }}
-                          className={`flex-1 min-w-[70px] py-2 px-3 text-center rounded-lg border text-sm font-semibold transition-all ${
-                            rating === r.toString()
-                              ? 'bg-amber-100 border-amber-400 text-amber-900 shadow-sm ring-2 ring-amber-400/30'
-                              : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-slate-300'
-                          }`}
-                        >
-                          {r} ⭐
-                        </button>
-                      ))}
-                    </div>
+                    </p>
+                    <StarRating
+                      label="Overall demo rating"
+                      value={Number(rating) || 0}
+                      onChange={(stars) => {
+                        markFieldEdited('rating');
+                        setRating(String(stars));
+                      }}
+                    />
                   </div>
 
                   <div className="md:col-span-2">

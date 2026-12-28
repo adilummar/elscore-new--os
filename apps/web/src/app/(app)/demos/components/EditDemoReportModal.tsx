@@ -3,6 +3,7 @@
 import * as React from 'react';
 
 import { Button } from '@/components/ui/Button';
+import { StarRating } from '@/components/ui/StarRating';
 import { Modal } from '@/components/ui/Modal';
 
 import { updateDemoReport } from '../actions';
@@ -14,7 +15,7 @@ const SECTIONS: { title: string; fields: Field[] }[] = [
   {
     title: 'Tutor feedback',
     fields: [
-      { key: 'rating', label: 'Overall rating (1 to 5)', kind: 'rating', required: true, from: 'fb' },
+      { key: 'rating', label: 'Overall rating', kind: 'rating', required: true, from: 'fb' },
       { key: 'comments', label: 'Comments', kind: 'long', required: true, from: 'fb' },
       { key: 'strengths', label: 'Strengths', kind: 'long', from: 'fb' },
       { key: 'weaknesses', label: 'Weaknesses', kind: 'long', from: 'fb' },
@@ -160,11 +161,13 @@ export function EditDemoReportModal({
                         <option value="MEDIUM">Medium</option>
                         <option value="LOW">Low</option>
                       </select>
+                    ) : f.kind === 'rating' ? (
+                      <StarRating id={id} label={f.label} value={Number(values[f.key]) || 0} onChange={(stars) => set(String(stars))} />
                     ) : (
                       <input
                         id={id}
                         className={inputClass}
-                        inputMode={f.kind === 'rating' || f.kind === 'number' ? 'numeric' : undefined}
+                        inputMode={f.kind === 'number' ? 'numeric' : undefined}
                         value={values[f.key]}
                         onChange={(e) => set(e.target.value)}
                       />

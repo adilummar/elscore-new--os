@@ -10,6 +10,7 @@ import { canRunDemoOperations, hasDemoStarted, isDemoCompanyWide, isDemoTeamFor,
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Button } from '@/components/ui/Button';
+import { Stars } from '@/components/ui/StarRating';
 import { TutorComplaints } from '@/components/tutor/TutorComplaints';
 import { ActionMenu, type MenuItem } from '../../../mentoring/ActionMenu';
 import { DemoHistory } from './DemoHistory';
@@ -913,7 +914,7 @@ export function DemoDetailClient({
                   <div className="flex items-center gap-2">
                     {fb?.rating && (
                       <span className="px-3 py-1 bg-emerald-100 text-emerald-900 rounded-full font-bold text-sm shadow-2xs">
-                        {fb.rating} ⭐ Overall Rating
+                        <Stars value={fb.rating} />
                       </span>
                     )}
                     {canEditReport && (

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { Stars } from '@/components/ui/StarRating';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
 import { isDemoTeamFor, isSalesHeadDemoViewer } from '@/lib/demo/demo-access';
 import { canBookDemoForLead, DEMO_BOOKABLE_LEAD_STATUS_TEXT } from '@/lib/demo/booking-rules';
@@ -324,7 +325,7 @@ export function DemosTab({
                       </span>
                       {demo.feedbackRecord?.rating && (
                         <span className="text-xs font-semibold text-amber-600 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                          {demo.feedbackRecord.rating} ⭐ Rating
+                          <Stars value={demo.feedbackRecord.rating} />
                         </span>
                       )}
                     </div>
