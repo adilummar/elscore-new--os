@@ -12,8 +12,10 @@ export interface SubjectLine {
   /** Monthly hours, 0 when not set. */
   hours: number;
   addedByMentor: boolean;
-  /** "From Sales", or "Added by Maya, 20 Nov 2026". */
+  /** "From Sales", "Added by Maya, 20 Nov 2026", or "Added by Sales, 28 Dec 2026" when Sales added it after the handover. */
   origin: string;
+  /** Added after the handover, by the Mentor or by Sales. */
+  addedLater: boolean;
 }
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
@@ -44,7 +46,8 @@ export function subjectLines(raw: unknown): SubjectLine[] {
       hoursText: agreedLabel(hours, r.hoursPeriod) ?? 'Hours not set',
       hours: Number.isFinite(hours) && hours > 0 ? hours : 0,
       addedByMentor: added,
-      origin: added ? `Added by ${who || 'the Mentor'}${when ? `, ${when}` : ''}` : 'From Sales',
+      origin: added ? `Added by ${who || 'the Mentor'}${when ? `, ${when}` : ''}` : when ? `Added by Sales, ${when}` : 'From Sales',
+      addedLater: added || !!when,
     });
   });
   return out;

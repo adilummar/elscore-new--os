@@ -14,6 +14,9 @@ import { studentsAfterDeletion } from './student-deletion';
 import { deleteRequirementAction } from '../../actions';
 import { StudentNotesView } from '@/components/StudentNotesView';
 
+/** Once a child is with Mentoring the API refuses Sales edits, so only adding a subject or another child is offered. */
+export const withMentoring = (student: { enrollmentState?: string | null }) => student.enrollmentState === 'ENROLLED';
+
 export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () => void }) {
   const { hasPermission } = usePermissions();
   const [editingStudent, setEditingStudent] = React.useState<any>(null);
@@ -75,11 +78,11 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
       <div className="flex justify-between items-center mb-6">
         <h2 className="text-xl font-bold text-slate-900">Students & Requirements</h2>
         <div className="flex gap-2">
-          {hasPermission('student.update') && students.length > 0 && (
+          {hasPermission('student.update') && students.length > 0 && !withMentoring(students[0]) && (
             <Button onClick={() => openEditStudent(students[0])}>Edit Student Details</Button>
           )}
           {hasPermission('student.create') && (
-            <Button variant={students.length > 0 ? 'outline' : 'primary'} onClick={openAddStudent}>
+            <Button variant={students.length > 0 && !withMentoring(students[0]) ? 'outline' : 'primary'} onClick={openAddStudent}>
               {students.length > 0 ? '+ Add Another Student' : 'Add Student'}
             </Button>
           )}
@@ -112,10 +115,11 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
                   )}
                 </div>
                 <div className="flex items-center gap-2">
-                  {hasPermission('student.update') && (
+                  {withMentoring(student) && <Badge variant="success">With Mentoring</Badge>}
+                  {hasPermission('student.update') && !withMentoring(student) && (
                     <Button variant="outline" size="sm" onClick={() => openEditStudent(student)}>Edit Student</Button>
                   )}
-                  {hasPermission('student.delete') && (
+                  {hasPermission('student.delete') && !withMentoring(student) && (
                     <div className="relative">
                       <Button
                         type="button"
@@ -183,10 +187,10 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
                           )}
                         </div>
                         <div className="flex items-center gap-1">
-                          {!req.removedAt && hasPermission('requirement.update') && (
+                          {!req.removedAt && !withMentoring(student) && hasPermission('requirement.update') && (
                             <Button variant="ghost" size="sm" onClick={() => openEditRequirement(student.id, req)}>Edit</Button>
                           )}
-                          {hasPermission('requirement.delete') && (
+                          {!withMentoring(student) && hasPermission('requirement.delete') && (
                             <Button
                               variant="ghost"
                               size="sm"
@@ -259,7 +263,11 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
           requirement={editingRequirement} 
           isOpen={isRequirementDialogOpen} 
           onClose={() => setIsRequirementDialogOpen(false)} 
-          onSuccess={onUpdate} 
+          onSuccess={() => {
+            const s = students.find((x: any) => x.id === activeStudentIdForReq);
+            setNotice(s && withMentoring(s) && !editingRequirement ? 'Subject added. The Mentor has been told and will set the schedule and tutor.' : null);
+            onUpdate();
+          }} 
         />
       )}
     </div>

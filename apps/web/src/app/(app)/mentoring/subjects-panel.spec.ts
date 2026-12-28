@@ -19,6 +19,11 @@ describe('the subject list', () => {
     expect(subjectLines([{ subject: '' }, null, 5])).toEqual([]);
   });
 
+  it('says when Sales added a subject after the handover', () => {
+    const [l] = subjectLines([{ ...lines[0], addedAt: '2026-12-28T10:00:00.000Z', addedByName: 'Sana Sales' }]);
+    expect(l).toMatchObject({ addedByMentor: false, addedLater: true, origin: 'Added by Sales, 28 Dec 2026' });
+  });
+
   it('explains why a subject cannot be added yet', () => {
     expect(subjectProblem('', '4')).toBe('Choose a subject.');
     expect(subjectProblem('s1', '')).toBe('Enter the hours agreed with the parent.');

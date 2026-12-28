@@ -103,7 +103,7 @@ describe('StudentService.saveBundle', () => {
 describe('StudentService Mentoring handover rules', () => {
   let service: StudentService;
   let mockPrisma: any;
-  let handover: { assertStudentEditableBySales: jest.Mock; ensureHandoverIfEnrolledInTx: jest.Mock };
+  let handover: { assertStudentEditableBySales: jest.Mock; ensureHandoverIfEnrolledInTx: jest.Mock; isHandedOver: jest.Mock; addSubjectFromSalesInTx: jest.Mock };
 
   beforeEach(async () => {
     mockPrisma = {
@@ -127,6 +127,8 @@ describe('StudentService Mentoring handover rules', () => {
     handover = {
       assertStudentEditableBySales: jest.fn().mockResolvedValue(undefined),
       ensureHandoverIfEnrolledInTx: jest.fn().mockResolvedValue(null),
+      isHandedOver: jest.fn().mockResolvedValue(false),
+      addSubjectFromSalesInTx: jest.fn().mockResolvedValue({ id: 'req-9' }),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -170,12 +172,21 @@ describe('StudentService Mentoring handover rules', () => {
     expect(mockPrisma.student.update).not.toHaveBeenCalled();
   });
 
-  it('blocks Sales from adding a requirement to a handed-over student', async () => {
+  it('sends a subject the lead owner adds after the handover to Mentoring', async () => {
     locked();
-    await expect(
-      service.createRequirement('stu-1', { subjectId: 's', curriculumId: 'c', gradeId: 'g' } as any, 'owner-1', false),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    handover.isHandedOver.mockResolvedValue(true);
+    const dto = { subjectId: 's', curriculumId: 'c', gradeId: 'g', monthlyHours: 8 };
+    await expect(service.createRequirement('stu-1', dto, 'owner-1', false)).resolves.toEqual({ id: 'req-9' });
+    expect(handover.addSubjectFromSalesInTx).toHaveBeenCalledWith(mockPrisma, 'stu-1', dto, 'X-1', 'owner-1');
     expect(mockPrisma.requirement.create).not.toHaveBeenCalled();
+  });
+
+  it('still refuses anyone who does not own the lead, such as the Demo team, after the handover', async () => {
+    locked();
+    handover.isHandedOver.mockResolvedValue(true);
+    jest.spyOn(service as any, 'checkLeadOwnership').mockResolvedValue(undefined);
+    await expect(service.createRequirement('stu-1', { subjectId: 's', curriculumId: 'c', gradeId: 'g' }, 'demo-1', false)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(handover.addSubjectFromSalesInTx).not.toHaveBeenCalled();
   });
 
   it('blocks Sales from editing a requirement of a handed-over student', async () => {

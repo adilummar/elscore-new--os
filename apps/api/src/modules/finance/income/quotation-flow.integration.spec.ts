@@ -212,6 +212,35 @@ describeDb('Quotation to enrolment (real database)', () => {
     expect((await billOf(q.id)).status).toBe('PAID');
   });
 
+  it('after the sale is closed, Sales can add a subject to the enrolled child and another child with subjects', async () => {
+    const lead = await newLead();
+    const student = await newStudent(lead.id);
+    await sendAndVerify((await quote(lead.id, student.id)).id, paid('560.00'));
+    expect(await isEnrolled(student.id)).toBe(true);
+    const students = new StudentService(prisma, { recordInTx: jest.fn() } as never, new IdGeneratorService(prisma), handover);
+    // The counters come with the seed, not the migrations.
+    for (const key of ['RQT', 'STU']) await prisma.sequence.upsert({ where: { entityType: key }, update: {}, create: { entityType: key, prefix: key } });
+    const code = `S${run}${++seq}`.toUpperCase();
+    const science = await prisma.subject.create({ data: { code, name: `Science ${code}` } });
+
+    // Another subject for the enrolled child goes to Mentoring, in the history as added by Sales.
+    const dto = { subjectId: science.id, curriculumId: ref.curriculumId, gradeId: ref.gradeId, monthlyHours: 4 };
+    const added = await students.createRequirement(student.id, dto, sales, false);
+    const activation = await prisma.mentoringActivation.findFirstOrThrow({ where: { studentId: student.id } });
+    expect(await prisma.mentoringEvent.findFirstOrThrow({ where: { activationId: activation.id, type: 'MENTORING_SUBJECT_ADDED' } })).toMatchObject({ actorUserId: sales, payload: expect.objectContaining({ requirementId: added.id, source: 'SALES' }) });
+    await expect(students.createRequirement(student.id, dto, sales, false)).rejects.toThrow('already one of this student');
+    // Everything else about the enrolled child stays with the Mentor.
+    await expect(students.updateRequirement(added.id, { monthlyHours: 9 }, sales, false)).rejects.toBeInstanceOf(ForbiddenException);
+
+    // A brother or sister with two subjects stays with Sales until their own demo and payment.
+    const sibling = await students.saveBundle(lead.id, null, { firstName: 'Second child', curriculumId: ref.curriculumId, gradeId: ref.gradeId, subjectIds: [ref.subjectId, science.id] }, sales, false);
+    expect(sibling?.requirements).toHaveLength(2);
+    expect(await isEnrolled(sibling!.id)).toBe(false);
+    await completeDemo(sibling!.id, sibling!.requirements[0].id);
+    await sendAndVerify((await quote(lead.id, sibling!.id, 0)).id, paid('360.00'));
+    expect(await isEnrolled(sibling!.id)).toBe(true);
+  });
+
   it('pressing Send twice at once makes one bill', async () => {
     const lead = await newLead();
     const student = await newStudent(lead.id);

@@ -96,7 +96,11 @@ export function AddEditRequirementDialog({
       if (requirement) {
         await updateRequirementAction(requirement.id, payload);
       } else {
-        await createRequirementAction(student.id, payload);
+        const added = await createRequirementAction(student.id, payload);
+        if (!added.ok) {
+          setError(added.error);
+          return;
+        }
       }
       
       onSuccess();

@@ -1210,10 +1210,10 @@ export class MentoringWorkflowService {
     // The subject list is the student's requirements as they are now: what Sales entered, plus what the Mentor added since.
     const currentRequirements = await this.prisma.requirement.findMany({ where: { studentId: activation.studentId, removedAt: null }, include: { subject: true, curriculum: true, grade: true }, orderBy: { createdAt: 'asc' } });
     const addedEvents = await this.prisma.mentoringEvent.findMany({ where: { activationId, type: 'MENTORING_SUBJECT_ADDED' } });
-    const addedBy = new Map<string, { at: Date; by: string | null }>();
+    const addedBy = new Map<string, { at: Date; by: string | null; sales: boolean }>();
     for (const ev of addedEvents) {
-      const rid = (ev.payload as { requirementId?: string } | null)?.requirementId;
-      if (rid) addedBy.set(rid, { at: ev.createdAt, by: ev.actorUserId ?? null });
+      const payload = ev.payload as { requirementId?: string; source?: string } | null;
+      if (payload?.requirementId) addedBy.set(payload.requirementId, { at: ev.createdAt, by: ev.actorUserId ?? null, sales: payload.source === 'SALES' });
     }
     const addedNames = new Map((await this.prisma.employee.findMany({ where: { userId: { in: [...new Set([...addedBy.values()].map((v) => v.by).filter((u): u is string => !!u))] } }, select: { userId: true, firstName: true, lastName: true } })).map((e) => [e.userId, `${e.firstName} ${e.lastName}`.trim()]));
     const subjectLines = currentRequirements.map((r) => {
@@ -1221,7 +1221,7 @@ export class MentoringWorkflowService {
       return {
         requirementId: r.id, subjectId: r.subjectId, subject: r.subject?.name ?? '', curriculum: r.curriculum?.name ?? '', grade: r.grade?.name ?? '',
         monthlyHours: r.monthlyHours?.toString() ?? null, hoursPeriod: r.hoursPeriod, syllabus: r.syllabus ?? null, notes: r.notes ?? null,
-        addedByMentor: !!add, addedAt: add ? add.at.toISOString() : null, addedByName: add?.by ? addedNames.get(add.by) ?? null : null,
+        addedByMentor: !!add && !add.sales, addedAt: add ? add.at.toISOString() : null, addedByName: add?.by ? addedNames.get(add.by) ?? null : null,
       };
     });
     const withSubjects = (fields: unknown) =>

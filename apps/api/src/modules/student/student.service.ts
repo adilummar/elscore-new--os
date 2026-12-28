@@ -155,7 +155,15 @@ export class StudentService {
     await this.checkLeadOwnership(student.leadId, userId, hasReadAll);
 
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
-      await this.lockLeadAndAssertEditable(tx, student.leadId, studentId);
+      await this.lockLeadAndAssertEditable(tx, student.leadId);
+      if (await this.mentoringHandover.isHandedOver(tx, studentId)) {
+        // With Mentoring already: only the lead's own Sales person, or whoever reads every lead, may add a subject. The Demo team may not.
+        const lead = await tx.lead.findUnique({ where: { id: student.leadId }, select: { assignedToUserId: true } });
+        if (!hasReadAll && lead?.assignedToUserId !== userId) await this.mentoringHandover.assertStudentEditableBySales(tx, studentId);
+        const added = await this.mentoringHandover.addSubjectFromSalesInTx(tx, studentId, dto, await this.idGen.nextIdInTx(tx, 'RQT'), userId);
+        await this.audit.recordInTx(tx, { entityType: 'Requirement', entityId: added.id, action: 'CREATE', actorUserId: userId, newValue: added });
+        return added;
+      }
 
       const businessId = await this.idGen.nextIdInTx(tx, 'RQT');
 

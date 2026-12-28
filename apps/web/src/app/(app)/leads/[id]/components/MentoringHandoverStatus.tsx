@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from 'react';
+import { fmtShortDate } from '@/lib/time';
+
 import { getMentoringHandoverAction } from '../../actions';
 
 interface StudentHandover {
@@ -10,19 +12,11 @@ interface StudentHandover {
   enrollmentState: string;
   requirementCount: number;
   handover: {
-    id: string;
-    status: string;
     completedAt: string | null;
-    missingFieldCount: number;
-    lastError: string | null;
-    activation: { id: string; status: string; currentStage: number } | null;
   } | null;
 }
 
-function label(value: string) {
-  return value.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
-}
-
+/** Whether each child is with Mentoring, and since when. How far the Mentor has come is not shown to Sales (owner request 2026-12-28). */
 export function MentoringHandoverStatus({ leadId }: { leadId: string }) {
   const [rows, setRows] = React.useState<StudentHandover[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -57,9 +51,7 @@ export function MentoringHandoverStatus({ leadId }: { leadId: string }) {
             </span>
             {row.handover ? (
               <span className="text-gray-600">
-                {label(row.handover.activation?.status ?? row.handover.status)}
-                {row.handover.activation ? ` · Stage ${row.handover.activation.currentStage}` : ''}
-                {row.handover.missingFieldCount > 0 ? ` · ${row.handover.missingFieldCount} items to collect` : ''}
+                {row.handover.completedAt ? `With Mentoring since ${fmtShortDate(row.handover.completedAt)}` : 'With Mentoring'}
               </span>
             ) : (
               <span className="text-gray-500">

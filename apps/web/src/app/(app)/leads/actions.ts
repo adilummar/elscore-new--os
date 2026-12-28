@@ -192,13 +192,15 @@ export async function updateStudentAction(id: string, data: any, leadId?: string
 }
 
 // Requirements
-export async function createRequirementAction(studentId: string, data: any, leadId?: string) {
-  const res = await fetchApi<any>(`/students/${studentId}/requirements`, {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
-  if (leadId) revalidatePath(`/leads/${leadId}`);
-  return res;
+/** Returns the message instead of throwing: production hides the text of errors thrown by server actions. */
+export async function createRequirementAction(studentId: string, data: any): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    await fetchApi<any>(`/students/${studentId}/requirements`, { method: 'POST', body: JSON.stringify(data) });
+    return { ok: true };
+  } catch (e: any) {
+    if (e?.message === 'UNAUTHORIZED') throw e;
+    return { ok: false, error: e?.message || 'The subject could not be added.' };
+  }
 }
 
 export async function updateRequirementAction(id: string, data: any, leadId?: string) {

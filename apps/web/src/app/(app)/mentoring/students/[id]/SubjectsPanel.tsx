@@ -117,7 +117,7 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
                   </span>
                 </div>
                 <p className="text-slate-800">{cardDetail(l, !!plan)}</p>
-                {l.addedByMentor && <p className="text-xs text-sky-900">{l.origin}</p>}
+                {l.addedLater && <p className="text-xs text-sky-900">{l.origin}</p>}
                 <dl className="mt-2 space-y-1">
                   <div className="flex gap-2"><dt className="w-16 shrink-0 text-slate-600">Tutor</dt><dd className="min-w-0 text-slate-900">{tutor ? tutor.tutorName : <span className="text-slate-600">None yet</span>}</dd></div>
                   {demoTutor && <div className="flex gap-2" data-testid="demo-tutor"><dt className="w-16 shrink-0 text-slate-600">Demo by</dt><dd className="min-w-0 text-slate-900">{demoTutor.tutorName}</dd></div>}
