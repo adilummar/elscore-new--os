@@ -117,7 +117,7 @@ function FollowUpRow({ f, role, classKey, busy, canDecide, run }: { f: FollowUpI
           <label className="block"><span className="mb-1 block text-xs text-slate-700">What was done</span><textarea className={AREA} rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label>
           <div className="flex flex-wrap gap-2">
             {f.status === 'OPEN' && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => run('follow-up', () => call('TUTOR', `/follow-ups/${f.id}`, 'PUT', { status: 'IN_PROGRESS', note }), 'Marked as started.')}>I have started</Button>}
-            <Button type="button" size="sm" disabled={busy || !note.trim()} onClick={() => run('follow-up', () => call('TUTOR', `/follow-ups/${f.id}`, 'PUT', { status: 'SUBMITTED', note }), 'Handed in to your Mentor.')}>Hand it in</Button>
+            <Button type="button" size="sm" disabled={busy} blockedReason={!note.trim() && 'Write what was done first.'} onClick={() => run('follow-up', () => call('TUTOR', `/follow-ups/${f.id}`, 'PUT', { status: 'SUBMITTED', note }), 'Handed in to your Mentor.')}>Hand it in</Button>
           </div>
         </div>
       )}
@@ -125,9 +125,9 @@ function FollowUpRow({ f, role, classKey, busy, canDecide, run }: { f: FollowUpI
         <div className="mt-2 space-y-2">
           <label className="block"><span className="mb-1 block text-xs text-slate-700">Reason, needed to send back or cancel</span><textarea className={AREA} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" disabled={busy || (f.status !== 'SUBMITTED' && f.assigneeRole === 'TUTOR')} onClick={() => run('follow-up', () => call('MENTOR', `/follow-ups/${f.id}`, 'PUT', { decision: 'VERIFIED' }), 'The follow-up is verified.')}>Verify</Button>
-            <Button type="button" size="sm" variant="outline" disabled={busy || f.status !== 'SUBMITTED' || !reason.trim()} onClick={() => run('follow-up', () => call('MENTOR', `/follow-ups/${f.id}`, 'PUT', { decision: 'RETURNED', reason }), 'Sent back to the tutor.')}>Send back</Button>
-            <Button type="button" size="sm" variant="outline" disabled={busy || !reason.trim()} onClick={() => run('follow-up', () => call('MENTOR', `/follow-ups/${f.id}`, 'PUT', { decision: 'CANCELLED', reason }), 'The follow-up is cancelled.')}>Cancel it</Button>
+            <Button type="button" size="sm" disabled={busy} blockedReason={f.status !== 'SUBMITTED' && f.assigneeRole === 'TUTOR' && 'Waiting for the tutor to hand it in.'} onClick={() => run('follow-up', () => call('MENTOR', `/follow-ups/${f.id}`, 'PUT', { decision: 'VERIFIED' }), 'The follow-up is verified.')}>Verify</Button>
+            <Button type="button" size="sm" variant="outline" disabled={busy || f.status !== 'SUBMITTED'} blockedReason={f.status === 'SUBMITTED' && !reason.trim() && 'Write a reason first.'} onClick={() => run('follow-up', () => call('MENTOR', `/follow-ups/${f.id}`, 'PUT', { decision: 'RETURNED', reason }), 'Sent back to the tutor.')}>Send back</Button>
+            <Button type="button" size="sm" variant="outline" disabled={busy} blockedReason={!reason.trim() && 'Write a reason first.'} onClick={() => run('follow-up', () => call('MENTOR', `/follow-ups/${f.id}`, 'PUT', { decision: 'CANCELLED', reason }), 'The follow-up is cancelled.')}>Cancel it</Button>
           </div>
         </div>
       )}

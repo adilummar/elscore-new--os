@@ -4,6 +4,7 @@ import * as React from 'react';
 import { getMyAvailability, saveMyAvailability } from '../mentoring/mentoring-client';
 import { AvailabilityWindow } from '../mentoring/tutor-availability';
 import { TutorAvailabilityEditor } from '../mentoring/students/[id]/TutorAvailabilityEditor';
+import { plainError } from '@/lib/errors/plain-error';
 
 /**
  * A tutor's own weekly working hours. The same editor is used by HR staff from the student page; here a tutor changes
@@ -20,7 +21,7 @@ export default function MyAvailabilityPage() {
     let cancelled = false;
     getMyAvailability()
       .then((mine) => !cancelled && (setState(mine), setError(null)))
-      .catch((e: unknown) => !cancelled && setError(e instanceof Error && e.message ? e.message : 'Your working hours could not be loaded.'));
+      .catch((e: unknown) => !cancelled && setError(plainError(e, 'Your working hours could not be loaded.')));
     return () => {
       cancelled = true;
     };

@@ -7,14 +7,22 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Select } from '@/components/ui/Select';
 import { Button } from '@/components/ui/Button';
 import { usePermissions } from '@/components/providers/AuthProvider';
+import { showError } from '@/lib/errors/notify';
+import { plainError } from '@/lib/errors/plain-error';
+import { LoadProblem } from '@/components/ui/LoadProblem';
 
 export default function SalesTeamPage() {
   const [state, setState] = React.useState<any>(null);
   const { hasPermission } = usePermissions();
 
+  const [loadError, setLoadError] = React.useState<string | null>(null);
   const load = async () => {
-    const res = await getRoundRobinStateAction();
-    setState(res);
+    setLoadError(null);
+    try {
+      setState(await getRoundRobinStateAction());
+    } catch (e) {
+      setLoadError(plainError(e, 'Could not load the sales team.'));
+    }
   };
   React.useEffect(() => { load(); }, []);
 
@@ -22,7 +30,7 @@ export default function SalesTeamPage() {
     try {
       await updateCounsellorStateAction(userId, { isEligible, dailyState });
       load();
-    } catch (e: any) { alert(e.message); }
+    } catch (e: any) { showError(e, 'Could not change this person.'); }
   };
 
   const getUserDisplayName = (u: any) => {
@@ -32,7 +40,7 @@ export default function SalesTeamPage() {
     return u?.email || 'Unknown';
   };
 
-  if (!state) return null;
+  if (!state) return <LoadProblem error={loadError} onRetry={load} />;
 
   return (
     <div className="space-y-6">

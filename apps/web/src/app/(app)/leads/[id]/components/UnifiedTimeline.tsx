@@ -6,6 +6,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Timeline } from '@/components/ui/Timeline';
 import { getLeadTimelineAction } from '../../actions';
 import { CalendarClock, FileText, UserPlus, Phone, RefreshCcw, DollarSign, BookOpen } from 'lucide-react';
+import { showLoadError } from '@/lib/errors/notify';
 
 function getEventIcon(type: string) {
   if (type.includes('FOLLOW_UP')) return <Phone className="w-4 h-4 text-white" />;
@@ -50,7 +51,7 @@ export function UnifiedTimeline({ leadId }: { leadId: string }) {
           setEvents(mapped);
         }
       } catch (err) {
-        console.error("Failed to load timeline", err);
+        showLoadError(err, 'Could not load the timeline.');
       } finally {
         setLoading(false);
       }

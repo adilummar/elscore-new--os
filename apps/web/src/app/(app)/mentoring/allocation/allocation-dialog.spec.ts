@@ -53,7 +53,7 @@ describe('Allocation over-capacity confirmation dialog', () => {
   });
 
   it('displays backend errors clearly within the dialog using Banner', () => {
-    expect(source).toContain('setDialogError(err.message');
+    expect(source).toContain('setDialogError(plainError(err');
     expect(source).toContain('{dialogError && <Banner tone="error">{dialogError}</Banner>}');
   });
 

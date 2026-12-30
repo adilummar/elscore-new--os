@@ -50,7 +50,7 @@ describe('student deletion error envelope', () => {
 
     const body = json.mock.calls[0][0];
     expect(body.statusCode).toBe(409);
-    expect(body.message).toBe('This operation violates a data relationship constraint');
+    expect(body.message).toBe('This is used by other records, so it cannot be changed or deleted.');
     expect(JSON.stringify(body)).not.toMatch(/students|Foreign key/);
     expect(body.code).toBeUndefined();
   });

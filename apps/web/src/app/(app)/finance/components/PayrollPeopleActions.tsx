@@ -253,7 +253,7 @@ function PayAdvanceDialog({ advance, accounts, onClose }: { advance: AdvanceRow;
         <FormError message={error} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button type="submit" isLoading={busy} disabled={accounts.length === 0}>Pay advance</Button>
+          <Button type="submit" isLoading={busy} blockedReason={accounts.length === 0 && `Add a ${advance.currency} account first.`}>Pay advance</Button>
         </div>
       </form>
     </Modal>

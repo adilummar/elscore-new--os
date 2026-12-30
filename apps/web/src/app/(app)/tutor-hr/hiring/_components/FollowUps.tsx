@@ -14,6 +14,7 @@ import {
 import { fmtDateTime, fromLocalInput, toLocalInput } from '../constants';
 import { DUE_LABEL, followUpDue, personName, quickTimes } from '../follow-up-view';
 import { ActionDialog, Field, runAction, textareaClass } from './kit';
+import { showProblem } from '@/lib/errors/notify';
 
 type Common = { isOpen: boolean; onClose: () => void; onDone: (msg?: string) => void };
 
@@ -52,7 +53,7 @@ function WhenField({ label, value, onChange, required, hint }: { label: string; 
 
 function useStaff(isOpen: boolean) {
   const [staff, setStaff] = useState<any[]>([]);
-  useEffect(() => { if (isOpen) getStaff().then((r) => r.ok && setStaff(r.data)); }, [isOpen]);
+  useEffect(() => { if (isOpen) getStaff().then((r) => (r.ok ? setStaff(r.data) : showProblem(r.message))); }, [isOpen]);
   return staff;
 }
 

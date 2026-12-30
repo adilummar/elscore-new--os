@@ -4,12 +4,13 @@ import { getAllPermissionsAction } from '../actions';
 import { Card } from '@/components/ui/Card';
 import { Table, TableHeader, TableHead, TableBody, TableRow, TableCell } from '@/components/ui/Table';
 import { Badge } from '@/components/ui/Badge';
+import { showError } from '@/lib/errors/notify';
 
 export default function PermissionsPage() {
   const [permissions, setPermissions] = React.useState<any[]>([]);
 
   React.useEffect(() => {
-    getAllPermissionsAction().then(res => setPermissions((res as any)?.data || []));
+    getAllPermissionsAction().then(res => setPermissions((res as any)?.data || [])).catch((e) => showError(e, 'Could not load the permissions.'));
   }, []);
 
   return (

@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { cancelDemo } from '../actions';
+import { showError } from '@/lib/errors/notify';
 
 interface CancelDemoModalProps {
   isOpen: boolean;
@@ -23,7 +24,7 @@ export function CancelDemoModal({ isOpen, onClose, demo, onSuccess }: CancelDemo
       await cancelDemo(demo.id, { reason });
       onSuccess();
     } catch (err: any) {
-      alert(err.message || 'Failed to cancel demo');
+      showError(err, 'Could not cancel demo.');
     } finally {
       setIsLoading(false);
     }

@@ -423,7 +423,7 @@ export function VerificationPanel({ w, busy, canWork, run, children }: Omit<Pane
         <section aria-label="Return the update" className="space-y-2 rounded-md border border-slate-200 bg-white p-4" data-testid="return-actions">
           <label className="block text-sm"><span className="mb-1 block font-medium text-slate-800">Send back to the tutor <span className="font-normal text-slate-600">(reason required)</span></span><textarea className={FIELD} rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" disabled={busy || !reason.trim()} onClick={() => send('CORRECTION')}>Return for Correction</Button>
+            <Button type="button" variant="outline" disabled={busy} blockedReason={!reason.trim() && 'Write a reason first.'} onClick={() => send('CORRECTION')}>Return for Correction</Button>
             <Button type="button" variant="outline" disabled={busy || !reason.trim()} onClick={() => send('INCOMPLETE')}>Mark Incomplete</Button>
           </div>
           <p className="text-xs text-slate-600">The tutor is told and can resubmit.</p>

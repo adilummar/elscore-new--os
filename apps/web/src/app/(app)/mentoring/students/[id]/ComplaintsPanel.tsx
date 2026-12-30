@@ -13,6 +13,7 @@ import {
 import { mentoringApi } from '../../mentoring-client';
 import { dayLabel, longDayLabel } from '../../timetable-view';
 import { businessTodayIso, fmtDateTime } from '@/lib/time';
+import { showLoadError } from '@/lib/errors/notify';
 
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-slate-50';
 /** A moment in business time, 12-hour, with India time beside it. */
@@ -171,7 +172,7 @@ function ToldForm({ title, hint, button, who, busy, testId, onSubmit, onDirty }:
         <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">How you told the {who} {REQUIRED}</span><Select value={channel} onChange={(e) => setChannel(e.target.value)}><option value="">Choose</option>{CHANNEL_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
         <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Note, if any</span><Input value={note} onChange={(e) => setNote(e.target.value)} /></label>
       </div>
-      <Button type="button" className="min-h-11" disabled={busy || !channel} onClick={() => onSubmit({ channel, note })}>{button}</Button>
+      <Button type="button" className="min-h-11" disabled={busy} blockedReason={!channel && 'Choose how you told them first.'} onClick={() => onSubmit({ channel, note })}>{button}</Button>
     </section>
   );
 }
@@ -223,7 +224,7 @@ export function NoteForm({ who, canAnswer, busy, onSubmit, onDirty }: { who: Ret
     <section aria-label="Add a note" className="space-y-2" data-testid="note-form">
       <Select aria-label="Type of note" value={type.path} onChange={(e) => setPath(e.target.value)}>{types.map((t) => <option key={t.path} value={t.path}>{t.label}</option>)}</Select>
       <textarea aria-label="Note" className={AREA} rows={2} value={text} onChange={(e) => setText(e.target.value)} />
-      <Button type="button" variant="outline" className="min-h-11" disabled={busy || !text.trim()} onClick={() => onSubmit(type.path, text, type.done, () => setText(''))}>Save the note</Button>
+      <Button type="button" variant="outline" className="min-h-11" disabled={busy} blockedReason={!text.trim() && 'Write the note first.'} onClick={() => onSubmit(type.path, text, type.done, () => setText(''))}>Save the note</Button>
     </section>
   );
 }
@@ -303,7 +304,7 @@ export function ComplaintDetailView({ c, handlers, busy, error, notice = null, c
                 <Select aria-label="New status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Choose a status</option>{SETTABLE_STATUS_CHOICES.filter(([v]) => v !== c.status).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
                 <Input aria-label="Status note" placeholder="Note, staff only" value={statusNote} onChange={(e) => setStatusNote(e.target.value)} />
               </div>
-              <Button type="button" variant="outline" className="min-h-11" disabled={busy || !status} onClick={() => call('status', `${base}/status`, { status, note: statusNote }, 'The status is changed.', () => { setStatus(''); setStatusNote(''); })}>Change the status</Button>
+              <Button type="button" variant="outline" className="min-h-11" disabled={busy} blockedReason={!status && 'Choose a status first.'} onClick={() => call('status', `${base}/status`, { status, note: statusNote }, 'The status is changed.', () => { setStatus(''); setStatusNote(''); })}>Change the status</Button>
             </div>
           )}
           {a.canAssign && (
@@ -312,7 +313,7 @@ export function ComplaintDetailView({ c, handlers, busy, error, notice = null, c
               <Select aria-label="Staff member" value={assignee} onChange={(e) => setAssignee(e.target.value)}><option value="">Choose a staff member</option>{handlers.filter((h) => h.userId !== c.assignedToUserId && !(who === 'mentor' && h.userId === c.loggedByUserId)).map((h) => <option key={h.userId} value={h.userId}>{h.name}</option>)}</Select>
               <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={escalate} onChange={(e) => setEscalate(e.target.checked)} />This is an escalation</label>
               <label className="block text-sm"><span className="mb-1 block text-slate-700">Reason {escalate && REQUIRED}</span><Input value={reason} onChange={(e) => setReason(e.target.value)} /></label>
-              <Button type="button" variant="outline" className="min-h-11" disabled={busy || !assignee || (escalate && !reason.trim())} onClick={() => call('assign', `${base}/assign`, { userId: assignee, escalate, reason }, escalate ? 'The complaint is escalated.' : 'The complaint is assigned.', () => { setAssignee(''); setEscalate(false); setReason(''); })}>{escalate ? 'Escalate' : 'Assign'}</Button>
+              <Button type="button" variant="outline" className="min-h-11" disabled={busy} blockedReason={!assignee ? 'Choose a person first.' : escalate && !reason.trim() && 'Write a reason first.'} onClick={() => call('assign', `${base}/assign`, { userId: assignee, escalate, reason }, escalate ? 'The complaint is escalated.' : 'The complaint is assigned.', () => { setAssignee(''); setEscalate(false); setReason(''); })}>{escalate ? 'Escalate' : 'Assign'}</Button>
             </div>
           )}
           {resolved && (
@@ -320,7 +321,7 @@ export function ComplaintDetailView({ c, handlers, busy, error, notice = null, c
               {a.canReopen ? (
                 <>
                   <label className="block text-sm"><span className="mb-1 block text-slate-700">Why {REQUIRED}</span><Input value={reopenReason} onChange={(e) => setReopenReason(e.target.value)} /></label>
-                  <Button type="button" variant="outline" className="min-h-11" disabled={busy || !reopenReason.trim()} onClick={() => call('reopen', `${base}/reopen`, { reason: reopenReason }, 'The complaint is reopened. A new response clock started.', () => setReopenReason(''))}>Reopen the complaint</Button>
+                  <Button type="button" variant="outline" className="min-h-11" disabled={busy} blockedReason={!reopenReason.trim() && 'Write a reason first.'} onClick={() => call('reopen', `${base}/reopen`, { reason: reopenReason }, 'The complaint is reopened. A new response clock started.', () => setReopenReason(''))}>Reopen the complaint</Button>
                 </>
               ) : <p className="text-sm text-slate-700">{a.reopenProblem}</p>}
             </div>
@@ -353,7 +354,7 @@ export function ComplaintsPanel({ activationId, parentName = '' }: { activationI
   React.useEffect(() => {
     if (!creating || tutors.length > 0) return;
     let live = true;
-    mentoringApi(`/mentoring/students/${activationId}/complaint-tutors`).then((t: Array<{ userId: string; name: string }>) => { if (live) setTutors(t); }).catch(() => undefined);
+    mentoringApi(`/mentoring/students/${activationId}/complaint-tutors`).then((t: Array<{ userId: string; name: string }>) => { if (live) setTutors(t); }).catch((e) => showLoadError(e, 'Could not load the tutors.'));
     return () => { live = false; };
   }, [creating, activationId, tutors.length]);
   const [error, setError] = React.useState<string | null>(null);

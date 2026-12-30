@@ -10,6 +10,7 @@ import { useAuth, usePermissions } from '@/components/providers/AuthProvider';
 import { canChangeLeadSource, cleanPhone, emailError } from '@/lib/leads/parent-contact';
 import { updateLeadDetailsAction } from '../../actions';
 import { ExtraPhones, ParentEmailField } from '../../components/ParentContactFields';
+import { plainError } from '@/lib/errors/plain-error';
 
 export function EditLeadDialog({
   lead,
@@ -108,7 +109,7 @@ export function EditLeadDialog({
       onSuccess();
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Failed to update lead');
+      setError(plainError(err, 'Could not update lead.'));
     } finally {
       setLoading(false);
     }
@@ -182,7 +183,7 @@ export function EditLeadDialog({
 
         <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
           <Button type="button" variant="outline" onClick={onClose} disabled={loading}>Cancel</Button>
-          <Button type="submit" disabled={loading || !firstName.trim() || !primaryPhone.trim()}>
+          <Button type="submit" disabled={loading} blockedReason={(!firstName.trim() || !primaryPhone.trim()) && 'Enter the first name and phone number.'}>
             {loading ? 'Saving...' : 'Save Changes'}
           </Button>
         </div>

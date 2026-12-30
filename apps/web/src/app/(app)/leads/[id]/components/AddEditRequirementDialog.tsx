@@ -7,6 +7,7 @@ import { Select } from '@/components/ui/Select';
 import { AgreedHoursInput } from '@/components/AgreedHoursInput';
 import { HoursPeriod, periodOf, toAgreed, toMonthly } from '@/lib/agreed-hours';
 import { createRequirementAction, updateRequirementAction, getReferenceDataAction } from '../../actions';
+import { plainError } from '@/lib/errors/plain-error';
 
 export function AddEditRequirementDialog({
   student,
@@ -69,7 +70,7 @@ export function AddEditRequirementDialog({
       setCurriculums(curRes.data || []);
       setGrades(gradRes.data || []);
     } catch (err: any) {
-      setError('Failed to load reference data. ' + err.message);
+      setError('Failed to load reference data. ' + plainError(err));
     } finally {
       setFetchingRefs(false);
     }
@@ -110,7 +111,7 @@ export function AddEditRequirementDialog({
       onSuccess();
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Failed to save subject');
+      setError(plainError(err, 'Could not save subject.'));
     } finally {
       setLoading(false);
     }
@@ -190,7 +191,7 @@ export function AddEditRequirementDialog({
 
             <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
               <Button type="button" variant="outline" onClick={onClose} disabled={loading}>Cancel</Button>
-              <Button type="submit" disabled={loading || !subjectId || !curriculumId || !gradeId}>
+              <Button type="submit" disabled={loading} blockedReason={(!subjectId || !curriculumId || !gradeId) && 'Choose the subject, curriculum and grade.'}>
                 {loading ? 'Saving...' : 'Save Subject'}
               </Button>
             </div>

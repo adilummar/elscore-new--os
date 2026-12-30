@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/Select";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table";
+import { showError } from '@/lib/errors/notify';
 
 export default function LeadsPage() {
   const [leads, setLeads] = useState<any[]>([]);
@@ -34,7 +35,7 @@ export default function LeadsPage() {
       const res = await getTutorLeadsAction(params.toString());
       setLeads(res?.data || []);
     } catch (err) {
-      console.error(err);
+      showError(err, 'Could not load the tutor leads.');
     } finally {
       setLoading(false);
     }

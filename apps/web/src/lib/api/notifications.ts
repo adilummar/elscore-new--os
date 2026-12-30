@@ -1,11 +1,12 @@
 "use server";
 
 import { fetchApi } from '@/lib/api/client';
+import { plainError } from '@/lib/errors/plain-error';
 
 export type NotificationActionResult<T> = { ok: true; data: T } | { ok: false; message: string };
 
 async function run<T>(fn: () => Promise<T>): Promise<NotificationActionResult<T>> {
-  try { return { ok: true, data: await fn() }; } catch (e: any) { return { ok: false, message: e?.message || 'Request failed' }; }
+  try { return { ok: true, data: await fn() }; } catch (e: any) { return { ok: false, message: plainError(e) }; }
 }
 
 export const listMyNotifications = () =>

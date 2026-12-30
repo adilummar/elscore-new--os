@@ -9,6 +9,7 @@ import { usePermissions } from '@/components/providers/AuthProvider';
 import { mentoringApi } from '../../mentoring/mentoring-client';
 import { ListSkeleton } from '../../mentoring/mentoring-ui';
 import { ActivityOption, labelProblem, sortedOptions } from '../../mentoring/activity-options-view';
+import { plainError } from '@/lib/errors/plain-error';
 
 const FIELD = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-slate-50';
 
@@ -31,7 +32,7 @@ export default function MentoringActivitiesPage() {
       setRows(await mentoringApi('/mentoring/activity-options?includeInactive=true'));
       setError(null);
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : 'The activities could not be loaded.');
+      setError(plainError(e, 'The activities could not be loaded.'));
     }
   }, []);
   React.useEffect(() => { void load(); }, [load]);
@@ -46,7 +47,7 @@ export default function MentoringActivitiesPage() {
       await load();
       return true;
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : 'That could not be saved.');
+      setError(plainError(e, 'That could not be saved.'));
       return false;
     } finally {
       setBusy(false);
@@ -71,7 +72,7 @@ export default function MentoringActivitiesPage() {
         <Card className="p-4">
           <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); if (name.trim() && !addProblem) void act(() => mentoringApi('/mentoring/activity-options', 'POST', { label: name }), 'The activity is added.').then((ok) => { if (ok) setName(''); }); }}>
             <label className="block min-w-[14rem] flex-1 text-sm"><span className="mb-1 block font-medium text-slate-800">New activity</span><input className={FIELD} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} aria-invalid={!!addProblem} aria-describedby="add-problem" /></label>
-            <Button type="submit" disabled={busy || !name.trim() || !!addProblem}>Add activity</Button>
+            <Button type="submit" disabled={busy || !!addProblem} blockedReason={!name.trim() && 'Enter a name first.'}>Add activity</Button>
             {addProblem && <p id="add-problem" className="basis-full text-sm text-amber-900">{addProblem}</p>}
           </form>
         </Card>

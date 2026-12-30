@@ -36,7 +36,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const correlationId = uuidv4();
 
     let statusCode = HttpStatus.INTERNAL_SERVER_ERROR;
-    let message: string | string[] = 'An unexpected error occurred';
+    let message: string | string[] = 'Something went wrong on our side. Try again, or tell your administrator if it keeps happening.';
     let error = 'Internal Server Error';
     let code: string | undefined;
     let blockers: string[] | undefined;

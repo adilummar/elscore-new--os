@@ -1,6 +1,5 @@
 import * as React from 'react';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 
 import { getSession } from '@/lib/api/auth';
@@ -12,6 +11,7 @@ import { PayrollEntryEditor } from '../../../components/PayrollEntryEditor';
 import { PayrollRunActions } from '../../../components/PayrollRunActions';
 import { RunChip, RunPaymentChip, entryPayLabel } from '../../../components/PayrollStatus';
 import { cn } from '@/lib/utils';
+import { missingPage } from '@/lib/errors/refused';
 
 export default async function PayrollRunPage({ params }: { params: { id: string } }) {
   const user = await getSession();
@@ -20,8 +20,8 @@ export default async function PayrollRunPage({ params }: { params: { id: string 
   let run;
   try {
     run = await financeApi.payrollRun(params.id);
-  } catch {
-    notFound();
+  } catch (e) {
+    missingPage(e);
   }
   const waiting = run.entries.flatMap((e) => e.items).filter((i) => i.approval === 'WAITING').length;
   const editable = access.canPreparePayroll && (run.status === 'PREPARING' || run.status === 'PENDING_REVIEW' || run.status === 'RETURNED');

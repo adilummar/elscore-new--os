@@ -383,7 +383,7 @@ export function CreateBillForm({ departments, start }: { departments: Department
 
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={() => router.back()}>Cancel</Button>
-        <Button type="submit" isLoading={busy} disabled={duplicate.blocked}>Create bill</Button>
+        <Button type="submit" isLoading={busy} blockedReason={duplicate.blocked && 'Tick the box above first.'}>Create bill</Button>
       </div>
     </form>
   );

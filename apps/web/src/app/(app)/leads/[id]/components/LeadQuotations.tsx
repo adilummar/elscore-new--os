@@ -12,6 +12,7 @@ import { getStudentQuotationsAction } from '../../actions';
 import { GenerateQuotationDialog } from './GenerateQuotationDialog';
 import { AddEditRequirementDialog } from './AddEditRequirementDialog';
 import { SendToFinanceDialog, WithdrawQuotationDialog } from './SendToFinanceDialog';
+import { plainError } from '@/lib/errors/plain-error';
 
 const money = (currency: string, value: unknown) =>
   `${currency} ${Number(value ?? 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
@@ -139,8 +140,7 @@ export function StudentQuotationList({
       setQuotations(Array.isArray(data) ? data : []);
       setError(null);
     } catch (e: any) {
-      if (e instanceof Error && e.message === 'UNAUTHORIZED') throw e;
-      setError(e?.message || 'Could not load quotations.');
+      setError(plainError(e, 'Could not load quotations.'));
     } finally {
       setLoading(false);
     }

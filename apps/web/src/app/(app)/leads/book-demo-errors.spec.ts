@@ -25,15 +25,15 @@ describe('booking and student saving return the refusal instead of throwing', ()
 
   it('returns the reason a student could not be saved, and a generic text for a server fault', async () => {
     fetchApi.mockRejectedValueOnce(apiError(400, 'firstName should not be empty'));
-    await expect(saveStudentBundleAction({ leadId: 'l1' })).resolves.toEqual({ ok: false, message: 'firstName should not be empty' });
+    await expect(saveStudentBundleAction({ leadId: 'l1' })).resolves.toEqual({ ok: false, message: 'Enter the first name.' });
     fetchApi.mockRejectedValueOnce(apiError(500, 'database exploded'));
     const fault = await saveStudentBundleAction({ leadId: 'l1' });
     expect(fault.ok).toBe(false);
     expect(fault.ok === false && fault.message).not.toContain('database');
   });
 
-  it('still lets an expired sign-in through to the sign-in redirect', async () => {
+  it('says the person was signed out when the session ended', async () => {
     fetchApi.mockRejectedValueOnce(new Error('UNAUTHORIZED'));
-    await expect(bookDemoAction({ leadId: 'l1' })).rejects.toThrow('UNAUTHORIZED');
+    await expect(bookDemoAction({ leadId: 'l1' })).resolves.toEqual({ ok: false, message: 'You have been signed out. Refresh the page and sign in again.' });
   });
 });

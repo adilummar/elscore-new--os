@@ -48,7 +48,7 @@ export class ReadOnlyGuard implements CanActivate {
     const isGodViewReadOnly = (request as any).isGodViewReadOnly === true;
 
     if (isCoFounder || isGodViewReadOnly) {
-      throw new ForbiddenException('You have read-only access. Mutation operations are forbidden.');
+      throw new ForbiddenException('You can only view here. Changes are not allowed.');
     }
 
     return true;

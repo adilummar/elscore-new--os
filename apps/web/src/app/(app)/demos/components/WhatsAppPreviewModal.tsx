@@ -20,6 +20,7 @@ import {
   Link as LinkIcon,
   Phone,
 } from 'lucide-react';
+import { plainError } from '@/lib/errors/plain-error';
 
 interface WhatsAppPreviewModalProps {
   isOpen: boolean;
@@ -51,10 +52,10 @@ export function WhatsAppPreviewModal({
       if (res.success && res.data) {
         setPreviewData(res.data);
       } else {
-        setError(res.error || 'Failed to generate WhatsApp outreach preview');
+        setError(res.error || 'Could not load the WhatsApp message.');
       }
     } catch (err: any) {
-      setError(err.message || 'Error loading WhatsApp preview');
+      setError(plainError(err, 'Could not load the WhatsApp message.'));
     } finally {
       setIsLoading(false);
     }
@@ -82,8 +83,12 @@ export function WhatsAppPreviewModal({
       textarea.value = previewData.message;
       document.body.appendChild(textarea);
       textarea.select();
-      document.execCommand('copy');
+      const done = document.execCommand('copy');
       document.body.removeChild(textarea);
+      if (!done) {
+        setError('Could not copy. Select the message and copy it yourself.');
+        return;
+      }
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }
@@ -98,7 +103,7 @@ export function WhatsAppPreviewModal({
       if (onSuccess) onSuccess();
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Failed to record WhatsApp outreach activity');
+      setError(plainError(err, 'Could not record WhatsApp outreach activity.'));
     } finally {
       setIsSending(false);
     }
@@ -296,7 +301,7 @@ export function WhatsAppPreviewModal({
 
           <Button
             type="button"
-            disabled={isLoading || isSending || !previewData?.isValidPhone || !previewData?.waUrl}
+            disabled={isLoading || isSending} blockedReason={!isLoading && !!previewData && (!previewData.isValidPhone || !previewData.waUrl) && 'This lead has no valid WhatsApp number.'}
             onClick={handleOpenWhatsApp}
             className="bg-emerald-600 hover:bg-emerald-700 text-white gap-2 shadow-sm disabled:opacity-50"
           >

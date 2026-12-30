@@ -2,6 +2,7 @@
 
 import { fetchApi } from '@/lib/api/client';
 import { revalidatePath } from 'next/cache';
+import { plainError } from '@/lib/errors/plain-error';
 
 export async function getAttendanceStatusAction() {
   return fetchApi<any>('/attendance/status');
@@ -24,7 +25,7 @@ export async function performAttendanceAction(actionStr: string, note?: string) 
     revalidatePath('/attendance');
     return { success: true, data: res };
   } catch (error: any) {
-    return { success: false, error: error.message || 'Action failed' };
+    return { success: false, error: plainError(error, 'Could not save this.') };
   }
 }
 
@@ -65,7 +66,7 @@ export async function correctAttendanceEventAction(eventId: string, sessionId: s
 }
 
 export async function getAttendanceSettingsAction() {
-  return fetchApi<any>('/attendance/settings').catch(() => []);
+  return fetchApi<any>('/attendance/settings');
 }
 
 export async function updateAttendanceSettingsAction(data: any) {

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { BookDemoModal } from './BookDemoModal';
 import { Sparkles, Users, Clock, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { showLoadError } from '@/lib/errors/notify';
 
 export function DemoDashboardClient() {
   const { hasPermission } = usePermissions();
@@ -33,7 +34,7 @@ export function DemoDashboardClient() {
         const res = await getDemosSummary();
         setSummary(res.data || res);
       } catch (err) {
-        console.error('Failed to load demo summary', err);
+        showLoadError(err, 'Could not load the demo counts.');
       }
     }
     loadSummary();

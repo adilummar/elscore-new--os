@@ -16,6 +16,7 @@ import { Empty, ErrorNote, NoAccess, PageHeader, SkeletonRows, StatCard } from '
 import { getCoordinationDashboard, listCoordinationTutors, listCoordinators } from './actions';
 import { OBSERVATION_STATUSES, OBSERVATION_VARIANT, observationLabel } from './constants';
 import { AssignDialog, ObservationDialog } from './_components/CoordinationDialogs';
+import { showProblem } from '@/lib/errors/notify';
 
 /** Coordinator: own assigned tutors. Head of Tutor Management: everyone, with the Coordinator filter. */
 export default function CoordinationPage() {
@@ -38,8 +39,8 @@ export default function CoordinationPage() {
   useEffect(() => { const t = setTimeout(() => setF((p) => ({ ...p, q: search.trim() })), 300); return () => clearTimeout(t); }, [search]);
   useEffect(() => {
     if (!canRead) return;
-    getReferenceLists().then((r) => r.ok && setRefs(r.data));
-    if (isHead) listCoordinators().then((r) => r.ok && setCoordinators(r.data));
+    getReferenceLists().then((r) => (r.ok ? setRefs(r.data) : showProblem(r.message)));
+    if (isHead) listCoordinators().then((r) => (r.ok ? setCoordinators(r.data) : showProblem(r.message)));
   }, [canRead, isHead]);
 
   const load = useCallback(async () => {
@@ -166,6 +167,7 @@ export default function CoordinationPage() {
                       <TableCell>
                         <input type="checkbox" aria-label={`Select ${t.name}`} className="h-4 w-4 rounded border-slate-300"
                           disabled={t.status === 'DISCONTINUED'} checked={picked.includes(t.id)} onChange={() => toggle(t.id)} />
+                        {t.status === 'DISCONTINUED' && <p className="text-xs text-slate-500">Tutor has left</p>}
                       </TableCell>
                     )}
                     <TableCell>

@@ -9,6 +9,7 @@ import { Select } from '@/components/ui/Select';
 import { completeFollowUp } from '../actions';
 import { leadLabel } from '../lead-label';
 import { isNextFollowUpRequired } from '../follow-up-rules';
+import { plainError } from '@/lib/errors/plain-error';
 
 function formatDate(dateStr: string) {
   const d = new Date(dateStr);
@@ -85,7 +86,7 @@ export function CompleteFollowUpModal({ isOpen, onClose, followUp, onSuccess }: 
       
       onSuccess();
     } catch (err: any) {
-      setError(err.message || 'Failed to complete follow-up');
+      setError(plainError(err, 'Could not complete follow-up.'));
     } finally {
       setIsLoading(false);
     }

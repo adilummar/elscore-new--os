@@ -12,6 +12,7 @@ import type { FinanceAccount } from '@/lib/finance/types';
 import { cn } from '@/lib/utils';
 
 import { EditBorrowingDetailsButton, RecordRepaymentButton, ReverseMovementButton } from '../../components/BorrowingActions';
+import { emptyIfRefused } from '@/lib/errors/refused';
 
 const STATUS = {
   OPEN: { label: 'Open', tone: 'bg-amber-100 text-amber-800' },
@@ -45,7 +46,7 @@ export default async function BorrowingDetailPage({ params }: { params: { id: st
   try {
     [b, accounts] = await Promise.all([
       financeApi.borrowing(params.id),
-      access.canManageBorrowing ? financeApi.accounts({ status: 'ACTIVE' }).catch(() => []) : Promise.resolve([]),
+      access.canManageBorrowing ? financeApi.accounts({ status: 'ACTIVE' }).catch((e) => emptyIfRefused(e, [])) : Promise.resolve([]),
     ]);
   } catch (e) {
     return <ErrorState title="Couldn't load this record" description={e instanceof Error ? e.message : 'Try again in a moment.'} />;

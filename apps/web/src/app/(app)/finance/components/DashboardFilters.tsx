@@ -89,6 +89,7 @@ export function DashboardFilters({
           <button type="submit" className="h-10 rounded-md bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50" disabled={!customFrom || !customTo || customFrom > customTo}>
             Apply
           </button>
+          {(!customFrom || !customTo || customFrom > customTo) && <span className="self-center text-xs text-slate-600">{customFrom && customTo ? 'The end date is before the start date.' : 'Choose both dates.'}</span>}
         </>
       )}
 

@@ -87,7 +87,7 @@ export function MeetingLinkModal({ isOpen, onClose, demo, onSuccess }: MeetingLi
     setIsLoading(false);
 
     if (!res.success) {
-      setError(res.error || 'Failed to record meeting link');
+      setError(res.error || 'Could not record meeting link.');
     } else {
       onSuccess();
     }

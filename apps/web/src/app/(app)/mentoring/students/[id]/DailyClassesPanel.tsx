@@ -154,7 +154,7 @@ export function ClassReview({ c, canWork, busy = false, error = null, onClose, o
             <div className="space-y-2 rounded-md bg-slate-50 p-3">
               <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Reason to send it back</span><textarea className={AREA} rows={2} value={returnReason} onChange={(e) => setReturnReason(e.target.value)} /></label>
               <div className="flex flex-wrap gap-2">
-                <Button type="button" size="sm" variant="outline" disabled={busy || !returnReason.trim()} onClick={() => onReturn(returnReason, 'CORRECTION')}>Return to tutor for correction</Button>
+                <Button type="button" size="sm" variant="outline" disabled={busy} blockedReason={!returnReason.trim() && 'Write a reason first.'} onClick={() => onReturn(returnReason, 'CORRECTION')}>Return to tutor for correction</Button>
                 <Button type="button" size="sm" variant="outline" disabled={busy || !returnReason.trim()} onClick={() => onReturn(returnReason, 'INCOMPLETE')}>Mark incomplete</Button>
               </div>
             </div>
@@ -167,7 +167,7 @@ export function ClassReview({ c, canWork, busy = false, error = null, onClose, o
                 <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Corrected minutes (0 cancels the pay)</span><Input type="number" min={0} max={720} value={adjustMinutes} onChange={(e) => setAdjustMinutes(e.target.value)} /></label>
                 <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Why <span className="text-red-600">required</span></span><textarea className={AREA} rows={2} value={adjustReason} onChange={(e) => setAdjustReason(e.target.value)} /></label>
               </div>
-              <Button type="button" size="sm" variant="outline" disabled={busy || !adjustReason.trim() || Number(adjustMinutes) === c.verified?.minutes} onClick={() => onAdjust(Number(adjustMinutes), adjustReason)}>Record correction</Button>
+              <Button type="button" size="sm" variant="outline" disabled={busy} blockedReason={Number(adjustMinutes) === c.verified?.minutes ? 'Change the minutes first.' : !adjustReason.trim() && 'Write a reason first.'} onClick={() => onAdjust(Number(adjustMinutes), adjustReason)}>Record correction</Button>
             </div>
           )}
         </div>
@@ -202,7 +202,7 @@ export function RescheduleForm({ c, busy = false, error = null, onSubmit, onCanc
       <label className="mt-2 block text-sm"><span className="mb-1 block text-slate-700">Reason <span className="text-red-600">required</span></span><textarea className={AREA} rows={2} value={v.reason} onChange={(e) => setV({ ...v, reason: e.target.value })} /></label>
       <p className="mt-1 text-xs text-slate-600">The tutor is told in the app.</p>
       <div className="mt-2 flex gap-2">
-        <Button type="button" size="sm" isLoading={busy} disabled={busy || same || !v.reason.trim()} onClick={() => onSubmit(v)}>Move the class</Button>
+        <Button type="button" size="sm" isLoading={busy} disabled={busy} blockedReason={same ? 'Choose a different time.' : !v.reason.trim() && 'Write a reason first.'} onClick={() => onSubmit(v)}>Move the class</Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
       {error && <p role="alert" className="mt-2 text-xs font-medium text-red-600">{error}</p>}

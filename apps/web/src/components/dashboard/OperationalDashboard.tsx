@@ -58,10 +58,12 @@ export default async function OperationalDashboard() {
     else delayedError = results[6].reason?.message || 'Delayed contacts are unavailable';
 
     if (errorDetails) {
-      error = errorDetails;
+      console.error('[DASHBOARD]', errorDetails);
+      error = 'Some figures did not load. Refresh the page.';
     }
   } catch (e: any) {
-    error = e.message;
+    console.error("[DASHBOARD]", e);
+    error = "Some figures did not load. Refresh the page.";
   }
 
   const kpis = [

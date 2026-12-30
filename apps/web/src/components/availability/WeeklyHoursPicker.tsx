@@ -262,6 +262,7 @@ export function WeeklyHoursPicker({ value, onChange, initialOpenDay = null }: Pr
             <Button type="button" size="sm" disabled={!days.length || !template.length} onClick={applyTemplate}>
               Apply to {daysLabel}
             </Button>
+            {!!template.length && !days.length && !applied && <span className="text-xs text-slate-600">Choose the days first.</span>}
             {!template.length && !applied && <span className="text-xs text-slate-500">Pick hours above first.</span>}
             {applied && <span role="status" className="inline-flex items-center gap-1 text-xs text-emerald-700"><Check aria-hidden className="h-3.5 w-3.5" />{applied} Tap a day below to change only that day.</span>}
           </div>

@@ -12,6 +12,7 @@ import { PERIODS, listRange } from '@/lib/finance/period';
 
 import { EXPENSE_PAYMENT_LABELS, EXPENSE_VERIFICATION_LABELS, PaymentChip, VerificationChip } from '../components/ExpenseBits';
 import { ListFilters } from '../components/ListFilters';
+import { emptyIfRefused } from '@/lib/errors/refused';
 
 interface SearchParams {
   search?: string;
@@ -75,7 +76,7 @@ export default async function MoneyOutPage({ searchParams }: { searchParams: Sea
       cursor: searchParams.cursor,
       limit: '25',
     }),
-    access.canReadExpenses ? financeApi.expenseSummary().catch(() => []) : Promise.resolve([]),
+    access.canReadExpenses ? financeApi.expenseSummary().catch((e) => emptyIfRefused(e, [])) : Promise.resolve([]),
   ]);
 
   const filtered = ['search', 'period', 'from', 'to', 'department', 'category', 'source', 'payment', 'verification'].some((k) => searchParams[k as keyof SearchParams]);

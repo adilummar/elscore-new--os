@@ -1,6 +1,5 @@
 import * as React from 'react';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 
 import { getSession } from '@/lib/api/auth';
@@ -13,6 +12,7 @@ import { ListFilters } from '../../components/ListFilters';
 import { NewTransferButton } from '../../components/NewTransferButton';
 import { PendingTransfers } from '../../components/PendingTransfers';
 import { RecordEntryButton } from '../../components/RecordEntryButton';
+import { emptyIfRefused, missingPage } from '@/lib/errors/refused';
 
 interface SearchParams {
   period?: string;
@@ -35,8 +35,8 @@ export default async function AccountDetailPage({ params, searchParams }: { para
   let account;
   try {
     account = await financeApi.account(params.id);
-  } catch {
-    notFound();
+  } catch (e) {
+    missingPage(e);
   }
 
   const range = listRange(searchParams.period, searchParams.from, searchParams.to);
@@ -48,9 +48,9 @@ export default async function AccountDetailPage({ params, searchParams }: { para
 
   const [entries, pending, accounts, statements] = await Promise.all([
     financeApi.entries(params.id, undefined, 25, entryFilters),
-    financeApi.transfers('PENDING_CONFIRMATION').catch(() => ({ data: [], pagination: { nextCursor: null, hasNextPage: false, limit: 20 } })),
+    financeApi.transfers('PENDING_CONFIRMATION').catch((e) => emptyIfRefused(e, { data: [], pagination: { nextCursor: null, hasNextPage: false, limit: 20 } })),
     permissions.includes('finance.transfer.create') ? financeApi.accounts({ status: 'ACTIVE' }) : Promise.resolve([]),
-    financeApi.accountStatements(params.id).catch(() => []),
+    financeApi.accountStatements(params.id).catch((e) => emptyIfRefused(e, [])),
   ]);
 
   const mine = pending.data.filter((t) => t.sourceAccountId === params.id || t.destinationAccountId === params.id);

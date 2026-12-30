@@ -20,6 +20,7 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
 import { Select } from "@/components/ui/Select";
 import { formatExperienceMonths } from '../../_components/experience';
 import { TimeInput12 } from '@/components/ui/TimeInput12';
+import { showError, showSuccess } from '@/lib/errors/notify';
 
 const STAGES = [
   { value: "LEAD", label: "Lead" },
@@ -88,7 +89,7 @@ export default function TutorLeadDetailPage() {
       const res = await getTutorLeadAction(id);
       setLead(res);
     } catch (e) {
-      console.error(e);
+      showError(e, 'Could not load this candidate.');
     } finally {
       setLoading(false);
     }
@@ -111,7 +112,7 @@ export default function TutorLeadDetailPage() {
       setShowStageModal(false);
       await reload();
     } catch (err: any) {
-      alert("Error: " + (err?.message ?? "Could not change stage"));
+      showError(err, "Could not change stage");
     } finally {
       setStageChanging(false);
     }
@@ -128,10 +129,10 @@ export default function TutorLeadDetailPage() {
     setApproving(true);
     try {
       await approveTutorLeadAction(id, { existingEmployeeId: employeeId.trim() });
-      alert('Approved! Tutor Profile created and linked.');
+      showSuccess('Approved! Tutor Profile created and linked.');
       await reload();
     } catch (err: any) {
-      alert('Error: ' + (err?.message ?? 'Could not approve'));
+      showError(err, 'Could not approve');
     } finally {
       setApproving(false);
     }
@@ -147,7 +148,7 @@ export default function TutorLeadDetailPage() {
       setShowCallForm(false);
       await reload();
     } catch (err: any) {
-      alert("Error: " + err?.message);
+      showError(err, 'Could not save this.');
     } finally {
       setSavingCall(false);
     }
@@ -169,7 +170,7 @@ export default function TutorLeadDetailPage() {
       setShowDemoForm(false);
       await reload();
     } catch (err: any) {
-      alert("Error: " + err?.message);
+      showError(err, 'Could not save this.');
     } finally {
       setSavingDemo(false);
     }
@@ -185,7 +186,7 @@ export default function TutorLeadDetailPage() {
       setShowTrainingForm(false);
       await reload();
     } catch (err: any) {
-      alert("Error: " + err?.message);
+      showError(err, 'Could not save this.');
     } finally {
       setSavingTraining(false);
     }

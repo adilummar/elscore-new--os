@@ -154,7 +154,7 @@ export function SendToFinanceDialog({
         <FormError message={error} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button type="submit" isLoading={busy} disabled={duplicate.blocked} className="gap-1.5">
+          <Button type="submit" isLoading={busy} blockedReason={duplicate.blocked && 'Tick the box above first.'} className="gap-1.5">
             <Send className="h-4 w-4" aria-hidden="true" />
             Send to Finance
           </Button>

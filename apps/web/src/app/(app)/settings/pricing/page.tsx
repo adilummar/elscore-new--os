@@ -20,6 +20,8 @@ import {
 } from '../actions';
 import { Modal } from '@/components/ui/Modal';
 import { formatSlabGradeRange, gradeIdForSortOrder, slabSortOrdersForGrades } from './grade-range';
+import { plainError } from '@/lib/errors/plain-error';
+import { showError } from '@/lib/errors/notify';
 
 export default function PricingSettingsPage() {
   const { hasPermission } = usePermissions();
@@ -59,7 +61,7 @@ export default function PricingSettingsPage() {
       setGrades(gradeRes?.data || gradeRes || []);
       setError(null);
     } catch (e: any) {
-      setError(e.message);
+      setError(plainError(e));
     } finally {
       setLoading(false);
     }
@@ -70,13 +72,17 @@ export default function PricingSettingsPage() {
   }, [loadData]);
 
   const toggleSlab = async (id: string, current: boolean) => {
-    await updatePricingSlabStatusAction(id, !current);
-    loadData();
+    try {
+      await updatePricingSlabStatusAction(id, !current);
+      loadData();
+    } catch (e) { showError(e, 'Could not change this price slab.'); }
   };
 
   const toggleEx = async (id: string, current: boolean) => {
-    await updateExceptionalRateStatusAction(id, !current);
-    loadData();
+    try {
+      await updateExceptionalRateStatusAction(id, !current);
+      loadData();
+    } catch (e) { showError(e, 'Could not change this special rate.'); }
   };
 
   if (loading && slabs.length === 0) return <div className="p-8 text-center">Loading pricing configuration...</div>;
@@ -257,7 +263,7 @@ function FinanceSettingsCard({ setting, onSuccess }: { setting: any; onSuccess: 
       });
       onSuccess();
     } catch (err: any) {
-      setError(err.message || 'Failed to save finance settings');
+      setError(plainError(err, 'Could not save finance settings.'));
     } finally {
       setLoading(false);
     }
@@ -345,7 +351,7 @@ function AddSlabModal({ isOpen, onClose, onSuccess, curriculums, grades, slab }:
       onSuccess();
       onClose();
     } catch (err: any) {
-      setError(err.message);
+      setError(plainError(err));
     } finally {
       setLoading(false);
     }
@@ -434,13 +440,13 @@ function AddExceptionalModal({ isOpen, onClose, onSuccess, subjects, grades }: a
         } catch (err: any) {
           if (saved.length) onSuccess();
           const done = saved.length ? ` Already saved: ${saved.join(', ')}.` : '';
-          throw new Error(`${gradeName(row.gradeId)}: ${err.message}${done}`);
+          throw new Error(`${gradeName(row.gradeId)}: ${plainError(err)}${done}`);
         }
       }
       onSuccess();
       onClose();
     } catch (err: any) {
-      setError(err.message);
+      setError(plainError(err));
     } finally {
       setLoading(false);
     }

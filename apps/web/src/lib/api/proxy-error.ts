@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 
+import { plainApiMessage, UNREACHABLE_MESSAGE } from '@/lib/errors/plain-error';
+
 import { ApiUrlNotConfiguredError } from './server-api-url';
 
 const URL_PATTERN = /https?:\/\/\S+/gi;
@@ -35,11 +37,16 @@ export function redactUrls(value: string): string {
 export function proxyExceptionResponse(error: unknown, operation: string): NextResponse {
   if (error instanceof ApiUrlNotConfiguredError) {
     console.error(`[CONFIG ERROR] API_URL is missing during ${operation}.`);
-    return new NextResponse('API_URL is not configured.', { status: 500 });
+    return new NextResponse(UNREACHABLE_MESSAGE, { status: 500 });
   }
 
   const name = error instanceof Error ? error.name : 'Error';
   const detail = error instanceof Error ? redactDiagnostic(error.message) : 'unknown';
   console.error(`[PROXY ERROR] ${operation} failed: ${name}: ${detail}`);
   return new NextResponse('The requested file is temporarily unavailable.', { status: 502 });
+}
+
+/** A file the API refused. It opens in its own tab, so the plain sentence is all the person sees there. */
+export function refusedFile(status: number): NextResponse {
+  return new NextResponse(plainApiMessage(status), { status, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 }

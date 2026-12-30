@@ -6,10 +6,13 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
   size?: 'sm' | 'md' | 'lg';
   isLoading?: boolean;
+  /** Why the button cannot be pressed. Text turns the button off and is shown under it, so it can be read on a phone too. */
+  blockedReason?: string | false | null;
 }
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = 'primary', size = 'md', isLoading, children, disabled, ...props }, ref) => {
+  ({ className, variant = 'primary', size = 'md', isLoading, blockedReason, children, disabled, ...props }, ref) => {
+    const reasonId = React.useId();
     const variants = {
       primary: 'bg-brand-600 text-white hover:bg-brand-700 shadow-sm border border-transparent focus:ring-2 focus:ring-brand-500 focus:ring-offset-2',
       secondary: 'bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700',
@@ -23,10 +26,13 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       lg: 'h-12 px-6 text-base',
     };
 
-    return (
+    // While it is working the button says so itself; the reason is only for a button that waits on the person.
+    const reason = !isLoading && blockedReason ? blockedReason : null;
+    const button = (
       <button
         ref={ref}
-        disabled={disabled || isLoading}
+        disabled={disabled || isLoading || !!blockedReason}
+        aria-describedby={reason ? reasonId : undefined}
         className={cn(
           'inline-flex items-center justify-center rounded-md font-medium transition-colors focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none',
           variants[variant],
@@ -38,6 +44,13 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
         {children}
       </button>
+    );
+    if (!reason) return button;
+    return (
+      <span className={cn('inline-flex max-w-full flex-col gap-1', /\bw-full\b/.test(className ?? '') && 'w-full', /\bflex-1\b/.test(className ?? '') && 'flex-1')}>
+        {button}
+        <span id={reasonId} className="max-w-64 text-left text-xs font-normal text-slate-600 dark:text-slate-300">{reason}</span>
+      </span>
     );
   }
 );

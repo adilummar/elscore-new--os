@@ -6,6 +6,7 @@ import { MessageCircle, PhoneCall } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { assigneeLabel, overdueLabel } from './delayed-contact';
 import { getDelayedLeadsAction, type DelayedLeadsResponse } from './actions';
+import { plainError } from '@/lib/errors/plain-error';
 
 const REFRESH_MS = 60_000;
 
@@ -38,7 +39,7 @@ export function DelayedContactQueue({
       setError(null);
       setNow(new Date());
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Delayed contacts could not be refreshed');
+      setError(plainError(e, 'Delayed contacts could not be refreshed'));
     }
   }, []);
 

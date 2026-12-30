@@ -16,6 +16,7 @@ import { ExchangeRateForm } from '../components/ExchangeRateForm';
 import { ListFilters, type FilterSelect } from '../components/ListFilters';
 import { BarList, MonthlyChart, currenciesIn, titleCase } from '../components/ReportCharts';
 import { Figure, MoneyLines, MonthTable, RecordTable, REPORT_TABS, ReportTabs, SOURCE_LABELS, type ReportTab } from '../components/ReportBits';
+import { emptyIfRefused } from '@/lib/errors/refused';
 
 const DEPARTMENTS = ['SALES', 'ACADEMICS', 'MARKETING', 'HR', 'ADMINISTRATION'];
 const CATEGORIES = ['SALARIES', 'TUTOR_PAYMENTS', 'MARKETING', 'SOFTWARE', 'OFFICE', 'OPERATIONAL', 'REFUNDS', 'OTHER'];
@@ -68,8 +69,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
 
   const [report, accounts, exceptions] = await Promise.all([
     financeApi.reportOverview(apiFilters),
-    financeApi.accounts().catch(() => [] as FinanceAccount[]),
-    financeApi.reportExceptions(apiFilters).catch(() => null as ExceptionsReport | null),
+    financeApi.accounts().catch((e) => emptyIfRefused(e, [] as FinanceAccount[])),
+    financeApi.reportExceptions(apiFilters).catch((e) => emptyIfRefused(e, null as ExceptionsReport | null)),
   ]);
   const from = report.range.from.slice(0, 10);
   const to = report.range.to.slice(0, 10);
@@ -127,7 +128,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
       {tab === 'expenses' && <Expenses report={report} drill={drill} />}
       {tab === 'cash' && (
         <div className="space-y-6">
-          <Cash report={report} canSetRates={permissions.includes('finance.exchange-rate.manage')} rates={await financeApi.exchangeRates().catch(() => [] as ExchangeRate[])} />
+          <Cash report={report} canSetRates={permissions.includes('finance.exchange-rate.manage')} rates={await financeApi.exchangeRates().catch((e) => emptyIfRefused(e, [] as ExchangeRate[]))} />
           <BorrowingFigures report={report} />
           <ExchangeFigures report={report} />
         </div>
@@ -138,7 +139,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
           report={report}
           drill={drill}
           status={searchParams.status}
-          bills={await financeApi.reportRecords({ ...apiFilters, from, to, kind: 'receivables', status: searchParams.status, limit: '50' }).then((r) => r.rows).catch(() => [] as ReportRecord[])}
+          bills={await financeApi.reportRecords({ ...apiFilters, from, to, kind: 'receivables', status: searchParams.status, limit: '50' }).then((r) => r.rows).catch((e) => emptyIfRefused(e, [] as ReportRecord[]))}
           canOpen={access.canReceivables}
         />
       )}

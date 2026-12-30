@@ -74,7 +74,7 @@ export function RecordEntryButton({ account }: { account: FinanceAccount }) {
 
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)} disabled={inactive} title={inactive ? 'Closed accounts cannot be used' : undefined}>
+      <Button variant="outline" onClick={() => setOpen(true)} blockedReason={inactive && 'This account is closed.'}>
         Record item
       </Button>
       <Modal isOpen={open} onClose={() => setOpen(false)}>

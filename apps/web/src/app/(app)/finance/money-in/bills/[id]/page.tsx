@@ -1,6 +1,5 @@
 import * as React from 'react';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 
 import { getSession } from '@/lib/api/auth';
@@ -13,6 +12,7 @@ import { BillActions, ResubmitPaymentButton, ReverseCollectionButton } from '../
 import { BillHistory } from '../../../components/BillHistory';
 import { RequestRefundButton } from '../../../components/RefundActions';
 import { PaymentStatusChip } from '../../../components/StatusChip';
+import { missingPage } from '@/lib/errors/refused';
 
 const SUBMISSION_LABELS: Record<Submission['verification'], string> = {
   PENDING_VERIFICATION: 'Waiting for Finance',
@@ -28,8 +28,8 @@ export default async function BillPage({ params }: { params: { id: string } }) {
   let bill;
   try {
     bill = await financeApi.bill(params.id);
-  } catch {
-    notFound();
+  } catch (e) {
+    missingPage(e);
   }
 
   const open = bill.submissions.filter((s) => s.verification !== 'VERIFIED');

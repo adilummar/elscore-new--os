@@ -18,6 +18,7 @@ import {
 import { longDayLabel } from '../timetable-view';
 import { ListData, ListFilters, ListRow, emptyListFilters, listQuery } from '../workspace-view';
 import { studentConsumptionText, tutorConsumptionText, tutorStepsPending } from '../consumption-view';
+import { showLoadError } from '@/lib/errors/notify';
 
 const todayIso = () => {
   const now = new Date();
@@ -131,7 +132,8 @@ export function ClassListClient({ initialDate = '', initialFrom = '', initialTo 
         mentoringApi('/mentoring/class-workspace/list?card=classes_awaiting_verification&pageSize=100'),
       ]);
       setAttention(attentionTiles(month.counts ?? {}, (verify.rows as ListRow[]).filter(isOverdue).length));
-    } catch {
+    } catch (e) {
+      showLoadError(e, 'Could not load the class totals.');
       setAttention(null);
     }
   }, []);

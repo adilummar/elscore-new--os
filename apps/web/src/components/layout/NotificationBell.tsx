@@ -9,6 +9,7 @@ import {
   listMyNotifications, listOverdueEvaluationContext, markAllNotificationsRead, markNotificationRead,
 } from '@/lib/api/notifications';
 import { cn } from '@/lib/utils';
+import { showError } from '@/lib/errors/notify';
 
 const POLL_MS = 60_000;
 const EVAL_TYPE = 'TUTOR_EVALUATION_OVERDUE';
@@ -68,7 +69,7 @@ export function NotificationBell() {
     const r = await markNotificationRead(n.id).catch(() => undefined);
     if (!r?.ok) load();
   };
-  const readAll = async () => { await markAllNotificationsRead().catch(() => undefined); load(); };
+  const readAll = async () => { await markAllNotificationsRead().catch((e) => showError(e, 'Could not mark them as read.')); load(); };
 
   return (
     <div className="relative" ref={wrap}>

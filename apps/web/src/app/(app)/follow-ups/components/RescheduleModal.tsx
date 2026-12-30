@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { rescheduleFollowUp } from '../actions';
 import { leadLabel } from '../lead-label';
+import { showError } from '@/lib/errors/notify';
 
 function formatDate(dateStr: string) {
   const d = new Date(dateStr);
@@ -40,7 +41,7 @@ export function RescheduleModal({ isOpen, onClose, followUp, onSuccess }: Resche
       
       onSuccess();
     } catch (err: any) {
-      alert(err.message || 'Failed to reschedule follow-up');
+      showError(err, 'Could not reschedule follow-up.');
     } finally {
       setIsLoading(false);
     }
@@ -97,7 +98,7 @@ export function RescheduleModal({ isOpen, onClose, followUp, onSuccess }: Resche
 
           <div className="flex justify-end gap-3 pt-6">
             <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-            <Button type="submit" isLoading={isLoading} disabled={!reason.trim()}>Reschedule</Button>
+            <Button type="submit" isLoading={isLoading} blockedReason={!reason.trim() && 'Write a reason first.'}>Reschedule</Button>
           </div>
         </form>
       </div>

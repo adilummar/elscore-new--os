@@ -36,6 +36,7 @@ import {
   Clock,
   Building2,
 } from 'lucide-react';
+import { showError, showProblem, showSuccess, showLoadError } from '@/lib/errors/notify';
 
 interface EmployeeItem {
   id: string;
@@ -195,7 +196,7 @@ export default function EmployeesPage() {
         loadPendingApprovals();
       }
     } catch (e) {
-      console.error(e);
+      showError(e, 'Could not load the employees.');
     } finally {
       setLoading(false);
     }
@@ -206,7 +207,7 @@ export default function EmployeesPage() {
       const compRes = await getCompensationRequestsAction('status=PENDING');
       setPendingCompRequests(Array.isArray(compRes) ? compRes : []);
     } catch (e) {
-      console.error('Error loading pending approvals:', e);
+      showLoadError(e, 'Could not load the pay requests.');
     }
   };
 
@@ -240,7 +241,7 @@ export default function EmployeesPage() {
       setActiveCompensation(active || null);
       setCompensationHistory(Array.isArray(history) ? history : []);
     } catch (e) {
-      console.error(e);
+      showLoadError(e, 'Could not load the pay details.');
     } finally {
       setLoadingCompensation(false);
     }
@@ -275,7 +276,7 @@ export default function EmployeesPage() {
         loadEmployeeCompensation(emp.id);
       }
     } catch (err: any) {
-      alert(err.message || 'Failed to fetch employee details');
+      showError(err, 'Could not fetch employee details.');
     }
   };
 
@@ -307,7 +308,7 @@ export default function EmployeesPage() {
       setIsProfileModalOpen(false);
       await loadData();
     } catch (err: any) {
-      alert(err.message || 'Failed to update employee profile');
+      showError(err, 'Could not update employee profile.');
     } finally {
       setSavingProfile(false);
     }
@@ -318,11 +319,11 @@ export default function EmployeesPage() {
     e.preventDefault();
     if (!selectedEmp) return;
     if (!salaryChangeForm.requestedBaseSalary || Number(salaryChangeForm.requestedBaseSalary) <= 0) {
-      alert('Requested base salary must be a positive amount');
+      showProblem('The new salary must be more than 0.');
       return;
     }
     if (!salaryChangeForm.reason.trim()) {
-      alert('Reason is mandatory for compensation changes');
+      showProblem('Write a reason for the pay change.');
       return;
     }
 
@@ -338,14 +339,14 @@ export default function EmployeesPage() {
         panNumber: salaryChangeForm.panNumber || undefined,
       });
 
-      alert('✅ Compensation change request submitted for CEO approval.');
+      showSuccess('Compensation change request submitted for CEO approval.');
       setIsSalaryChangeModalOpen(false);
       await loadEmployeeCompensation(selectedEmp.id);
       if (canApproveCompensation) {
         await loadPendingApprovals();
       }
     } catch (err: any) {
-      alert(err.message || 'Failed to submit compensation change request');
+      showError(err, 'Could not submit compensation change request.');
     } finally {
       setSubmittingSalaryChange(false);
     }
@@ -354,7 +355,7 @@ export default function EmployeesPage() {
   // Approve Compensation Request
   const handleApproveCompRequest = async (req: any) => {
     if (req.requestedByUserId === user?.id || req.employee?.userId === user?.id) {
-      alert('Self-approval is forbidden: you cannot approve your own compensation request');
+      showProblem('You cannot approve your own pay.');
       return;
     }
     if (!confirm(`Approve salary revision for ${req.employee?.firstName} ${req.employee?.lastName} to ₹${req.requestedBaseSalary} INR effective ${req.effectiveDate}?`)) {
@@ -363,13 +364,13 @@ export default function EmployeesPage() {
 
     try {
       await reviewCompensationRequestAction(req.id, { status: 'APPROVED' });
-      alert('✅ Compensation change request approved.');
+      showSuccess('Compensation change request approved.');
       await loadPendingApprovals();
       if (selectedEmp && selectedEmp.id === req.employeeId) {
         await loadEmployeeCompensation(selectedEmp.id);
       }
     } catch (err: any) {
-      alert(err.message || 'Error approving compensation request');
+      showError(err, 'Could not approve the pay request.');
     }
   };
 
@@ -383,7 +384,7 @@ export default function EmployeesPage() {
   // Confirm Rejection
   const handleConfirmRejection = async () => {
     if (!rejectingRequestId || !rejectionNote.trim()) {
-      alert('A rejection reason note is mandatory');
+      showProblem('Write a reason first.');
       return;
     }
 
@@ -393,14 +394,14 @@ export default function EmployeesPage() {
         status: 'REJECTED',
         reviewNote: rejectionNote.trim(),
       });
-      alert('Request rejected with reason recorded.');
+      showSuccess('Request rejected with reason recorded.');
       setIsRejectModalOpen(false);
       await loadPendingApprovals();
       if (selectedEmp) {
         await loadEmployeeCompensation(selectedEmp.id);
       }
     } catch (err: any) {
-      alert(err.message || 'Error rejecting request');
+      showError(err, 'Could not reject the request.');
     } finally {
       setSubmittingReview(false);
     }
@@ -430,7 +431,7 @@ export default function EmployeesPage() {
     e.preventDefault();
     if (!transitionEmp) return;
     if (!transitionForm.reason.trim()) {
-      alert('A valid reason is mandatory for any lifecycle transition');
+      showProblem('Write a reason for the status change.');
       return;
     }
 
@@ -460,7 +461,7 @@ export default function EmployeesPage() {
       setIsTransitionModalOpen(false);
       await loadData();
     } catch (err: any) {
-      alert(err.message || 'Status transition failed');
+      showError(err, 'Status transition failed');
     } finally {
       setSubmittingTransition(false);
     }
@@ -475,7 +476,7 @@ export default function EmployeesPage() {
       const records = await getEmployeeHistoryAction(emp.id);
       setHistoryRecords(records || []);
     } catch (err: any) {
-      alert(err.message || 'Failed to fetch status history');
+      showError(err, 'Could not fetch status history.');
     } finally {
       setLoadingHistory(false);
     }
@@ -631,10 +632,9 @@ export default function EmployeesPage() {
                             <Button
                               variant="outline"
                               size="sm"
-                              disabled={isSelf}
+                              blockedReason={isSelf && 'You cannot change your own status.'}
                               onClick={() => handleOpenTransition(emp)}
-                              title={isSelf ? 'Cannot transition own lifecycle status' : 'Change employment status'}
-                              className={isSelf ? 'opacity-40 cursor-not-allowed' : ''}
+                              title="Change employment status"
                             >
                               <Briefcase className="w-3.5 h-3.5 mr-1" />
                               Transition
@@ -858,6 +858,7 @@ export default function EmployeesPage() {
             </div>
           ) : (
             <form onSubmit={handleSaveProfile} className="space-y-6">
+              {!canUpdateProfile && <p className="text-sm text-slate-600">You can view this profile but not change it.</p>}
               {/* Tab: Personal Details */}
               {profileTab === 'personal' && (
                 <div className="space-y-4">
@@ -1332,7 +1333,7 @@ export default function EmployeesPage() {
                             <Button
                               variant="primary"
                               size="sm"
-                              disabled={isSelf}
+                              blockedReason={isSelf && 'You cannot approve your own pay.'}
                               onClick={() => handleApproveCompRequest(req)}
                             >
                               <CheckCircle className="w-3.5 h-3.5 mr-1" />
@@ -1390,7 +1391,8 @@ export default function EmployeesPage() {
               </Button>
               <Button
                 variant="danger"
-                disabled={submittingReview || !rejectionNote.trim()}
+                disabled={submittingReview}
+                blockedReason={!rejectionNote.trim() && 'Write a reason first.'}
                 onClick={handleConfirmRejection}
               >
                 {submittingReview ? 'Rejecting...' : 'Confirm Rejection'}
@@ -1566,7 +1568,8 @@ export default function EmployeesPage() {
               <Button
                 type="submit"
                 variant={transitionForm.status === 'TERMINATED' ? 'danger' : 'primary'}
-                disabled={submittingTransition || !transitionForm.reason.trim()}
+                disabled={submittingTransition}
+                blockedReason={!transitionForm.reason.trim() && 'Write a reason first.'}
               >
                 {submittingTransition ? 'Applying Transition...' : 'Confirm Transition'}
               </Button>

@@ -48,7 +48,7 @@ export function StaffClient() {
       <div className={`${PANEL} grid gap-3 p-4 md:grid-cols-3`}>
         <Input aria-label="User ID" placeholder="User ID" value={userId} onChange={(e) => setUserId(e.target.value)} />
         <Select aria-label="Role" value={role} onChange={(e) => setRole(e.target.value)}><option value="MENTOR">Mentor</option><option value="DEMO_COUNSELOR">Demo Counselor</option></Select>
-        <Button size="sm" disabled={!userId.trim()} onClick={() => save(userId.trim(), { role })}>Add or update profile</Button>
+        <Button size="sm" blockedReason={!userId.trim() && 'Enter the user first.'} onClick={() => save(userId.trim(), { role })}>Add or update profile</Button>
       </div>
 
       {!rows && !error && <ListSkeleton rows={4} label="Loading the staff" />}

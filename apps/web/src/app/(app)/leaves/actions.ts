@@ -1,6 +1,8 @@
 'use server';
 
 import { fetchApi } from '@/lib/api/client';
+import { emptyIfRefused } from '@/lib/errors/refused';
+import { plainError } from '@/lib/errors/plain-error';
 
 export interface LeaveRequest {
   id: string;
@@ -35,8 +37,7 @@ export async function getMyLeaveRequestsAction(): Promise<LeaveRequest[]> {
   try {
     return await fetchApi<LeaveRequest[]>('/leaves/my');
   } catch (e) {
-    console.error('Failed to fetch my leave requests', e);
-    return [];
+    return emptyIfRefused(e, []);
   }
 }
 
@@ -45,8 +46,7 @@ export async function getAllLeaveRequestsAction(status?: string): Promise<LeaveR
     const qs = status && status !== 'ALL' ? `?status=${status}` : '';
     return await fetchApi<LeaveRequest[]>(`/leaves${qs}`);
   } catch (e) {
-    console.error('Failed to fetch all leave requests', e);
-    return [];
+    return emptyIfRefused(e, []);
   }
 }
 
@@ -63,7 +63,7 @@ export async function createLeaveRequestAction(dto: {
     });
     return { success: true, data };
   } catch (e: any) {
-    return { success: false, error: e.message || 'Failed to submit leave request' };
+    return { success: false, error: plainError(e, 'Could not submit leave request.') };
   }
 }
 
@@ -79,7 +79,7 @@ export async function reviewLeaveRequestAction(
     });
     return { success: true, data };
   } catch (e: any) {
-    return { success: false, error: e.message || 'Failed to review leave request' };
+    return { success: false, error: plainError(e, 'Could not review leave request.') };
   }
 }
 
@@ -92,6 +92,6 @@ export async function cancelLeaveRequestAction(
     });
     return { success: true, data };
   } catch (e: any) {
-    return { success: false, error: e.message || 'Failed to cancel leave request' };
+    return { success: false, error: plainError(e, 'Could not cancel leave request.') };
   }
 }

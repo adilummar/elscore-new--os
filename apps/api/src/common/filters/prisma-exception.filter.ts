@@ -34,25 +34,25 @@ export class PrismaExceptionFilter implements ExceptionFilter {
     const correlationId = uuidv4();
 
     let statusCode = HttpStatus.INTERNAL_SERVER_ERROR;
-    let message = 'A database error occurred';
+    let message = 'Something went wrong on our side. Try again, or tell your administrator if it keeps happening.';
 
     if (exception instanceof Prisma.PrismaClientKnownRequestError) {
       switch (exception.code) {
         case 'P2002':
           statusCode = HttpStatus.CONFLICT;
-          message = 'A record with this value already exists';
+          message = 'This is already saved. Use a different name, number or code.';
           break;
         case 'P2025':
           statusCode = HttpStatus.NOT_FOUND;
-          message = 'The requested record was not found';
+          message = 'This record could not be found. Refresh the page and try again.';
           break;
         case 'P2003':
           statusCode = HttpStatus.CONFLICT;
-          message = 'This operation violates a data relationship constraint';
+          message = 'This is used by other records, so it cannot be changed or deleted.';
           break;
         case 'P2014':
           statusCode = HttpStatus.CONFLICT;
-          message = 'This change would violate a required relationship';
+          message = 'This is used by other records, so it cannot be changed or deleted.';
           break;
         default:
           this.logger.error(

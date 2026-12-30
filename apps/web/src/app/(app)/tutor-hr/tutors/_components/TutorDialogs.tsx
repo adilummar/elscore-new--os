@@ -177,7 +177,7 @@ export function EditProfileDialog({ tutor, ...c }: Common & { tutor: any }) {
         <ErrorNote message={error} />
         <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
           <Button type="button" variant="outline" onClick={c.onClose}>Cancel</Button>
-          <Button type="submit" isLoading={busy} disabled={!f.firstName.trim()}>Save profile</Button>
+          <Button type="submit" isLoading={busy} blockedReason={!f.firstName.trim() && 'Enter the first name.'}>Save profile</Button>
         </div>
       </form>
     </Modal>

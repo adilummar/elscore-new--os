@@ -41,7 +41,7 @@ export function ParentConfirmationModal({ isOpen, onClose, demo, onSuccess }: Pa
     setIsLoading(false);
 
     if (!res.success) {
-      setError(res.error || 'Failed to record parent confirmation');
+      setError(res.error || 'Could not record parent confirmation.');
     } else {
       onSuccess();
     }

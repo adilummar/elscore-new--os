@@ -23,6 +23,7 @@ import {
   cancelLeaveRequestAction,
   LeaveRequest,
 } from './actions';
+import { showError } from '@/lib/errors/notify';
 
 export default function LeavesPage() {
   const { hasPermission } = usePermissions();
@@ -68,6 +69,8 @@ export default function LeavesPage() {
         const allData = await getAllLeaveRequestsAction(statusFilter);
         setAllLeaves(allData);
       }
+    } catch (e) {
+      showError(e, 'Could not load the leave requests.');
     } finally {
       setLoading(false);
     }
@@ -103,7 +106,7 @@ export default function LeavesPage() {
     setIsSubmitting(false);
 
     if (!res.success) {
-      setSubmitError(res.error || 'Failed to submit leave request');
+      setSubmitError(res.error || 'Could not submit leave request.');
       return;
     }
 
@@ -119,7 +122,7 @@ export default function LeavesPage() {
     if (!confirm('Are you sure you want to cancel this pending leave request?')) return;
     const res = await cancelLeaveRequestAction(requestId);
     if (!res.success) {
-      showToast(res.error || 'Failed to cancel leave request', 'warning');
+      showToast(res.error || 'Could not cancel leave request.', 'warning');
       return;
     }
     showToast('Leave request cancelled', 'success');
@@ -136,7 +139,7 @@ export default function LeavesPage() {
     setIsReviewing(false);
 
     if (!res.success) {
-      setReviewError(res.error || 'Failed to review request');
+      setReviewError(res.error || 'Could not review request.');
       return;
     }
 

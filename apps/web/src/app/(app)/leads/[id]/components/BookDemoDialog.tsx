@@ -25,6 +25,8 @@ import {
   Pencil,
 } from 'lucide-react';
 import { randomId } from '@/lib/random-id';
+import { plainError } from '@/lib/errors/plain-error';
+import { showLoadError } from '@/lib/errors/notify';
 
 interface SessionRow {
   subjectId: string;
@@ -155,13 +157,13 @@ export function BookDemoDialog({
     if (isOpen) {
       getSubjectsAction()
         .then(res => setSubjectsRef(res?.data || []))
-        .catch(() => {});
+        .catch((e) => showLoadError(e, 'Could not load the subject, grade and curriculum lists.'));
       getGradesAction()
         .then(res => setGradesRef(res?.data || []))
-        .catch(() => {});
+        .catch((e) => showLoadError(e, 'Could not load the subject, grade and curriculum lists.'));
       getCurriculaAction()
         .then(res => setCurriculaRef(res?.data || []))
-        .catch(() => {});
+        .catch((e) => showLoadError(e, 'Could not load the subject, grade and curriculum lists.'));
 
       const effectiveStudentId = studentId || (students.length === 1 ? students[0].id : '');
       if (!studentId && students.length === 1) {
@@ -568,7 +570,7 @@ export function BookDemoDialog({
       onSuccess();
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Failed to book demo.');
+      setError(plainError(err, 'Could not book demo.'));
     } finally {
       setLoading(false);
     }
@@ -1041,7 +1043,15 @@ export function BookDemoDialog({
           </Button>
           <Button
             type="submit"
-            disabled={loading || (hasExistingStudents && !studentId) || !date || totalDuration <= 0 || hasOverlap || hasInvalidDuration || (!enrolledChild && classTimeInvalid) || !canBookDemoForLead(lead)}
+            disabled={loading}
+            blockedReason={
+              !canBookDemoForLead(lead) ? 'This lead is closed, so a demo cannot be booked.'
+                : hasExistingStudents && !studentId ? 'Choose the student first.'
+                  : !date ? 'Choose the demo date.'
+                    : hasInvalidDuration || totalDuration <= 0 ? 'Check the start and end times.'
+                      : hasOverlap ? 'Two demos are at the same time. Change one.'
+                        : !enrolledChild && classTimeInvalid && 'The class end time must be after the start time.'
+            }
             className="min-w-36"
           >
             {loading

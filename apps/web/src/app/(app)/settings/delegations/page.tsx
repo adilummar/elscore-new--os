@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
 import { usePermissions } from '@/components/providers/AuthProvider';
+import { showError, showProblem } from '@/lib/errors/notify';
 
 export default function DelegationsPage() {
   const [users, setUsers] = React.useState<any[]>([]);
@@ -25,14 +26,14 @@ export default function DelegationsPage() {
       setUsers((uRes as any)?.data || []);
       setPermissions((pRes as any)?.data || []);
     } catch (e) {
-      console.error(e);
+      showError(e, 'Could not load the people and permissions.');
     }
   };
 
   React.useEffect(() => { load(); }, []);
 
   const handleDelegate = async () => {
-    if (!selectedUserId || !selectedPermissionId) return alert('Select user and permission');
+    if (!selectedUserId || !selectedPermissionId) return showProblem('Choose a person and a permission.');
     setLoading(true);
     try {
       await delegatePermissionAction(selectedUserId, selectedPermissionId);
@@ -41,7 +42,7 @@ export default function DelegationsPage() {
       setSelectedPermissionId('');
       load();
     } catch (e: any) {
-      alert(e.message || 'Error delegating permission');
+      showError(e, 'Could not give the permission.');
     } finally {
       setLoading(false);
     }
@@ -53,7 +54,7 @@ export default function DelegationsPage() {
       await revokeDelegationAction(userId, grantId);
       load();
     } catch (e: any) {
-      alert(e.message || 'Error revoking delegation');
+      showError(e, 'Could not take the permission back.');
     }
   };
 
@@ -124,7 +125,7 @@ export default function DelegationsPage() {
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => setIsOpen(false)}>Cancel</Button>
-            <Button variant="primary" onClick={handleDelegate} disabled={loading || !selectedUserId || !selectedPermissionId}>
+            <Button variant="primary" onClick={handleDelegate} disabled={loading} blockedReason={(!selectedUserId || !selectedPermissionId) && 'Choose a person and a permission.'}>
               {loading ? 'Saving...' : 'Confirm Delegation'}
             </Button>
           </div>

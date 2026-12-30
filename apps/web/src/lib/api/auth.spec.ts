@@ -52,7 +52,7 @@ describe('login API_URL handling', () => {
       'https://api.internal.example/api/v1/auth/login',
       expect.objectContaining({ method: 'POST' }),
     );
-    expect(result.error).toBe('Invalid credentials');
+    expect(result.error).toBe('The email or password is wrong. Try again.');
   });
 
   it('uses the development fallback with the /api/v1 prefix', async () => {

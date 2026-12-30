@@ -3,6 +3,8 @@ import { unstable_noStore as noStore } from 'next/cache';
 
 import { ACTIVE_ROLE_COOKIE, ACTIVE_ROLE_HEADER } from '@/lib/rbac/active-role';
 
+import { ApiError } from '@/lib/errors/plain-error';
+
 import { ApiUrlNotConfiguredError, resolveServerApiUrl } from './server-api-url';
 
 export async function fetchApi<T>(endpoint: string, options: RequestInit & { skipGodView?: boolean } = {}): Promise<T> {
@@ -13,6 +15,7 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit & { ski
   } catch (error) {
     if (error instanceof ApiUrlNotConfiguredError) {
       console.error('[CONFIG ERROR] API_URL is missing. All API calls will fail.');
+      throw new ApiError(503);
     }
     throw error;
   }
@@ -45,35 +48,34 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit & { ski
     headers.set(ACTIVE_ROLE_HEADER, activeRole);
   }
 
-  const response = await fetch(`${baseUrl}${endpoint}`, {
-    cache: 'no-store',
-    ...options,
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}${endpoint}`, {
+      cache: 'no-store',
+      ...options,
+      headers,
+    });
+  } catch (error) {
+    console.error('[API ERROR] no answer', endpoint, error);
+    throw new ApiError(0);
+  }
 
   if (!response.ok) {
-    let errorMsg = `API error: ${response.status}`;
+    // The technical detail goes to the log here; ApiError carries only the plain sentence.
+    let errorMsg: string | string[] | undefined;
     let errorCode: string | undefined;
     let blockers: string[] | undefined;
     try {
       const errorData = await response.json();
-      errorMsg = errorData.message || errorMsg;
+      errorMsg = errorData.message;
       if (typeof errorData.code === 'string') errorCode = errorData.code;
       if (Array.isArray(errorData.blockers)) blockers = errorData.blockers.filter((item: unknown) => typeof item === 'string');
       console.error('[API ERROR]', response.status, endpoint, errorData);
     } catch (e) {
       console.error('[API ERROR]', response.status, endpoint, 'No JSON');
     }
-    
-    if (response.status === 401) {
-      // In Server Actions, throwing a specific error might be caught to trigger redirect
-      throw new Error('UNAUTHORIZED');
-    }
-    const error = new Error(Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg);
-    (error as Error & { status?: number }).status = response.status;
-    if (errorCode) (error as Error & { code?: string }).code = errorCode;
-    if (blockers) (error as Error & { blockers?: string[] }).blockers = blockers;
-    throw error;
+
+    throw new ApiError(response.status, errorMsg, { code: errorCode, blockers });
   }
 
   // Handle empty responses (like 204 No Content)

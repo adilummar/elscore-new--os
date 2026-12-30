@@ -34,6 +34,7 @@ import {
   submitVacancyForApprovalAction,
   transitionVacancyStatusAction,
 } from '../actions';
+import { plainError } from '@/lib/errors/plain-error';
 
 export default function VacanciesPage() {
   const { hasPermission } = usePermissions();
@@ -55,7 +56,7 @@ export default function VacanciesPage() {
       const activeDepts = deptList.filter((d: any) => d.status === 'ACTIVE' || !d.status);
       setDepartments(activeDepts);
     } catch (err: any) {
-      setDeptError(err?.message || 'Failed to load departments');
+      setDeptError(plainError(err, 'Could not load departments.'));
     } finally {
       setDeptLoading(false);
     }
@@ -128,7 +129,7 @@ export default function VacanciesPage() {
       const roleList = Array.isArray(roleRes) ? roleRes : (roleRes as any)?.data || (roleRes as any)?.items || [];
       setRoles(roleList);
     } catch (err: any) {
-      setError(err?.message || 'Failed to load vacancies');
+      setError(plainError(err, 'Could not load vacancies.'));
     } finally {
       setLoading(false);
     }
@@ -149,7 +150,7 @@ export default function VacanciesPage() {
       setStatusNote('');
       setIsDetailOpen(true);
     } catch (err: any) {
-      setError(err?.message || 'Failed to load vacancy details');
+      setError(plainError(err, 'Could not load vacancy details.'));
     } finally {
       setActionLoading(false);
     }
@@ -217,7 +218,7 @@ export default function VacanciesPage() {
       });
       await loadData();
     } catch (err: any) {
-      setError(err?.message || 'Failed to create vacancy');
+      setError(plainError(err, 'Could not create vacancy.'));
     } finally {
       setActionLoading(false);
     }
@@ -233,7 +234,7 @@ export default function VacanciesPage() {
       setIsDetailOpen(false);
       await loadData();
     } catch (err: any) {
-      setError(err?.message || 'Failed to submit vacancy for approval');
+      setError(plainError(err, 'Could not submit vacancy for approval.'));
     } finally {
       setActionLoading(false);
     }
@@ -252,7 +253,7 @@ export default function VacanciesPage() {
       setIsDetailOpen(false);
       await loadData();
     } catch (err: any) {
-      setError(err?.message || `Failed to ${action.toLowerCase()} vacancy`);
+      setError(plainError(err, `Could not ${action.toLowerCase()} vacancy.`));
     } finally {
       setActionLoading(false);
     }
@@ -271,7 +272,7 @@ export default function VacanciesPage() {
       setIsDetailOpen(false);
       await loadData();
     } catch (err: any) {
-      setError(err?.message || `Failed to transition status to ${nextStatus}`);
+      setError(plainError(err, `Could not transition status to ${nextStatus}.`));
     } finally {
       setActionLoading(false);
     }

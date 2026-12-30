@@ -4,7 +4,10 @@ import { join } from 'path';
 import { fetchApi } from '@/lib/api/client';
 
 import { mentoringApiAction } from './actions';
-import { PERMISSION_PHRASES, REASON_LABELS, EVENT_TYPE_LABELS, PRIORITY_LABELS, friendlyMentoringError, pretty } from './labels';
+import { PERMISSION_PHRASES } from '@/lib/errors/permission-phrases';
+import { SIGNED_OUT_MESSAGE } from '@/lib/errors/plain-error';
+
+import { REASON_LABELS, EVENT_TYPE_LABELS, PRIORITY_LABELS, pretty } from './labels';
 
 jest.mock('@/lib/api/client', () => ({ fetchApi: jest.fn() }));
 
@@ -30,7 +33,7 @@ describe('mentoringApiAction (the cause of the red "Server Components" banner)',
   it('returns the 403 for a missing permission as a result instead of throwing (digest 2824095486 on staging)', async () => {
     mockedFetch.mockRejectedValue(apiError('Access denied. Required permissions: mentoring.stage.verify', 403));
     const result = await mentoringApiAction('/mentoring/students/a1/stages/1/verify', 'POST', {});
-    expect(result).toEqual({ ok: false, message: 'Access denied. Required permissions: mentoring.stage.verify' });
+    expect(result).toEqual({ ok: false, message: 'You do not have permission to verify stages. Ask your manager for access.' });
   });
 
   it('hides the detail of a server failure behind a generic message', async () => {
@@ -40,9 +43,9 @@ describe('mentoringApiAction (the cause of the red "Server Components" banner)',
     expect(JSON.stringify(result)).not.toMatch(/ECONNREFUSED|10\.0\.0\.5/);
   });
 
-  it('still rethrows an expired session so sign-in redirects keep working', async () => {
+  it('says the person was signed out when the session ended', async () => {
     mockedFetch.mockRejectedValue(apiError('UNAUTHORIZED', 401));
-    await expect(mentoringApiAction('/mentoring/students/a1')).rejects.toThrow('UNAUTHORIZED');
+    await expect(mentoringApiAction('/mentoring/students/a1')).resolves.toEqual({ ok: false, message: SIGNED_OUT_MESSAGE });
   });
 
   it.each(['/users', '/mentoring/../users', '/mentoringx/../../auth'])('refuses the path %s without calling the API', async (path) => {
@@ -84,24 +87,7 @@ describe('mentoringApi (client wrapper)', () => {
   });
 });
 
-describe('friendlyMentoringError', () => {
-  it('rewrites permission codes in plain language', () => {
-    expect(friendlyMentoringError('Access denied. Required permissions: mentoring.approval.final')).toBe('You do not have permission to give final activation approval.');
-    expect(friendlyMentoringError('Access denied. Required permissions: mentoring.allocation.manage, mentoring.staff.manage')).toBe(
-      'You do not have permission to allocate students or manage Mentors and Demo Counselors.',
-    );
-  });
-
-  it('never shows a raw permission code, even for one it does not know', () => {
-    const text = friendlyMentoringError('Access denied. Required permissions: mentoring.brand.new');
-    expect(text).not.toContain('mentoring.');
-    expect(text).toBe('You do not have permission to do this.');
-  });
-
-  it('leaves every other message exactly as the API wrote it', () => {
-    expect(friendlyMentoringError('Mandatory checklist items are not resolved')).toBe('Mandatory checklist items are not resolved');
-  });
-
+describe('permission wording', () => {
   it('knows every permission the Mentoring routes require', () => {
     const catalog = Array.from(
       readFileSync(join(__dirname, '../../../../../api/prisma/seed.ts'), 'utf8').matchAll(/code: '(mentoring\.[a-z.-]+)'/g),

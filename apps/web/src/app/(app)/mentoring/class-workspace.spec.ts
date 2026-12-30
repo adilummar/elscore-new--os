@@ -148,7 +148,7 @@ describe('the recording routes', () => {
 
   it('play only for a signed-in user, only audio, with no sniffing and no caching, and hide a refusal as not found', () => {
     expect(audio).toContain("cookies().get('accessToken')");
-    expect(audio).toContain("return new NextResponse('Unauthorized', { status: 401 })");
+    expect(audio).toContain('return refusedFile(401)');
     expect(audio).toContain('audio\\/');
     expect(audio).toContain("'X-Content-Type-Options', 'nosniff'");
     expect(audio).toContain("'Cache-Control', 'private, no-cache, no-store, must-revalidate'");
@@ -370,7 +370,7 @@ describe('H1: the recording route passes ranges on', () => {
   const audio = read('../../api/class-audio/[scope]/[id]/route.ts');
   jest.mock('next/headers', () => ({ cookies: () => ({ get: (n: string) => (n === 'accessToken' ? { value: 'tok' } : undefined) }) }));
   jest.mock('@/lib/api/server-api-url', () => ({ resolveServerApiUrl: () => 'http://api.test' }));
-  jest.mock('@/lib/api/proxy-error', () => ({ proxyExceptionResponse: () => new Response('proxy error', { status: 502 }) }));
+  jest.mock('@/lib/api/proxy-error', () => ({ refusedFile: (status: number) => new Response('refused', { status }), proxyExceptionResponse: () => new Response('proxy error', { status: 502 }) }));
 
   const call = async (range: string | null, backend: Response) => {
     const fetchMock = jest.fn().mockResolvedValue(backend);
@@ -425,7 +425,7 @@ describe('H1: the recording route passes ranges on', () => {
   });
 
   it('answers 401 with no sign in, and does not buffer the whole file', () => {
-    expect(audio).toContain("return new NextResponse('Unauthorized', { status: 401 })");
+    expect(audio).toContain('return refusedFile(401)');
     expect(audio).not.toContain('arrayBuffer()');
     expect(audio).toContain('new NextResponse(res.body');
   });

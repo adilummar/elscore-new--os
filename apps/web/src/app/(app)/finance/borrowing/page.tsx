@@ -12,6 +12,7 @@ import type { Currency, FinanceAccount } from '@/lib/finance/types';
 import { cn } from '@/lib/utils';
 
 import { NewBorrowingButton } from '../components/BorrowingActions';
+import { emptyIfRefused } from '@/lib/errors/refused';
 
 const STATUS: Record<BorrowingState, { label: string; tone: string }> = {
   OPEN: { label: 'Open', tone: 'bg-amber-100 text-amber-800' },
@@ -61,7 +62,7 @@ export default async function BorrowingPage({ searchParams }: { searchParams: { 
     [rows, summary, accounts] = await Promise.all([
       financeApi.borrowings({ direction, status, search }),
       financeApi.borrowingSummary(),
-      access.canManageBorrowing ? financeApi.accounts({ status: 'ACTIVE' }).catch(() => []) : Promise.resolve([]),
+      access.canManageBorrowing ? financeApi.accounts({ status: 'ACTIVE' }).catch((e) => emptyIfRefused(e, [])) : Promise.resolve([]),
     ]);
   } catch (e) {
     return <ErrorState title="Couldn't load borrowing and lending" description={e instanceof Error ? e.message : 'Try again in a moment.'} />;

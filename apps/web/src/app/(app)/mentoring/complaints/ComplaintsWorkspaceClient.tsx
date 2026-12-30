@@ -31,6 +31,7 @@ import { Call, ComplaintDetailView, ComplaintForm, confirmClose } from '../stude
 import { dayLabel } from '../timetable-view';
 import { pretty } from '../labels';
 import { fmtDateTime } from '@/lib/time';
+import { showLoadError } from '@/lib/errors/notify';
 
 /** A category the list has no name for arrives as a code such as TUTOR_PUNCTUALITY; show it as words. */
 const categoryText = (label: string) => (/^[A-Z0-9_]+$/.test(label) && label.includes('_') ? pretty(label) : label);
@@ -119,7 +120,7 @@ export function ComplaintsWorkspaceClient({
         pages = res?.pages ?? 1;
       }
       if (live) setStudents(all.map((r) => ({ activationId: r.activationId, studentName: r.studentName, studentId: r.studentId })));
-    })().catch(() => undefined);
+    })().catch((e) => showLoadError(e, 'Could not load the students.'));
     return () => {
       live = false;
     };
@@ -130,7 +131,7 @@ export function ComplaintsWorkspaceClient({
     setTutors([]);
     if (!selectedActivationId) return;
     let live = true;
-    mentoringApi(`/mentoring/students/${selectedActivationId}/complaint-tutors`).then((t: Array<{ userId: string; name: string }>) => { if (live) setTutors(t); }).catch(() => undefined);
+    mentoringApi(`/mentoring/students/${selectedActivationId}/complaint-tutors`).then((t: Array<{ userId: string; name: string }>) => { if (live) setTutors(t); }).catch((e) => showLoadError(e, 'Could not load the tutors.'));
     return () => { live = false; };
   }, [selectedActivationId]);
 

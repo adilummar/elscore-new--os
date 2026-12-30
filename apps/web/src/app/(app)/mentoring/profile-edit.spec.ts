@@ -117,7 +117,7 @@ describe('the dialog', () => {
     expect(html).toContain('aria-labelledby="edit-profile-title"');
     expect(html).toContain('Save changes');
     expect(html).toContain('Cancel');
-    expect(html).toContain('disabled=""'); // Save is off until something changes
+    expect(html).toContain('Nothing is changed yet.'); // Save is off until something changes, and says so
   });
 
   it('groups the fields into Student Details and Parent / Guardian Details and offers every supported field', () => {

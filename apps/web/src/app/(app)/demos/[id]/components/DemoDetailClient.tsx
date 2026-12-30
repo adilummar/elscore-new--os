@@ -55,6 +55,8 @@ import {
   CalendarClock,
   Circle,
 } from 'lucide-react';
+import { showError, showProblem } from '@/lib/errors/notify';
+import { plainError } from '@/lib/errors/plain-error';
 
 function formatDate(dateStr: string) {
   if (!dateStr) return 'Pending';
@@ -149,7 +151,7 @@ export function DemoDetailClient({
       const res = await getDemoById(id);
       setDemo(res.data || res);
     } catch (err: any) {
-      setError(err.message || 'Failed to load demo detail');
+      setError(plainError(err, 'Could not load demo detail.'));
     } finally {
       setIsLoading(false);
     }
@@ -177,10 +179,10 @@ export function DemoDetailClient({
         window.open(res.data.whatsappUrl, '_blank');
         loadDemo();
       } else {
-        alert(res.error || 'Failed to generate WhatsApp outreach link');
+        showProblem(res.error || 'Could not make the WhatsApp message.');
       }
     } catch (err: any) {
-      alert(err.message || 'Error triggering WhatsApp outreach');
+      showError(err, 'Could not open WhatsApp.');
     } finally {
       setIsWhatsAppLoading(false);
     }
@@ -627,11 +629,12 @@ export function DemoDetailClient({
                     <span className="text-emerald-700 font-medium flex items-center gap-1">
                       <CheckCircle className="w-3 h-3" /> Shared ({formatDate(demo.whatsappOpenedAt)})
                     </span>
+                  ) : canSalesOutreach && !demo.meetingLink ? (
+                    <span className="text-slate-600">Add the meeting link first.</span>
                   ) : canSalesOutreach ? (
                     <button
-                      disabled={!demo.meetingLink}
                       onClick={() => setModalState('whatsappPreview')}
-                      className="text-blue-600 hover:text-blue-800 font-medium hover:underline disabled:text-slate-400"
+                      className="text-blue-600 hover:text-blue-800 font-medium hover:underline"
                     >
                       Preview & Share WhatsApp
                     </button>

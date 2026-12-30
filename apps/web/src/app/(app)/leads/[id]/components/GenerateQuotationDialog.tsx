@@ -8,6 +8,7 @@ import { AgreedHoursInput } from '@/components/AgreedHoursInput';
 import { HoursPeriod, periodOf, toAgreed, toMonthly } from '@/lib/agreed-hours';
 import { previewQuotationAction, generateQuotationAction } from '../../actions';
 import { useDebounce } from '@/hooks/use-debounce';
+import { plainError } from '@/lib/errors/plain-error';
 
 export function GenerateQuotationDialog({
   student,
@@ -119,7 +120,7 @@ export function GenerateQuotationDialog({
         setPreviewData(res.data);
       }
     } catch (err: any) {
-      setError(err.message || 'Failed to calculate pricing.');
+      setError(plainError(err, 'Could not calculate pricing.'));
       setPreviewData(null);
     } finally {
       setFetchingPreview(false);
@@ -144,7 +145,7 @@ export function GenerateQuotationDialog({
         onSuccess(res.data.id);
       }
     } catch (err: any) {
-      setError(err.message || 'Failed to generate quotation.');
+      setError(plainError(err, 'Could not generate quotation.'));
     } finally {
       setLoading(false);
     }
@@ -448,7 +449,7 @@ export function GenerateQuotationDialog({
                 className="w-full" 
                 size="lg" 
                 onClick={handleGenerate}
-                disabled={loading || fetchingPreview || !previewData || student?.requirements?.length === 0}
+                disabled={loading || fetchingPreview} blockedReason={!fetchingPreview && (student?.requirements?.length === 0 ? 'Add a subject first.' : !previewData && 'The price is needed first.')}
               >
                 {loading ? 'Generating...' : 'Finalize & Generate'}
               </Button>

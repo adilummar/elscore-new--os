@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 
 import { PayrollNav } from '../../../components/PayrollNav';
 import { AdvanceActions, RequestAdvanceButton } from '../../../components/PayrollPeopleActions';
+import { emptyIfRefused } from '@/lib/errors/refused';
 
 const STATUS: Record<AdvanceState, { label: string; tone: string }> = {
   REQUESTED: { label: 'To approve', tone: 'bg-amber-100 text-amber-800' },
@@ -34,8 +35,8 @@ export default async function AdvancesPage() {
 
   const [advances, employees, accounts] = await Promise.all([
     financeApi.advances(),
-    access.canRequestAdvance ? financeApi.payrollEmployees().catch(() => []) : Promise.resolve([]),
-    access.canPayAdvance ? financeApi.accounts({ status: 'ACTIVE' }).catch(() => []) : Promise.resolve([]),
+    access.canRequestAdvance ? financeApi.payrollEmployees().catch((e) => emptyIfRefused(e, [])) : Promise.resolve([]),
+    access.canPayAdvance ? financeApi.accounts({ status: 'ACTIVE' }).catch((e) => emptyIfRefused(e, [])) : Promise.resolve([]),
   ]);
 
   return (

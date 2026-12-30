@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { LeadDetailClient } from './components/LeadDetailClient';
 import { getLeadAction } from '../actions';
+import { plainError } from '@/lib/errors/plain-error';
 
 export default async function LeadDetailPage({ params }: { params: { id: string } }) {
   let initialLead = null;
@@ -9,7 +10,7 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
   try {
     initialLead = await getLeadAction(params.id);
   } catch (err: any) {
-    initialError = err.message || 'Failed to load lead details';
+    initialError = plainError(err, 'Could not load lead details.');
   }
 
   return (

@@ -28,6 +28,7 @@ import { StudentStatusCard } from './StudentStatusCard';
 import { TimetablePanel } from './TimetablePanel';
 import { tutorToolsFor } from './tutor-tools';
 import { DateTimeInput12 } from '@/components/ui/TimeInput12';
+import { showLoadError } from '@/lib/errors/notify';
 
 type Panel = WorkspacePanel;
 
@@ -56,7 +57,7 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
 
   React.useEffect(() => { load(); }, [load]);
   React.useEffect(() => {
-    mentoringApi('/mentoring/counselors').then(setCounselors).catch(() => setCounselors([]));
+    mentoringApi('/mentoring/counselors').then(setCounselors).catch((e) => { setCounselors([]); showLoadError(e, 'Could not load the Mentors.'); });
   }, []);
 
   const [notice, setNotice] = React.useState<string | null>(null);
@@ -213,7 +214,7 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
               <Button size="sm" onClick={() => setHandoverOpen(true)}>{COMPLETE_STAGE_1_LABEL}</Button>
             )}
             {canWork && stage.number !== 1 && (stage.status === 'IN_PROGRESS' || stage.status === 'PENDING_REVIEW') && (
-              <Button size="sm" isLoading={busy} disabled={progress.outstandingMandatory.length > 0} title={progress.outstandingMandatory.length > 0 ? 'Resolve every mandatory item first' : undefined}
+              <Button size="sm" isLoading={busy} blockedReason={progress.outstandingMandatory.length > 0 && 'Finish the requirements that are left first.'}
                 onClick={() => run(() => mentoringApi(`${base}/stages/${stage.number}/verify`, 'POST', {}))}>Verify and complete stage {stage.number}</Button>
             )}
             {canHold && <Button size="sm" variant="outline" onClick={() => setForm('pause')}>Put on hold</Button>}
@@ -405,7 +406,7 @@ function HoldForm({ kind, counselors, mentorId, meId, onSubmit, onCancel }: any)
       <Select value={responsible} onChange={(e) => setResponsible(e.target.value)}>{people.map((p: any) => <option key={p.userId} value={p.userId}>{p.name}</option>)}</Select>
       <DateTimeInput12 aria-label="Follow-up" value={followUp} onChange={(e) => setFollowUp(e.target.value)} />
       <div className="flex gap-2">
-        <Button size="sm" disabled={!valid} onClick={() => onSubmit({ reason, [kind === 'pause' ? 'pendingAction' : 'dependency']: detail, responsibleUserId: responsible, followUpAt: new Date(followUp).toISOString() })}>
+        <Button size="sm" blockedReason={!valid && 'Fill in every field first.'} onClick={() => onSubmit({ reason, [kind === 'pause' ? 'pendingAction' : 'dependency']: detail, responsibleUserId: responsible, followUpAt: new Date(followUp).toISOString() })}>
           {kind === 'pause' ? 'Pause workflow' : 'Mark blocked'}
         </Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>Close</Button>
@@ -421,7 +422,7 @@ function ReturnForm({ onSubmit, onCancel }: any) {
     <div className="grid gap-2 md:grid-cols-3">
       <Select value={stage} onChange={(e) => setStage(e.target.value)}>{[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>Return to stage {n}</option>)}</Select>
       <Input placeholder="Comment for the Mentor (required)" value={comment} onChange={(e) => setComment(e.target.value)} />
-      <div className="flex gap-2"><Button size="sm" disabled={!comment.trim()} onClick={() => onSubmit({ comment, returnToStage: Number(stage) })}>Return</Button><Button size="sm" variant="ghost" onClick={onCancel}>Close</Button></div>
+      <div className="flex gap-2"><Button size="sm" blockedReason={!comment.trim() && 'Write a comment first.'} onClick={() => onSubmit({ comment, returnToStage: Number(stage) })}>Return</Button><Button size="sm" variant="ghost" onClick={onCancel}>Close</Button></div>
     </div>
   );
 }
@@ -447,7 +448,7 @@ function TaskPanel({ ws, stage, counselors, busy, run, showForm, setShowForm }: 
               <Select value={assignee} onChange={(e) => setAssignee(e.target.value)}><option value="">Select counselor</option>{counselors.map((c: any) => <option key={c.userId} value={c.userId}>{c.name}</option>)}</Select>
               <Select value={priority} onChange={(e) => setPriority(e.target.value)}>{['LOW', 'MEDIUM', 'HIGH', 'URGENT'].map((p) => <option key={p} value={p}>{PRIORITY_LABELS[p]}</option>)}</Select>
               <DateTimeInput12 aria-label="Due" value={due} onChange={(e) => setDue(e.target.value)} />
-              <Button size="sm" disabled={!title.trim() || !assignee} isLoading={busy}
+              <Button size="sm" blockedReason={(!title.trim() || !assignee) && 'Enter a title and choose a counselor.'} isLoading={busy}
                 onClick={() => run(async () => {
                   await mentoringApi('/mentoring/tasks', 'POST', { activationId: ws.activation.id, stageNumber: stage.number, title, assigneeUserId: assignee, priority, ...(due ? { dueAt: new Date(due).toISOString() } : {}) });
                   setTitle(''); setShowForm(false);
@@ -486,7 +487,7 @@ function TaskPanel({ ws, stage, counselors, busy, run, showForm, setShowForm }: 
                   {ws.stages.flatMap((s: any) => (s.checklist ?? []).filter((i: any) => i.state === 'PENDING_COLLECTION' || i.state === 'COLLECTED').map((i: any) => ({ ...i, stageNo: s.number }))).filter((i: any) => i.stageNo === stage.number).map((i: any) => <option key={i.key} value={i.key}>{i.label}</option>)}
                 </Select>
                 <Input placeholder="Information collected" value={c.value} onChange={(e) => setCollect({ ...collect, [t.id]: { ...c, value: e.target.value } })} />
-                <Button size="sm" disabled={!c.itemKey || !c.value} onClick={() => call(t.id, 'collect', { itemKey: c.itemKey, value: c.value })}>Save collected information</Button>
+                <Button size="sm" blockedReason={(!c.itemKey || !c.value) && 'Choose an item and enter its value.'} onClick={() => call(t.id, 'collect', { itemKey: c.itemKey, value: c.value })}>Save collected information</Button>
               </div>
             )}
           </div>

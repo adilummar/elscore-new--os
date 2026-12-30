@@ -215,7 +215,7 @@ function ReviewCard({
                     </label>
                   )}
                   <FormError message={error} />
-                  <Button isLoading={busy} disabled={exceeds || accounts.length === 0} onClick={verify}>Verify payment</Button>
+                  <Button isLoading={busy} blockedReason={accounts.length === 0 ? 'Add an account first.' : exceeds && 'This is more than the bill still owes.'} onClick={verify}>Verify payment</Button>
                 </div>
               ) : (
                 <div className="space-y-3">

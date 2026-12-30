@@ -117,7 +117,7 @@ export function DeleteStudentDialog({
         <Button ref={cancelRef} type="button" variant="outline" onClick={onClose} disabled={loading} autoFocus>
           Cancel
         </Button>
-        <Button type="button" variant="danger" onClick={handleDelete} isLoading={loading} disabled={loading || !reason.trim()}>
+        <Button type="button" variant="danger" onClick={handleDelete} isLoading={loading} disabled={loading} blockedReason={!reason.trim() && 'Write a reason first.'}>
           Delete Student
         </Button>
       </div>

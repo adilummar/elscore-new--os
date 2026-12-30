@@ -9,6 +9,7 @@ import { getQuotationBuilderAction } from '@/app/(app)/leads/actions';
 import { GenerateQuotationDialog } from '@/app/(app)/leads/[id]/components/GenerateQuotationDialog';
 import { StudentQuotationList } from '@/app/(app)/leads/[id]/components/LeadQuotations';
 import { PANEL, InfoTip, Section } from '../../mentoring-ui';
+import { plainError } from '@/lib/errors/plain-error';
 
 /**
  * From the second payment on, the Mentor quotes and bills their own students (owner decision 2026-12-15):
@@ -36,7 +37,7 @@ export function MentorBilling({ studentId, activationId }: { studentId: string; 
       setLeadId(data.lead?.id ?? '');
       setBuilder(data);
     } catch (e: any) {
-      setError(e?.message || 'Could not open the Quotation Builder.');
+      setError(plainError(e, 'Could not open the Quotation Builder.'));
     } finally {
       setOpening(false);
     }

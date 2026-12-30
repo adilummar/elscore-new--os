@@ -10,6 +10,7 @@ import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
 import { usePermissions } from '@/components/providers/AuthProvider';
 import { Plus, Trash2, Edit2 } from 'lucide-react';
+import { showError, showProblem } from '@/lib/errors/notify';
 
 export default function TargetsPage() {
   const [myProgress, setMyProgress] = React.useState<any>(null);
@@ -62,7 +63,7 @@ export default function TargetsPage() {
         }
       }
     } catch (e) {
-      console.error(e);
+      showError(e, 'Could not load the targets.');
     }
   };
 
@@ -106,7 +107,7 @@ export default function TargetsPage() {
     try {
        await deleteTeamTargetAction(teamTargetData.teamTarget.departmentId, month, year);
        load();
-    } catch (e: any) { alert(e.message); }
+    } catch (e: any) { showError(e, 'Could not save the target.'); }
   };
 
   const handleEditIndividual = (target: any) => {
@@ -122,7 +123,7 @@ export default function TargetsPage() {
     try {
       await deleteTargetAction(id);
       load();
-    } catch (e: any) { alert(e.message); }
+    } catch (e: any) { showError(e, 'Could not save the target.'); }
   };
 
   const currentTotalAllocated = allocations.reduce((acc, curr) => acc + (parseFloat(curr.targetValue) || 0), 0);
@@ -132,13 +133,13 @@ export default function TargetsPage() {
     e.preventDefault();
     try {
       if (targetMode === 'INDIVIDUAL') {
-        if (!indUserId || !indValue) return alert('Please fill all fields');
+        if (!indUserId || !indValue) return showProblem('Fill in every field.');
         await setTargetAction(indUserId, month, year, indType, parseFloat(indValue));
       } else {
-        if (!teamVal) return alert('Please enter team target amount');
+        if (!teamVal) return showProblem('Please enter team target amount');
         const salesEmp = employees?.find((e: any) => e.user?.userRoles?.some((r: any) => r.role.code.startsWith('SALES')));
         const salesDept = salesEmp?.departmentId;
-        if (!salesDept) return alert('Sales department not found');
+        if (!salesDept) return showProblem('No Sales team member has a department yet. Set it in Employees.');
         
         const validAllocations = allocations
           .filter(a => a.userId && a.targetValue)
@@ -153,7 +154,7 @@ export default function TargetsPage() {
       setIsModalOpen(false);
       load();
     } catch (e: any) {
-      alert(e.message);
+      showError(e, 'Could not save the target.');
     }
   };
 

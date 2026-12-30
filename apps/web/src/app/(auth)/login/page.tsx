@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { login } from '@/lib/api/auth';
+import { plainError } from '@/lib/errors/plain-error';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
@@ -44,11 +45,11 @@ export default function LoginPage() {
     }
   }, []);
 
-  // Set by the middleware when an existing session was ended because the account is not active.
+  // Set by the middleware when it ended an existing session.
   React.useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('notice') === 'account-inactive') {
-      setError('Your account is not active. Please contact HR.');
-    }
+    const notice = new URLSearchParams(window.location.search).get('notice');
+    if (notice === 'account-inactive') setError('Your account is not active. Please contact HR.');
+    if (notice === 'signed-out') setError('You were signed out. Please sign in again.');
   }, []);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -85,7 +86,7 @@ export default function LoginPage() {
         window.location.href = '/dashboard';
       }
     } catch (err: any) {
-      setError(err.message || 'Login failed. Please try again.');
+      setError(plainError(err, 'Could not sign in.'));
     } finally {
       setIsLoading(false);
     }

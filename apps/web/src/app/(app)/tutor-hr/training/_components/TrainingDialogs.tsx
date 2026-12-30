@@ -292,7 +292,7 @@ export function ReadyForAssignmentDialog({ trainee, ...c }: Common & { trainee: 
             <ErrorNote message={error} />
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="outline" onClick={close}>Cancel</Button>
-              <Button type="button" onClick={confirm} isLoading={busy} disabled={!email}>Mark Ready for Assignment</Button>
+              <Button type="button" onClick={confirm} isLoading={busy} blockedReason={!email && 'Add an email for this trainee first.'}>Mark Ready for Assignment</Button>
             </div>
           </>
         ) : (

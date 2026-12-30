@@ -164,7 +164,7 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
             <AgreedHoursInput id="add-subject-hours" hours={hours} period={period} onHours={setHours} onPeriod={setPeriod} />
           </div>
           <div className="flex gap-2 sm:mt-7">
-            <Button type="submit" size="sm" disabled={!!problem} isLoading={busy}>Add subject</Button>
+            <Button type="submit" size="sm" blockedReason={problem} isLoading={busy}>Add subject</Button>
             <Button type="button" size="sm" variant="ghost" onClick={() => { setOpen(false); setError(null); }}>Cancel</Button>
           </div>
           {canApproveOverCapacity && (
@@ -207,7 +207,7 @@ function RemoveSubjectForm({ subject, onRemove, onCancel }: { subject: string; o
       </label>
       {error && <p role="alert" className="mt-1 text-xs font-medium text-red-700">{error}</p>}
       <div className="mt-2 flex gap-2">
-        <Button type="submit" size="sm" variant="danger" disabled={!reason.trim()} isLoading={busy}>Remove subject</Button>
+        <Button type="submit" size="sm" variant="danger" blockedReason={!reason.trim() && 'Write a reason first.'} isLoading={busy}>Remove subject</Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>
       </div>
     </form>

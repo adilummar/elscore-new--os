@@ -1,6 +1,8 @@
 import { cookies } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
 
+import { plainApiMessage } from '@/lib/errors/plain-error';
+
 const BASE_URL = process.env.API_URL || (process.env.NODE_ENV === 'development' ? 'http://localhost:3001/api/v1' : '');
 
 /** Forwards a proof upload to the API with the signed-in person's session. The API checks the file and who may upload. */
@@ -22,7 +24,8 @@ export async function POST(request: NextRequest) {
 
     else if (cookieStore.get('activeRole')?.value) headers['X-Active-Role'] = cookieStore.get('activeRole')!.value;
     const res = await fetch(`${BASE_URL}/finance/documents`, { method: 'POST', headers, body });
-    const data: unknown = await res.json().catch(() => ({ message: 'The file could not be uploaded' }));
+    const data = (await res.json().catch(() => null)) as { message?: string | string[] } | null;
+    if (!res.ok || !data) return NextResponse.json({ message: plainApiMessage(res.ok ? 502 : res.status, data?.message) }, { status: res.ok ? 502 : res.status });
     return NextResponse.json(data, { status: res.status });
   } catch {
     return NextResponse.json({ message: 'The file could not be uploaded' }, { status: 500 });

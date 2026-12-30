@@ -117,7 +117,7 @@ export default function RegisterLeadPage() {
                 </dl>
                 <div className="flex flex-wrap gap-2">
                   <Link href={`/tutor-hr/hiring/candidates/${dup.id}`}><Button type="button" variant="outline" size="sm">Open existing candidate</Button></Link>
-                  <Button type="button" size="sm" onClick={addAsEnquiry} disabled={!sourceId || busy} title={sourceId ? undefined : 'Select a source first'}>
+                  <Button type="button" size="sm" onClick={addAsEnquiry} disabled={!sourceId || busy}>
                     Record as a new enquiry
                   </Button>
                 </div>
@@ -159,7 +159,7 @@ export default function RegisterLeadPage() {
             <ErrorNote message={error ?? info} />
             <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
               <Link href="/tutor-hr/hiring/candidates"><Button type="button" variant="outline">Cancel</Button></Link>
-              <Button type="submit" isLoading={busy} disabled={!parsed?.complete || !!dup || !sourceId || !leadDate || checking}>Register lead</Button>
+              <Button type="submit" isLoading={busy} disabled={checking} blockedReason={!checking && (dup ? 'This number already belongs to a candidate.' : !parsed?.complete ? 'Enter the full phone number.' : !sourceId ? 'Choose a source.' : !leadDate && 'Choose the lead date.')}>Register lead</Button>
             </div>
           </CardContent>
         </Card>

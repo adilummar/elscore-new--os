@@ -25,6 +25,8 @@ import { EditLeadDialog } from './EditLeadDialog';
 import { LeadDistributionHistory } from './LeadDistributionHistory';
 import { LeadStatusHistory } from './LeadStatusHistory';
 import { MentoringHandoverStatus } from './MentoringHandoverStatus';
+import { plainError } from '@/lib/errors/plain-error';
+import { showError } from '@/lib/errors/notify';
 
 type TabId = 'students' | 'followups' | 'demos' | 'finance' | 'notes' | 'history' | 'assignments';
 
@@ -55,7 +57,7 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
       const res = await getLeadAction(leadId);
       setLead(res);
     } catch (e: any) {
-      setError(e.message || 'Failed to load lead details');
+      setError(plainError(e, 'Could not load lead details.'));
     } finally {
       setLoading(false);
     }
@@ -227,16 +229,20 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
           {hasPermission('lead.archive') && !lead.isArchived && (
             <Button onClick={async () => {
               if (confirm('Are you sure you want to archive this lead?')) {
-                await archiveLeadAction(leadId);
-                loadLead();
+                try {
+                  await archiveLeadAction(leadId);
+                  loadLead();
+                } catch (e) { showError(e, 'Could not archive this lead.'); }
               }
             }} variant="outline" className="text-red-500 border-red-200 hover:bg-red-50 hover:text-red-600">Archive</Button>
           )}
           {hasPermission('lead.reopen') && (lead.status === 'LOST' || lead.status === 'NOT_INTERESTED') && (
              <Button onClick={async () => {
                if (confirm('Are you sure you want to reopen this lead?')) {
-                 await reopenLeadAction(leadId);
-                 loadLead();
+                 try {
+                   await reopenLeadAction(leadId);
+                   loadLead();
+                 } catch (e) { showError(e, 'Could not reopen this lead.'); }
                }
              }} variant="outline" className="text-blue-500 border-blue-200 hover:bg-blue-50 hover:text-blue-600">Reopen Lead</Button>
           )}

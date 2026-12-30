@@ -14,6 +14,7 @@ import {
   Banner, Empty, FOCUS, ListSkeleton, MUTED, Overlay, PANEL, PageHeader, ProgressBar, Section, StatusChip, chipTone, linkButton,
 } from '@/app/(app)/mentoring/mentoring-ui';
 import type { ChipTone } from '@/app/(app)/mentoring/mentoring-ui';
+import { plainError } from '@/lib/errors/plain-error';
 
 function formatMinute(min: number | null | undefined): string {
   if (min === null || min === undefined) return '';
@@ -98,7 +99,7 @@ export default function MentorDashboard(_props: MentorDashboardProps = {}) {
       if (complaintsRes.status === 'fulfilled') setComplaintsData(complaintsRes.value);
       setFailed(results.flatMap((r, i) => (r.status === 'rejected' ? [PARTS[i]] : [])));
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : 'The dashboard could not be loaded.');
+      setError(plainError(e, 'The dashboard could not be loaded.'));
     } finally {
       setLoading(false);
       setLoadedOnce(true);

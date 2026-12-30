@@ -55,6 +55,7 @@ import {
   transitionApplicationStageAction,
   withdrawOfferAction,
 } from '../actions';
+import { plainError } from '@/lib/errors/plain-error';
 
 const getDefaultDates = () => {
   const today = new Date();
@@ -65,6 +66,13 @@ const getDefaultDates = () => {
     proposedStartDate: plus30.toISOString().split('T')[0],
   };
 };
+
+/** Why an offer cannot be sent on yet, or null. */
+function offerBlock(form: { offeredSalary: string | number; offerExpiryDate?: string; proposedStartDate?: string }, budgetMax?: string | number | null): string | null {
+  if (budgetMax && Number(form.offeredSalary) > Number(budgetMax)) return 'The salary is above the budget for this vacancy.';
+  if (form.offerExpiryDate && form.proposedStartDate && form.offerExpiryDate > form.proposedStartDate) return 'The offer must expire before the start date.';
+  return null;
+}
 
 export default function CandidatesPage() {
   const { hasPermission } = usePermissions();
@@ -237,7 +245,7 @@ export default function CandidatesPage() {
         setOpenVacancies(vacRes.items);
       }
     } catch (err: any) {
-      setError(err?.message || 'Failed to load recruitment data');
+      setError(plainError(err, 'Could not load recruitment data.'));
     } finally {
       setLoading(false);
     }
@@ -255,7 +263,7 @@ export default function CandidatesPage() {
     try {
       const res = await createCandidateAction(candidateForm);
       if (!res.success) {
-        setError(res.error || 'Failed to create candidate');
+        setError(res.error || 'Could not create candidate.');
         return;
       }
       setSuccessMessage('Candidate profile successfully created');
@@ -263,7 +271,7 @@ export default function CandidatesPage() {
       setCandidateForm({ fullName: '', email: '', phone: '', source: 'DIRECT_APPLICATION', referralDetails: '', notes: '' });
       loadData();
     } catch (err: any) {
-      setError(err?.message || 'Failed to create candidate');
+      setError(plainError(err, 'Could not create candidate.'));
     } finally {
       setActionLoading(false);
     }
@@ -279,7 +287,7 @@ export default function CandidatesPage() {
         coverLetter: applyForm.coverLetter,
       });
       if (!res.success) {
-        setError(res.error || 'Failed to submit application');
+        setError(res.error || 'Could not submit application.');
         return;
       }
       setSuccessMessage('Application successfully submitted');
@@ -287,7 +295,7 @@ export default function CandidatesPage() {
       setApplyForm({ candidateId: '', vacancyId: '', coverLetter: '' });
       loadData();
     } catch (err: any) {
-      setError(err?.message || 'Failed to submit application');
+      setError(plainError(err, 'Could not submit application.'));
     } finally {
       setActionLoading(false);
     }
@@ -301,7 +309,7 @@ export default function CandidatesPage() {
       setSelectedApplication(app);
       setIsDetailModalOpen(true);
     } catch (err: any) {
-      setError(err?.message || 'Failed to load application details');
+      setError(plainError(err, 'Could not load application details.'));
     } finally {
       setActionLoading(false);
     }
@@ -315,7 +323,7 @@ export default function CandidatesPage() {
     try {
       const res = await scheduleInterviewAction(selectedApplication.id, interviewForm);
       if (!res.success) {
-        setError(res.error || 'Failed to schedule interview');
+        setError(res.error || 'Could not schedule interview.');
         return;
       }
       setSuccessMessage('Interview scheduled successfully');
@@ -324,7 +332,7 @@ export default function CandidatesPage() {
       setSelectedApplication(app);
       loadData();
     } catch (err: any) {
-      setError(err?.message || 'Failed to schedule interview');
+      setError(plainError(err, 'Could not schedule interview.'));
     } finally {
       setActionLoading(false);
     }
@@ -338,7 +346,7 @@ export default function CandidatesPage() {
     try {
       const res = await recordInterviewFeedbackAction(selectedInterview.id, feedbackForm);
       if (!res.success) {
-        setError(res.error || 'Failed to record feedback');
+        setError(res.error || 'Could not record feedback.');
         return;
       }
       setSuccessMessage('Evaluation feedback recorded');
@@ -349,7 +357,7 @@ export default function CandidatesPage() {
       }
       loadData();
     } catch (err: any) {
-      setError(err?.message || 'Failed to record feedback');
+      setError(plainError(err, 'Could not record feedback.'));
     } finally {
       setActionLoading(false);
     }
@@ -363,7 +371,7 @@ export default function CandidatesPage() {
     try {
       const res = await transitionApplicationStageAction(selectedApplication.id, stageForm);
       if (!res.success) {
-        setError(res.error || 'Failed to update stage');
+        setError(res.error || 'Could not update stage.');
         return;
       }
       setSuccessMessage('Application stage updated');
@@ -372,7 +380,7 @@ export default function CandidatesPage() {
       setSelectedApplication(app);
       loadData();
     } catch (err: any) {
-      setError(err?.message || 'Failed to update stage');
+      setError(plainError(err, 'Could not update stage.'));
     } finally {
       setActionLoading(false);
     }
@@ -469,7 +477,7 @@ export default function CandidatesPage() {
         offeredSalary: offeredSalaryNum,
       });
       if (!res.success) {
-        setError(res.error || 'Failed to prepare offer');
+        setError(res.error || 'Could not prepare offer.');
         return;
       }
       setSuccessMessage('Draft formal job offer prepared successfully');
@@ -480,7 +488,7 @@ export default function CandidatesPage() {
       }
       loadData();
     } catch (err: any) {
-      setError(err?.message || 'Failed to create offer');
+      setError(plainError(err, 'Could not create offer.'));
     } finally {
       setActionLoading(false);
     }
@@ -510,14 +518,14 @@ export default function CandidatesPage() {
     try {
       const res = await reviewOfferAction(selectedOffer.id, reviewOfferForm);
       if (!res.success) {
-        setError(res.error || 'Failed to review offer');
+        setError(res.error || 'Could not review offer.');
         return;
       }
       setSuccessMessage(`Offer ${selectedOffer.businessId} ${reviewOfferForm.action.toLowerCase()}d successfully`);
       setIsReviewOfferModalOpen(false);
       loadData();
     } catch (err: any) {
-      setError(err?.message || 'Failed to review offer');
+      setError(plainError(err, 'Could not review offer.'));
     } finally {
       setActionLoading(false);
     }
@@ -531,14 +539,14 @@ export default function CandidatesPage() {
     try {
       const res = await recordOfferResponseAction(selectedOffer.id, responseForm);
       if (!res.success) {
-        setError(res.error || 'Failed to record response');
+        setError(res.error || 'Could not record response.');
         return;
       }
       setSuccessMessage('Candidate response recorded successfully');
       setIsResponseModalOpen(false);
       loadData();
     } catch (err: any) {
-      setError(err?.message || 'Failed to record response');
+      setError(plainError(err, 'Could not record response.'));
     } finally {
       setActionLoading(false);
     }
@@ -552,14 +560,14 @@ export default function CandidatesPage() {
     try {
       const res = await withdrawOfferAction(selectedOffer.id, withdrawForm);
       if (!res.success) {
-        setError(res.error || 'Failed to withdraw offer');
+        setError(res.error || 'Could not withdraw offer.');
         return;
       }
       setSuccessMessage('Offer withdrawn successfully');
       setIsWithdrawModalOpen(false);
       loadData();
     } catch (err: any) {
-      setError(err?.message || 'Failed to withdraw offer');
+      setError(plainError(err, 'Could not withdraw offer.'));
     } finally {
       setActionLoading(false);
     }
@@ -596,14 +604,14 @@ export default function CandidatesPage() {
         offeredSalary: revisedSalaryNum,
       });
       if (!res.success) {
-        setError(res.error || 'Failed to revise offer');
+        setError(res.error || 'Could not revise offer.');
         return;
       }
       setSuccessMessage(`Offer ${selectedOffer.businessId} revised to version ${((selectedOffer.version || 1) + 1)} successfully (reset to Draft)`);
       setIsReviseOfferModalOpen(false);
       loadData();
     } catch (err: any) {
-      setError(err?.message || 'Failed to revise offer');
+      setError(plainError(err, 'Could not revise offer.'));
     } finally {
       setActionLoading(false);
     }
@@ -615,13 +623,13 @@ export default function CandidatesPage() {
     try {
       const res = await expireOfferAction(offerId);
       if (!res.success) {
-        setError(res.error || 'Failed to expire offer');
+        setError(res.error || 'Could not expire offer.');
         return;
       }
       setSuccessMessage('Offer marked as expired');
       loadData();
     } catch (err: any) {
-      setError(err?.message || 'Failed to expire offer');
+      setError(plainError(err, 'Could not expire offer.'));
     } finally {
       setActionLoading(false);
     }
@@ -636,6 +644,7 @@ export default function CandidatesPage() {
       setDetailedOffer(fullOffer || offer);
       setIsOfferDetailsModalOpen(true);
     } catch (err: any) {
+      setError(plainError(err, 'Some offer details did not load.'));
       setDetailedOffer(offer);
       setIsOfferDetailsModalOpen(true);
     } finally {
@@ -1037,13 +1046,13 @@ export default function CandidatesPage() {
                             try {
                               const res = await submitOfferAction(off.id);
                               if (!res.success) {
-                                setError(res.error || 'Failed to submit offer for approval');
+                                setError(res.error || 'Could not submit offer for approval.');
                                 return;
                               }
                               setSuccessMessage(`Offer ${off.businessId} submitted for management approval`);
                               loadData();
                             } catch (e: any) {
-                              setError(e?.message);
+                              setError(plainError(e));
                             } finally {
                               setActionLoading(false);
                             }
@@ -1079,13 +1088,13 @@ export default function CandidatesPage() {
                             try {
                               const res = await sendOfferAction(off.id);
                               if (!res.success) {
-                                setError(res.error || 'Failed to record offer as sent');
+                                setError(res.error || 'Could not record offer as sent.');
                                 return;
                               }
                               setSuccessMessage(`Offer ${off.businessId} marked as SENT to candidate`);
                               loadData();
                             } catch (e: any) {
-                              setError(e?.message);
+                              setError(plainError(e));
                             } finally {
                               setActionLoading(false);
                             }
@@ -1921,18 +1930,11 @@ export default function CandidatesPage() {
               <Button
                 type="submit"
                 variant="primary"
-                disabled={
-                  actionLoading ||
-                  !selectedApplication ||
-                  Boolean(
-                    selectedApplication?.vacancy?.budgetMax &&
-                    Number(offerForm.offeredSalary) > Number(selectedApplication.vacancy.budgetMax),
-                  ) ||
-                  Boolean(
-                    offerForm.offerExpiryDate &&
-                    offerForm.proposedStartDate &&
-                    offerForm.offerExpiryDate > offerForm.proposedStartDate,
-                  )
+                disabled={actionLoading}
+                blockedReason={
+                  !selectedApplication
+                    ? 'Choose an application first.'
+                    : offerBlock(offerForm, selectedApplication?.vacancy?.budgetMax)
                 }
               >
                 {actionLoading ? 'Preparing...' : 'Prepare Draft Offer'}
@@ -2023,13 +2025,12 @@ export default function CandidatesPage() {
               <Button
                 type="submit"
                 variant={reviewOfferForm.action === 'APPROVE' ? 'primary' : 'danger'}
-                disabled={
-                  actionLoading ||
-                  (reviewOfferForm.action === 'APPROVE' &&
-                    Boolean(
-                      user?.id &&
-                      (selectedOffer?.requestedById === user.id || selectedOffer?.lastModifiedById === user.id),
-                    ))
+                disabled={actionLoading}
+                blockedReason={
+                  reviewOfferForm.action === 'APPROVE' &&
+                  !!user?.id &&
+                  (selectedOffer?.requestedById === user.id || selectedOffer?.lastModifiedById === user.id) &&
+                  'You prepared this offer, so someone else must approve it.'
                 }
               >
                 {actionLoading ? 'Processing...' : 'Confirm Decision'}
@@ -2412,18 +2413,8 @@ export default function CandidatesPage() {
               <Button
                 type="submit"
                 variant="primary"
-                disabled={
-                  actionLoading ||
-                  Boolean(
-                    selectedOffer?.vacancy?.budgetMax &&
-                    Number(reviseOfferForm.offeredSalary) > Number(selectedOffer.vacancy.budgetMax),
-                  ) ||
-                  Boolean(
-                    reviseOfferForm.offerExpiryDate &&
-                    reviseOfferForm.proposedStartDate &&
-                    reviseOfferForm.offerExpiryDate > reviseOfferForm.proposedStartDate,
-                  )
-                }
+                disabled={actionLoading}
+                blockedReason={offerBlock(reviseOfferForm, selectedOffer?.vacancy?.budgetMax)}
               >
                 Submit Revision
               </Button>

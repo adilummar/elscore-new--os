@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 
-import { proxyExceptionResponse } from '@/lib/api/proxy-error';
+import { proxyExceptionResponse, refusedFile } from '@/lib/api/proxy-error';
 import { resolveServerApiUrl } from '@/lib/api/server-api-url';
 
 const ROUTES: Record<string, string> = { tutor: '/tutor-portal/class-workspace/audio', mentoring: '/mentoring/class-workspace/audio' };
@@ -15,9 +15,9 @@ const RANGE = /^bytes=\d*-\d*$/;
  */
 export async function GET(request: NextRequest, { params }: { params: { scope: string; id: string } }) {
   const token = cookies().get('accessToken')?.value;
-  if (!token) return new NextResponse('Unauthorized', { status: 401 });
+  if (!token) return refusedFile(401);
   const base = ROUTES[params.scope];
-  if (!base || !/^[A-Za-z0-9_-]{8,64}$/.test(params.id)) return new NextResponse('Not found', { status: 404 });
+  if (!base || !/^[A-Za-z0-9_-]{8,64}$/.test(params.id)) return refusedFile(404);
 
   try {
     const godViewUserId = cookies().get('godViewUserId')?.value;
@@ -33,10 +33,10 @@ export async function GET(request: NextRequest, { params }: { params: { scope: s
       const size = (res.headers.get('Content-Range') ?? '').replace(/[\r\n]/g, '').trim();
       return new NextResponse(null, { status: 416, headers: { 'Content-Range': /^bytes \*\/\d+$/.test(size) ? size : 'bytes */0', 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' } });
     }
-    if (res.status !== 200 && res.status !== 206) return new NextResponse(res.status === 403 || res.status === 404 ? 'Not found' : `Backend returned ${res.status}`, { status: res.status === 403 ? 404 : res.status });
+    if (res.status !== 200 && res.status !== 206) return refusedFile(res.status === 403 ? 404 : res.status);
 
     const mime = (res.headers.get('Content-Type') || '').replace(/[\r\n]/g, '').trim();
-    if (!/^audio\/[a-z0-9.+-]+$/i.test(mime) || !res.body) return new NextResponse('Not found', { status: 404 });
+    if (!/^audio\/[a-z0-9.+-]+$/i.test(mime) || !res.body) return refusedFile(404);
     const out = new Headers();
     out.set('Content-Type', mime);
     out.set('Content-Disposition', 'inline');

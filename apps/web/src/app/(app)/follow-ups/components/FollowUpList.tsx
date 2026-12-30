@@ -15,6 +15,8 @@ import { CompleteFollowUpModal } from './CompleteFollowUpModal';
 import { RescheduleModal } from './RescheduleModal';
 import Link from 'next/link';
 import { leadLabel } from '../lead-label';
+import { showError } from '@/lib/errors/notify';
+import { plainError } from '@/lib/errors/plain-error';
 
 interface FollowUpListProps {
   view: 'today' | 'upcoming' | 'overdue' | 'all';
@@ -79,7 +81,7 @@ export function FollowUpList({ view, ownerUserId, onChange }: FollowUpListProps)
       loadFollowUps();
       onChange();
     } catch (e: any) {
-      window.alert(e.message || 'Failed to delete follow-up');
+      showError(e, 'Could not delete follow-up.');
     }
   };
 
@@ -96,7 +98,7 @@ export function FollowUpList({ view, ownerUserId, onChange }: FollowUpListProps)
       }
       setNextCursor(res?.pagination?.nextCursor || null);
     } catch (e: any) {
-      setError(e.message || 'Failed to load follow-ups');
+      setError(plainError(e, 'Could not load follow-ups.'));
     } finally {
       setIsLoading(false);
     }

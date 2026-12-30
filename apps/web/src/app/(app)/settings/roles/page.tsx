@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { usePermissions } from '@/components/providers/AuthProvider';
+import { showError, showSuccess, showLoadError } from '@/lib/errors/notify';
 
 export default function RolesPage() {
   const [roles, setRoles] = React.useState<any[]>([]);
@@ -25,8 +26,8 @@ export default function RolesPage() {
 
   const load = () => {
     // getRolesAction already returns the list itself.
-    getRolesAction('').then(setRoles);
-    getAllPermissionsAction().then(res => setAllPermissions((res as any)?.data || []));
+    getRolesAction('').then(setRoles).catch((e) => showError(e, 'Could not load the roles.'));
+    getAllPermissionsAction().then(res => setAllPermissions((res as any)?.data || [])).catch((e) => showLoadError(e, 'Could not load the permissions.'));
   };
   React.useEffect(() => { load(); }, []);
 
@@ -36,7 +37,7 @@ export default function RolesPage() {
       setIsOpen(false);
       setFormData({ code: '', name: '', description: '' });
       load();
-    } catch (e: any) { alert(e.message); }
+    } catch (e: any) { showError(e, 'Could not create the role.'); }
   };
 
   const openEditRole = (role: any) => {
@@ -77,11 +78,11 @@ export default function RolesPage() {
       for (let pId of toRemove) {
         await updateRolePermissionAction(editingRole.id, 'REMOVE', pId);
       }
-      alert('Role permissions updated successfully!');
+      showSuccess('Role permissions updated successfully!');
       setEditingRole(null);
       load();
     } catch (e: any) {
-      alert(e.message || 'Error updating permissions');
+      showError(e, 'Could not save the permissions.');
     } finally {
       setIsSaving(false);
     }
@@ -141,8 +142,8 @@ export default function RolesPage() {
                         size="sm" 
                         variant="outline" 
                         onClick={() => openEditRole(r)}
-                        disabled={r.isProtected}
-                        title={r.isProtected ? "Protected roles cannot be modified" : "Edit permissions"}
+                        blockedReason={r.isProtected && 'This role is fixed.'}
+                        title="Edit permissions"
                       >
                         {r.isProtected ? 'Protected' : 'Edit'}
                       </Button>
@@ -210,7 +211,8 @@ export default function RolesPage() {
             <Button 
               variant="primary" 
               onClick={handleSavePermissions} 
-              disabled={!hasUnsavedChanges() || isSaving}
+              disabled={isSaving}
+              blockedReason={!hasUnsavedChanges() && 'Nothing is changed yet.'}
             >
               {isSaving ? 'Saving...' : 'Save Changes'}
             </Button>

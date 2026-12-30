@@ -1,6 +1,7 @@
 "use server";
 
 import { fetchApi } from '@/lib/api/client';
+import { plainError } from '@/lib/errors/plain-error';
 import { revalidatePath } from 'next/cache';
 
 /**
@@ -18,7 +19,7 @@ async function run<T = any>(fn: () => Promise<T>, revalidate?: string): Promise<
     if (revalidate) revalidatePath(revalidate);
     return { ok: true, data };
   } catch (e: any) {
-    return { ok: false, message: e?.message || 'Request failed', code: e?.code };
+    return { ok: false, message: plainError(e), code: e?.code };
   }
 }
 

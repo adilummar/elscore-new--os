@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 
 import { fetchApi } from '@/lib/api/client';
+import { plainError } from '@/lib/errors/plain-error';
 import type { EnrolmentOutcome, BillDetail, PaymentAccount, StudentOption, Submission } from '@/lib/finance/money-in';
 import type { QuotationPrice } from '@/app/(app)/mentoring/payment-view';
 import type { Expense, ExpenseDetail } from '@/lib/finance/expenses';
@@ -23,8 +24,7 @@ async function run<T>(fn: () => Promise<T>): Promise<Result<T>> {
   try {
     return { ok: true, data: await fn() };
   } catch (e) {
-    const message = e instanceof Error && e.message && e.message !== 'UNAUTHORIZED' ? e.message : 'Something went wrong. Try again.';
-    return { ok: false, error: message, code: (e as { code?: string } | null)?.code };
+    return { ok: false, error: plainError(e), code: (e as { code?: string } | null)?.code };
   }
 }
 

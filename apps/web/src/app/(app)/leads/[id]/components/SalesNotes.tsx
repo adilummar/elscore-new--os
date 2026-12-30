@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { createNoteAction, deleteNoteAction } from '../../actions';
 import { usePermissions } from '@/components/providers/AuthProvider';
+import { showError } from '@/lib/errors/notify';
 
 export function SalesNotes({ leadId, initialNotes }: { leadId: string, initialNotes: any[] }) {
   const [notes, setNotes] = React.useState<any[]>(initialNotes || []);
@@ -24,7 +25,7 @@ export function SalesNotes({ leadId, initialNotes }: { leadId: string, initialNo
       setNotes([res, ...notes]);
       setNewNote('');
     } catch (e: any) {
-      alert(e.message);
+      showError(e, 'Could not save the note.');
     } finally {
       setLoading(false);
     }
@@ -36,7 +37,7 @@ export function SalesNotes({ leadId, initialNotes }: { leadId: string, initialNo
       await deleteNoteAction(leadId, noteId);
       setNotes(notes.filter(n => n.id !== noteId));
     } catch (e: any) {
-      alert(e.message);
+      showError(e, 'Could not save the note.');
     }
   };
 
@@ -47,7 +48,7 @@ export function SalesNotes({ leadId, initialNotes }: { leadId: string, initialNo
         {hasPermission('salesnote.create') && (
           <form onSubmit={handleAdd} className="flex gap-2">
             <Input value={newNote} onChange={e => setNewNote(e.target.value)} placeholder="Type a working note..." />
-            <Button type="submit" disabled={loading || !newNote.trim()}>Add</Button>
+            <Button type="submit" disabled={loading} blockedReason={!newNote.trim() && 'Write a note first.'}>Add</Button>
           </form>
         )}
         <div className="space-y-3 mt-4">

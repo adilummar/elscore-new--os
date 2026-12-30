@@ -10,6 +10,7 @@ import { ActionDialog, Empty, ErrorNote, Field, SkeletonRows, runAction, textare
 import { RateGrid, gridRates } from '../../pay-slabs/_components/RateGrid';
 import { assignTutorSlab, cancelSlabChange, getTutorSalary, listPaySlabs } from '../../pay-slabs/actions';
 import { ASSIGNMENT_STATUS, SOURCE_LABEL, firstSlabMonths, fmtMonth, historyStatus, rateRange } from '../../pay-slabs/constants';
+import { showProblem } from '@/lib/errors/notify';
 
 type Dlg = null | 'change' | 'cancel';
 
@@ -28,7 +29,7 @@ export function SalaryTab({ tutorId, canAssign }: { tutorId: string; canAssign: 
   useEffect(() => { load(); }, [load]);
   // The picker needs the slab list, but only people who can assign ever open it.
   useEffect(() => {
-    if (canAssign) listPaySlabs().then((r) => r.ok && setSlabs(r.data));
+    if (canAssign) listPaySlabs().then((r) => (r.ok ? setSlabs(r.data) : showProblem(r.message)));
   }, [canAssign]);
 
   if (!data) return error ? <ErrorNote message={error} /> : <Card><SkeletonRows rows={4} /></Card>;

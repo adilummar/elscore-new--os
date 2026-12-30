@@ -56,7 +56,7 @@ export function MessageBlock({ role, classKey, m, busy, canAct, run }: MessagePr
       {canAct && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <Button type="button" size="sm" variant="outline" disabled={busy || !m.ok} onClick={copy}>Copy message</Button>
-          <Button type="button" size="sm" disabled={busy || !share || !!share.confirmedAt} onClick={() => run('confirm', () => call(role, `/shares/${share!.id}/confirm`, 'POST'), 'Recorded that you shared it.')}>I shared it in the group</Button>
+          <Button type="button" size="sm" disabled={busy || !!share?.confirmedAt} blockedReason={!share && m.ok && 'Copy the message first.'} onClick={() => run('confirm', () => call(role, `/shares/${share!.id}/confirm`, 'POST'), 'Recorded that you shared it.')}>I shared it in the group</Button>
         </div>
       )}
       {share?.confirmedAt && <p className="mt-1 text-xs text-slate-600">Recorded as shared by {share.confirmedBy ?? 'a user'} on {when(share.confirmedAt)}.</p>}
@@ -207,7 +207,7 @@ export function ReviewPanel({ w, classKey, busy, run, canWork, onClosed, stepsHr
       {canWork && r.blockers.length > 0 && (w.class.status === 'VERIFIED' ? r.tutorPay === 'WAITING_FOR_TUTOR' : !['NOT_CONDUCTED', 'CANCELLED'].includes(w.class.status)) && (xs === 'NONE' || xs === 'REJECTED') && (
         <div className="space-y-2 rounded-md bg-slate-50 p-3">
           <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Ask the Mentoring Head for an exception <span className="text-red-600">reason required</span></span><textarea className={AREA} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
-          <Button type="button" size="sm" variant="outline" disabled={busy || !reason.trim()} onClick={() => run('exception', () => call('MENTOR', `/${classKey}/exception`, 'POST', { reason }), 'The exception was sent to the Mentoring Head.')}>Request exception</Button>
+          <Button type="button" size="sm" variant="outline" disabled={busy} blockedReason={!reason.trim() && 'Write a reason first.'} onClick={() => run('exception', () => call('MENTOR', `/${classKey}/exception`, 'POST', { reason }), 'The exception was sent to the Mentoring Head.')}>Request exception</Button>
         </div>
       )}
       {w.canDecideException && xs === 'REQUESTED' && (
@@ -215,7 +215,7 @@ export function ReviewPanel({ w, classKey, busy, run, canWork, onClosed, stepsHr
           <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Note, required to reject</span><textarea className={AREA} rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label>
           <div className="flex gap-2">
             <Button type="button" size="sm" disabled={busy} onClick={() => run('approve', () => call('MENTOR', `/${classKey}/exception/decide`, 'POST', { approve: true, note }), 'The exception is approved.')}>Approve exception</Button>
-            <Button type="button" size="sm" variant="outline" disabled={busy || !note.trim()} onClick={() => run('reject', () => call('MENTOR', `/${classKey}/exception/decide`, 'POST', { approve: false, note }), 'The exception is rejected.')}>Reject exception</Button>
+            <Button type="button" size="sm" variant="outline" disabled={busy} blockedReason={!note.trim() && 'Write a note to reject.'} onClick={() => run('reject', () => call('MENTOR', `/${classKey}/exception/decide`, 'POST', { approve: false, note }), 'The exception is rejected.')}>Reject exception</Button>
           </div>
         </div>
       )}
@@ -223,7 +223,7 @@ export function ReviewPanel({ w, classKey, busy, run, canWork, onClosed, stepsHr
       {canWork && ['SCHEDULED', 'RESCHEDULED', 'RETURNED_FOR_CORRECTION'].includes(w.class.status) && (
         <div className="space-y-2 rounded-md border border-red-100 p-3">
           <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Cancel this class <span className="text-red-600">reason required</span></span><textarea className={AREA} rows={2} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} /></label>
-          <Button type="button" size="sm" variant="outline" disabled={busy || !cancelReason.trim()} onClick={() => run('cancel', async () => { await call('MENTOR', `/${classKey}/cancel`, 'POST', { reason: cancelReason }); onClosed(); }, 'The class is cancelled. The tutor was told, and it is never consumed.')}>Cancel class</Button>
+          <Button type="button" size="sm" variant="outline" disabled={busy} blockedReason={!cancelReason.trim() && 'Write a reason first.'} onClick={() => run('cancel', async () => { await call('MENTOR', `/${classKey}/cancel`, 'POST', { reason: cancelReason }); onClosed(); }, 'The class is cancelled. The tutor was told, and it is never consumed.')}>Cancel class</Button>
         </div>
       )}
     </div>

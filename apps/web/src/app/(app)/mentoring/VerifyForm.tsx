@@ -35,7 +35,7 @@ export function NotHeldForm({ c, busy = false, onVerify }: { c: Pick<ClassItem, 
       <div className="mt-2 space-y-2">
         <p className="text-slate-600">This closes the class with no minutes counted.</p>
         <label className="block"><span className="mb-1 block font-medium text-slate-700">Why did it not take place? {needsReason && <span className="text-red-600">required</span>}</span><textarea className={AREA} rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
-        <Button type="button" size="sm" variant="outline" isLoading={busy} disabled={busy || (needsReason && !reason.trim())} onClick={() => onVerify({ conducted: false, verifiedMinutes: null, reason })}>Confirm class not conducted</Button>
+        <Button type="button" size="sm" variant="outline" isLoading={busy} disabled={busy} blockedReason={needsReason && !reason.trim() && 'Write a reason first.'} onClick={() => onVerify({ conducted: false, verifiedMinutes: null, reason })}>Confirm class not conducted</Button>
       </div>
     </details>
   );
@@ -69,7 +69,7 @@ export function VerifyForm({ c, busy = false, onVerify }: { c: Pick<ClassItem, '
       </div>
       {badMinutes && <p className="text-xs text-red-700">Enter the minutes as a whole number from 1 to 720.</p>}
       {((c.blockers ?? []).length > 0 || u?.conducted === false) && took && <p className="text-xs text-slate-600">The tutor&apos;s pay waits until they finish their steps.</p>}
-      <Button type="button" size="sm" isLoading={busy} disabled={busy || badMinutes || (needsReason && !reason.trim())} onClick={() => onVerify({ conducted: took, verifiedMinutes: took ? n : null, reason })}>{took ? 'Verify class' : 'Confirm class not conducted'}</Button>
+      <Button type="button" size="sm" isLoading={busy} disabled={busy || badMinutes} blockedReason={!badMinutes && needsReason && !reason.trim() && 'Write a reason first.'} onClick={() => onVerify({ conducted: took, verifiedMinutes: took ? n : null, reason })}>{took ? 'Verify class' : 'Confirm class not conducted'}</Button>
     </div>
   );
 }

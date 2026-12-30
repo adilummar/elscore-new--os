@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { createFollowUp, searchLeads } from '../actions';
 import { leadLabel } from '../lead-label';
+import { showError, showProblem } from '@/lib/errors/notify';
 
 interface CreateFollowUpModalProps {
   isOpen: boolean;
@@ -32,7 +33,7 @@ export function CreateFollowUpModal({ isOpen, onClose, onSuccess }: CreateFollow
           const res = await searchLeads(leadSearch);
           setLeadResults(res.data || []);
         } catch (e) {
-          console.error(e);
+          showError(e, 'Could not search the leads.');
         }
       } else {
         setLeadResults([]);
@@ -44,7 +45,7 @@ export function CreateFollowUpModal({ isOpen, onClose, onSuccess }: CreateFollow
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedLead) {
-      alert('Please select a lead first');
+      showProblem('Please select a lead first');
       return;
     }
     setIsLoading(true);
@@ -58,7 +59,7 @@ export function CreateFollowUpModal({ isOpen, onClose, onSuccess }: CreateFollow
       
       onSuccess();
     } catch (err: any) {
-      alert(err.message || 'Failed to create follow-up');
+      showError(err, 'Could not create follow-up.');
     } finally {
       setIsLoading(false);
     }
@@ -148,7 +149,7 @@ export function CreateFollowUpModal({ isOpen, onClose, onSuccess }: CreateFollow
 
           <div className="flex justify-end gap-3 pt-6">
             <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-            <Button type="submit" isLoading={isLoading} disabled={!selectedLead}>Create</Button>
+            <Button type="submit" isLoading={isLoading} blockedReason={!selectedLead && 'Choose a lead first.'}>Create</Button>
           </div>
         </form>
       </div>

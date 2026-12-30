@@ -13,6 +13,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Search, Plus, Calendar, User, ChevronRight, X } from 'lucide-react';
 import { leadStatusLabel } from '@/lib/leads/lead-status';
 import { CreateLeadDialog } from './CreateLeadDialog';
+import { plainError } from '@/lib/errors/plain-error';
+import { showLoadError } from '@/lib/errors/notify';
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 function toISODate(d: Date) {
@@ -161,7 +163,7 @@ export function LeadList() {
         });
         setEmployees(activeEmployees);
       } catch (err) {
-        console.error("Failed to load employees", err);
+        showLoadError(err, 'Could not load the sales team list.');
       }
     }
     loadEmployees();
@@ -224,7 +226,7 @@ export function LeadList() {
       }
       setNextCursor(res?.pagination?.nextCursor || null);
     } catch (e: any) {
-      setError(e.message);
+      setError(plainError(e));
     } finally {
       setLoading(false);
     }

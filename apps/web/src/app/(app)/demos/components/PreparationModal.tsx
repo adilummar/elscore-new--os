@@ -43,7 +43,7 @@ export function PreparationModal({ isOpen, onClose, demo, onSuccess }: Preparati
     setIsLoading(false);
 
     if (!res.success) {
-      setError(res.error || 'Failed to save preparation guidelines');
+      setError(res.error || 'Could not save preparation guidelines.');
     } else {
       onSuccess();
     }

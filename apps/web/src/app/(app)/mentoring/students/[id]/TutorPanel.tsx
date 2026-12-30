@@ -142,7 +142,7 @@ function TutorCard({ tutor, tools, busy, onSelect, onUpdateHours }: CardProps) {
       </details>
 
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" disabled={!tutor.canAssign || !tools.canAssign || busy || tutor.isCurrent} onClick={() => onSelect(tutor)}>
+        <Button type="button" size="sm" disabled={!tutor.canAssign || busy || tutor.isCurrent} blockedReason={!tutor.isCurrent && !tools.canAssign && 'You cannot choose the tutor here.'} onClick={() => onSelect(tutor)}>
           {tutor.isCurrent ? 'Selected' : 'Select tutor'}
         </Button>
         {fixable && tools.canManageAvailability && (
@@ -349,7 +349,7 @@ export function SubjectMeetLink({ subjectId, link, tools }: { subjectId: string;
           <div className="mt-1 flex flex-wrap gap-2">
             <input id={id} type="url" inputMode="url" value={value} placeholder="https://meet.google.com/abc-defg-hij" onChange={(e) => setValue(e.target.value)} aria-describedby={`${id}-hint`}
               className="min-w-[14rem] flex-1 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500" />
-            <Button type="button" size="sm" variant="outline" disabled={busy || value.trim() === (link ?? '')} onClick={save}>Save link</Button>
+            <Button type="button" size="sm" variant="outline" disabled={busy} blockedReason={value.trim() === (link ?? '') && 'Paste a new link to save.'} onClick={save}>Save link</Button>
           </div>
           <p id={`${id}-hint`} className="mt-1 text-xs text-slate-600">Used for every class and reminder.</p>
         </>

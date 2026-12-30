@@ -37,7 +37,7 @@ export function EvaluationForm({ e, draft, busy = false, error = null, onChange,
         ))}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" isLoading={busy} disabled={busy || preview.percentage === null} onClick={onSubmit}>Submit the evaluation</Button>
+        <Button type="button" size="sm" isLoading={busy} disabled={busy} blockedReason={preview.percentage === null && 'Enter the marks first.'} onClick={onSubmit}>Submit the evaluation</Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
       <p className="mt-1 text-xs text-slate-600">Submitting tells your Mentor the evaluation is complete. The Mentor records the rest.</p>

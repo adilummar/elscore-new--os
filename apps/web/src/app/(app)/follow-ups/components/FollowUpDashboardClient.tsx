@@ -9,6 +9,7 @@ import { getFollowUpsSummary, getFollowUpsByCounsellor } from '../actions';
 import { usePermissions } from '@/components/providers/AuthProvider';
 import { FollowUpList } from './FollowUpList';
 import { CreateFollowUpModal } from './CreateFollowUpModal';
+import { showLoadError } from '@/lib/errors/notify';
 
 type TabView = 'today' | 'upcoming' | 'overdue' | 'all';
 
@@ -40,7 +41,7 @@ export function FollowUpDashboardClient() {
       setSummary(data);
       if (breakdown) setCounsellors(breakdown);
     } catch (e) {
-      console.error('Failed to load summary', e);
+      showLoadError(e, 'Could not load the follow-up counts.');
     }
   }, [ownerUserId, canFilterByCounsellor]);
 

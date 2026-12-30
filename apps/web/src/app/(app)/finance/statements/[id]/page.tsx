@@ -1,6 +1,5 @@
 import * as React from 'react';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 
 import { getSession } from '@/lib/api/auth';
@@ -9,6 +8,7 @@ import { STATEMENT_STATUS_LABELS, formatDate } from '@/lib/finance/format';
 import { cn } from '@/lib/utils';
 
 import { StatementWorkspace } from '../../components/StatementWorkspace';
+import { emptyIfRefused, missingPage } from '@/lib/errors/refused';
 
 export default async function StatementPage({ params }: { params: { id: string } }) {
   const user = await getSession();
@@ -17,14 +17,14 @@ export default async function StatementPage({ params }: { params: { id: string }
   let statement;
   try {
     statement = await financeApi.statement(params.id);
-  } catch {
-    notFound();
+  } catch (e) {
+    missingPage(e);
   }
 
   const account = await financeApi.account(statement.accountId);
   const canManage = permissions.includes('finance.reconciliation.manage');
   const suggestions =
-    statement.status === 'IN_PROGRESS' && canManage ? await financeApi.suggestions(params.id).catch(() => []) : [];
+    statement.status === 'IN_PROGRESS' && canManage ? await financeApi.suggestions(params.id).catch((e) => emptyIfRefused(e, [])) : [];
 
   return (
     <div className="space-y-6">

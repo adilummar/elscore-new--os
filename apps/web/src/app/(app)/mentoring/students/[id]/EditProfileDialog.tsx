@@ -123,7 +123,7 @@ export function EditProfileDialog({ activationId, fields, onClose, onSaved }: { 
 
         <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 p-4">
           <Button type="button" variant="outline" className="min-h-11" onClick={requestClose} disabled={saving}>Cancel</Button>
-          <Button type="button" className="min-h-11" onClick={() => void save()} isLoading={saving} disabled={saving || !dirty} data-testid="save-profile">Save changes</Button>
+          <Button type="button" className="min-h-11" onClick={() => void save()} isLoading={saving} disabled={saving} blockedReason={!dirty && 'Nothing is changed yet.'} data-testid="save-profile">Save changes</Button>
         </div>
       </div>
     </div>

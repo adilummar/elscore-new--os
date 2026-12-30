@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { rescheduleDemo } from '../actions';
 import { Calendar, Clock, ArrowRight, Video } from 'lucide-react';
+import { showError, showProblem } from '@/lib/errors/notify';
 
 interface RescheduleDemoModalProps {
   isOpen: boolean;
@@ -58,14 +59,14 @@ export function RescheduleDemoModal({ isOpen, onClose, demo, onSuccess }: Resche
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (duration < 15) {
-      alert('Duration must be at least 15 minutes.');
+      showProblem('The demo must be at least 15 minutes long.');
       return;
     }
 
     const dateObj = new Date(businessLocalInputToIso(`${date}T${startTime}`));
     // The server refuses a time that has already passed; say so before sending.
     if (Number.isNaN(dateObj.getTime()) || dateObj.getTime() < Date.now()) {
-      alert('This time has already passed. Choose a later time for the demo.');
+      showProblem('This time has already passed. Choose a later time for the demo.');
       return;
     }
 
@@ -77,12 +78,12 @@ export function RescheduleDemoModal({ isOpen, onClose, demo, onSuccess }: Resche
         reason
       });
       if (res && res.success === false) {
-        alert(res.error || 'Failed to reschedule demo');
+        showProblem(res.error || 'Could not reschedule demo.');
         return;
       }
       onSuccess();
     } catch (err: any) {
-      alert(err.message || 'Failed to reschedule demo');
+      showError(err, 'Could not reschedule demo.');
     } finally {
       setIsLoading(false);
     }
@@ -194,7 +195,7 @@ export function RescheduleDemoModal({ isOpen, onClose, demo, onSuccess }: Resche
           <Button 
             type="submit" 
             isLoading={isLoading}
-            disabled={!date || !startTime || !endTime || duration <= 0 || !reason}
+            blockedReason={!date || !startTime || !endTime ? 'Choose the new date and times.' : duration <= 0 ? 'The end time must be after the start time.' : !reason && 'Choose a reason.'}
             className="w-32"
           >
             {isLoading ? 'Updating...' : 'Reschedule'}

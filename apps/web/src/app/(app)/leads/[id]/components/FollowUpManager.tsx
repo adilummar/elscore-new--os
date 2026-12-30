@@ -14,6 +14,8 @@ import { Alert } from '@/components/ui/Alert';
 import { AddEditStudentDialog } from './AddEditStudentDialog';
 import { FollowUpHistory } from './FollowUpHistory';
 import { isNextFollowUpRequired, canDeleteFollowUp } from '../../../follow-ups/follow-up-rules';
+import { plainError } from '@/lib/errors/plain-error';
+import { showLoadError } from '@/lib/errors/notify';
 
 export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () => void }) {
   const [followUps, setFollowUps] = React.useState<any[]>([]);
@@ -49,7 +51,7 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
       const res = await getFollowUpsAction(leadId);
       setFollowUps(res);
     } catch (e) {
-      console.error(e);
+      showLoadError(e, 'Could not load the follow-ups.');
     } finally {
       setLoading(false);
     }
@@ -84,7 +86,7 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
       setIsCreateOpen(false);
       loadFollowUps();
       if (onUpdate) onUpdate();
-    } catch (e: any) { setError(e.message); }
+    } catch (e: any) { setError(plainError(e)); }
     finally { setActionLoading(false); }
   };
 
@@ -132,7 +134,7 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
 
       loadFollowUps();
       if (onUpdate) onUpdate();
-    } catch (e: any) { setError(e.message); }
+    } catch (e: any) { setError(plainError(e)); }
     finally { setActionLoading(false); }
   };
 
@@ -150,7 +152,7 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
       setIsRescheduleOpen(false);
       loadFollowUps();
       if (onUpdate) onUpdate();
-    } catch (e: any) { setError(e.message); }
+    } catch (e: any) { setError(plainError(e)); }
     finally { setActionLoading(false); }
   };
 
@@ -163,7 +165,7 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
       await deleteFollowUpAction(leadId, activeFup.id);
       loadFollowUps();
       if (onUpdate) onUpdate();
-    } catch (e: any) { setError(e.message); }
+    } catch (e: any) { setError(plainError(e)); }
     finally { setActionLoading(false); }
   };
 
@@ -260,7 +262,7 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
           </div>
           <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
             <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)} disabled={actionLoading}>Cancel</Button>
-            <Button type="submit" disabled={actionLoading || !scheduledAt}>Save</Button>
+            <Button type="submit" disabled={actionLoading} blockedReason={!scheduledAt && 'Choose the date and time.'}>Save</Button>
           </div>
         </form>
       </Modal>
@@ -388,7 +390,7 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
           </div>
           <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
             <Button type="button" variant="outline" onClick={() => setIsRescheduleOpen(false)} disabled={actionLoading}>Cancel</Button>
-            <Button type="submit" disabled={actionLoading || !scheduledAt || !remarks.trim()}>Reschedule</Button>
+            <Button type="submit" disabled={actionLoading} blockedReason={!scheduledAt ? 'Choose the date and time.' : !remarks.trim() && 'Write a reason first.'}>Reschedule</Button>
           </div>
         </form>
       </Modal>

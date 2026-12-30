@@ -133,7 +133,12 @@ export function EditDemoModal({ isOpen, onClose, demo, onSuccess, lead }: EditDe
           <Button 
             type="submit" 
             isLoading={isLoading}
-            disabled={isLoadingLead || !studentId || !requirementId || (studentId === demo?.studentId && requirementId === demo?.requirementId)}
+            disabled={isLoadingLead}
+            blockedReason={
+              isLoadingLead ? null
+                : !studentId || !requirementId ? 'Choose the student and subject.'
+                  : studentId === demo?.studentId && requirementId === demo?.requirementId && 'Nothing is changed yet.'
+            }
             className="w-32"
           >
             {isLoading ? 'Saving...' : 'Save Changes'}

@@ -7,6 +7,7 @@ import { Table, TableHeader, TableHead, TableBody, TableRow, TableCell } from '@
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
+import { showError } from '@/lib/errors/notify';
 
 export default function AuditPage() {
   const [logs, setLogs] = React.useState<any[]>([]);
@@ -33,8 +34,7 @@ export default function AuditPage() {
       setLogs(res.data || []);
       setNextCursor(res.meta?.nextCursor || null);
     } catch (e: any) {
-      console.error(e);
-      alert(e.message || 'Error loading audit logs');
+      showError(e, 'Could not load the activity log.');
     } finally {
       setLoading(false);
     }

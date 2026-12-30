@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useState, useEffect } from 'react';
 
 import { getDistributionHistory } from '@/lib/api/round-robin';
+import { plainError } from '@/lib/errors/plain-error';
 
 const METHOD_STYLES: Record<string, { label: string; color: string }> = {
   ROUND_ROBIN:               { label: 'Round Robin',        color: 'bg-blue-100 text-blue-700' },
@@ -31,7 +32,7 @@ export default function RoundRobinHistoryPage() {
     setFetchError(null);
     getDistributionHistory({ date, method, cursor })
       .then(res => { if (active) { setData(res); setIsLoading(false); } })
-      .catch(err => { if (active) { setFetchError(err?.message || 'Failed to load'); setIsLoading(false); } });
+      .catch(err => { if (active) { setFetchError(plainError(err, 'Could not load.')); setIsLoading(false); } });
     return () => { active = false; };
   }, [date, method, cursor]);
 

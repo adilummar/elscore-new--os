@@ -1,12 +1,12 @@
 import * as React from 'react';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 
 import { getSession } from '@/lib/api/auth';
 import { financeApi } from '@/lib/finance/api';
 
 import { ImportStatementForm } from '../../../../components/ImportStatementForm';
+import { missingPage } from '@/lib/errors/refused';
 
 export default async function ImportStatementPage({ params }: { params: { id: string } }) {
   const user = await getSession();
@@ -24,8 +24,8 @@ export default async function ImportStatementPage({ params }: { params: { id: st
   let account;
   try {
     account = await financeApi.account(params.id);
-  } catch {
-    notFound();
+  } catch (e) {
+    missingPage(e);
   }
 
   return (

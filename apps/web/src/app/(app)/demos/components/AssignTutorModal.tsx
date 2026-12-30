@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/Badge';
 import { TutorComplaints } from '@/components/tutor/TutorComplaints';
 import { Sparkles, Check, User, Clock } from 'lucide-react';
 import { assignTutor, searchTutors, getTutorSuggestions } from '../actions';
+import { plainError } from '@/lib/errors/plain-error';
 
 interface AssignTutorModalProps {
   isOpen: boolean;
@@ -63,7 +64,7 @@ export function AssignTutorModal({ isOpen, onClose, demo, onSuccess, session }: 
           setSuggestions(Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : []);
         })
         .catch((e) => {
-          console.error('Failed to load tutor suggestions', e);
+          setError(plainError(e, 'Could not load the suggested tutors.'));
           setSuggestions([]);
         })
         .finally(() => setSuggestionsLoading(false));
@@ -82,7 +83,7 @@ export function AssignTutorModal({ isOpen, onClose, demo, onSuccess, session }: 
           const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
           setResults(list);
         } catch (e) {
-          console.error(e);
+          setError(plainError(e, 'Could not search the tutors.'));
         }
       } else {
         setResults([]);
@@ -106,7 +107,7 @@ export function AssignTutorModal({ isOpen, onClose, demo, onSuccess, session }: 
       }
       onSuccess();
     } catch (err: any) {
-      setError(err.message || (isChange ? 'The tutor could not be changed' : 'Failed to assign tutor'));
+      setError(plainError(err, (isChange ? 'The tutor could not be changed' : 'Failed to assign tutor')));
     } finally {
       setIsLoading(false);
     }
@@ -280,7 +281,7 @@ export function AssignTutorModal({ isOpen, onClose, demo, onSuccess, session }: 
         <Button
           type="button"
           isLoading={isLoading}
-          disabled={!selectedTutor}
+          blockedReason={!selectedTutor && 'Choose a tutor first.'}
           onClick={handleSubmit}
         >
           {isChange ? 'Change to selected tutor' : 'Assign Selected Tutor'}

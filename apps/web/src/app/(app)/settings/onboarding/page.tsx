@@ -43,6 +43,7 @@ import {
   uploadOnboardingDocumentAction,
   verifyOnboardingDocumentAction,
 } from '../actions';
+import { plainError } from '@/lib/errors/plain-error';
 
 export default function OnboardingPage() {
   const { hasPermission } = usePermissions();
@@ -149,7 +150,7 @@ export default function OnboardingPage() {
       if (Array.isArray(queueRes)) setReadyQueue(queueRes);
       if (casesRes?.cases) setCases(casesRes.cases);
     } catch (err: any) {
-      setError(err?.message || 'Failed to load onboarding data');
+      setError(plainError(err, 'Could not load onboarding data.'));
     } finally {
       setLoading(false);
     }
@@ -165,7 +166,7 @@ export default function OnboardingPage() {
       const detail = await getOnboardingCaseDetailAction(id);
       setSelectedCase(detail);
     } catch (err: any) {
-      setError(err?.message || 'Failed to load case detail');
+      setError(plainError(err, 'Could not load case detail.'));
     } finally {
       setCaseLoading(false);
     }
@@ -185,7 +186,7 @@ export default function OnboardingPage() {
         notes: openCaseForm.notes,
       });
       if (res && res.success === false) {
-        setError(res.error || 'Failed to create onboarding case');
+        setError(res.error || 'Could not create onboarding case.');
         return;
       }
       setOpenCaseModalOpen(false);
@@ -193,7 +194,7 @@ export default function OnboardingPage() {
       await loadData();
       setActiveTab('cases');
     } catch (err: any) {
-      setError(err?.message || 'Failed to create onboarding case');
+      setError(plainError(err, 'Could not create onboarding case.'));
     } finally {
       setActionLoading(false);
     }
@@ -216,7 +217,7 @@ export default function OnboardingPage() {
 
       const res = await uploadOnboardingDocumentAction(selectedCase.id, formData);
       if (res && res.success === false) {
-        setError(res.error || 'Failed to upload document');
+        setError(res.error || 'Could not upload document.');
         return;
       }
       setUploadDocModalOpen(false);
@@ -224,7 +225,7 @@ export default function OnboardingPage() {
       setUploadDocFile(null);
       await loadCaseDetail(selectedCase.id);
     } catch (err: any) {
-      setError(err?.message || 'Failed to upload document');
+      setError(plainError(err, 'Could not upload document.'));
     } finally {
       setActionLoading(false);
     }
@@ -242,14 +243,14 @@ export default function OnboardingPage() {
         verifyDocForm,
       );
       if (res && res.success === false) {
-        setError(res.error || 'Failed to record verification');
+        setError(res.error || 'Could not record verification.');
         return;
       }
       setVerifyDocModalOpen(false);
       setSelectedDocToVerify(null);
       await loadCaseDetail(selectedCase.id);
     } catch (err: any) {
-      setError(err?.message || 'Failed to record verification');
+      setError(plainError(err, 'Could not record verification.'));
     } finally {
       setActionLoading(false);
     }
@@ -268,14 +269,14 @@ export default function OnboardingPage() {
         notes: taskForm.notes || undefined,
       });
       if (res && res.success === false) {
-        setError(res.error || 'Failed to create task');
+        setError(res.error || 'Could not create task.');
         return;
       }
       setAddTaskModalOpen(false);
       setTaskForm({ title: '', category: 'IT_SETUP', dueDate: '', notes: '' });
       await loadCaseDetail(selectedCase.id);
     } catch (err: any) {
-      setError(err?.message || 'Failed to create task');
+      setError(plainError(err, 'Could not create task.'));
     } finally {
       setActionLoading(false);
     }
@@ -287,12 +288,12 @@ export default function OnboardingPage() {
     try {
       const res = await updateOnboardingTaskAction(selectedCase.id, taskId, { status: newStatus });
       if (res && res.success === false) {
-        setError(res.error || 'Failed to update task status');
+        setError(res.error || 'Could not update task status.');
         return;
       }
       await loadCaseDetail(selectedCase.id);
     } catch (err: any) {
-      setError(err?.message || 'Failed to update task status');
+      setError(plainError(err, 'Could not update task status.'));
     }
   };
 
@@ -304,14 +305,14 @@ export default function OnboardingPage() {
     try {
       const res = await cancelOnboardingCaseAction(selectedCase.id, cancelForm);
       if (res && res.success === false) {
-        setError(res.error || 'Failed to cancel onboarding case');
+        setError(res.error || 'Could not cancel onboarding case.');
         return;
       }
       setCancelModalOpen(false);
       await loadCaseDetail(selectedCase.id);
       await loadData();
     } catch (err: any) {
-      setError(err?.message || 'Failed to cancel onboarding case');
+      setError(plainError(err, 'Could not cancel onboarding case.'));
     } finally {
       setActionLoading(false);
     }
@@ -340,7 +341,7 @@ export default function OnboardingPage() {
       if (res && res.success === false) {
         const msg = res.blockers?.length
           ? `${res.error || 'Onboarding readiness checks failed'}:\n• ${res.blockers.join('\n• ')}`
-          : res.error || 'Failed to finalize onboarding';
+          : res.error || 'Could not finalize onboarding.';
         setError(msg);
         return;
       }
@@ -349,8 +350,8 @@ export default function OnboardingPage() {
       await loadData();
     } catch (err: any) {
       const msg = err?.blockers?.length
-        ? `${err.message || 'Onboarding readiness checks failed'}:\n• ${err.blockers.join('\n• ')}`
-        : err?.message || 'Failed to finalize onboarding';
+        ? `${plainError(err, 'Onboarding readiness checks failed')}:\n• ${err.blockers.join('\n• ')}`
+        : plainError(err, 'Could not finalize onboarding.');
       setError(msg);
     } finally {
       setActionLoading(false);
@@ -364,7 +365,7 @@ export default function OnboardingPage() {
       const res = await getProbationReviewsAction(emp.id);
       if (res?.reviews) setProbationHistory(res.reviews);
     } catch (err: any) {
-      console.error('Failed to load probation reviews', err);
+      setError(plainError(err, 'Could not load the probation reviews.'));
     }
   };
 
@@ -376,14 +377,14 @@ export default function OnboardingPage() {
     try {
       const res = await recordProbationReviewAction(probationEmployee.id, probationForm);
       if (res && res.success === false) {
-        setError(res.error || 'Failed to record probation review');
+        setError(res.error || 'Could not record probation review.');
         return;
       }
       setProbationModalOpen(false);
       setProbationEmployee(null);
       await loadData();
     } catch (err: any) {
-      setError(err?.message || 'Failed to record probation review');
+      setError(plainError(err, 'Could not record probation review.'));
     } finally {
       setActionLoading(false);
     }

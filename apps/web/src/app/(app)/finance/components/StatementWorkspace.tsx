@@ -226,7 +226,7 @@ export function StatementWorkspace({ statement, suggestions, currency, currentUs
                       <PanelButtons
                         busy={busy === `flag-${line.id}`}
                         confirm="Flag it"
-                        disabled={!panelText.trim()}
+                        blockedReason={!panelText.trim() && 'Write a reason first.'}
                         onCancel={() => setPanel(null)}
                         onConfirm={() => lineAction(line, 'flag', { note: panelText.trim() })}
                       />
@@ -242,7 +242,7 @@ export function StatementWorkspace({ statement, suggestions, currency, currentUs
                       <PanelButtons
                         busy={busy === `adjust-${line.id}`}
                         confirm="Write off"
-                        disabled={!panelText.trim()}
+                        blockedReason={!panelText.trim() && 'Write a reason first.'}
                         onCancel={() => setPanel(null)}
                         onConfirm={() => lineAction(line, 'adjust', { reason: panelText.trim() })}
                       />
@@ -282,7 +282,7 @@ export function StatementWorkspace({ statement, suggestions, currency, currentUs
                   <PanelButtons
                     busy={busy === 'return'}
                     confirm="Send back"
-                    disabled={!returnNote.trim()}
+                    blockedReason={!returnNote.trim() && 'Write what should change first.'}
                     onCancel={() => setReturning(false)}
                     onConfirm={() => run('return', () => statementWorkflowAction(statement.id, 'return', returnNote.trim()))}
                   />
@@ -327,19 +327,19 @@ function Tile({ label, value, hint, tone }: { label: string; value: string; hint
 function PanelButtons({
   busy,
   confirm,
-  disabled,
+  blockedReason,
   onCancel,
   onConfirm,
 }: {
   busy: boolean;
   confirm: string;
-  disabled?: boolean;
+  blockedReason?: string | false;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
   return (
     <div className="flex gap-2">
-      <Button size="sm" isLoading={busy} disabled={disabled} onClick={onConfirm}>{confirm}</Button>
+      <Button size="sm" isLoading={busy} blockedReason={blockedReason} onClick={onConfirm}>{confirm}</Button>
       <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
     </div>
   );

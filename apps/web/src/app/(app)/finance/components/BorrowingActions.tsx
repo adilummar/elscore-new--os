@@ -335,7 +335,7 @@ export function ReverseMovementButton({ borrowing, movement }: { borrowing: Borr
 
   return (
     <>
-      <Button size="sm" variant="ghost" onClick={() => setOpen(true)} disabled={blocked} title={blocked ? 'Reverse the repayments first' : undefined}>
+      <Button size="sm" variant="ghost" onClick={() => setOpen(true)} blockedReason={blocked && 'Reverse the repayments first.'}>
         Reverse
       </Button>
       <Modal isOpen={open} onClose={() => setOpen(false)}>

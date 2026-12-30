@@ -267,7 +267,7 @@ export function ExamRescheduleForm({
         The tutor is told in the app. You tell the parent or anyone else.
       </p>
       <div className="mt-3 flex gap-2">
-        <Button type="button" size="sm" isLoading={busy} disabled={busy || same || !v.reason.trim()} onClick={() => onSubmit(v)}>
+        <Button type="button" size="sm" isLoading={busy} disabled={busy} blockedReason={same ? 'Choose a different time.' : !v.reason.trim() && 'Write a reason first.'} onClick={() => onSubmit(v)}>
           Move the exam
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
@@ -467,7 +467,7 @@ export function ExamDetail({ e, canWork, busy = false, error = null, subjects, c
                 <Input aria-label={`${i.label}, remarks`} placeholder="Remarks" value={noteOf(i.kind).remarks} onChange={(x) => setNote(i.kind, { remarks: x.target.value })} />
                 <div className="flex flex-wrap gap-2 sm:col-span-3 pt-1">
                   <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => call(i.kind, `${base}/items/${i.kind}`, 'PUT', { status: 'DONE', ...noteOf(i.kind) }, `Recorded: ${i.label}.`)}>Mark done</Button>
-                  <Button type="button" size="sm" variant="outline" disabled={busy || !noteOf(i.kind).remarks.trim()} onClick={() => call(i.kind, `${base}/items/${i.kind}`, 'PUT', { status: 'NOT_APPLICABLE', ...noteOf(i.kind) }, `Recorded as not applicable: ${i.label}.`)}>Not applicable</Button>
+                  <Button type="button" size="sm" variant="outline" disabled={busy} blockedReason={!noteOf(i.kind).remarks.trim() && 'Write a remark first.'} onClick={() => call(i.kind, `${base}/items/${i.kind}`, 'PUT', { status: 'NOT_APPLICABLE', ...noteOf(i.kind) }, `Recorded as not applicable: ${i.label}.`)}>Not applicable</Button>
                   {i.status !== 'PENDING' && <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => call(i.kind, `${base}/items/${i.kind}`, 'PUT', { status: 'PENDING' }, `Taken back: ${i.label}.`)}>Back to pending</Button>}
                 </div>
               </div>
@@ -509,7 +509,7 @@ export function ExamDetail({ e, canWork, busy = false, error = null, subjects, c
                 <Input value={informed} onChange={(x) => setInformed(x.target.value)} />
               </label>
               <div className="flex items-end">
-                <Button type="button" size="sm" variant="outline" disabled={busy || !informed.trim()} onClick={() => call('informed', `${base}/informed`, 'POST', { note: informed }, 'Recorded that you told them.')}>Record that I told them</Button>
+                <Button type="button" size="sm" variant="outline" disabled={busy} blockedReason={!informed.trim() && 'Write how you told them first.'} onClick={() => call('informed', `${base}/informed`, 'POST', { note: informed }, 'Recorded that you told them.')}>Record that I told them</Button>
               </div>
             </div>
           )}
@@ -520,7 +520,7 @@ export function ExamDetail({ e, canWork, busy = false, error = null, subjects, c
           </label>
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" disabled={busy} onClick={() => call('conducted', `${base}/conducted`, 'POST', { conducted: true }, 'Recorded that the exam was conducted.')}>The exam was conducted</Button>
-            <Button type="button" size="sm" variant="outline" disabled={busy || !notConducted.trim()} onClick={() => call('conducted', `${base}/conducted`, 'POST', { conducted: false, reason: notConducted }, 'Recorded that the exam was not conducted.')}>The exam was not conducted</Button>
+            <Button type="button" size="sm" variant="outline" disabled={busy} blockedReason={!notConducted.trim() && 'Write why it was not conducted first.'} onClick={() => call('conducted', `${base}/conducted`, 'POST', { conducted: false, reason: notConducted }, 'Recorded that the exam was not conducted.')}>The exam was not conducted</Button>
           </div>
         </div>
       )}
@@ -571,7 +571,7 @@ export function ExamDetail({ e, canWork, busy = false, error = null, subjects, c
                   </label>
                 )}
                 <div className="mt-2">
-                  <Button type="button" size="sm" variant="outline" disabled={busy || preview.percentage === null || (!!e.marks && !changeReason.trim())} onClick={() => call('marks', `${base}/marks`, 'PUT', { marksObtained: Number(obtained), maxMarks: Number(max), ...(evaluationDate ? { evaluationDate } : {}), ...(changeReason.trim() ? { reason: changeReason } : {}) }, 'Marks saved.')}>
+                  <Button type="button" size="sm" variant="outline" disabled={busy} blockedReason={preview.percentage === null ? 'Enter the marks first.' : !!e.marks && !changeReason.trim() && 'Write why the marks change.'} onClick={() => call('marks', `${base}/marks`, 'PUT', { marksObtained: Number(obtained), maxMarks: Number(max), ...(evaluationDate ? { evaluationDate } : {}), ...(changeReason.trim() ? { reason: changeReason } : {}) }, 'Marks saved.')}>
                     {e.marks ? 'Change the marks' : 'Save the marks'}
                   </Button>
                 </div>
@@ -607,7 +607,7 @@ export function ExamDetail({ e, canWork, busy = false, error = null, subjects, c
                     <span className="mb-1 block text-slate-700 text-xs">Why a re-exam is needed</span>
                     <Input value={reExamReason} onChange={(x) => setReExamReason(x.target.value)} />
                   </label>
-                  <Button type="button" size="sm" variant="outline" disabled={busy || !reExamReason.trim()} onClick={() => call('reexam', `${base}/re-exam`, 'POST', { required: true, reason: reExamReason }, 'A re-exam is now required for this exam.')}>
+                  <Button type="button" size="sm" variant="outline" disabled={busy} blockedReason={!reExamReason.trim() && 'Write a reason first.'} onClick={() => call('reexam', `${base}/re-exam`, 'POST', { required: true, reason: reExamReason }, 'A re-exam is now required for this exam.')}>
                     A re-exam is required
                   </Button>
                 </div>

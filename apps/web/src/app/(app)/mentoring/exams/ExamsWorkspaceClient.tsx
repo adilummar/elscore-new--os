@@ -51,6 +51,7 @@ import {
 } from '../mentoring-ui';
 import { ExamForm, ExamRescheduleForm } from '../students/[id]/ExamsPanel';
 import { longDayLabel } from '../timetable-view';
+import { showLoadError } from '@/lib/errors/notify';
 
 const TONE_STYLE = { done: 'text-emerald-800', waiting: 'text-slate-700', none: 'text-slate-500' } as const;
 const TONE_ICON = { done: Check, waiting: Clock, none: Minus } as const;
@@ -171,7 +172,8 @@ export function ExamsWorkspaceClient() {
     try {
       const full: ExamItem = await mentoringApi(`/mentoring/exams/${e.id}`);
       setDrawerExam(full);
-    } catch {
+    } catch (problem) {
+      showLoadError(problem, 'Some exam details did not load.');
       setDrawerExam(e);
     }
   };

@@ -1,6 +1,8 @@
 'use server';
 
 import { fetchApi } from '@/lib/api/client';
+import { emptyIfRefused } from '@/lib/errors/refused';
+import { plainError } from '@/lib/errors/plain-error';
 
 export type StaffAttendanceStatus = 'ACTIVE' | 'ON_BREAK' | 'COMPLETED' | null;
 
@@ -50,16 +52,11 @@ export interface StaffDetail extends StaffSummary {
 
 export async function getAllStaffsAction(departmentId?: string): Promise<StaffSummary[]> {
   const qs = departmentId ? `?departmentId=${departmentId}` : '';
-  const data = await fetchApi<StaffSummary[]>(`/attendance/staffs${qs}`).catch(() => []);
-  return data;
+  return fetchApi<StaffSummary[]>(`/attendance/staffs${qs}`).catch((e) => emptyIfRefused(e, []));
 }
 
 export async function getStaffDetailAction(employeeId: string): Promise<StaffDetail | null> {
-  try {
-    return await fetchApi<StaffDetail>(`/attendance/staffs/${employeeId}`);
-  } catch {
-    return null;
-  }
+  return fetchApi<StaffDetail>(`/attendance/staffs/${employeeId}`);
 }
 
 export async function unlockAttendanceLeaveAction(
@@ -75,6 +72,6 @@ export async function unlockAttendanceLeaveAction(
     });
     return { success: true, data };
   } catch (e: any) {
-    return { success: false, error: e.message || 'Failed to unlock check-in' };
+    return { success: false, error: plainError(e, 'Could not unlock check-in.') };
   }
 }

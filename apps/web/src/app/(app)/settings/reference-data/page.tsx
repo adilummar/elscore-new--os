@@ -8,6 +8,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { usePermissions } from '@/components/providers/AuthProvider';
+import { showError, showProblem } from '@/lib/errors/notify';
 
 export default function ReferenceDataPage() {
   const [activeTab, setActiveTab] = React.useState('subjects');
@@ -26,14 +27,14 @@ export default function ReferenceDataPage() {
       if (activeTab === 'curricula') res = await getCurriculaAction();
       setData((res as any)?.data || []);
     } catch (e: any) {
-      console.error(e);
+      showError(e, 'Could not load this list.');
     }
   }, [activeTab]);
 
   React.useEffect(() => { load(); }, [load]);
 
   const handleCreate = async () => {
-    if (!form.code || !form.name) return alert('Code and Name are required');
+    if (!form.code || !form.name) return showProblem('Enter the code and the name.');
     setLoading(true);
     try {
       const payload: any = { code: form.code, name: form.name };
@@ -47,7 +48,7 @@ export default function ReferenceDataPage() {
       setForm({ code: '', name: '', sortOrder: '0' });
       load();
     } catch (e: any) { 
-      alert(e.message || 'Error creating reference data'); 
+      showError(e, 'Could not add this item.'); 
     } finally {
       setLoading(false);
     }
@@ -59,7 +60,7 @@ export default function ReferenceDataPage() {
       if (activeTab === 'grades') await updateGradeStatusAction(id, !current);
       if (activeTab === 'curricula') await updateCurriculumStatusAction(id, !current);
       load();
-    } catch (e: any) { alert(e.message || 'Error updating status'); }
+    } catch (e: any) { showError(e, 'Could not change the status.'); }
   };
 
   return (
@@ -121,7 +122,7 @@ export default function ReferenceDataPage() {
           {activeTab === 'grades' && <div><label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">Sort Order</label><Input type="number" value={form.sortOrder} onChange={e => setForm({...form, sortOrder: e.target.value})} /></div>}
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => setIsOpen(false)}>Cancel</Button>
-            <Button variant="primary" onClick={handleCreate} disabled={loading || !form.code || !form.name}>
+            <Button variant="primary" onClick={handleCreate} disabled={loading} blockedReason={(!form.code || !form.name) && 'Enter the code and the name.'}>
               {loading ? 'Creating...' : 'Create'}
             </Button>
           </div>

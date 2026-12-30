@@ -1,6 +1,7 @@
 "use server";
 
 import { fetchApi } from '@/lib/api/client';
+import { plainError } from '@/lib/errors/plain-error';
 
 export type TutorRecordItem =
   | { kind: 'DEMO_REVIEW'; id: string; at: string; by: string | null; student: string | null; subjects: string[]; demoId: string; wentWell: string | null; needsImprovement: string | null }
@@ -32,7 +33,7 @@ export async function getTutorComplaints(tutorId: string): Promise<{ ok: true; d
   try {
     return { ok: true, data: await fetchApi<TutorComplaints | Hidden>(`/tutors/profile/${encodeURIComponent(tutorId)}/complaints`) };
   } catch (e: any) {
-    return { ok: false, message: e?.message || 'The complaints could not be loaded.' };
+    return { ok: false, message: plainError(e, 'The complaints could not be loaded.') };
   }
 }
 
@@ -41,6 +42,6 @@ export async function getTutorRecord(tutorProfileId: string): Promise<{ ok: true
   try {
     return { ok: true, data: await fetchApi<TutorRecord | Hidden>(`/tutors/profile/${encodeURIComponent(tutorProfileId)}/record`) };
   } catch (e: any) {
-    return { ok: false, message: e?.message || 'The tutor record could not be loaded.' };
+    return { ok: false, message: plainError(e, 'The tutor record could not be loaded.') };
   }
 }

@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/Input";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
+import { showError } from '@/lib/errors/notify';
 
 export default function NewLeadPage() {
   const router = useRouter();
@@ -29,7 +30,7 @@ export default function NewLeadPage() {
       const res = await createTutorLeadAction(formData);
       router.push('/tutor-hr/leads/' + res.id);
     } catch (err: any) {
-      alert("Error adding lead: " + err.message);
+      showError(err, 'Could not save the lead.');
     } finally {
       setLoading(false);
     }

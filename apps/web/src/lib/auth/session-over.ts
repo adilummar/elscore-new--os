@@ -4,5 +4,5 @@
  */
 export function isSessionOver(error: unknown): boolean {
   const e = error as { message?: string; status?: number } | null;
-  return e?.message === 'UNAUTHORIZED' || e?.status === 403 || e?.status === 404;
+  return e?.message === 'UNAUTHORIZED' || e?.status === 401 || e?.status === 403 || e?.status === 404;
 }

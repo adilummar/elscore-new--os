@@ -345,7 +345,7 @@ describe('tutor availability calls', () => {
     await expect(getTutorAvailabilityAction('0a1b2c3d-1111-2222-3333-444455556666')).resolves.toEqual({ ok: true, data: { windows: [] } });
     expect(mocked).toHaveBeenCalledWith('/tutors/profile/0a1b2c3d-1111-2222-3333-444455556666/availability');
     mocked.mockRejectedValue(Object.assign(new Error('Access denied. Required permissions: tutor.profile.manage'), { status: 403 }));
-    await expect(saveTutorAvailabilityAction('0a1b2c3d-1111-2222-3333-444455556666', [])).resolves.toEqual({ ok: false, message: 'Access denied. Required permissions: tutor.profile.manage' });
+    await expect(saveTutorAvailabilityAction('0a1b2c3d-1111-2222-3333-444455556666', [])).resolves.toEqual({ ok: false, message: 'You do not have permission to manage tutors. Ask your manager for access.' });
   });
 
   it('refuse an id that could change the route, without calling the API', async () => {

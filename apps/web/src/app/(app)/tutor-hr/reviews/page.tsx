@@ -7,6 +7,7 @@ import { getPendingReviewsAction, approveTutorLeadAction } from "@/app/(app)/tut
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
+import { showError, showSuccess } from '@/lib/errors/notify';
 
 export default function TutorHrReviewsPage() {
   const [leads, setLeads] = useState<any[]>([]);
@@ -18,7 +19,7 @@ export default function TutorHrReviewsPage() {
       const res = await getPendingReviewsAction();
       setLeads(Array.isArray(res) ? res : res?.data ?? []);
     } catch (e) {
-      console.error(e);
+      showError(e, 'Could not load the candidates waiting for review.');
     } finally {
       setLoading(false);
     }
@@ -38,10 +39,10 @@ export default function TutorHrReviewsPage() {
     setApprovingId(lead.id);
     try {
       await approveTutorLeadAction(lead.id, {});
-      alert(`✅ ${lead.firstName} ${lead.lastName} has been approved and a Tutor Profile created.`);
+      showSuccess(`${lead.firstName} ${lead.lastName} has been approved and a Tutor Profile created.`);
       await load();
     } catch (err: any) {
-      alert("Error approving: " + (err?.message ?? "Unknown error"));
+      showError(err, 'Could not approve this candidate.');
     } finally {
       setApprovingId(null);
     }

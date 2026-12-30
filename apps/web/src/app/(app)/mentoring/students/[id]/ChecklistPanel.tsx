@@ -18,6 +18,7 @@ import {
   missingInformation,
 } from '../../checklist-progress';
 import { fmt } from '../../labels';
+import { plainError } from '@/lib/errors/plain-error';
 
 const AREA_CLASS =
   'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500';
@@ -121,7 +122,7 @@ function ItemRow({ item, editable, canAuthorizeException, busy, onUpdate, onAuth
       await fn();
       done?.();
     } catch (e: any) {
-      setError(e?.message || 'This could not be saved. Please try again.');
+      setError(plainError(e, 'This could not be saved. Please try again.'));
     } finally {
       setSaving(false);
     }
@@ -203,7 +204,7 @@ function ItemRow({ item, editable, canAuthorizeException, busy, onUpdate, onAuth
           <textarea aria-label={`${item.label} exception reason`} rows={2} placeholder="Reason for the exception (required)" className={AREA_CLASS} value={exceptionReason} onChange={(e) => setExceptionReason(e.target.value)} />
           {error && !open && <p role="alert" className="text-xs font-medium text-red-600">{error}</p>}
           <div className="flex gap-2">
-            <Button type="button" size="sm" isLoading={saving} disabled={!exceptionReason.trim()} onClick={() => run(() => onAuthorizeException(item.key, exceptionReason.trim()), () => { setExceptionOpen(false); setExceptionReason(''); })}>Authorise exception</Button>
+            <Button type="button" size="sm" isLoading={saving} blockedReason={!exceptionReason.trim() && 'Write a reason first.'} onClick={() => run(() => onAuthorizeException(item.key, exceptionReason.trim()), () => { setExceptionOpen(false); setExceptionReason(''); })}>Authorise exception</Button>
             <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => { setExceptionOpen(false); setExceptionReason(''); setError(null); }}>Cancel</Button>
           </div>
         </div>
@@ -260,7 +261,7 @@ function RequirementGroup({ label, group, startOpen, master, onUpdate, busy, chi
       // One at a time, in order, so each check keeps its own completion record.
       for (const item of targets) await onUpdate(item.key, { state: untick ? 'PENDING_COLLECTION' : 'VERIFIED' });
     } catch (e: any) {
-      setMasterError(e?.message || 'Some requirements could not be saved. Please try again.');
+      setMasterError(plainError(e, 'Some requirements could not be saved. Please try again.'));
     } finally {
       setWorking(false);
     }

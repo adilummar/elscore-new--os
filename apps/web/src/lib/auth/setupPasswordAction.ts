@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation"
 import { fetchApi } from "@/lib/api/client"
+import { plainError } from "@/lib/errors/plain-error"
 
 export async function setupPassword(prevState: any, formData: FormData) {
   const oldPassword = formData.get("currentPassword") as string
@@ -21,8 +22,8 @@ export async function setupPassword(prevState: any, formData: FormData) {
       method: "POST",
       body: JSON.stringify({ oldPassword, newPassword }),
     })
-  } catch (error: any) {
-    return { error: error.message || "Failed to change password." }
+  } catch (error) {
+    return { error: plainError(error, "Could not change the password.") }
   }
 
   // After successful password change, navigate to dashboard
