@@ -194,7 +194,7 @@ export function ImportLeadsDialog({ people, onClose, onImported }: { people: Sal
 
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={importing}>Cancel</Button>
-            <Button type="button" onClick={run} isLoading={importing} blockedReason={existing === null ? (error ? 'Choose the file again.' : 'Checking for leads you already have.') : ready.length === 0 ? 'No new lead to import.' : !choice && 'Choose who gets the leads.'}>
+            <Button type="button" onClick={run} isLoading={importing} blockedReason={!table ? 'Choose a file.' : existing === null ? (error ? 'Choose the file again.' : 'Checking for leads you already have.') : ready.length === 0 ? 'No new lead to import.' : !choice && 'Choose who gets the leads.'}>
               {importing ? `${progress} of ${ready.length}` : `Import ${ready.length} lead${ready.length === 1 ? '' : 's'}`}
             </Button>
           </div>
