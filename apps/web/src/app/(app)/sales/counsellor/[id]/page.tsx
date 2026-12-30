@@ -57,8 +57,8 @@ export default async function CounsellorPerformancePage({
             <CardContent className="p-6">
               <div className="flex justify-between items-start">
                 <div>
-                  <p className="text-sm font-medium text-slate-500 mb-1">Assigned Leads</p>
-                  <h3 className="text-3xl font-bold text-slate-900">{counsellorData.assigned}</h3>
+                  <p className="text-sm font-medium text-slate-500 mb-1">Open leads</p>
+                  <h3 className="text-3xl font-bold text-slate-900">{counsellorData.openLeads}</h3>
                 </div>
                 <div className="p-3 bg-blue-50 text-blue-600 rounded-lg">
                   <User className="w-5 h-5" />

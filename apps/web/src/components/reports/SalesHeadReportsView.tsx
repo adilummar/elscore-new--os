@@ -7,7 +7,7 @@ import { Card } from '@/components/ui/Card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
 import { fetchApi } from '@/lib/api/client';
 import { leadStatusLabel } from '@/lib/leads/lead-status';
-import { aed, ATTENTION, isMonth, monthLabel, percent, sourceLabel, targetText, type MonthFigures, type SalesReport } from '@/lib/reports/sales-report';
+import { aed, inr, ATTENTION, isMonth, monthLabel, percent, sourceLabel, targetText, type MonthFigures, type SalesReport } from '@/lib/reports/sales-report';
 import { fmtDate } from '@/lib/time';
 import { cn } from '@/lib/utils';
 
@@ -48,7 +48,7 @@ export async function SalesHeadReportsView({ searchParams }: { searchParams: { m
   const personLink = (id: string) => `/reports?${new URLSearchParams({ month: report.month, person: id })}`;
 
   const cards: Array<{ label: string; value: string; of: keyof MonthFigures; money?: boolean; note?: string }> = [
-    { label: 'Collected', of: 'collected', money: true, value: aed(figures.collected), note: report.target ? `${percent(figures.collected, report.target)} of ${aed(report.target)} target` : 'No target set' },
+    { label: 'Collected', of: 'collected', money: true, value: aed(figures.collected), note: [report.target ? `${percent(figures.collected, report.target)} of ${aed(report.target)} target` : 'No target set', ...(figures.collectedInr ? [`${inr(figures.collectedInr)} in rupees`] : [])].join('. ') },
     { label: 'Enrolled', of: 'enrolled', value: String(figures.enrolled) },
     { label: 'New leads', of: 'leads', value: String(figures.leads) },
     { label: 'Demos done', of: 'demosDone', value: String(figures.demosDone), note: `${figures.demosMissed} missed, ${figures.demosCancelled} cancelled` },

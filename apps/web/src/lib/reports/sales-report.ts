@@ -2,6 +2,8 @@ import { BUSINESS_TIMEZONE } from '@/lib/time';
 
 export interface MonthFigures {
   leads: number; demosDone: number; demosMissed: number; demosCancelled: number; quoted: number; enrolled: number; collected: number;
+  /** Paid in rupees. Never part of collected, which is in AED. */
+  collectedInr: number;
 }
 export interface TeamRow extends MonthFigures {
   id: string | null; name: string; collectedBefore: number; openLeads: number; overdue: number;
@@ -51,8 +53,11 @@ export function monthOptions(selected?: string, now = new Date()): string[] {
 export const isMonth = (value: string | undefined): value is string => /^20\d{2}-(0[1-9]|1[0-2])$/.test(value ?? '');
 
 /** "AED 1,200", with fils only when there are some. */
-export function aed(amount: number): string {
-  return `${amount < 0 ? '-' : ''}AED ${Math.abs(amount).toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 })}`;
+export const aed = (amount: number): string => money('AED', amount);
+export const inr = (amount: number): string => money('INR', amount);
+
+function money(currency: string, amount: number): string {
+  return `${amount < 0 ? '-' : ''}${currency} ${Math.abs(amount).toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 })}`;
 }
 
 export const percent = (part: number, whole: number): string => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : '-');

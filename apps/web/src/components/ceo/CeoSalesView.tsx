@@ -44,7 +44,7 @@ export async function CeoSalesView({ searchParams }: { searchParams: { from?: st
                 <TableHeader>
                   <TableRow>
                     <TableHead>Counsellor</TableHead>
-                    <TableHead className="text-right">Assigned Leads</TableHead>
+                    <TableHead className="text-right">Open leads</TableHead>
                     <TableHead className="text-right">New (Period)</TableHead>
                     <TableHead className="text-right">Contacted</TableHead>
                     <TableHead className="text-right">Enrolled</TableHead>
@@ -54,17 +54,19 @@ export async function CeoSalesView({ searchParams }: { searchParams: { from?: st
                 </TableHeader>
                 <TableBody>
                   {data.performance?.length > 0 ? data.performance.map((p: any) => (
-                    <TableRow key={p.id} className="hover:bg-slate-50">
+                    <TableRow key={p.id ?? 'others'} className="hover:bg-slate-50">
                       <TableCell className="font-medium">{p.name}</TableCell>
-                      <TableCell className="text-right">{p.assigned}</TableCell>
+                      <TableCell className="text-right">{p.openLeads}</TableCell>
                       <TableCell className="text-right text-brand-600">{p.newLeads}</TableCell>
                       <TableCell className="text-right">{p.contacted}</TableCell>
                       <TableCell className="text-right font-semibold text-emerald-600">{p.enrolled}</TableCell>
                       <TableCell className="text-right font-bold text-emerald-700">{p.conversionRate}</TableCell>
                       <TableCell className="text-right">
-                        <Link href={`/sales/counsellor/${p.id}${apiQs}`} className="text-brand-600 text-sm hover:underline font-medium">
-                          Inspect &rarr;
-                        </Link>
+                        {p.id && (
+                          <Link href={`/sales/counsellor/${p.id}${apiQs}`} className="text-brand-600 text-sm hover:underline font-medium">
+                            Inspect &rarr;
+                          </Link>
+                        )}
                       </TableCell>
                     </TableRow>
                   )) : (

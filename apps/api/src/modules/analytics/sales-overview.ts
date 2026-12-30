@@ -1,12 +1,17 @@
 import { DemoBookingStatus, LeadStatus } from '@prisma/client';
 
-/** The figures behind Reports for the Sales Head. Pure, so every rule below can be tested without a database. */
+/**
+ * The Sales figures behind Reports, the Sales dashboard and the CEO dashboard. One set of rules, so the three always agree.
+ * Pure, so every rule below can be tested without a database.
+ */
 
 export const CLOSED_STATUSES: LeadStatus[] = [LeadStatus.NOT_INTERESTED, LeadStatus.NO_RESPONSE, LeadStatus.LOST, LeadStatus.JUNK];
 export const WON_STATUSES: LeadStatus[] = [LeadStatus.ENROLLED, LeadStatus.PAID];
 export const OPEN_STATUSES: LeadStatus[] = [
   LeadStatus.NEW, LeadStatus.CONTACTED, LeadStatus.INTERESTED, LeadStatus.DEMO_BOOKED, LeadStatus.DEMO_COMPLETED, LeadStatus.NEGOTIATION, LeadStatus.NURTURE,
 ];
+/** Booked, and not done, missed or cancelled yet. */
+const WAITING_DEMOS: DemoBookingStatus[] = [DemoBookingStatus.SCHEDULED, DemoBookingStatus.ASSIGNED, DemoBookingStatus.IN_PROGRESS];
 /** How many leads a "needs attention" list or the lost list names. The count is always complete. */
 export const LIST_LIMIT = 10;
 
@@ -26,6 +31,8 @@ export interface OverviewFacts {
   quotations: Array<Owned & { leadId: string; at: Date }>;
   enrolments: Array<Owned & { leadId: string; at: Date }>;
   money: Array<Owned & { amount: number; at: Date }>;
+  /** Payments made in rupees. Never added to the AED figures. */
+  rupees: Array<Owned & { amount: number; at: Date }>;
   targets: Array<{ ownerId: string; type: string; value: number; progress: number | null }>;
   teamTarget: number | null;
   open: Array<Owned & { status: LeadStatus; count: number }>;
@@ -41,6 +48,8 @@ export interface OverviewFacts {
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;
+const won = (r: { status: LeadStatus }) => WON_STATUSES.includes(r.status);
+const contacted = (l: { status: LeadStatus; demoDone: boolean; quoted: boolean }) => l.status !== LeadStatus.NEW || l.demoDone || l.quoted;
 const distinct = <T extends { leadId: string }>(rows: T[]) => new Set(rows.map((r) => r.leadId)).size;
 
 /** personId limits every figure except the team table, so a person can be read next to the others. */
@@ -54,12 +63,14 @@ export function buildSalesOverview(facts: OverviewFacts, personId: string | null
     const demos = pick(facts.demos);
     return {
       leads: pick(facts.leads).length,
+      demosWaiting: demos.filter((d) => WAITING_DEMOS.includes(d.status)).length,
       demosDone: demos.filter((d) => d.status === DemoBookingStatus.COMPLETED).length,
       demosMissed: demos.filter((d) => d.status === DemoBookingStatus.NO_SHOW).length,
       demosCancelled: demos.filter((d) => d.status === DemoBookingStatus.CANCELLED).length,
       quoted: distinct(pick(facts.quotations)),
       enrolled: distinct(pick(facts.enrolments)),
       collected: round(pick(facts.money).reduce((sum, r) => sum + r.amount, 0)),
+      collectedInr: round(pick(facts.rupees).reduce((sum, r) => sum + r.amount, 0)),
     };
   };
 
@@ -71,6 +82,9 @@ export function buildSalesOverview(facts: OverviewFacts, personId: string | null
     collectedBefore: figures(months[months.length - 2] ?? current, owns).collected,
     openLeads: facts.open.filter(owns).reduce((sum, r) => sum + r.count, 0),
     overdue: facts.attention.overdueFollowUps.filter(owns).length,
+    // Of the leads that came in during the period: how many were contacted, and how many have enrolled since.
+    contacted: facts.cohort.filter((l) => owns(l) && contacted(l)).length,
+    leadsWon: facts.cohort.filter((l) => owns(l) && won(l)).length,
     target: facts.targets.find((t) => t.ownerId === id) ?? null,
   });
   const rows = team
@@ -78,12 +92,11 @@ export function buildSalesOverview(facts: OverviewFacts, personId: string | null
     .sort((a, b) => b.collected - a.collected || b.enrolled - a.enrolled || a.name.localeCompare(b.name));
   // Work owned by nobody, or by someone who left Sales, still counts in the totals, so the table shows it.
   const others = row(null, 'Others or no owner', (r) => !r.ownerId || !teamIds.has(r.ownerId));
-  if (others.leads || others.demosDone || others.demosMissed || others.quoted || others.enrolled || others.collected || others.openLeads || others.overdue) rows.push(others);
+  if (others.leads || others.demosDone || others.demosMissed || others.quoted || others.enrolled || others.collected || others.collectedInr || others.openLeads || others.overdue) rows.push(others);
 
   const person = personId && teamIds.has(personId) ? personId : null;
   const mine = (r: Owned) => !person || r.ownerId === person;
   const cohort = facts.cohort.filter(mine);
-  const won = (r: { status: LeadStatus }) => WON_STATUSES.includes(r.status);
 
   const sources = [...new Set(cohort.map((l) => l.source))]
     .map((source) => {
@@ -111,7 +124,7 @@ export function buildSalesOverview(facts: OverviewFacts, personId: string | null
     // Each step counts the later ones too. A lead that enrolled went through the steps before it, even when one was skipped (second child, fee paid directly).
     funnel: {
       leads: cohort.length,
-      contacted: cohort.filter((l) => l.status !== LeadStatus.NEW || l.demoDone || l.quoted).length,
+      contacted: cohort.filter(contacted).length,
       demoDone: cohort.filter((l) => l.demoDone || l.quoted || won(l)).length,
       quoted: cohort.filter((l) => l.quoted || won(l)).length,
       enrolled: cohort.filter(won).length,

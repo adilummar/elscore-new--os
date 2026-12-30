@@ -14,7 +14,8 @@ export async function CeoLeadsView({
 
   try {
     const results = await Promise.allSettled([
-      fetchApi<any>(`/analytics/ceo/pipeline${apiQs}`),
+      // Where every lead stands now, like the pipeline on the Sales dashboard.
+      fetchApi<any>('/analytics/ceo/pipeline'),
       fetchApi<any>(`/analytics/ceo/overview${apiQs}`),
     ]);
 

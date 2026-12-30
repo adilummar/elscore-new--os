@@ -1,25 +1,26 @@
 import * as React from 'react';
 import { Card, CardContent } from '@/components/ui/Card';
+import { aed, inr } from '@/lib/reports/sales-report';
 import { Users, UserPlus, Trophy, Banknote, Activity, TrendingUp } from 'lucide-react';
 
 export function ExecutiveKpiStrip({ data, periodLabel }: { data: any, periodLabel: string }) {
   if (!data) return null;
 
-  const kpis = [
-    { label: 'Active Leads', value: data.activeLeads, icon: Users, isCurrentState: true },
+  const kpis: Array<{ label: string; value: string | number; icon: typeof Users; isCurrentState: boolean; notes?: string[] }> = [
+    { label: 'Open Leads', value: data.openLeads, icon: Users, isCurrentState: true },
     { label: 'New Leads', value: data.newLeads, icon: UserPlus, isCurrentState: false },
     { label: 'Enrolled', value: data.enrolled, icon: Trophy, isCurrentState: false },
-    { label: 'Collections', value: `AED ${(data.actualCollections || 0).toLocaleString()}`, icon: Banknote, isCurrentState: false },
-    { label: 'Conversion', value: data.conversionRate, icon: TrendingUp, isCurrentState: false },
+    {
+      label: 'Collected', value: aed(data.collected), icon: Banknote, isCurrentState: false,
+      notes: [`${aed(data.collectedWithFees)} with registration fees`, ...(data.collectedInr ? [`${inr(data.collectedInr)} in rupees`] : [])],
+    },
+    { label: 'Conversion', value: data.conversionRate, icon: TrendingUp, isCurrentState: false, notes: ['Of the new leads'] },
     { label: 'Active Employees', value: data.activeEmployees, icon: Activity, isCurrentState: true },
   ];
 
   const getPeriodText = (isCurrent: boolean) => {
     if (isCurrent) return 'Current state';
-    if (periodLabel === 'today') return 'Today';
-    if (periodLabel === '7d') return 'Last 7 Days';
-    if (periodLabel === '30d') return 'Last 30 Days';
-    return 'Selected period';
+    return periodLabel;
   };
 
   return (
@@ -38,11 +39,12 @@ export function ExecutiveKpiStrip({ data, periodLabel }: { data: any, periodLabe
               </div>
               <p className="text-2xl font-bold mt-2 text-slate-900">{kpi.value}</p>
               <p className="text-xs text-slate-400 mt-1">{getPeriodText(kpi.isCurrentState)}</p>
+              {kpi.notes?.map((n) => <p key={n} className="text-xs text-slate-600 mt-1">{n}</p>)}
             </CardContent>
           </Card>
         );
 
-        if (kpi.label === 'Active Leads') {
+        if (kpi.label === 'Open Leads') {
           return (
             <a key={idx} href="/leads" className="block h-full cursor-pointer">
               {cardContent}

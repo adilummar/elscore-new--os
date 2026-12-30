@@ -542,14 +542,15 @@ export class PaymentVerificationService {
 
   /**
    * Sales target credit follows verified money, not submissions. Money paid towards the registration fee
-   * does not count. Same rule as the old payment flow, now driven by collections.
+   * does not count, and neither does money in another currency: targets are in AED. Same rule as the old payment flow, now driven by collections.
    */
   private async awardTargetCredit(
     tx: PrismaTxClient,
-    bill: { id: string; studentId: string; total: Prisma.Decimal; lineItems: Array<{ type: string; totalAmount: Prisma.Decimal }>; student: { leadId: string } },
+    bill: { id: string; studentId: string; currency: string; total: Prisma.Decimal; lineItems: Array<{ type: string; totalAmount: Prisma.Decimal }>; student: { leadId: string } },
     amountPaidAfter: Prisma.Decimal,
     collectionId: string,
   ) {
+    if (bill.currency !== 'AED') return;
     const previous = (await tx.targetCreditLedger.aggregate({ where: { invoiceId: bill.id }, _sum: { amount: true } }))._sum.amount ?? new Prisma.Decimal(0);
     const regFees = bill.lineItems.filter((l) => l.type === 'REGISTRATION_FEE').reduce((sum, l) => sum.add(l.totalAmount), new Prisma.Decimal(0));
     const maxCredit = bill.total.sub(regFees);

@@ -2,7 +2,8 @@ import * as React from 'react';
 import Link from 'next/link';
 import { ArrowLeft, CreditCard, Banknote } from 'lucide-react';
 import { fetchApi } from '@/lib/api/client';
-import { resolvePeriodToQueryString } from './utils';
+import { inr } from '@/lib/reports/sales-report';
+import { periodLabel, resolvePeriodToQueryString } from './utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 
 export async function CeoFinanceView({ searchParams }: { searchParams: { from?: string; to?: string; period?: string } }) {
@@ -41,7 +42,7 @@ export async function CeoFinanceView({ searchParams }: { searchParams: { from?: 
                 <h2 className="text-5xl font-black text-emerald-700">
                   AED {(data.periodCollections || 0).toLocaleString()}
                 </h2>
-                <p className="text-sm text-emerald-600 mt-2 font-medium">Successfully processed payments</p>
+                <p className="text-sm text-emerald-600 mt-2 font-medium">{periodLabel(searchParams)}, with registration fees{data.periodCollectionsInr > 0 ? `. ${inr(data.periodCollectionsInr)} in rupees` : ''}</p>
               </div>
               <div className="p-4 bg-emerald-50 rounded-full">
                 <Banknote className="w-10 h-10 text-emerald-500" />

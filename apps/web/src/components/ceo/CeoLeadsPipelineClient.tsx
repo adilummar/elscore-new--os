@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { PeriodSelector } from './PeriodSelector';
+import { DEFAULT_PERIOD, periodLabel } from './utils';
 import { ChevronDown, ChevronUp, Layers, CheckCircle, TrendingUp, Users, X } from 'lucide-react';
 
 interface StageConfig {
@@ -72,7 +73,7 @@ export function CeoLeadsPipelineClient({
     pipelineData.forEach((s: any) => {
       pipelineMap.set(s.status, s.count);
       totalAllLeads += s.count;
-      if (!['LOST', 'JUNK', 'NOT_INTERESTED'].includes(s.status)) {
+      if (!['ENROLLED', 'PAID', 'LOST', 'JUNK', 'NOT_INTERESTED', 'NO_RESPONSE'].includes(s.status)) {
         totalActiveLeads += s.count;
       }
     });
@@ -80,7 +81,7 @@ export function CeoLeadsPipelineClient({
 
   const denominator = totalAllLeads > 0 ? totalAllLeads : 1;
   const currentStatus = activeParams?.get('status') || '';
-  const displayActiveLeads = overviewData?.activeLeads ?? totalActiveLeads;
+  const displayActiveLeads = overviewData?.openLeads ?? totalActiveLeads;
   const displayEnrolled = overviewData?.enrolled ?? (pipelineMap.get('ENROLLED') || 0);
   const displayConversionRate = overviewData?.conversionRate ?? 
     (totalAllLeads > 0 ? ((displayEnrolled / totalAllLeads) * 100).toFixed(1) + '%' : '0%');
@@ -137,10 +138,10 @@ export function CeoLeadsPipelineClient({
         {/* Right: Inline KPI Pills, Period Selector & Collapse Toggle */}
         <div className="flex items-center flex-wrap gap-2 sm:gap-3">
           
-          {/* Active Leads KPI */}
+          {/* Open leads KPI */}
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-50 dark:bg-sky-950/50 border border-sky-100 dark:border-sky-900 text-xs">
             <Users className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-            <span className="text-sky-700 dark:text-sky-300 font-medium">Active:</span>
+            <span className="text-sky-700 dark:text-sky-300 font-medium">Open now:</span>
             <span className="font-bold text-sky-900 dark:text-sky-100 text-xs sm:text-sm">
               {displayActiveLeads}
             </span>
@@ -149,7 +150,7 @@ export function CeoLeadsPipelineClient({
           {/* Enrolled KPI */}
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-100 dark:border-emerald-900 text-xs">
             <CheckCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span className="text-emerald-700 dark:text-emerald-300 font-medium">Enrolled:</span>
+            <span className="text-emerald-700 dark:text-emerald-300 font-medium">Enrolled ({periodLabel(searchParams).toLowerCase()}):</span>
             <span className="font-bold text-emerald-900 dark:text-emerald-100 text-xs sm:text-sm">
               {displayEnrolled}
             </span>
@@ -166,7 +167,7 @@ export function CeoLeadsPipelineClient({
 
           {/* Period Selector */}
           <PeriodSelector
-            currentPeriod={searchParams.period || '30d'}
+            currentPeriod={searchParams.period || DEFAULT_PERIOD}
             currentFrom={searchParams.from || ''}
             currentTo={searchParams.to || ''}
           />

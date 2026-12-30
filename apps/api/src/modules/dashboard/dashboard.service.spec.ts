@@ -3,6 +3,8 @@ import { LeadStatus } from '@prisma/client';
 
 import { PrismaService } from '../../common/prisma/prisma.service';
 
+import { SalesOverviewService } from '../analytics/sales-overview.service';
+
 import { DashboardService, INITIAL_CONTACT_SLA_MS } from './dashboard.service';
 import { assigneeLabel, overdueLabel } from './delayed-contact';
 
@@ -51,6 +53,7 @@ describe('DashboardService delayed contact SLA', () => {
       providers: [
         DashboardService,
         { provide: PrismaService, useValue: prisma },
+        { provide: SalesOverviewService, useValue: {} },
       ],
     }).compile();
 
