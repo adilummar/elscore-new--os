@@ -29,6 +29,11 @@ export const MANUAL_LEAD_STATUSES: string[] = [
 /** A closed lead: no demo is booked for it, and its open demos can be cancelled with it. The API enforces the same list. */
 export const CLOSED_LEAD_STATUSES: string[] = ['NOT_INTERESTED', 'LOST', 'JUNK'];
 
+/** An enrolled lead is not archived, and a paid one is past enrolment. The API enforces the same rule. */
+export function canArchiveLead(lead: { status?: string | null; isArchived?: boolean | null } | null | undefined): boolean {
+  return Boolean(lead) && !lead?.isArchived && lead?.status !== 'ENROLLED' && lead?.status !== 'PAID';
+}
+
 export interface OpenDemo {
   id: string;
   businessId?: string | null;

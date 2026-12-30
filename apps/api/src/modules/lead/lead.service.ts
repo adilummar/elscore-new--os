@@ -669,11 +669,14 @@ export class LeadService {
   async setArchive(id: string, isArchived: boolean, userId: string, hasReadAll: boolean) {
     await this.checkOwnership(id, userId, hasReadAll);
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
-      // Ensure lead exists
-      await tx.lead.findUniqueOrThrow({ where: { id } });
+      const oldLead = await tx.lead.findUniqueOrThrow({ where: { id } });
+      if (isArchived && OPEN_ACTIVATION_STATUSES.includes(oldLead.status)) {
+        throw new BadRequestException('An enrolled lead cannot be archived.');
+      }
 
       const updated = await tx.lead.update({
-        where: { id },
+        // The status is checked again on save: the lead may have been enrolled just now.
+        where: { id, status: oldLead.status },
         data: {
           isArchived,
           archivedAt: isArchived ? new Date() : null,

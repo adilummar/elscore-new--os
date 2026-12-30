@@ -156,7 +156,7 @@ describe('FollowUpService', () => {
     it('scopes the summary to the chosen counsellor for a Sales Head', async () => {
       mockPrisma.followUp.count = jest.fn().mockResolvedValue(0);
       await service.getSummary('head', true, 'counsellor-a');
-      expect(mockPrisma.followUp.count.mock.calls[0][0].where.lead).toEqual({ assignedToUserId: 'counsellor-a' });
+      expect(mockPrisma.followUp.count.mock.calls[0][0].where.lead).toEqual({ isArchived: false, assignedToUserId: 'counsellor-a' });
     });
 
     it('refuses a counsellor filtering the summary by someone else', async () => {
@@ -193,7 +193,7 @@ describe('FollowUpService', () => {
       await service.findAll('counsellor-a', false, {});
       expect(mockPrisma.followUp.findMany).toHaveBeenCalledWith(expect.objectContaining({
         where: expect.objectContaining({
-          lead: { assignedToUserId: 'counsellor-a' },
+          lead: { isArchived: false, assignedToUserId: 'counsellor-a' },
         }),
       }));
     });
@@ -202,7 +202,27 @@ describe('FollowUpService', () => {
       mockPrisma.followUp.findMany.mockResolvedValue([]);
       await service.findAll('sales-head', true, {});
       const where = mockPrisma.followUp.findMany.mock.calls[0][0].where;
-      expect(where.lead).toBeUndefined();
+      expect(where.lead).toEqual({ isArchived: false });
+    });
+  });
+
+  describe('archived leads', () => {
+    it.each([undefined, 'today', 'upcoming', 'overdue'] as const)('leaves their follow-ups out of the list (view %s)', async (view) => {
+      mockPrisma.followUp.findMany.mockResolvedValue([]);
+      await service.findAll('head', true, { view });
+      await service.findAll('counsellor-a', false, { view });
+      for (const [args] of mockPrisma.followUp.findMany.mock.calls) expect(args.where.lead.isArchived).toBe(false);
+    });
+
+    it('leaves them out of every count', async () => {
+      mockPrisma.followUp.count = jest.fn().mockResolvedValue(0);
+      mockPrisma.followUp.findMany.mockResolvedValue([]);
+      await service.getSummary('counsellor-a', false);
+      await service.getSummary('head', true);
+      await service.getCounsellorBreakdown();
+      expect(mockPrisma.followUp.count).toHaveBeenCalledTimes(8);
+      for (const [args] of mockPrisma.followUp.count.mock.calls) expect(args.where.lead.isArchived).toBe(false);
+      expect(mockPrisma.followUp.findMany.mock.calls[0][0].where.lead).toEqual({ isArchived: false });
     });
   });
 });

@@ -31,7 +31,7 @@ export class EmployeeAttendanceService {
       // Pending Follow-ups (scheduled for today or earlier, status SCHEDULED)
       this.prisma.followUp.findMany({
         where: {
-          lead: { assignedToUserId: userId },
+          lead: { assignedToUserId: userId, isArchived: false },
           status: 'SCHEDULED',
           scheduledAt: { lte: end }
         },
