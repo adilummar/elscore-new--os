@@ -1,44 +1,23 @@
-import { LeadDistributionMethod } from '@prisma/client';
+import { LeadAssignmentType } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { IsDate, IsEnum, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsEnum, IsInt, IsOptional, IsString, Matches, Max, Min } from 'class-validator';
 
 export class LeadDistributionHistoryQueryDto {
-  @Type(() => Date)
-  @IsDate()
+  /** One India day, YYYY-MM-DD. Left out: every day, newest first. */
+  @Matches(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, { message: 'date must be YYYY-MM-DD' })
   @IsOptional()
-  date?: Date;
+  date?: string;
 
-  @Type(() => Date)
-  @IsDate()
+  @IsEnum(LeadAssignmentType)
   @IsOptional()
-  from?: Date;
-
-  @Type(() => Date)
-  @IsDate()
-  @IsOptional()
-  to?: Date;
-
-  @IsEnum(LeadDistributionMethod)
-  @IsOptional()
-  method?: LeadDistributionMethod;
+  method?: LeadAssignmentType;
 
   @IsString()
   @IsOptional()
   counsellorId?: string;
 
-  @IsString()
-  @IsOptional()
-  assignedTo?: string;
-
-  @IsString()
-  @IsOptional()
-  leadId?: string;
-
-  @IsString()
-  @IsOptional()
-  source?: string;
-
   @Type(() => Number)
+  @IsInt()
   @Min(1)
   @Max(100)
   @IsOptional()
