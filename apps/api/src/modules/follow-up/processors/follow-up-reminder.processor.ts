@@ -39,8 +39,9 @@ export class FollowUpReminderProcessor extends BaseJobProcessor {
 
     const lead = await this.prisma.lead.findUnique({
       where: { id: fup.leadId },
-      select: { assignedToUserId: true },
+      select: { assignedToUserId: true, isArchived: true },
     });
+    if (lead?.isArchived) { this.logger.log('FUP ' + followUpId + ': lead is archived — skip'); return; }
     if (!lead?.assignedToUserId) { this.logger.warn('FUP ' + followUpId + ': lead has no assignee — skip'); return; }
 
     await this.prisma.notification.create({

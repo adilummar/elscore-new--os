@@ -38,7 +38,7 @@ export class EmployeeCheckoutListener {
 
     const incompleteFups = await this.prisma.followUp.findMany({
       where: {
-        lead: { assignedToUserId: payload.userId },
+        lead: { assignedToUserId: payload.userId, isArchived: false },
         status: { in: [FollowUpStatus.SCHEDULED, FollowUpStatus.OVERDUE] },
         scheduledAt: { gte: todayStart, lte: todayEnd },
       },

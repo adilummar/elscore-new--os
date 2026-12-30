@@ -38,6 +38,9 @@ function upcoming(value: string): Date {
   return at;
 }
 
+/** Follow-ups of an archived lead are kept but not listed or counted, so they come back when the lead is unarchived. */
+const liveLeads = (ownerUserId?: string) => ({ lead: { isArchived: false, ...(ownerUserId ? { assignedToUserId: ownerUserId } : {}) } });
+
 @Injectable()
 export class FollowUpService {
   private readonly logger = new Logger(FollowUpService.name);
@@ -314,9 +317,7 @@ export class FollowUpService {
     const limit = query.limit ?? 20;
     const take = limit + 1;
     const { end: todayEnd } = this.getTodayBounds();
-    const ownerFilter = hasReadAll
-      ? (query.ownerUserId ? { lead: { assignedToUserId: query.ownerUserId } } : {})
-      : { lead: { assignedToUserId: userId } };
+    const ownerFilter = liveLeads(hasReadAll ? query.ownerUserId : userId);
     let viewFilter: object = {};
     switch (query.view) {
       case 'today':
@@ -366,9 +367,7 @@ export class FollowUpService {
       throw new ForbiddenException('Only Sales Head can filter by ownerUserId');
     }
     const { start: todayStart, end: todayEnd } = this.getTodayBounds();
-    const ownerFilter = hasReadAll
-      ? (ownerUserId ? { lead: { assignedToUserId: ownerUserId } } : {})
-      : { lead: { assignedToUserId: userId } };
+    const ownerFilter = liveLeads(hasReadAll ? ownerUserId : userId);
 
     const [today, later, overdue, completedToday] = await Promise.all([
       this.prisma.followUp.count({
@@ -400,6 +399,7 @@ export class FollowUpService {
     const now = new Date();
     const rows = await this.prisma.followUp.findMany({
       where: {
+        ...liveLeads(),
         OR: [
           { status: { in: [FollowUpStatus.SCHEDULED, FollowUpStatus.OVERDUE] } },
           { status: FollowUpStatus.COMPLETED, completedAt: { gte: todayStart, lte: todayEnd } },

@@ -10,6 +10,7 @@ import { batches, prepareRows, SOURCES, TEMPLATE, type PreparedRow } from '@/lib
 import { FILE_PROBLEM, readTable } from '@/lib/leads/import/read-table';
 import { checkImportPhonesAction, importLeadsAction, type ExistingLead } from '../actions';
 import { AssignTo, type AssignChoice, type SalesPerson } from './AssignTo';
+import { plainError } from '@/lib/errors/plain-error';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const digits = (s: string) => s.replace(/\D/g, '');
@@ -46,7 +47,7 @@ export function ImportLeadsDialog({ people, onClose, onImported }: { people: Sal
     let active = true;
     setExisting(null);
     if (!phones) { setExisting(new Map()); return; }
-    checkImportPhonesAction(phones.split('\n')).then((res) => {
+    checkImportPhonesAction(phones.split('\n')).catch((e) => ({ ok: false as const, message: plainError(e, 'Could not check for leads you already have.') })).then((res) => {
       if (!active) return;
       if (res.ok) setExisting(new Map(res.data.map((l) => [l.phone, l])));
       else setError(res.message);
@@ -79,7 +80,7 @@ export function ImportLeadsDialog({ people, onClose, onImported }: { people: Sal
     const total = { added: 0, skipped: duplicates.length, failed: wrong.map((r) => ({ line: r.line, message: r.problem! })) };
     let sent = 0;
     for (const batch of batches(ready)) {
-      const res = await importLeadsAction({ rows: batch.map((r) => r.row), ...choice });
+      const res = await importLeadsAction({ rows: batch.map((r) => r.row), ...choice }).catch((e) => ({ ok: false as const, message: plainError(e, 'Could not add the leads.') }));
       if (!res.ok) {
         // The lines not sent yet are not in the system. The ones before are, and are skipped if the file is sent again.
         setError(`${total.added} added, then it stopped: ${res.message} You can import the same file again; leads already added are skipped.`);
@@ -157,7 +158,7 @@ export function ImportLeadsDialog({ people, onClose, onImported }: { people: Sal
               </div>
 
               <p role="status" className="text-sm">
-                {existing === null ? 'Checking for leads you already have…' : (
+                {existing === null ? (error ? 'The check for leads you already have did not finish. Choose the file again.' : 'Checking for leads you already have…') : (
                   <><strong>{ready.length} ready.</strong> {duplicates.length} already a lead. {wrong.length} with a problem.</>
                 )}
               </p>
@@ -193,7 +194,7 @@ export function ImportLeadsDialog({ people, onClose, onImported }: { people: Sal
 
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={importing}>Cancel</Button>
-            <Button type="button" onClick={run} isLoading={importing} disabled={!choice || existing === null || ready.length === 0}>
+            <Button type="button" onClick={run} isLoading={importing} blockedReason={existing === null ? (error ? 'Choose the file again.' : 'Checking for leads you already have.') : ready.length === 0 ? 'No new lead to import.' : !choice && 'Choose who gets the leads.'}>
               {importing ? `${progress} of ${ready.length}` : `Import ${ready.length} lead${ready.length === 1 ? '' : 's'}`}
             </Button>
           </div>

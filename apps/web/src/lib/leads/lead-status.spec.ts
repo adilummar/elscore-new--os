@@ -1,4 +1,4 @@
-import { MANUAL_LEAD_STATUSES, leadStatusLabel, openDemosOf } from './lead-status';
+import { MANUAL_LEAD_STATUSES, canArchiveLead, leadStatusLabel, openDemosOf } from './lead-status';
 
 describe('leadStatusLabel', () => {
   it('shows readable names instead of codes like DEMO_BOOKED', () => {
@@ -18,6 +18,16 @@ describe('MANUAL_LEAD_STATUSES', () => {
     expect(MANUAL_LEAD_STATUSES).not.toContain('DEMO_BOOKED');
     expect(MANUAL_LEAD_STATUSES).not.toContain('DEMO_COMPLETED');
     expect(MANUAL_LEAD_STATUSES).toContain('ENROLLED');
+  });
+});
+
+describe('canArchiveLead', () => {
+  it('offers Archive for an open or closed lead, never for an enrolled, paid or already archived one', () => {
+    for (const status of ['NEW', 'NEGOTIATION', 'LOST', 'JUNK']) expect(canArchiveLead({ status, isArchived: false })).toBe(true);
+    expect(canArchiveLead({ status: 'ENROLLED', isArchived: false })).toBe(false);
+    expect(canArchiveLead({ status: 'PAID', isArchived: false })).toBe(false);
+    expect(canArchiveLead({ status: 'NEW', isArchived: true })).toBe(false);
+    expect(canArchiveLead(null)).toBe(false);
   });
 });
 

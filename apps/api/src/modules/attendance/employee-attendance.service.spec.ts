@@ -38,6 +38,13 @@ describe('EmployeeAttendanceService', () => {
     prisma = module.get<PrismaService>(PrismaService);
   });
 
+  it('leaves follow-ups of archived leads out of the pending work for today', async () => {
+     const findMany = jest.fn().mockResolvedValue([]);
+     Object.assign(prisma, { followUp: { findMany }, demo: { findMany: jest.fn().mockResolvedValue([]) } });
+     await service.getDailyTaskSummary('user1');
+     expect(findMany.mock.calls[0][0].where).toMatchObject({ status: 'SCHEDULED', lead: { assignedToUserId: 'user1', isArchived: false } });
+  });
+
   describe('Correction Immutability', () => {
      it('creates a new event and invalidates the old one without changing its timestamp', async () => {
         const originalTimestamp = new Date('2026-09-18T09:30:00Z');
