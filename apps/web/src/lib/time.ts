@@ -130,16 +130,14 @@ export function fmtShortDate(ts: TimeInput): string {
   });
 }
 
-// ─── India time first ─────────────────────────────────────────────────────────────────────────────────────────────
-// The demo pages are worked from India, so they show India time and the India day first (owner decision 2026-12-28).
-// "Today", reports and the times typed into forms still follow the UAE day.
+// ─── India time only ──────────────────────────────────────────────────────────────────────────────────────────────
+// Sales, demo and alert screens show India time and nothing else, and their forms take India time (owner decision
+// 2026-12-29). UAE time appears only in the demo message sent to parents, which the server writes.
 
-/** "11:40 AM IST (10:10 AM UAE)". When the UAE is still on the day before: "12:30 AM IST (11:00 PM UAE, Sat, 12 Dec)". */
+/** "11:40 AM IST" */
 export function fmtIstTime(ts: TimeInput): string {
   const d = toDate(ts);
-  if (!d) return '-';
-  const uaeDay = dayKey(d, INDIA_TIMEZONE) !== dayKey(d, BUSINESS_TIMEZONE) ? `, ${shortDay(d, BUSINESS_TIMEZONE)}` : '';
-  return `${clock(d, INDIA_TIMEZONE)} ${INDIA_TIMEZONE_LABEL} (${fmtUaeTime(d)}${uaeDay})`;
+  return d ? `${clock(d, INDIA_TIMEZONE)} ${INDIA_TIMEZONE_LABEL}` : '-';
 }
 
 /** "28 Dec 2026" (India day), or "28 Dec" without the year. */
@@ -149,26 +147,63 @@ export function fmtIstDate(ts: TimeInput, withYear = true): string {
   return d.toLocaleDateString('en-GB', { timeZone: INDIA_TIMEZONE, day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' as const } : {}) });
 }
 
-/** "28 Dec 2026, 11:40 AM IST (10:10 AM UAE)" */
+/** "28 Dec 2026, 11:40 AM IST" */
 export function fmtIstDateTime(ts: TimeInput, withYear = true): string {
   const d = toDate(ts);
   return d ? `${fmtIstDate(d, withYear)}, ${fmtIstTime(d)}` : '-';
 }
 
-/** "11:40 AM – 12:20 PM IST (10:10 AM – 10:50 AM UAE)" */
+/** "Mon, 28 Dec, 11:40 AM IST" */
+export function fmtIstShortDateTime(ts: TimeInput): string {
+  const d = toDate(ts);
+  return d ? `${shortDay(d, INDIA_TIMEZONE)}, ${fmtIstTime(d)}` : '-';
+}
+
+/** "11:40 AM – 12:20 PM IST" */
 export function fmtIstTimeRange(start: TimeInput, end: TimeInput): string {
   const s = toDate(start);
   const e = toDate(end);
   if (!s || !e) return fmtIstTime(s);
-  return `${clock(s, INDIA_TIMEZONE)} – ${clock(e, INDIA_TIMEZONE)} ${INDIA_TIMEZONE_LABEL} (${clock(s, BUSINESS_TIMEZONE)} – ${clock(e, BUSINESS_TIMEZONE)} ${BUSINESS_TIMEZONE_LABEL})`;
+  return `${clock(s, INDIA_TIMEZONE)} – ${clock(e, INDIA_TIMEZONE)} ${INDIA_TIMEZONE_LABEL}`;
 }
 
-/** The India time for a UAE date and times typed in a form: "11:40 AM – 12:20 PM IST". Empty until all three are filled. */
-export function istOfUaeInput(date: string, start: string, end: string): string {
-  if (!date || !start || !end) return '';
-  const s = toDate(businessLocalInputToIso(`${date}T${start}`));
-  const e = toDate(businessLocalInputToIso(`${date}T${end}`));
-  return s && e ? `${clock(s, INDIA_TIMEZONE)} – ${fmtIndiaTime(e)}` : '';
+/** Today in India, as YYYY-MM-DD. */
+export function indiaTodayIso(now: Date = new Date()): string {
+  return dayKey(now, INDIA_TIMEZONE);
+}
+
+/** A date and time typed in a form ("YYYY-MM-DDTHH:mm") read as India time, whatever the computer's own timezone. */
+export function indiaLocalInputToIso(local: string): string {
+  return `${local}:00${businessOffset(new Date(`${local}:00Z`), INDIA_TIMEZONE)}`;
+}
+
+/** An instant as "YYYY-MM-DDTHH:mm" in India time, for prefilling inputs. */
+export function toIndiaLocalInput(ts: TimeInput): string {
+  const d = toDate(ts);
+  return d ? d.toLocaleString('sv-SE', { timeZone: INDIA_TIMEZONE }).slice(0, 16).replace(' ', 'T') : '';
+}
+
+/** The longest demo that may run past midnight. A larger gap means the end was typed before the start by mistake. */
+const MAX_PAST_MIDNIGHT_MIN = 180;
+
+/**
+ * A demo typed as a date with a start and an end in India time, or null until all three are filled. A late UAE evening
+ * is past midnight in India, so 11:30 PM to 12:30 AM ends on the next day. Minutes are negative when the end is wrong.
+ */
+export function indiaSlot(date: string, start: string, end: string): { start: Date; end: Date; minutes: number } | null {
+  if (!date || !start || !end) return null;
+  const s = toDate(indiaLocalInputToIso(`${date}T${start}`));
+  const e = toDate(indiaLocalInputToIso(`${date}T${end}`));
+  if (!s || !e) return null;
+  let minutes = Math.round((e.getTime() - s.getTime()) / 60000);
+  if (minutes < 0 && minutes + 1440 <= MAX_PAST_MIDNIGHT_MIN) minutes += 1440;
+  return { start: s, end: new Date(s.getTime() + minutes * 60000), minutes };
+}
+
+/** One hour after a typed start time: "10:30" gives "11:30", "23:30" gives "00:30". */
+export function hourLater(hhmm: string): string {
+  const [h, m] = hhmm.split(':').map(Number);
+  return `${String(((h ?? 0) + 1) % 24).padStart(2, '0')}:${String(m ?? 0).padStart(2, '0')}`;
 }
 
 /** Today's date in the business timezone, as YYYY-MM-DD (not the UTC day, which lags behind each morning). */

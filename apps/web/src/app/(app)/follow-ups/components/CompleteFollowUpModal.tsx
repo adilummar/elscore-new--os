@@ -1,6 +1,6 @@
 'use client';
 
-import { fmtDateTimeMedium, businessLocalInputToIso, businessTodayIso } from '@/lib/time';
+import { fmtIstDateTime, indiaLocalInputToIso, indiaTodayIso } from '@/lib/time';
 import * as React from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -12,7 +12,7 @@ import { isNextFollowUpRequired } from '../follow-up-rules';
 
 function formatDate(dateStr: string) {
   const d = new Date(dateStr);
-  return fmtDateTimeMedium(d);
+  return fmtIstDateTime(d);
 }
 
 interface CompleteFollowUpModalProps {
@@ -76,7 +76,7 @@ export function CompleteFollowUpModal({ isOpen, onClose, followUp, onSuccess }: 
 
       if (scheduleNext && nextDate && nextTime) {
         // Construct ISO string
-        const dateObj = new Date(businessLocalInputToIso(`${nextDate}T${nextTime}`));
+        const dateObj = new Date(indiaLocalInputToIso(`${nextDate}T${nextTime}`));
         data.nextFollowUpAt = dateObj.toISOString();
         data.nextFollowUpRemarks = nextRemarks || undefined;
       }
@@ -166,7 +166,7 @@ export function CompleteFollowUpModal({ isOpen, onClose, followUp, onSuccess }: 
                         required 
                         value={nextDate} 
                         onChange={(e) => setNextDate(e.target.value)} 
-                        min={businessTodayIso()}
+                        min={indiaTodayIso()}
                       />
                     </div>
                     <div>

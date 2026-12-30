@@ -422,11 +422,13 @@ export class MentoringAllocationService {
     });
 
     const heads = await this.history.headUserIds(tx);
+    const about = await tx.mentoringActivation.findUnique({ where: { id: p.activationId }, select: { student: { select: { firstName: true, lastName: true } } } });
+    const studentName = [about?.student?.firstName, about?.student?.lastName].filter(Boolean).join(' ');
     await this.history.notify(tx, {
       recipientUserIds: [p.mentorUserId],
       type: 'MENTORING_ALLOCATED',
       activationId: p.activationId,
-      message: 'A student has been allocated to you. Open Stage 1 to verify the admission information.',
+      message: `${studentName || 'A student'} is now your student. Open Stage 1 to verify the admission information.`,
       dedupeKey: `ALLOCATED:${assignment.id}`,
     });
     if (previousMentor && previousMentor !== p.mentorUserId) {

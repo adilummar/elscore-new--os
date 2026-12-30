@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { getSession } from '@/lib/api/auth';
 import { CeoSalesView } from '@/components/ceo/CeoSalesView';
+import { SalesTodayView } from './components/SalesTodayView';
 import { SalesHeadWorkspace } from './components/SalesHeadWorkspace';
 import { SalesCounsellorWorkspace } from './components/SalesCounsellorWorkspace';
 
@@ -18,6 +19,9 @@ export default async function SalesOverviewPage({ searchParams }: { searchParams
       </div>
     );
   }
+
+  // The Sales Head opens on today. Months are in Reports.
+  if (permissions.includes('target.read.team')) return <SalesTodayView />;
 
   return (
     <div className="space-y-6">

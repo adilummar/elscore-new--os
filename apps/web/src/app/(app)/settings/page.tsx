@@ -13,6 +13,7 @@ const SETTINGS_SECTIONS = [
       { name: 'Users', href: '/settings/users', icon: Users, permission: 'user.read' },
       { name: 'Employees', href: '/settings/employees', icon: Briefcase, permission: 'employee.read-all' },
       { name: 'Departments', href: '/settings/departments', icon: Database, permission: 'department.read' },
+      { name: 'Working hours', href: '/settings/working-hours', icon: Clock, permission: 'attendance.settings.manage' },
       { name: 'Attendance', href: '/settings/attendance', icon: Clock, permission: 'attendance.settings.manage' },
       { name: 'Payroll & Payables', href: '/settings/payroll', icon: Briefcase, permission: 'payroll.run.read' },
       { name: 'Workforce & Vacancies', href: '/settings/vacancies', icon: Users, permission: 'vacancy.read' },

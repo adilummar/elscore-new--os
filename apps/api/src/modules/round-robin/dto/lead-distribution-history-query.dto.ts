@@ -1,6 +1,6 @@
 import { LeadDistributionMethod } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { IsDate, IsEnum, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsDate, IsEnum, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 
 export class LeadDistributionHistoryQueryDto {
   @Type(() => Date)
@@ -43,6 +43,13 @@ export class LeadDistributionHistoryQueryDto {
   @Max(100)
   @IsOptional()
   limit?: number;
+
+  /** Page number for a numbered list; the answer then carries the total. Without it the list pages by cursor. */
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  page?: number;
 
   @IsString()
   @IsOptional()

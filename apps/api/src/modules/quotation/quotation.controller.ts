@@ -5,7 +5,8 @@ import { PdfService } from './pdf.service';
 import { RequirePermissions } from '../../common/rbac/require-permissions.decorator';
 import { CurrentUser } from '../../common/auth/decorators/current-user.decorator';
 import { SendQuotationPaymentDto } from '../finance/income/dto/income.dto';
-import { FinanceQuotationListQueryDto, GenerateQuotationDto, WithdrawQuotationDto } from './dto/quotation.dto';
+import { EditQuotationDto, FinanceQuotationListQueryDto, GenerateQuotationDto, HeadCheckListQueryDto, RejectQuotationDto, VerifyQuotationDto, WithdrawQuotationDto } from './dto/quotation.dto';
+import { VERIFY_QUOTATION_PERMISSION } from '../../common/quotation-check';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuthorizationService } from '../../common/rbac/authorization.service';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
@@ -24,6 +25,30 @@ export class QuotationController {
   listForFinance(@Query() query: FinanceQuotationListQueryDto) {
     const state = query.state && ['returned', 'accepted', 'all'].includes(query.state) ? query.state : 'waiting';
     return this.quotationService.listForFinance(state);
+  }
+
+  @Get('to-verify')
+  @RequirePermissions(VERIFY_QUOTATION_PERMISSION)
+  listForHead(@Query() query: HeadCheckListQueryDto) {
+    return this.quotationService.listForHead(query.state ?? 'PENDING');
+  }
+
+  @Post(':id/verify')
+  @RequirePermissions(VERIFY_QUOTATION_PERMISSION)
+  verify(@Param('id') id: string, @Body() dto: VerifyQuotationDto, @CurrentUser() user: any) {
+    return this.quotationService.verify(id, dto.version, user);
+  }
+
+  @Post(':id/reject')
+  @RequirePermissions(VERIFY_QUOTATION_PERMISSION)
+  reject(@Param('id') id: string, @Body() dto: RejectQuotationDto, @CurrentUser() user: any) {
+    return this.quotationService.reject(id, dto.version, dto.reason, user);
+  }
+
+  @Post(':id/edit')
+  @RequirePermissions('quotation.create')
+  edit(@Param('id') id: string, @Body() dto: EditQuotationDto, @CurrentUser() user: any) {
+    return this.quotationService.edit(id, dto, user);
   }
 
   @Get('student/:studentId/builder')

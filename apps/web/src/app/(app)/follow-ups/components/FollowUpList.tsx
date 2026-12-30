@@ -1,6 +1,6 @@
 'use client';
 
-import { fmtShortDateTime } from '@/lib/time';
+import { fmtIstShortDateTime } from '@/lib/time';
 import * as React from 'react';
 import { getFollowUps, deleteFollowUp } from '../actions';
 import { Button } from '@/components/ui/Button';
@@ -8,6 +8,8 @@ import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
+import { Pagination } from '@/components/ui/Pagination';
+import { lastPage, usePage } from '@/lib/pagination';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ArrowUpRight, CalendarClock, Check, MessageSquareText, Phone, Trash2, UserRound } from 'lucide-react';
 import { canDeleteFollowUp } from '../follow-up-rules';
@@ -15,6 +17,8 @@ import { CompleteFollowUpModal } from './CompleteFollowUpModal';
 import { RescheduleModal } from './RescheduleModal';
 import Link from 'next/link';
 import { leadLabel } from '../lead-label';
+
+const PAGE_SIZE = 20;
 
 interface FollowUpListProps {
   view: 'today' | 'upcoming' | 'overdue' | 'all';
@@ -56,14 +60,17 @@ function initials(lead: any): string {
 
 function formatDate(dateStr: string) {
   const d = new Date(dateStr);
-  return fmtShortDateTime(d);
+  return fmtIstShortDateTime(d);
 }
 
 export function FollowUpList({ view, ownerUserId, onChange }: FollowUpListProps) {
   const [data, setData] = React.useState<any[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState('');
-  const [nextCursor, setNextCursor] = React.useState<string | null>(null);
+  const [total, setTotal] = React.useState(0);
+  const [page, setPage] = usePage(`${view}|${ownerUserId ?? ''}`);
+  const latest = React.useRef(0);
+  const topRef = React.useRef<HTMLDivElement>(null);
   
   const [completeFup, setCompleteFup] = React.useState<any | null>(null);
   const [rescheduleFup, setRescheduleFup] = React.useState<any | null>(null);
@@ -83,24 +90,26 @@ export function FollowUpList({ view, ownerUserId, onChange }: FollowUpListProps)
     }
   };
 
-  const loadFollowUps = React.useCallback(async (cursor?: string) => {
+  const loadFollowUps = React.useCallback(async () => {
+    const ticket = ++latest.current;
     try {
-      if (!cursor) setIsLoading(true);
+      setIsLoading(true);
       setError('');
       
-      const res = await getFollowUps({ view, ownerUserId, cursor, limit: 20 });
-      if (cursor) {
-        setData(prev => [...prev, ...(res?.data || [])]);
-      } else {
-        setData(res?.data || []);
-      }
-      setNextCursor(res?.pagination?.nextCursor || null);
+      const res = await getFollowUps({ view, ownerUserId, page, limit: PAGE_SIZE });
+      if (ticket !== latest.current) return; // another page or tab was opened meanwhile
+      const count = res?.pagination?.total ?? 0;
+      // Completing the last one on the last page leaves that page empty: go to the new last page.
+      if (page > lastPage(count, PAGE_SIZE)) return setPage(lastPage(count, PAGE_SIZE));
+      setData(res?.data || []);
+      setTotal(count);
     } catch (e: any) {
+      if (ticket !== latest.current) return;
       setError(e.message || 'Failed to load follow-ups');
     } finally {
-      setIsLoading(false);
+      if (ticket === latest.current) setIsLoading(false);
     }
-  }, [view, ownerUserId]);
+  }, [view, ownerUserId, page, setPage]);
 
   React.useEffect(() => {
     loadFollowUps();
@@ -129,8 +138,9 @@ export function FollowUpList({ view, ownerUserId, onChange }: FollowUpListProps)
   }
 
   return (
-    <div>
-      <ul className="divide-y divide-slate-100">
+    <div ref={topRef} className="scroll-mt-4">
+      {error && <p role="alert" className="border-b border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+      <ul aria-busy={isLoading} className={`divide-y divide-slate-100 ${isLoading ? 'opacity-60' : ''}`}>
         {data.map((fup) => {
           const isCompleted = fup.status === 'COMPLETED';
           const isOverdue = fup.status === 'OVERDUE' || (fup.status === 'SCHEDULED' && new Date(fup.scheduledAt) < new Date());
@@ -270,13 +280,7 @@ export function FollowUpList({ view, ownerUserId, onChange }: FollowUpListProps)
         })}
       </ul>
 
-      {nextCursor && (
-        <div className="p-4 border-t border-slate-100 text-center bg-slate-50">
-          <Button variant="ghost" onClick={() => loadFollowUps(nextCursor)} isLoading={isLoading}>
-            Load More
-          </Button>
-        </div>
-      )}
+      <Pagination page={page} pageSize={PAGE_SIZE} total={total} onChange={setPage} noun="follow-ups" topRef={topRef} className="border-t border-slate-100 p-4" />
 
       {completeFup && (
         <CompleteFollowUpModal

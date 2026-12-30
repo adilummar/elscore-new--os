@@ -49,6 +49,18 @@ export const QUEUES = {
   FINANCE: 'finance',
 } as const;
 
+/**
+ * An alert waits two seconds, so the change it is about has been saved when it is written. Use this at every
+ * registration of the NOTIFICATIONS queue: options given to one registration do not reach another.
+ */
+export const ALERT_JOB_OPTIONS = {
+  delay: 2000,
+  attempts: 3,
+  backoff: { type: 'exponential', delay: 2000 },
+  removeOnComplete: { count: 1000 },
+  removeOnFail: { count: 5000 },
+} as const;
+
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 
 /**
@@ -61,8 +73,6 @@ export const JOBS = {
   // ── HOUSEKEEPING queue ────────────────────────────────────────────────────
   /** Daily expired refresh-token cleanup. */
   TOKEN_CLEANUP: 'token-cleanup',
-  /** Periodic reconciliation: find SCHEDULED follow-ups past due, transition to OVERDUE. */
-  FOLLOWUP_OVERDUE_SCAN: 'followup-overdue-scan',
   /** Daily reset of round-robin counsellor states to ACTIVE. */
   ROUND_ROBIN_DAILY_RESET: 'round-robin-daily-reset',
   /** Daily cleanup of distribution history older than 30 days. */
@@ -73,12 +83,18 @@ export const JOBS = {
   MENTORING_REMINDERS: 'mentoring-reminders',
 
   // ── DEADLINE_MONITOR queue ────────────────────────────────────────────────
-  /** 10-minute reminder for a specific follow-up. jobId = followup-reminder-{fupId}. */
+  /** 10-minute reminder for a specific follow-up. jobId = followup-reminder-{fupId}-{time}. */
   FOLLOWUP_REMINDER: 'followup-reminder',
-  /** Per-follow-up overdue transition. jobId = followup-overdue-{fupId}. */
+  /** Per-follow-up overdue transition. jobId = followup-overdue-{fupId}-{time}. */
   FOLLOWUP_OVERDUE: 'followup-overdue',
+  /** Every five minutes: follow-ups whose own job was missed, then work that has stopped moving. */
+  LATE_WORK_SCAN: 'late-work-scan',
+  /** Each morning: one summary of late Sales work for the Sales Heads. */
+  SALES_DAILY_SUMMARY: 'sales-daily-summary',
 
   // ── NOTIFICATIONS queue ───────────────────────────────────────────────────
+  /** One alert about a demo, written by DemoAlertsService. */
+  ALERT_SEND: 'send',
   /** Consolidated Sales Head notification when a Sales employee checks out with incomplete FUPs. */
   FOLLOWUP_CHECKOUT_NOTIFY: 'followup-checkout-notify',
 

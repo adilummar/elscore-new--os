@@ -1,6 +1,6 @@
 'use client';
 
-import { fmtIstDateTime, istOfUaeInput, businessLocalInputToIso, toBusinessLocalInput } from '@/lib/time';
+import { fmtIstDateTime, hourLater, indiaSlot, indiaLocalInputToIso, toIndiaLocalInput } from '@/lib/time';
 import * as React from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -24,34 +24,26 @@ export function RescheduleDemoModal({ isOpen, onClose, demo, onSuccess }: Resche
 
   React.useEffect(() => {
     if (demo && isOpen) {
-      // Prefill in business time (UAE), whatever the computer's own timezone.
-      const start = toBusinessLocalInput(demo.scheduledAt);
+      // Prefill in India time, whatever the computer's own timezone.
+      const start = toIndiaLocalInput(demo.scheduledAt);
       setDate(start.slice(0, 10));
       setStartTime(start.slice(11, 16));
 
       const durationMin = demo.durationMinutes || 60;
-      const end = toBusinessLocalInput(new Date(new Date(demo.scheduledAt).getTime() + durationMin * 60000));
+      const end = toIndiaLocalInput(new Date(new Date(demo.scheduledAt).getTime() + durationMin * 60000));
       setEndTime(end.slice(11, 16));
       
       setReason('');
     }
   }, [demo, isOpen]);
 
-  let duration = 0;
-  if (date && startTime && endTime) {
-    const start = new Date(businessLocalInputToIso(`${date}T${startTime}`));
-    const end = new Date(businessLocalInputToIso(`${date}T${endTime}`));
-    duration = (end.getTime() - start.getTime()) / 60000;
-  }
+  const duration = indiaSlot(date, startTime, endTime)?.minutes ?? 0;
 
   const handleStartTimeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newStart = e.target.value;
     setStartTime(newStart);
     if (newStart && !endTime) {
-      const [hours, minutes] = newStart.split(':').map(Number);
-      let endHours = hours + 1;
-      if (endHours >= 24) endHours = 23;
-      setEndTime(`${endHours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`);
+      setEndTime(hourLater(newStart));
     }
   };
 
@@ -62,7 +54,7 @@ export function RescheduleDemoModal({ isOpen, onClose, demo, onSuccess }: Resche
       return;
     }
 
-    const dateObj = new Date(businessLocalInputToIso(`${date}T${startTime}`));
+    const dateObj = new Date(indiaLocalInputToIso(`${date}T${startTime}`));
     // The server refuses a time that has already passed; say so before sending.
     if (Number.isNaN(dateObj.getTime()) || dateObj.getTime() < Date.now()) {
       alert('This time has already passed. Choose a later time for the demo.');
@@ -136,7 +128,7 @@ export function RescheduleDemoModal({ isOpen, onClose, demo, onSuccess }: Resche
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="text-sm font-medium text-slate-700 mb-1.5 block">From (UAE time) *</label>
+              <label className="text-sm font-medium text-slate-700 mb-1.5 block">From (India time) *</label>
               <div className="relative">
                 <Input 
                   type="time"
@@ -148,7 +140,7 @@ export function RescheduleDemoModal({ isOpen, onClose, demo, onSuccess }: Resche
               </div>
             </div>
             <div>
-              <label className="text-sm font-medium text-slate-700 mb-1.5 block">To (UAE time) *</label>
+              <label className="text-sm font-medium text-slate-700 mb-1.5 block">To (India time) *</label>
               <div className="relative">
                 <Input 
                   type="time"
@@ -164,7 +156,7 @@ export function RescheduleDemoModal({ isOpen, onClose, demo, onSuccess }: Resche
           {duration > 0 && (
             <div className={`text-sm mt-2 flex items-center gap-2 ${duration < 15 ? 'text-red-600' : 'text-slate-600'}`}>
               <ArrowRight className="w-4 h-4" />
-              <span><span className="font-semibold">{duration} minutes</span>, {istOfUaeInput(date, startTime, endTime)}</span>
+              <span><span className="font-semibold">{duration} minutes</span></span>
             </div>
           )}
           {duration < 0 && (

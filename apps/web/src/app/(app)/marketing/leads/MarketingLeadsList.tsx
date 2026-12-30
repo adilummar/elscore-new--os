@@ -1,5 +1,6 @@
 'use client';
 
+import { fmtIstDate } from '@/lib/time';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
@@ -65,7 +66,7 @@ export function MarketingLeadsList({ initialData, searchParams }: MarketingLeads
                   <TableCell>{interaction?.campaignName || attribution?.campaign || '-'}</TableCell>
                   <TableCell>{interaction?.adsetName || '-'}</TableCell>
                   <TableCell>{interaction?.adName || '-'}</TableCell>
-                  <TableCell>{new Date(lead.createdAt).toLocaleDateString()}</TableCell>
+                  <TableCell>{fmtIstDate(lead.createdAt)}</TableCell>
                 </TableRow>
               );
             })}

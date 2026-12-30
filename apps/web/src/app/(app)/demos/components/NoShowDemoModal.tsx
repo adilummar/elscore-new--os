@@ -20,7 +20,8 @@ export function NoShowDemoModal({ isOpen, onClose, demo, onSuccess }: NoShowDemo
     e.preventDefault();
     setIsLoading(true);
     try {
-      await markNoShowDemo(demo.id, { reason });
+      const res = await markNoShowDemo(demo.id, { reason });
+      if (!res.success) throw new Error(res.error);
       onSuccess();
     } catch (err: any) {
       alert(err.message || 'Failed to mark as no-show');

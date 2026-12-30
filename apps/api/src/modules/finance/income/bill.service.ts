@@ -5,6 +5,7 @@ import { AuditService } from '../../../common/audit/audit.service';
 import { IdGeneratorService } from '../../../common/id-generator/id-generator.service';
 import { paginate } from '../../../common/pagination/paginate.util';
 import { PrismaService } from '../../../common/prisma/prisma.service';
+import { CLEARED_BY_HEAD } from '../../../common/quotation-check';
 import { RbacService } from '../../../common/rbac/rbac.service';
 import { businessToday } from '../business-day';
 import { assertNotSameBill, lockStudent } from '../duplicate.util';
@@ -145,7 +146,7 @@ export class BillService {
     const include = { lineItems: true } as const;
     const quotation =
       (await this.prisma.quotation.findFirst({ where: { studentId, status: 'GENERATED', financeAcceptedAt: { not: null } }, orderBy: { financeAcceptedAt: 'desc' }, include })) ??
-      (await this.prisma.quotation.findFirst({ where: { studentId, status: 'GENERATED' }, orderBy: { createdAt: 'desc' }, include }));
+      (await this.prisma.quotation.findFirst({ where: { studentId, status: 'GENERATED', ...CLEARED_BY_HEAD }, orderBy: { createdAt: 'desc' }, include }));
     return quotationPrice(quotation);
   }
 
@@ -240,6 +241,9 @@ export class BillService {
       const hours = dto.hoursPurchased ? new Prisma.Decimal(dto.hoursPurchased) : null;
       const id = await this.prisma.$transaction(async (tx) => {
         await lockStudent(tx, student.id);
+        if (dto.department === BillSourceDepartment.SALES && dto.billType === BillType.NEW_SALE && !access.readDepartments.includes(BillSourceDepartment.SALES) && !access.readAll) {
+          await this.assertHeadCleared(tx, student.id);
+        }
         await assertNotSameBill(tx, { studentId: student.id, billType: dto.billType, billingMonth, total, hours, confirmed: dto.confirmDuplicate });
         const businessId = await this.idGenerator.nextIdInTx(tx, 'INV');
         const bill = await tx.invoice.create({
@@ -284,6 +288,13 @@ export class BillService {
       }
       throw e;
     }
+  }
+
+  /** A bill typed by hand must not go around the Sales Head's check of the quotation (owner decision 2026-12-29). */
+  private async assertHeadCleared(tx: Prisma.TransactionClient, studentId: string) {
+    const waiting = await tx.quotation.findFirst({ where: { studentId, headCheck: { in: ['PENDING', 'REJECTED'] } }, orderBy: { createdAt: 'desc' }, select: { quotationNumber: true } });
+    if (!waiting || (await tx.quotation.count({ where: { studentId, headCheck: 'APPROVED' } })) > 0) return;
+    throw new ConflictException(`The Sales Head has not verified ${waiting.quotationNumber}. Wait for that, then press Parent paid on it.`);
   }
 
   /** The bill now charges these amounts, so they leave Receivables and the money is counted once. */

@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { Button } from '@/components/ui/Button';
 import { usePermissions } from '@/components/providers/AuthProvider';
-import { fmtDate } from '@/lib/time';
+import { fmtIstDate } from '@/lib/time';
 import { QuotationStateChip } from '@/components/quotations/QuotationStateChip';
 import { amountDueLabel, canGenerateQuotation, canSendToFinance, quotationState, senderName } from '@/lib/leads/quotation-rules';
 import Link from 'next/link';
@@ -11,6 +11,7 @@ import { Download, FileText, Send } from 'lucide-react';
 import { getStudentQuotationsAction } from '../../actions';
 import { GenerateQuotationDialog } from './GenerateQuotationDialog';
 import { AddEditRequirementDialog } from './AddEditRequirementDialog';
+import { HeadCheckActions } from './HeadCheckActions';
 import { SendToFinanceDialog, WithdrawQuotationDialog } from './SendToFinanceDialog';
 
 const money = (currency: string, value: unknown) =>
@@ -40,7 +41,7 @@ export function LeadQuotations({ lead, onUpdate }: { lead: any; onUpdate: () => 
         <h2 id="quotations-heading" className="text-base font-semibold text-slate-900">Quotations</h2>
         <p className="mt-0.5 text-sm text-slate-600">
           {canCreate
-            ? 'When the parent has paid, press Parent paid on the agreed quotation. The bill is made from it, and the student is enrolled once Finance verifies the payment and the student has completed a demo.'
+            ? 'The Sales Head verifies each quotation first. When the parent has paid, press Parent paid on the agreed one. The bill is made from it, and the student is enrolled once Finance verifies the payment and the student has completed a demo.'
             : 'Quotations Sales has sent to Finance.'}
         </p>
       </div>
@@ -61,7 +62,7 @@ export function LeadQuotations({ lead, onUpdate }: { lead: any; onUpdate: () => 
               </div>
               {canCreate && (
                 canGenerateQuotation(lead?.status, student) ? (
-                  <Button size="sm" className="gap-1.5 self-start sm:self-auto" onClick={() => setBuilderFor(student)}>
+                  <Button size="sm" className="gap-1.5 self-start sm:self-auto" onClick={() => setBuilderFor({ student })}>
                     <FileText className="h-4 w-4" aria-hidden="true" />
                     Generate Quotation
                   </Button>
@@ -78,6 +79,7 @@ export function LeadQuotations({ lead, onUpdate }: { lead: any; onUpdate: () => 
               leadId={lead.id}
               canCreate={canCreate}
               refreshKey={refreshKey}
+              onEdit={(quotation) => setBuilderFor({ student, quotation })}
             />
           </div>
         ))
@@ -85,11 +87,12 @@ export function LeadQuotations({ lead, onUpdate }: { lead: any; onUpdate: () => 
 
       {builderFor && (
         <GenerateQuotationDialog
-          student={builderFor}
+          student={builderFor.student}
+          quotation={builderFor.quotation}
           lead={lead}
           isOpen={!!builderFor}
           onClose={() => setBuilderFor(null)}
-          onEditRequirement={(req) => setRequirement({ studentId: builderFor.id, req })}
+          onEditRequirement={(req) => setRequirement({ studentId: builderFor.student.id, req })}
           onSuccess={() => {
             setBuilderFor(null);
             setRefreshKey((k) => k + 1);
@@ -118,6 +121,7 @@ export function StudentQuotationList({
   canCreate,
   mentoring = false,
   refreshKey,
+  onEdit,
 }: {
   student: any;
   leadId: string;
@@ -125,6 +129,8 @@ export function StudentQuotationList({
   /** After enrolment: the Mentor sends one quotation per payment, each for a month. */
   mentoring?: boolean;
   refreshKey: number;
+  /** Opens the builder on a quotation the Sales Head has to verify. Left out for Mentors: theirs need no check. */
+  onEdit?: (quotation: any) => void;
 }) {
   const [quotations, setQuotations] = React.useState<any[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -187,7 +193,7 @@ export function StudentQuotationList({
             <li key={q.id} className="grid grid-cols-1 gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.3fr)_auto] sm:items-center" data-testid="quotation-row" data-sent={sent}>
               <div className="min-w-0">
                 <p className="font-semibold text-slate-900">{q.quotationNumber}</p>
-                <p className="truncate text-xs text-slate-500">{fmtDate(q.quotationDate)} · by {q.creator?.email || 'Unknown'}</p>
+                <p className="truncate text-xs text-slate-500">{fmtIstDate(q.quotationDate)} · by {q.creator?.email || 'Unknown'}</p>
               </div>
 
               <div className="tabular-nums">
@@ -203,20 +209,23 @@ export function StudentQuotationList({
                 {q.feeRemovedReason && <p className="mt-1 text-xs text-slate-600">Registration fee removed: {q.feeRemovedReason}</p>}
                 {sent && (
                   <p className="mt-1 truncate text-xs text-slate-600">
-                    {q.financeAcceptedAt ? `Accepted ${fmtDate(q.financeAcceptedAt)}` : `Sent ${fmtDate(q.sentToFinanceAt)}`} · by {senderName(q.sentToFinanceBy)}
+                    {q.financeAcceptedAt ? `Accepted ${fmtIstDate(q.financeAcceptedAt)}` : `Sent ${fmtIstDate(q.sentToFinanceAt)}`} · by {senderName(q.sentToFinanceBy)}
                   </p>
                 )}
                 {owed > 0 && (
                   <p className="mt-1 text-xs font-medium text-amber-800">
-                    {money(q.currency, owed)} {mine ? 'still to collect' : mentoring ? 'for Sales to collect' : 'still owed'}{bill.dueDate ? `, due ${fmtDate(bill.dueDate)}` : ''}
+                    {money(q.currency, owed)} {mine ? 'still to collect' : mentoring ? 'for Sales to collect' : 'still owed'}{bill.dueDate ? `, due ${fmtIstDate(bill.dueDate)}` : ''}
                   </p>
                 )}
+                {state === 'HEAD_REJECTED' && q.headCheckReason && <p className="mt-1 text-xs text-slate-700">{q.headCheckReason}</p>}
+                {state === 'VERIFIED' && q.headCheckBy && <p className="mt-1 truncate text-xs text-slate-600">by {senderName(q.headCheckBy)}</p>}
                 {['RETURNED', 'REJECTED', 'WITHDRAWN', 'RESEND'].includes(state) && q.financeDecisionReason && (
                   <p className="mt-1 text-xs text-slate-700">{q.financeDecisionReason}</p>
                 )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                {onEdit && <HeadCheckActions quotation={q} leadId={leadId} onEdit={onEdit} onDone={replace} />}
                 {canSendToFinance(q, canCreate, quotations, mentoring) && (
                   <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setSending(q)}>
                     <Send className="h-4 w-4" aria-hidden="true" />

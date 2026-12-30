@@ -13,6 +13,8 @@ export interface DelayedLead {
   firstName: string | null;
   lastName: string | null;
   createdAt: string;
+  /** Working minutes past the contact target. */
+  overdueMinutes: number;
   primaryPhone: string;
   whatsappNumber: string | null;
   assignedToUser: DelayedLeadAssignee | null;

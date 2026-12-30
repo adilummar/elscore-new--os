@@ -1,4 +1,3 @@
-import { Processor } from '@nestjs/bullmq';
 import { Injectable } from '@nestjs/common';
 import { FollowUpStatus } from '@prisma/client';
 import { Job } from 'bullmq';
@@ -6,12 +5,16 @@ import { Job } from 'bullmq';
 import { AuditService } from '../../../common/audit/audit.service';
 import { PrismaService, PrismaTxClient } from '../../../common/prisma/prisma.service';
 import { BaseJobProcessor } from '../../../common/queue/base-job-processor';
-import { JOBS, QUEUES } from '../../../common/queue/queue.constants';
+import { formatIndiaTime } from '../../../common/time/business-time';
+import { AlertsService, fullName } from '../../notification/alerts.service';
 
 export interface FollowUpOverdueJobData {
   idempotencyKey: string;
   followUpId: string;
 }
+
+/** A follow-up found late by more than this is marked overdue without an alert: the daily summary counts it. */
+const STALE_MS = 24 * 3_600_000;
 
 /**
  * Transitions a SCHEDULED follow-up to OVERDUE and notifies the current lead owner.
@@ -19,50 +22,41 @@ export interface FollowUpOverdueJobData {
  * Notifies CURRENT lead owner (assignedToUserId), not historical creator.
  */
 @Injectable()
-@Processor(QUEUES.DEADLINE_MONITOR)
 export class FollowUpOverdueProcessor extends BaseJobProcessor {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly alerts: AlertsService,
   ) {
     super(FollowUpOverdueProcessor.name);
   }
 
   protected async processJob(job: Job<FollowUpOverdueJobData>): Promise<void> {
-    if (job.name !== JOBS.FOLLOWUP_OVERDUE) return;
+    await this.markOverdue(job.data.followUpId);
+  }
 
-    const { followUpId, idempotencyKey } = job.data;
-    this.logger.log('Overdue job [' + idempotencyKey + '] for FUP ' + followUpId);
-
+  async markOverdue(followUpId: string, now: Date = new Date()): Promise<void> {
     const fup = await this.prisma.followUp.findUnique({
       where: { id: followUpId },
-      select: { id: true, businessId: true, status: true, leadId: true, scheduledAt: true },
+      select: { id: true, businessId: true, status: true, leadId: true, scheduledAt: true, lead: { select: { firstName: true, lastName: true, businessId: true, assignedToUserId: true } } },
     });
     if (!fup) { this.logger.warn('FUP ' + followUpId + ' not found — skip'); return; }
-    if (fup.status !== FollowUpStatus.SCHEDULED) { this.logger.log('FUP ' + followUpId + ' is ' + fup.status + ' — skip overdue'); return; }
-    if (fup.scheduledAt > new Date()) { this.logger.warn('FUP ' + followUpId + ' scheduledAt in future — skip'); return; }
+    if (fup.status !== FollowUpStatus.SCHEDULED) return;
+    if (fup.scheduledAt > now) return;
 
-    await this.prisma.$transaction(async (tx: PrismaTxClient) => {
-      await tx.followUp.update({ where: { id: followUpId }, data: { status: FollowUpStatus.OVERDUE } });
+    const moved = await this.prisma.$transaction(async (tx: PrismaTxClient) => {
+      // Only if it is still scheduled for the same time: it may have been completed or moved just now.
+      const { count } = await tx.followUp.updateMany({ where: { id: followUpId, status: FollowUpStatus.SCHEDULED, scheduledAt: fup.scheduledAt }, data: { status: FollowUpStatus.OVERDUE } });
+      if (count === 0) return false;
       await this.audit.recordInTx(tx, { entityType: 'FollowUp', entityId: followUpId, action: 'FOLLOW_UP_OVERDUE', newValue: { businessId: fup.businessId, scheduledAt: fup.scheduledAt.toISOString() } });
+      return true;
     });
-    this.logger.log('FUP ' + fup.businessId + ' transitioned to OVERDUE');
+    if (!moved || now.getTime() - fup.scheduledAt.getTime() > STALE_MS) return;
 
-    const lead = await this.prisma.lead.findUnique({
-      where: { id: fup.leadId },
-      select: { assignedToUserId: true },
-    });
-    if (!lead?.assignedToUserId) { this.logger.warn('FUP ' + followUpId + ': lead has no assignee — skip notification'); return; }
-
-    await this.prisma.notification.create({
-      data: {
-        recipientUserId: lead.assignedToUserId,
-        type: 'FOLLOWUP_OVERDUE',
-        entityType: 'FollowUp',
-        entityId: followUpId,
-        message: 'Follow-up ' + fup.businessId + ' is now overdue.',
-      },
-    });
-    this.logger.log('Overdue notification sent for FUP ' + fup.businessId + ' to user ' + lead.assignedToUserId);
+    await this.alerts.safely('follow-up overdue', () => this.alerts.deliver({
+      type: 'FOLLOWUP_OVERDUE', entityType: 'FollowUp', entityId: followUpId, action: `/leads/${fup.leadId}`,
+      message: `Follow-up overdue: ${fullName(fup.lead) || fup.lead.businessId}, ${formatIndiaTime(fup.scheduledAt)}.`,
+      to: [fup.lead.assignedToUserId], key: `followup-overdue:${followUpId}:${fup.scheduledAt.getTime()}`,
+    }));
   }
 }

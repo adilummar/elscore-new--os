@@ -3,11 +3,15 @@ import { LeadStatus } from '@prisma/client';
 
 import { PrismaService } from '../../common/prisma/prisma.service';
 
-import { DashboardService, INITIAL_CONTACT_SLA_MS } from './dashboard.service';
-import { assigneeLabel, overdueLabel } from './delayed-contact';
+import { AuditService } from '../../common/audit/audit.service';
 
-const NOW = new Date('2026-10-03T12:00:00.000Z');
-const THRESHOLD = new Date(NOW.getTime() - INITIAL_CONTACT_SLA_MS);
+import { DashboardService } from './dashboard.service';
+import { assigneeLabel, INITIAL_CONTACT_SLA_MINUTES, overdueLabel } from './delayed-contact';
+import { WorkingHoursService } from './working-hours.service';
+
+// Saturday, 3:30 PM in India: inside working hours.
+const NOW = new Date('2026-10-03T10:00:00.000Z');
+const THRESHOLD = new Date(NOW.getTime() - INITIAL_CONTACT_SLA_MINUTES * 60_000);
 
 function matchesDelayedWhere(lead: {
   status: LeadStatus;
@@ -37,6 +41,7 @@ describe('DashboardService delayed contact SLA', () => {
       count: jest.Mock;
       findMany: jest.Mock;
     };
+    contactWorkingHours: { findUnique: jest.Mock };
   };
 
   beforeEach(async () => {
@@ -45,11 +50,14 @@ describe('DashboardService delayed contact SLA', () => {
         count: jest.fn().mockResolvedValue(0),
         findMany: jest.fn().mockResolvedValue([]),
       },
+      contactWorkingHours: { findUnique: jest.fn().mockResolvedValue(null) },
     };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         DashboardService,
+        WorkingHoursService,
+        { provide: AuditService, useValue: {} },
         { provide: PrismaService, useValue: prisma },
       ],
     }).compile();
@@ -109,8 +117,8 @@ describe('DashboardService delayed contact SLA', () => {
       history: [{ newStatus: LeadStatus.NEW }],
     }, where)).toBe(true);
     expect(result.delayedCount).toBe(1);
-    expect(result.delayedLeads).toEqual([row]);
-    expect(overdueLabel(createdAt, NOW)).toBe('12 min overdue');
+    expect(result.delayedLeads).toEqual([{ ...row, overdueMinutes: 12 }]);
+    expect(overdueLabel(result.delayedLeads[0].overdueMinutes)).toBe('12 min overdue');
     expect(assigneeLabel(row.assignedToUser)).toBe('Mary Joseph');
   });
 
@@ -152,7 +160,7 @@ describe('DashboardService delayed contact SLA', () => {
     expect(result.delayedLeads[1].assignedToUser).toBeNull();
     expect(assigneeLabel(result.delayedLeads[1].assignedToUser)).toBe('Unassigned');
     expect(prisma.lead.findMany.mock.calls[0][0].select.assignedToUser).toBeDefined();
-    expect(overdueLabel(THRESHOLD, NOW)).toBe('0 min overdue');
+    expect(result.delayedLeads[0].overdueMinutes).toBe(0);
   });
 
   it('excludes archived leads', async () => {
@@ -193,9 +201,56 @@ describe('DashboardService delayed contact SLA', () => {
     expect(matchesDelayedWhere(theirs, headWhere)).toBe(true);
   });
 
+  describe('working hours (Monday to Saturday, 9 AM to 5 PM in India)', () => {
+    const ist = (value: string) => new Date(`${value}:00+05:30`);
+    /** Overdue minutes of a lead, or null when it is not in the list. */
+    const at = async (createdAt: Date, now: Date) => {
+      prisma.lead.count.mockClear();
+      prisma.lead.findMany.mockResolvedValue([{ id: 'a', createdAt }]);
+      const result = await service.getDelayedLeads('head-1', true, now);
+      const where = prisma.lead.count.mock.calls[0][0].where;
+      return createdAt <= where.createdAt.lte ? result.delayedLeads[0].overdueMinutes : null;
+    };
+
+    it('starts the 15 minutes at 9 AM for a lead that came at night', async () => {
+      const night = ist('2026-12-30T22:00');
+      expect(await at(night, ist('2026-12-30T23:30'))).toBeNull();
+      expect(await at(night, ist('2026-12-31T08:59'))).toBeNull();
+      expect(await at(night, ist('2026-12-31T09:14'))).toBeNull();
+      expect(await at(night, ist('2026-12-31T09:15'))).toBe(0);
+      expect(await at(night, ist('2026-12-31T09:40'))).toBe(25);
+    });
+
+    it('carries the minutes left at closing over to the next morning', async () => {
+      const late = ist('2026-12-30T16:50');
+      expect(await at(late, ist('2026-12-30T21:00'))).toBeNull();
+      expect(await at(late, ist('2026-12-31T09:04'))).toBeNull();
+      expect(await at(late, ist('2026-12-31T09:05'))).toBe(0);
+    });
+
+    it('keeps a late lead in the list after closing, without more minutes', async () => {
+      const lead = ist('2026-12-30T16:00');
+      expect(await at(lead, ist('2026-12-30T17:00'))).toBe(45);
+      expect(await at(lead, ist('2026-12-31T03:00'))).toBe(45);
+    });
+
+    it('does not count Sunday', async () => {
+      const saturdayNight = ist('2027-01-02T19:00');
+      expect(await at(saturdayNight, ist('2027-01-03T12:00'))).toBeNull();
+      expect(await at(saturdayNight, ist('2027-01-04T09:20'))).toBe(5);
+    });
+
+    it('uses the hours saved in Settings', async () => {
+      prisma.contactWorkingHours.findUnique.mockResolvedValue({ startTime: '10:00', endTime: '19:00', workingDays: [1, 2, 3, 4, 5, 6] });
+      const night = ist('2026-12-30T22:00');
+      expect(await at(night, ist('2026-12-31T10:10'))).toBeNull();
+      expect(await at(night, ist('2026-12-31T10:20'))).toBe(5);
+    });
+  });
+
   it('uses one predicate for the count and the list', async () => {
     prisma.lead.count.mockResolvedValue(2);
-    prisma.lead.findMany.mockResolvedValue([{ id: 'a' }, { id: 'b' }]);
+    prisma.lead.findMany.mockResolvedValue([{ id: 'a', createdAt: THRESHOLD }, { id: 'b', createdAt: THRESHOLD }]);
     const result = await service.getDelayedLeads('head-1', true, NOW);
     whereFromCall();
     expect(result.delayedCount).toBe(result.delayedLeads.length);

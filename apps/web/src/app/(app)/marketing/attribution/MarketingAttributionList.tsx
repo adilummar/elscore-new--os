@@ -1,6 +1,6 @@
 'use client';
 
-import { fmtDateTimeMedium } from '@/lib/time';
+import { fmtIstDateTime } from '@/lib/time';
 import Link from 'next/link';
 
 import { Card } from '../../../../components/ui/Card';
@@ -59,7 +59,7 @@ export function MarketingAttributionList({ initialData }: MarketingAttributionLi
                   <TableCell>{interaction?.campaignName || attribution?.campaign || '-'}</TableCell>
                   <TableCell>{interaction?.adsetName || '-'}</TableCell>
                   <TableCell>{interaction?.adName || '-'}</TableCell>
-                  <TableCell>{received ? fmtDateTimeMedium(received) : '-'}</TableCell>
+                  <TableCell>{received ? fmtIstDateTime(received) : '-'}</TableCell>
                 </TableRow>
               );
             })}

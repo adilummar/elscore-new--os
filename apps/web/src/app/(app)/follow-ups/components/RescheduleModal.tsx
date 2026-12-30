@@ -1,6 +1,6 @@
 'use client';
 
-import { fmtDateTimeMedium, businessLocalInputToIso, businessTodayIso } from '@/lib/time';
+import { fmtIstDateTime, indiaLocalInputToIso, indiaTodayIso } from '@/lib/time';
 import * as React from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -10,7 +10,7 @@ import { leadLabel } from '../lead-label';
 
 function formatDate(dateStr: string) {
   const d = new Date(dateStr);
-  return fmtDateTimeMedium(d);
+  return fmtIstDateTime(d);
 }
 
 interface RescheduleModalProps {
@@ -32,7 +32,7 @@ export function RescheduleModal({ isOpen, onClose, followUp, onSuccess }: Resche
     setIsLoading(true);
 
     try {
-      const dateObj = new Date(businessLocalInputToIso(`${date}T${time}`));
+      const dateObj = new Date(indiaLocalInputToIso(`${date}T${time}`));
       await rescheduleFollowUp(followUp.leadId, followUp.id, {
         newScheduledAt: dateObj.toISOString(),
         reason: reason.trim(),
@@ -69,11 +69,11 @@ export function RescheduleModal({ isOpen, onClose, followUp, onSuccess }: Resche
                 required 
                 value={date} 
                 onChange={(e) => setDate(e.target.value)} 
-                min={businessTodayIso()}
+                min={indiaTodayIso()}
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">New Time</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">New Time (India)</label>
               <Input 
                 type="time" 
                 required 

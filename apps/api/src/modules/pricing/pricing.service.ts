@@ -1,9 +1,13 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Currency } from '@prisma/client';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 
 import { CreatePricingSlabDto, UpdatePricingSlabDto, CreateExceptionalRateDto, UpdateExceptionalRateDto, UpsertFinanceSettingDto } from './dto/pricing.dto';
+
+/** The AED row keeps its old code. */
+const settingCode = (currency: Currency) => (currency === Currency.INR ? 'INR' : 'DEFAULT');
 
 @Injectable()
 export class PricingService {
@@ -27,6 +31,7 @@ export class PricingService {
       const existing = await tx.pricingSlab.findFirst({
         where: {
           curriculumId: dto.curriculumId,
+          currency: dto.currency,
           isActive: true,
           OR: [
             { gradeFrom: { lte: dto.gradeTo }, gradeTo: { gte: dto.gradeFrom } }
@@ -35,7 +40,7 @@ export class PricingService {
       });
 
       if (existing) {
-        throw new BadRequestException('An active pricing slab already exists for this curriculum and overlapping grade range.');
+        throw new BadRequestException(`An active ${dto.currency} pricing slab already exists for this curriculum and overlapping grade range.`);
       }
 
       const slab = await tx.pricingSlab.create({
@@ -45,6 +50,7 @@ export class PricingService {
           gradeFrom: dto.gradeFrom,
           gradeTo: dto.gradeTo,
           hourlyRate: dto.hourlyRate,
+          currency: dto.currency,
           createdBy: userId,
         },
       });
@@ -72,13 +78,14 @@ export class PricingService {
           where: {
             id: { not: id },
             curriculumId: dto.curriculumId,
+            currency: dto.currency,
             isActive: true,
             gradeFrom: { lte: dto.gradeTo },
             gradeTo: { gte: dto.gradeFrom },
           },
         });
         if (existing) {
-          throw new BadRequestException('An active pricing slab already exists for this curriculum and overlapping grade range.');
+          throw new BadRequestException(`An active ${dto.currency} pricing slab already exists for this curriculum and overlapping grade range.`);
         }
       }
 
@@ -89,6 +96,7 @@ export class PricingService {
           gradeFrom: dto.gradeFrom,
           gradeTo: dto.gradeTo,
           hourlyRate: dto.hourlyRate,
+          currency: dto.currency,
           updatedBy: userId,
         },
       });
@@ -139,7 +147,7 @@ export class PricingService {
         const grade = await tx.grade.findUnique({ where: { id: gradeId }, select: { id: true } });
         if (!grade) throw new BadRequestException('Grade not found.');
       }
-      await this.assertNoActiveConflict(tx, dto.subjectId, gradeId);
+      await this.assertNoActiveConflict(tx, dto.subjectId, gradeId, dto.currency);
 
       const rate = await tx.exceptionalSubjectRate.create({
         data: {
@@ -148,6 +156,7 @@ export class PricingService {
           subjectId: dto.subjectId,
           gradeId,
           hourlyRate: dto.hourlyRate,
+          currency: dto.currency,
           createdBy: userId,
         },
       });
@@ -169,7 +178,7 @@ export class PricingService {
       if (dto.isActive) {
         const current = await tx.exceptionalSubjectRate.findUnique({ where: { id } });
         if (!current) throw new NotFoundException('Exceptional subject rate not found');
-        await this.assertNoActiveConflict(tx, current.subjectId, current.gradeId, id);
+        await this.assertNoActiveConflict(tx, current.subjectId, current.gradeId, current.currency, id);
       }
 
       const rate = await tx.exceptionalSubjectRate.update({
@@ -190,7 +199,7 @@ export class PricingService {
   }
 
   /**
-   * Resolves the normal hourly rate for a subject.
+   * Resolves the normal hourly rate for a subject in one currency. Prices are never converted.
    * Pass the active transaction client during quotation generation so pricing
    * is read from the same transaction as the quotation snapshot.
    */
@@ -199,12 +208,14 @@ export class PricingService {
     gradeSortOrder: number,
     subjectId: string,
     gradeId: string | null | undefined,
+    currency: Currency,
     db: PrismaTxClient | PrismaService = this.prisma,
   ): Promise<{ rate: number, source: string }> {
     // A rate for the exact grade wins over the subject's all-grades rate.
     const candidates = await db.exceptionalSubjectRate.findMany({
       where: {
         subjectId,
+        currency,
         isActive: true,
         OR: gradeId ? [{ gradeId }, { gradeId: null }] : [{ gradeId: null }],
       },
@@ -219,6 +230,7 @@ export class PricingService {
     const slab = await db.pricingSlab.findFirst({
       where: {
         curriculumId,
+        currency,
         isActive: true,
         gradeFrom: { lte: gradeSortOrder },
         gradeTo: { gte: gradeSortOrder },
@@ -226,7 +238,7 @@ export class PricingService {
     });
 
     if (!slab) {
-      throw new NotFoundException('No applicable pricing slab found for this curriculum and grade.');
+      throw new NotFoundException(`No ${currency} price is set for this curriculum and grade. Add it in Pricing Settings.`);
     }
 
     return { rate: Number(slab.hourlyRate), source: 'SLAB' };
@@ -242,49 +254,55 @@ export class PricingService {
     tx: PrismaTxClient,
     subjectId: string,
     gradeId: string | null,
+    currency: Currency,
     excludeId?: string,
   ) {
     const existing = await tx.exceptionalSubjectRate.findFirst({
-      where: { subjectId, gradeId, isActive: true, ...(excludeId ? { id: { not: excludeId } } : {}) },
+      where: { subjectId, gradeId, currency, isActive: true, ...(excludeId ? { id: { not: excludeId } } : {}) },
     });
     if (existing) {
       throw new BadRequestException(
         gradeId
-          ? 'An active exceptional rate already exists for this subject and grade.'
-          : 'An active all-grades exceptional rate already exists for this subject.',
+          ? `An active ${currency} exceptional rate already exists for this subject and grade.`
+          : `An active ${currency} all-grades exceptional rate already exists for this subject.`,
       );
     }
   }
 
-  async getFinanceSetting() {
-    return this.prisma.financeSetting.findUnique({
-      where: { code: 'DEFAULT' },
-    });
+  async getFinanceSetting(currency: Currency = Currency.AED, db: PrismaTxClient | PrismaService = this.prisma) {
+    return db.financeSetting.findUnique({ where: { code: settingCode(currency) } });
+  }
+
+  /** INR for an Indian number once the INR account details are set up, otherwise AED. */
+  async currencyForPhone(phone: string | null | undefined, db: PrismaTxClient | PrismaService = this.prisma): Promise<Currency> {
+    if (!/^(\+|00)91/.test((phone ?? '').replace(/[\s()-]/g, ''))) return Currency.AED;
+    return (await this.getFinanceSetting(Currency.INR, db)) ? Currency.INR : Currency.AED;
   }
 
   async upsertFinanceSetting(dto: UpsertFinanceSettingDto, userId: string) {
-    const currency = dto.currency || 'AED';
-    if (currency !== 'AED') {
-      throw new BadRequestException('AED is the authoritative quotation currency.');
-    }
-
+    const { currency } = dto;
+    const code = settingCode(currency);
+    const codeLabel = currency === Currency.INR ? 'IFSC code' : 'IBAN';
     const accountHolderName = dto.accountHolderName.trim();
     const bankName = dto.bankName.trim();
     const accountNumber = dto.accountNumber.trim();
-    const iban = dto.iban.trim();
+    const iban = currency === Currency.INR ? dto.iban.trim().toUpperCase() : dto.iban.trim();
 
     if (!accountHolderName || !bankName || !accountNumber || !iban) {
       throw new BadRequestException(
-        'Account Holder Name, Bank Name, Account Number, and IBAN are required.',
+        `Account Holder Name, Bank Name, Account Number, and ${codeLabel} are required.`,
       );
+    }
+    if (currency === Currency.INR && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(iban)) {
+      throw new BadRequestException('The IFSC code must be 11 characters, for example HDFC0001234.');
     }
 
     return this.prisma.$transaction(async (tx) => {
       const setting = await tx.financeSetting.upsert({
-        where: { code: 'DEFAULT' },
+        where: { code },
         update: {
           registrationFee: dto.registrationFee,
-          currency: 'AED',
+          currency,
           accountHolderName,
           bankName,
           accountNumber,
@@ -292,9 +310,9 @@ export class PricingService {
           updatedBy: userId,
         },
         create: {
-          code: 'DEFAULT',
+          code,
           registrationFee: dto.registrationFee,
-          currency: 'AED',
+          currency,
           accountHolderName,
           bankName,
           accountNumber,

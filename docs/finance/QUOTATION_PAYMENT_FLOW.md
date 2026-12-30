@@ -84,3 +84,12 @@ DELETE FROM role_permissions WHERE permission_id IN (SELECT id FROM permissions 
 Keep the unused `quotation.finance.accept` row in `permissions`: past changes on the Team screen can point to it.
 
 Released to staging on 2026-12-22.
+
+## Sales Head check before Finance (owner decision 2026-12-29)
+
+- A quotation made by Sales starts Unverified (`head_check = PENDING`). "Parent paid" opens only after the Sales Head verifies it. The API enforces this in `QuotationPaymentService.send`.
+- The Sales Head (or the CEO, permission `lead.reassign`) can verify, reject with a reason, or edit. An edit by the head is verified at once and keeps the quotation number.
+- The counsellor can correct an unverified or rejected quotation; it then waits for the head again. A verified one can only be changed by the head.
+- No check: quotations the head makes, Mentoring quotations after enrolment, and quotations made before this rule (`head_check` empty).
+- A counsellor cannot make a new-sale bill by hand while the child has only unverified or rejected quotations.
+- Migration `20261229090000_quotation_head_check`. No new permissions.

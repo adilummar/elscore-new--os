@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtIstDate } from '@/lib/time';
 import * as React from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
@@ -571,7 +572,7 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
                   <div className="grid grid-cols-2 gap-2 text-sm text-orange-800 mt-2">
                     <div><span className="font-medium text-orange-900">Phone:</span> {lead.primaryPhone}</div>
                     <div><span className="font-medium text-orange-900">Owner:</span> {lead.ownerName}</div>
-                    <div><span className="font-medium text-orange-900">Created:</span> {new Date(lead.createdAt).toLocaleDateString()}</div>
+                    <div><span className="font-medium text-orange-900">Created:</span> {fmtIstDate(lead.createdAt)}</div>
                   </div>
                 </>
               ) : (

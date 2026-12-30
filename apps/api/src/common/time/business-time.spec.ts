@@ -1,4 +1,4 @@
-import { businessMonthNow, businessMonthRange, formatDualDateTime, formatDualTime } from './business-time';
+import { formatIndiaDateTime, formatIndiaTime, indiaDayRange, businessMonthNow, businessMonthRange, formatDualDateTime, formatDualTime } from './business-time';
 
 describe('UAE business time with India time beside it', () => {
   it('shows UAE first and IST in brackets', () => {
@@ -22,5 +22,16 @@ describe('UAE business time with India time beside it', () => {
 
   it('shows one time only when the main zone is India', () => {
     expect(formatDualTime('2026-12-12T06:30:00Z', 'Asia/Kolkata')).toBe('12:00 PM IST');
+  });
+});
+
+describe('India time only, for Sales, demos and alerts', () => {
+  it('shows India time and the India day', () => {
+    expect(formatIndiaTime('2026-12-12T06:30:00Z')).toBe('12:00 PM IST');
+    expect(formatIndiaDateTime('2026-12-12T19:00:00Z')).toBe('Sun, 13 Dec, 12:30 AM IST');
+  });
+
+  it('starts and ends a day at midnight in India', () => {
+    expect(indiaDayRange('2026-12-13')).toEqual({ start: new Date('2026-12-12T18:30:00.000Z'), end: new Date('2026-12-13T18:29:59.999Z') });
   });
 });

@@ -2,13 +2,17 @@ import { Injectable } from '@nestjs/common';
 import { LeadStatus } from '@prisma/client';
 
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { workingMinutesBefore, workingMinutesBetween } from '../mentoring/mentoring-sla';
 
-/** Initial contact SLA. A lead at least this old, still NEW, and never contacted is delayed. */
-export const INITIAL_CONTACT_SLA_MS = 15 * 60 * 1000;
+import { INITIAL_CONTACT_SLA_MINUTES } from './delayed-contact';
+import { WorkingHoursService } from './working-hours.service';
 
 @Injectable()
 export class DashboardService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly workingHours: WorkingHoursService,
+  ) {}
 
   async getKpi(userId: string, readAll: boolean) {
     const where = readAll ? { isArchived: false } : { assignedToUserId: userId, isArchived: false };
@@ -92,7 +96,8 @@ export class DashboardService {
   }
 
   /**
-   * Leads that are still inside the initial 15-minute contact SLA.
+   * Leads past the initial 15-minute contact SLA. Only working time counts: a lead that arrives at night starts its
+   * 15 minutes when work opens, and nothing gets later while the office is closed.
    *
    * LeadStatusHistory is written for every application status change:
    * creation inserts newStatus=NEW, updateStatus inserts the destination
@@ -101,9 +106,10 @@ export class DashboardService {
    * least once, including NEW → CONTACTED → NEW.
    */
   async getDelayedLeads(userId: string, readAll: boolean, now = new Date()) {
-    const where = this.delayedLeadWhere(userId, readAll, now);
+    const working = await this.workingHours.policy();
+    const where = this.delayedLeadWhere(userId, readAll, workingMinutesBefore(now, INITIAL_CONTACT_SLA_MINUTES, working));
 
-    const [delayedCount, delayedLeads] = await Promise.all([
+    const [delayedCount, leads] = await Promise.all([
       this.prisma.lead.count({ where }),
       this.prisma.lead.findMany({
         where,
@@ -126,14 +132,18 @@ export class DashboardService {
       }),
     ]);
 
+    const delayedLeads = leads.map((lead) => ({
+      ...lead,
+      overdueMinutes: Math.max(0, workingMinutesBetween(lead.createdAt, now, working) - INITIAL_CONTACT_SLA_MINUTES),
+    }));
     return { delayedCount, delayedLeads };
   }
 
-  private delayedLeadWhere(userId: string, readAll: boolean, now: Date) {
+  private delayedLeadWhere(userId: string, readAll: boolean, arrivedBy: Date) {
     return {
       isArchived: false,
       status: LeadStatus.NEW,
-      createdAt: { lte: new Date(now.getTime() - INITIAL_CONTACT_SLA_MS) },
+      createdAt: { lte: arrivedBy },
       ...(readAll ? {} : { assignedToUserId: userId }),
       statusHistory: {
         none: {

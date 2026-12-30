@@ -12,7 +12,7 @@ export default async function SalesLayout({ children }: { children: React.ReactN
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
-      {!isCeo && <SalesNavigation isSalesHead={isSalesHead} canManageRR={canManageRR} />}
+      {!isCeo && <SalesNavigation isSalesHead={isSalesHead} canManageRR={canManageRR} canVerify={permissions.includes('lead.reassign')} />}
       {children}
     </div>
   );

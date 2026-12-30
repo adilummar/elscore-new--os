@@ -1,14 +1,16 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { DemoStatus, LeadStatus, Prisma } from '@prisma/client';
 
+import { indiaDayRange } from '../../common/time/business-time';
 import { AuditService } from '../../common/audit/audit.service';
 import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
 import { demoTeamLeadWhere, demoTeamWorksOnLead } from '../../common/lead-access/demo-lead-access';
-import { encodeCursor, decodeCursor } from '../../common/pagination/paginate.util';
+import { encodeCursor, pageStart } from '../../common/pagination/paginate.util';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 import { RbacService } from '../../common/rbac/rbac.service';
 import { DemoService } from '../demo/demo.service';
 import { HANDOVER_TRIGGER_STATUS, MentoringHandoverService, OPEN_ACTIVATION_STATUSES } from '../mentoring/mentoring-handover.service';
+import { AlertsService } from '../notification/alerts.service';
 import { RoundRobinService } from '../round-robin/round-robin.service';
 
 import { CreateLeadDto } from './dto/create-lead.dto';
@@ -34,6 +36,7 @@ export class LeadService {
     private readonly mentoringHandover: MentoringHandoverService,
     @Optional() private readonly rbac?: RbacService,
     @Optional() private readonly demos?: DemoService,
+    @Optional() private readonly alerts?: AlertsService,
   ) {}
 
   private async permissionsOf(userId: string): Promise<ReadonlySet<string>> {
@@ -240,7 +243,14 @@ export class LeadService {
       return newLead;
     });
 
+    // Inside someone else's transaction the lead is not saved yet: the caller sends the alert.
+    if (!providedTx) await this.alerts?.leadOwned(lead.id, actorUserId);
     return { lead, warnings, duplicateFound: false };
+  }
+
+  /** For a lead created inside another service's transaction, once that is saved. */
+  async tellOwner(leadId: string, actorUserId: string): Promise<void> {
+    await this.alerts?.leadOwned(leadId, actorUserId);
   }
 
   async findAll(query: LeadQueryDto, userId: string, hasReadAll: boolean) {
@@ -322,15 +332,15 @@ export class LeadService {
       }
     }
 
-    // Date range filter on createdAt
+    // Date range filter on createdAt, in India days
     if (query.dateFrom || query.dateTo) {
       const dateFilter: Prisma.DateTimeFilter = {};
       if (query.dateFrom) {
-        dateFilter.gte = new Date(query.dateFrom + 'T00:00:00.000Z');
+        dateFilter.gte = indiaDayRange(query.dateFrom).start;
       }
       if (query.dateTo) {
         // Include the full end day (up to 23:59:59)
-        dateFilter.lte = new Date(query.dateTo + 'T23:59:59.999Z');
+        dateFilter.lte = indiaDayRange(query.dateTo).end;
       }
       where.createdAt = dateFilter;
     }
@@ -338,11 +348,12 @@ export class LeadService {
     const limit = query.limit ?? 20;
     const take = Math.min(limit + 1, 101);
 
+    const total = query.page ? await this.prisma.lead.count({ where }) : undefined;
     const items = await this.prisma.lead.findMany({
       where,
       take,
-      ...(query.cursor ? { cursor: { id: decodeCursor(query.cursor) }, skip: 1 } : {}),
-      orderBy: { createdAt: 'desc' }, // Newest first
+      ...pageStart(query, limit),
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], // Newest first; the id keeps leads imported together in one order across pages
       include: {
         assignedToUser: {
           select: {
@@ -369,7 +380,7 @@ export class LeadService {
     }));
     const nextCursor = hasNextPage && data.length > 0 ? encodeCursor(data[data.length - 1].id) : null;
 
-    return { data, pagination: { nextCursor, hasNextPage, limit } };
+    return { data, pagination: { nextCursor, hasNextPage, limit, total } };
   }
 
   async findOne(id: string, userId: string, hasReadAll: boolean) {
@@ -633,7 +644,7 @@ export class LeadService {
   async reassign(id: string, dto: ReassignLeadDto, userId: string) {
     // Only SALES_HEAD (lead.reassign) can call this, so we don't need checkOwnership (they have read-all).
     // The controller should guard this with 'lead.reassign'.
-    return this.prisma.$transaction(async (tx: PrismaTxClient) => {
+    const updated = await this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const oldLead = await tx.lead.findUniqueOrThrow({ where: { id } });
 
       const updated = await tx.lead.update({
@@ -662,6 +673,8 @@ export class LeadService {
 
       return updated;
     });
+    await this.alerts?.leadOwned(id, userId);
+    return updated;
   }
 
   async setArchive(id: string, isArchived: boolean, userId: string, hasReadAll: boolean) {

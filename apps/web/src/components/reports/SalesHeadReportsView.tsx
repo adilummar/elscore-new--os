@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { fetchApi } from '@/lib/api/client';
 import { leadStatusLabel } from '@/lib/leads/lead-status';
 import { aed, ATTENTION, isMonth, monthLabel, percent, sourceLabel, targetText, type MonthFigures, type SalesReport } from '@/lib/reports/sales-report';
-import { fmtDate } from '@/lib/time';
+import { fmtIstDate } from '@/lib/time';
 import { cn } from '@/lib/utils';
 
 import { SalesReportControls } from './SalesReportControls';
@@ -93,7 +93,7 @@ export async function SalesHeadReportsView({ searchParams }: { searchParams: { m
                 {a.leads.map((l) => (
                   <li key={l.leadId} className="flex flex-wrap items-center gap-x-3 py-1.5">
                     <Link href={`/leads/${l.leadId}`} className="font-medium text-brand-700 hover:underline">{l.name}</Link>
-                    <span className="text-slate-500">{owner(l.ownerId)}{a.since ? `, ${a.since} ${fmtDate(l.since)}` : ''}</span>
+                    <span className="text-slate-500">{owner(l.ownerId)}{a.since ? `, ${a.since} ${fmtIstDate(l.since)}` : ''}</span>
                   </li>
                 ))}
                 {a.count > a.leads.length && <li className="py-1.5 text-slate-500">and {a.count - a.leads.length} more</li>}

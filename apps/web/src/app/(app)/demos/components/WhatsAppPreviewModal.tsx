@@ -1,6 +1,6 @@
 'use client';
 
-import { fmtShortDateTime } from '@/lib/time';
+import { fmtIstShortDateTime } from '@/lib/time';
 import * as React from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -208,7 +208,7 @@ export function WhatsAppPreviewModal({
                 <div className="flex items-center gap-1.5 text-slate-700">
                   <Calendar className="w-3.5 h-3.5 text-slate-500" />
                   <span className="font-medium">
-                    {previewData.scheduledDate ? fmtShortDateTime(previewData.scheduledDate) : 'Scheduled Date'}
+                    {previewData.scheduledDate ? fmtIstShortDateTime(previewData.scheduledDate) : 'Scheduled Date'}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 text-slate-600">

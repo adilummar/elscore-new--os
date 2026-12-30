@@ -6,8 +6,11 @@ import Link from 'next/link';
 import { getDemos, recordWhatsAppOutreach } from '../actions';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
 import { canRunDemoOperations, hasDemoStarted, isDemoCompanyWide, isSalesHeadDemoViewer, personName } from '@/lib/demo/demo-access';
+import { parentReplyText } from '@/lib/demo/parent-reply';
 import { applyDemoFilters, NO_DEMO_FILTERS } from '@/lib/demo/demo-list-filter';
 import { DemoListFilterBar } from './DemoListFilterBar';
+import { Pagination } from '@/components/ui/Pagination';
+import { lastPage, usePage } from '@/lib/pagination';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -19,7 +22,7 @@ import { NoShowDemoModal } from './NoShowDemoModal';
 import { EditDemoModal } from './EditDemoModal';
 import { PreparationModal } from './PreparationModal';
 import { MeetingLinkModal } from './MeetingLinkModal';
-import { ParentConfirmationModal } from './ParentConfirmationModal';
+import { ParentStatusModal } from './ParentStatusModal';
 import { ReassignCoordinatorModal } from './ReassignCoordinatorModal';
 import { WhatsAppPreviewModal } from './WhatsAppPreviewModal';
 import { 
@@ -46,6 +49,8 @@ function formatTime(dateStr: string) {
   if (!dateStr) return '';
   return fmtIstTime(dateStr);
 }
+
+const PAGE_SIZE = 20;
 
 type NextStepTone = 'todo' | 'waiting' | 'ready' | 'done' | 'alert';
 
@@ -146,6 +151,9 @@ export function DemoList({ view = 'all' }: DemoListProps) {
   // Kept while the person moves between tabs.
   const [filters, setFilters] = React.useState(NO_DEMO_FILTERS);
   const shown = React.useMemo(() => applyDemoFilters(data, filters), [data, filters]);
+  const [chosenPage, setPage] = usePage(`${view}|${JSON.stringify(filters)}`);
+  const page = Math.min(chosenPage, lastPage(shown.length, PAGE_SIZE));
+  const topRef = React.useRef<HTMLDivElement>(null);
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [actionLoadingId, setActionLoadingId] = React.useState<string | null>(null);
@@ -242,7 +250,7 @@ export function DemoList({ view = 'all' }: DemoListProps) {
     <>
       <DemoListFilterBar demos={data} shown={shown.length} filters={filters} onChange={setFilters} />
       {shown.length === 0 && <EmptyState title="No Demos Found" description="No demo matches these filters." />}
-      <div className={shown.length === 0 ? 'hidden' : 'overflow-x-auto'}>
+      <div ref={topRef} className={shown.length === 0 ? 'hidden' : 'scroll-mt-4 overflow-x-auto'}>
         <table className="w-full text-left text-sm text-slate-600">
           <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
             <tr>
@@ -255,7 +263,7 @@ export function DemoList({ view = 'all' }: DemoListProps) {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white">
-            {shown.map((demo) => {
+            {shown.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((demo) => {
               const studentName = personName(demo.student?.firstName, demo.student?.lastName);
               const subjectName = demo.subject?.name || demo.booking?.sessions?.[0]?.subject?.name || 'Subject';
               const gradeName = demo.grade?.name || demo.booking?.sessions?.[0]?.grade?.name || '';
@@ -307,6 +315,10 @@ export function DemoList({ view = 'all' }: DemoListProps) {
                         title={demo.parentConfirmedByUser ? `Confirmed by ${demo.parentConfirmedByUser.employee?.firstName || demo.parentConfirmedByUser.email} on ${formatDate(demo.parentConfirmedAt)}` : undefined}
                       >
                         <CheckCircle className="w-3 h-3" /> Parent Confirmed
+                      </div>
+                    ) : parentReplyText(demo) && !isTerminal && !isNoShow ? (
+                      <div className="text-[11px] text-amber-700 font-medium mt-1 flex items-center gap-1" title={demo.parentReplyNote || undefined}>
+                        <AlertCircle className="w-3 h-3" /> Parent: {parentReplyText(demo)}
                       </div>
                     ) : (stage === 'LINK_SHARED' || stage === 'TUTOR_ASSIGNED') ? (
                       <div className="text-[11px] text-amber-600 font-medium mt-1 flex items-center gap-1">
@@ -397,6 +409,7 @@ export function DemoList({ view = 'all' }: DemoListProps) {
           </tbody>
         </table>
       </div>
+      <Pagination page={page} pageSize={PAGE_SIZE} total={shown.length} onChange={setPage} noun="demos" topRef={topRef} className="border-t border-slate-100 p-4" />
 
       {activeDemo && (
         <>
@@ -412,7 +425,7 @@ export function DemoList({ view = 'all' }: DemoListProps) {
             demo={activeDemo}
             onSuccess={handleActionSuccess}
           />
-          <ParentConfirmationModal
+          <ParentStatusModal
             isOpen={modalState === 'parentConfirm'}
             onClose={() => setModalState('none')}
             demo={activeDemo}

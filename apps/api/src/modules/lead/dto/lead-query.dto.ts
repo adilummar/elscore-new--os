@@ -1,6 +1,6 @@
 import { LeadSource, LeadStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsEnum, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 
 export class LeadQueryDto {
   @IsString()
@@ -47,6 +47,13 @@ export class LeadQueryDto {
   @Min(1)
   @Max(100)
   limit?: number;
+
+  /** Page number for a numbered list; the answer then carries the total. Without it the list pages by cursor. */
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  page?: number;
 
   @IsString()
   @IsOptional()

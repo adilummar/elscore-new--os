@@ -208,6 +208,15 @@ describe('Sales counsellor lead visibility', () => {
     expect(own.id).toBe('lead-a');
   });
 
+  it('filters to leads with no owner for the Sales Head, and never widens a counsellor', async () => {
+    const prisma = prismaForReads();
+    const service = serviceWith(prisma);
+    await service.findAll({ assignedToUserId: 'null' }, 'sales-head', true);
+    expect(prisma.lead.findMany.mock.calls.at(-1)[0].where.assignedToUserId).toBeNull();
+    await service.findAll({ assignedToUserId: 'null' }, 'counsellor-a', false);
+    expect(prisma.lead.findMany.mock.calls.at(-1)[0].where.assignedToUserId).toBe('counsellor-a');
+  });
+
   it('lets Sales Head and CEO read both counsellors’ leads', async () => {
     const prisma = prismaForReads();
     const service = serviceWith(prisma);
@@ -226,7 +235,7 @@ describe('Sales counsellor lead visibility', () => {
 
   it('scopes dashboard counts to the assigned counsellor and keeps company scope for read-all', async () => {
     const prisma = prismaForReads();
-    const dashboard = new DashboardService(prisma);
+    const dashboard = new DashboardService(prisma, { policy: jest.fn() } as any);
 
     const counsellor = await dashboard.getKpi('counsellor-a', false);
     expect(counsellor.totalLeads).toBe(2);

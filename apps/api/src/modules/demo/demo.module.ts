@@ -1,7 +1,7 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 
-import { QUEUES } from '../../common/queue/queue.constants';
+import { ALERT_JOB_OPTIONS, QUEUES } from '../../common/queue/queue.constants';
 import { FinanceModule } from '../finance/finance.module';
 
 import { DemoBackfillService } from './backfill/demo-backfill.service';
@@ -16,6 +16,7 @@ import { DemoService } from './demo.service';
     FinanceModule,
     BullModule.registerQueue({
       name: QUEUES.NOTIFICATIONS,
+      defaultJobOptions: ALERT_JOB_OPTIONS,
     }),
   ],
   controllers: [DemoController, DemoMeetingLinkController],

@@ -1,6 +1,6 @@
 "use client";
 
-import { fmtDateTimeMedium } from '@/lib/time';
+import { fmtIstDateTime } from '@/lib/time';
 import * as React from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -11,7 +11,7 @@ function personName(user: any): string {
 }
 
 function fmt(date: string | Date) {
-  return fmtDateTimeMedium(date);
+  return fmtIstDateTime(date);
 }
 
 function statusOf(fup: any): { label: string; variant: 'success' | 'danger' | 'warning' } {

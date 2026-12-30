@@ -43,25 +43,26 @@ export interface OverviewFacts {
 const round = (n: number) => Math.round(n * 100) / 100;
 const distinct = <T extends { leadId: string }>(rows: T[]) => new Set(rows.map((r) => r.leadId)).size;
 
+/** What happened in one period, for the leads that `owns` accepts. The report and today's overview count the same way. */
+export function periodFigures(facts: Pick<OverviewFacts, 'leads' | 'demos' | 'quotations' | 'enrolments' | 'money'>, period: Pick<MonthWindow, 'from' | 'to'>, owns: (r: Owned) => boolean) {
+  const pick = <T extends Owned & { at: Date }>(rows: T[]) => rows.filter((r) => owns(r) && r.at >= period.from && r.at < period.to);
+  const demos = pick(facts.demos);
+  return {
+    leads: pick(facts.leads).length,
+    demosDone: demos.filter((d) => d.status === DemoBookingStatus.COMPLETED).length,
+    demosMissed: demos.filter((d) => d.status === DemoBookingStatus.NO_SHOW).length,
+    demosCancelled: demos.filter((d) => d.status === DemoBookingStatus.CANCELLED).length,
+    quoted: distinct(pick(facts.quotations)),
+    enrolled: distinct(pick(facts.enrolments)),
+    collected: round(pick(facts.money).reduce((sum, r) => sum + r.amount, 0)),
+  };
+}
+
 /** personId limits every figure except the team table, so a person can be read next to the others. */
 export function buildSalesOverview(facts: OverviewFacts, personId: string | null) {
   const { months, team } = facts;
   const current = months[months.length - 1]!;
-  const inMonth = (m: MonthWindow) => (r: { at: Date }) => r.at >= m.from && r.at < m.to;
-
-  const figures = (m: MonthWindow, owns: (r: Owned) => boolean) => {
-    const pick = <T extends Owned & { at: Date }>(rows: T[]) => rows.filter((r) => owns(r) && inMonth(m)(r));
-    const demos = pick(facts.demos);
-    return {
-      leads: pick(facts.leads).length,
-      demosDone: demos.filter((d) => d.status === DemoBookingStatus.COMPLETED).length,
-      demosMissed: demos.filter((d) => d.status === DemoBookingStatus.NO_SHOW).length,
-      demosCancelled: demos.filter((d) => d.status === DemoBookingStatus.CANCELLED).length,
-      quoted: distinct(pick(facts.quotations)),
-      enrolled: distinct(pick(facts.enrolments)),
-      collected: round(pick(facts.money).reduce((sum, r) => sum + r.amount, 0)),
-    };
-  };
+  const figures = (m: MonthWindow, owns: (r: Owned) => boolean) => periodFigures(facts, m, owns);
 
   const teamIds = new Set(team.map((t) => t.id));
   const row = (id: string | null, name: string, owns: (r: Owned) => boolean) => ({

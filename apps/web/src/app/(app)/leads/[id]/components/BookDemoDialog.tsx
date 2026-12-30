@@ -5,7 +5,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
-import { businessLocalInputToIso, fmtClock, istOfUaeInput } from '@/lib/time';
+import { fmtClock, hourLater, indiaSlot } from '@/lib/time';
 import { bookDemoAction, saveStudentBundleAction } from '../../actions';
 import { getSubjectsAction, getGradesAction, getCurriculaAction } from '@/app/(app)/settings/actions';
 import { AddEditRequirementDialog } from './AddEditRequirementDialog';
@@ -294,9 +294,7 @@ export function BookDemoDialog({
 
       // Auto-set end time when start time is picked and end time is empty or same
       if (field === 'startTime' && value) {
-        const [h, m] = value.split(':').map(Number);
-        const endH = Math.min(h + 1, 23);
-        current.endTime = `${endH.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
+        current.endTime = hourLater(value);
       }
 
       updated[index] = current;
@@ -310,9 +308,7 @@ export function BookDemoDialog({
     let nextEnd = '12:00';
     if (lastSession?.endTime) {
       nextStart = lastSession.endTime;
-      const [h, m] = nextStart.split(':').map(Number);
-      const endH = Math.min(h + 1, 23);
-      nextEnd = `${endH.toString().padStart(2, '0')}:${(m || 0).toString().padStart(2, '0')}`;
+      nextEnd = hourLater(nextStart);
     }
     setSessionRows(prev => [
       ...prev,
@@ -329,17 +325,13 @@ export function BookDemoDialog({
   const rowDate = (row: SessionRow) => row.date || date;
 
   // Validation calculations
-  const sessionDurations = sessionRows.map(row => {
-    if (!row.startTime || !row.endTime) return 0;
-    const refDate = rowDate(row) || '2000-01-01';
-    const s = new Date(`${refDate}T${row.startTime}`).getTime();
-    const e = new Date(`${refDate}T${row.endTime}`).getTime();
-    return Math.round((e - s) / 60000);
-  });
+  // Before the date is chosen any day will do: only the length and the overlaps matter then.
+  const sessionSlots = sessionRows.map(row => indiaSlot(rowDate(row) || '2000-01-01', row.startTime, row.endTime));
+  const sessionDurations = sessionSlots.map(slot => slot?.minutes ?? 0);
 
   const totalDuration = sessionDurations.reduce((acc, d) => acc + (d > 0 ? d : 0), 0);
 
-  // The same child cannot be in two demos at once: check overlap among rows on the same day.
+  // The same child cannot be in two demos at once: check overlap among rows.
   let hasOverlap = false;
   let hasInvalidDuration = false;
   for (let i = 0; i < sessionRows.length; i++) {
@@ -348,22 +340,8 @@ export function BookDemoDialog({
       hasInvalidDuration = true;
     }
     for (let j = i + 1; j < sessionRows.length; j++) {
-      if (
-        sessionRows[i].startTime &&
-        sessionRows[i].endTime &&
-        sessionRows[j].startTime &&
-        sessionRows[j].endTime &&
-        rowDate(sessionRows[i]) === rowDate(sessionRows[j])
-      ) {
-        const refDate = rowDate(sessionRows[i]) || '2000-01-01';
-        const s1 = new Date(`${refDate}T${sessionRows[i].startTime}`).getTime();
-        const e1 = new Date(`${refDate}T${sessionRows[i].endTime}`).getTime();
-        const s2 = new Date(`${refDate}T${sessionRows[j].startTime}`).getTime();
-        const e2 = new Date(`${refDate}T${sessionRows[j].endTime}`).getTime();
-        if (s1 < e2 && s2 < e1) {
-          hasOverlap = true;
-        }
-      }
+      const [a, b] = [sessionSlots[i], sessionSlots[j]];
+      if (a && b && a.start < b.end && b.start < a.end) hasOverlap = true;
     }
   }
 
@@ -451,7 +429,7 @@ export function BookDemoDialog({
     }
 
     if (!mayBookPast) {
-      const past = firstPastStart(sessionRows.map((r) => (rowDate(r) && r.startTime ? new Date(businessLocalInputToIso(`${rowDate(r)}T${r.startTime}`)) : null)));
+      const past = firstPastStart(sessionRows.map((r, i) => (rowDate(r) ? sessionSlots[i]?.start ?? null : null)));
       if (past >= 0) {
         setError(`Session ${past + 1} starts at ${sessionRows[past].startTime} on ${rowDate(sessionRows[past])}, which has already passed. Choose a later time.`);
         return;
@@ -526,9 +504,8 @@ export function BookDemoDialog({
           req = targetRequirements[0];
         }
 
-        // Times are entered in business time (UAE), whatever the computer's own timezone.
-        const startIso = new Date(businessLocalInputToIso(`${rowDate(row)}T${row.startTime}`)).toISOString();
-        const endIso = new Date(businessLocalInputToIso(`${rowDate(row)}T${row.endTime}`)).toISOString();
+        // Typed in India time; the form has already refused a row without a valid time.
+        const slot = sessionSlots[idx]!;
 
         return {
           sessionOrder: idx + 1,
@@ -536,8 +513,8 @@ export function BookDemoDialog({
           subjectId: row.subjectId,
           curriculumId: req?.curriculumId || effectiveCurriculumId,
           gradeId: req?.gradeId || effectiveGradeId,
-          scheduledStart: startIso,
-          scheduledEnd: endIso,
+          scheduledStart: slot.start.toISOString(),
+          scheduledEnd: slot.end.toISOString(),
           durationMinutes: sessionDurations[idx],
         };
       });
@@ -884,7 +861,7 @@ export function BookDemoDialog({
                     </div>
 
                     <div>
-                      <label htmlFor={`demo-row-start-${index}`} className="text-xs font-medium text-slate-600 mb-1 block">Start (UAE time) *</label>
+                      <label htmlFor={`demo-row-start-${index}`} className="text-xs font-medium text-slate-600 mb-1 block">Start (India time) *</label>
                       <Input
                         id={`demo-row-start-${index}`}
                         type="time"
@@ -895,7 +872,7 @@ export function BookDemoDialog({
                     </div>
 
                     <div>
-                      <label htmlFor={`demo-row-end-${index}`} className="text-xs font-medium text-slate-600 mb-1 block">End (UAE time) *</label>
+                      <label htmlFor={`demo-row-end-${index}`} className="text-xs font-medium text-slate-600 mb-1 block">End (India time) *</label>
                       <Input
                         id={`demo-row-end-${index}`}
                         type="time"
@@ -909,7 +886,7 @@ export function BookDemoDialog({
                   {dur > 0 && (
                     <div className={`text-xs flex items-center gap-1.5 ${dur < 15 || dur > 180 ? 'text-red-500' : 'text-slate-500'}`}>
                       <ArrowRight className="w-3 h-3" />
-                      <span><strong>{dur} min</strong>, {istOfUaeInput(row.date || date, row.startTime, row.endTime)}</span>
+                      <span><strong>{dur} min</strong></span>
                       {dur < 15 && <span className="text-red-500">(min 15 min)</span>}
                       {dur > 180 && <span className="text-red-500">(max 180 min)</span>}
                     </div>

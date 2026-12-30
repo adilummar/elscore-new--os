@@ -10,12 +10,11 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { FollowUpStatus } from '@prisma/client';
 import { Queue } from 'bullmq';
-import { endOfDay, startOfDay } from 'date-fns';
-import { fromZonedTime, toZonedTime } from 'date-fns-tz';
+import { indiaDayRange } from '../../common/time/business-time';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
-import { decodeCursor, encodeCursor } from '../../common/pagination/paginate.util';
+import { decodeCursor, encodeCursor, pageStart } from '../../common/pagination/paginate.util';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 import { JOBS, QUEUES } from '../../common/queue/queue.constants';
 
@@ -36,19 +35,6 @@ export class FollowUpService {
     private readonly config: ConfigService,
     @InjectQueue(QUEUES.DEADLINE_MONITOR) private readonly deadlineQueue: Queue,
   ) {}
-
-  private getTimezone(): string {
-    return this.config.get<string>('crm.businessTimezone') ?? 'Asia/Dubai';
-  }
-
-  private getTodayBounds(): { start: Date; end: Date } {
-    const tz = this.getTimezone();
-    const nowInTz = toZonedTime(new Date(), tz);
-    return {
-      start: fromZonedTime(startOfDay(nowInTz), tz),
-      end: fromZonedTime(endOfDay(nowInTz), tz),
-    };
-  }
 
   private async checkLeadAccess(leadId: string, userId: string, hasReadAll: boolean) {
     const lead = await this.prisma.lead.findUnique({
@@ -91,10 +77,11 @@ export class FollowUpService {
   }
 
   private async scheduleBullMqJobs(fup: { id: string; scheduledAt: Date }) {
-    const reminderJobId = 'followup-reminder-' + fup.id;
-    const overdueJobId = 'followup-overdue-' + fup.id;
     const now = Date.now();
     const scheduledMs = fup.scheduledAt.getTime();
+    // The time is part of the id: a rescheduled follow-up must not collide with its old, finished job.
+    const reminderJobId = `followup-reminder-${fup.id}-${scheduledMs}`;
+    const overdueJobId = `followup-overdue-${fup.id}-${scheduledMs}`;
     const reminderDelay = scheduledMs - now - 10 * 60_000;
     const overdueDelay = Math.max(0, scheduledMs - now + 60_000);
 
@@ -300,8 +287,7 @@ export class FollowUpService {
     }
     const limit = query.limit ?? 20;
     const take = limit + 1;
-    const cursorId = query.cursor ? decodeCursor(query.cursor) : undefined;
-    const { start: todayStart, end: todayEnd } = this.getTodayBounds();
+    const { start: todayStart, end: todayEnd } = indiaDayRange();
     const ownerFilter = hasReadAll
       ? (query.ownerUserId ? { lead: { assignedToUserId: query.ownerUserId } } : {})
       : { lead: { assignedToUserId: userId } };
@@ -324,11 +310,13 @@ export class FollowUpService {
       default:
         if (query.status) viewFilter = { status: query.status };
     }
+    const where = { ...ownerFilter, ...viewFilter, ...(query.leadId ? { leadId: query.leadId } : {}) };
+    const total = query.page ? await this.prisma.followUp.count({ where }) : undefined;
     const items = await this.prisma.followUp.findMany({
-      where: { ...ownerFilter, ...viewFilter, ...(query.leadId ? { leadId: query.leadId } : {}) },
-      orderBy: { scheduledAt: 'asc' },
+      where,
+      orderBy: [{ scheduledAt: 'asc' }, { id: 'asc' }],
       take,
-      ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
+      ...pageStart(query, limit),
       include: {
         lead: { select: { businessId: true, firstName: true, lastName: true, primaryPhone: true, whatsappNumber: true, assignedToUserId: true, status: true, assignedToUser: { select: { email: true, employee: { select: { firstName: true, lastName: true } } } } } },
         createdByUser: { select: { id: true, email: true } },
@@ -337,14 +325,14 @@ export class FollowUpService {
     const hasNextPage = items.length > limit;
     const data = hasNextPage ? items.slice(0, limit) : items;
     const nextCursor = hasNextPage && data.length > 0 ? encodeCursor(data[data.length - 1].id) : null;
-    return { data, pagination: { nextCursor, hasNextPage, limit } };
+    return { data, pagination: { nextCursor, hasNextPage, limit, total } };
   }
 
   async getSummary(userId: string, hasReadAll: boolean, ownerUserId?: string) {
     if (ownerUserId && ownerUserId !== userId && !hasReadAll) {
       throw new ForbiddenException('Only Sales Head can filter by ownerUserId');
     }
-    const { start: todayStart, end: todayEnd } = this.getTodayBounds();
+    const { start: todayStart, end: todayEnd } = indiaDayRange();
     const ownerFilter = hasReadAll
       ? (ownerUserId ? { lead: { assignedToUserId: ownerUserId } } : {})
       : { lead: { assignedToUserId: userId } };
@@ -375,7 +363,7 @@ export class FollowUpService {
 
   /** Sales Head view: follow-up counts per counsellor (lead owner). */
   async getCounsellorBreakdown() {
-    const { start: todayStart, end: todayEnd } = this.getTodayBounds();
+    const { start: todayStart, end: todayEnd } = indiaDayRange();
     const now = new Date();
     const rows = await this.prisma.followUp.findMany({
       where: {

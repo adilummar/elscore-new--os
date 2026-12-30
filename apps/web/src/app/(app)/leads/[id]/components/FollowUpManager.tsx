@@ -1,6 +1,6 @@
 "use client";
 
-import { fmtDateTimeMedium, businessLocalInputToIso, businessTodayIso } from '@/lib/time';
+import { fmtIstDateTime, indiaLocalInputToIso, indiaTodayIso } from '@/lib/time';
 import * as React from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -80,7 +80,7 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
 
     setActionLoading(true);
     try {
-      await createFollowUpAction(leadId, new Date(scheduledAt).toISOString(), remarks);
+      await createFollowUpAction(leadId, new Date(indiaLocalInputToIso(scheduledAt)).toISOString(), remarks);
       setIsCreateOpen(false);
       loadFollowUps();
       if (onUpdate) onUpdate();
@@ -117,8 +117,8 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
     try {
       await completeFollowUpAction(leadId, activeFup.id, classification, remarks);
       if (scheduleNext && nextDate && nextTime) {
-        // Entered in business time (UAE), whatever the computer's own timezone.
-        await createFollowUpAction(leadId, new Date(businessLocalInputToIso(`${nextDate}T${nextTime}`)).toISOString(), nextRemarks);
+        // Entered in India time, whatever the computer's own timezone.
+        await createFollowUpAction(leadId, new Date(indiaLocalInputToIso(`${nextDate}T${nextTime}`)).toISOString(), nextRemarks);
       }
       setIsCompleteOpen(false);
       
@@ -146,7 +146,7 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
     setActionLoading(true);
     setError(null);
     try {
-      await rescheduleFollowUpAction(leadId, activeFup.id, new Date(scheduledAt).toISOString(), remarks);
+      await rescheduleFollowUpAction(leadId, activeFup.id, new Date(indiaLocalInputToIso(scheduledAt)).toISOString(), remarks);
       setIsRescheduleOpen(false);
       loadFollowUps();
       if (onUpdate) onUpdate();
@@ -188,7 +188,7 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
                       {isOverdue ? 'Overdue Follow-up' : 'Scheduled Follow-up'}
                     </h3>
                     <p className={`text-sm font-medium ${isOverdue ? 'text-rose-700' : 'text-amber-700'} mt-1`}>
-                      Due: {fmtDateTimeMedium(activeFup.scheduledAt)}
+                      Due: {fmtIstDateTime(activeFup.scheduledAt)}
                     </p>
                   </div>
                 </div>
@@ -251,7 +251,7 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
         <form onSubmit={handleCreate} className="space-y-4">
           {error && <div className="p-3 bg-red-50 text-red-600 rounded-md text-sm">{error}</div>}
           <div className="space-y-2">
-            <label className="text-sm font-medium">Date & Time *</label>
+            <label className="text-sm font-medium">Date & Time (India) *</label>
             <Input type="datetime-local" required value={scheduledAt} onChange={e => setScheduledAt(e.target.value)} />
           </div>
           <div className="space-y-2">
@@ -316,10 +316,10 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <label className="text-sm font-medium">Next Date *</label>
-                  <Input type="date" required={scheduleNext} min={businessTodayIso()} value={nextDate} onChange={e => setNextDate(e.target.value)} />
+                  <Input type="date" required={scheduleNext} min={indiaTodayIso()} value={nextDate} onChange={e => setNextDate(e.target.value)} />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-sm font-medium">Next Time (UAE) *</label>
+                  <label className="text-sm font-medium">Next Time (India) *</label>
                   <Input type="time" required={scheduleNext} value={nextTime} onChange={e => setNextTime(e.target.value)} />
                 </div>
               </div>
@@ -372,7 +372,7 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
         <form onSubmit={handleReschedule} className="space-y-4">
           {error && <div className="p-3 bg-red-50 text-red-600 rounded-md text-sm">{error}</div>}
           <div className="space-y-2">
-            <label className="text-sm font-medium">New Date & Time *</label>
+            <label className="text-sm font-medium">New Date & Time (India) *</label>
             <Input type="datetime-local" required value={scheduledAt} onChange={e => setScheduledAt(e.target.value)} />
           </div>
           <div className="space-y-2">

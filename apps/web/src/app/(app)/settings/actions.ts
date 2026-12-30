@@ -93,6 +93,7 @@ export async function createPricingSlabAction(data: {
   gradeFrom: number;
   gradeTo: number;
   hourlyRate: number;
+  currency: 'AED' | 'INR';
 }) {
   const res = await fetchApi<any>('/pricing/slabs', {
     method: 'POST',
@@ -109,6 +110,7 @@ export async function updatePricingSlabAction(
     gradeFrom: number;
     gradeTo: number;
     hourlyRate: number;
+    currency: 'AED' | 'INR';
   },
 ) {
   const res = await fetchApi<any>(`/pricing/slabs/${id}`, {
@@ -132,7 +134,7 @@ export async function getExceptionalRatesAction() {
   return fetchApi<any[]>('/pricing/exceptional-rates');
 }
 
-export async function createExceptionalRateAction(data: { subjectId: string; gradeId?: string; hourlyRate: number }) {
+export async function createExceptionalRateAction(data: { subjectId: string; gradeId?: string; hourlyRate: number; currency: 'AED' | 'INR' }) {
   const res = await fetchApi<any>('/pricing/exceptional-rates', {
     method: 'POST',
     body: JSON.stringify(data),
@@ -150,8 +152,8 @@ export async function updateExceptionalRateStatusAction(id: string, isActive: bo
   return res;
 }
 
-export async function getFinanceSettingAction() {
-  return fetchApi<any>('/pricing/finance-settings');
+export async function getFinanceSettingAction(currency: 'AED' | 'INR') {
+  return fetchApi<any>(`/pricing/finance-settings?currency=${currency}`);
 }
 
 export async function upsertFinanceSettingAction(data: {
@@ -160,11 +162,11 @@ export async function upsertFinanceSettingAction(data: {
   bankName: string;
   accountNumber: string;
   iban: string;
-  currency?: string;
+  currency: 'AED' | 'INR';
 }) {
   const res = await fetchApi<any>('/pricing/finance-settings', {
     method: 'PATCH',
-    body: JSON.stringify({ ...data, currency: data.currency || 'AED' }),
+    body: JSON.stringify(data),
   });
   revalidatePath('/settings/pricing');
   return res;

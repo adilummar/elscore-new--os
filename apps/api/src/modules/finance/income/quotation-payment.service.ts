@@ -4,6 +4,7 @@ import { BillSourceDepartment, BillType, Currency, InvoiceStatus, Prisma, Verifi
 import { AuditService } from '../../../common/audit/audit.service';
 import { IdGeneratorService } from '../../../common/id-generator/id-generator.service';
 import { PrismaService } from '../../../common/prisma/prisma.service';
+import { needsHead } from '../../../common/quotation-check';
 import { businessToday, businessTodayIso } from '../business-day';
 import { assertNotSameBill, lockStudent } from '../duplicate.util';
 
@@ -42,6 +43,11 @@ export class QuotationPaymentService {
       await lockStudent(tx, found.studentId);
       const q = await tx.quotation.findUniqueOrThrow({ where: { id: quotationId }, include: { lineItems: true, student: { select: { businessId: true } } } });
       if (q.sentToFinanceAt) throw new ConflictException('This quotation was already sent to Finance.');
+      if (needsHead(q)) {
+        throw new ConflictException(
+          q.headCheck === 'REJECTED' ? 'The Sales Head rejected this quotation. Correct it, then they verify it again.' : 'The Sales Head has not verified this quotation yet.',
+        );
+      }
       if (q.status !== 'GENERATED') throw new BadRequestException('Generate the quotation before sending it.');
       if (q.currency !== Currency.AED && q.currency !== Currency.INR) throw new BadRequestException(`Finance cannot bill in ${q.currency}`);
 

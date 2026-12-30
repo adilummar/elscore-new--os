@@ -1,11 +1,16 @@
 'use client';
 
-import { fmtTime } from '@/lib/time';
+import { fmtIstTime, indiaTodayIso } from '@/lib/time';
 import { Calendar, Filter, Users, ExternalLink, Clock, Zap, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+
+import { Pagination } from '@/components/ui/Pagination';
+import { usePage } from '@/lib/pagination';
 
 import { getDistributionHistory } from '@/lib/api/round-robin';
+
+const PAGE_SIZE = 20;
 
 const METHOD_STYLES: Record<string, { label: string; color: string }> = {
   ROUND_ROBIN:               { label: 'Round Robin',        color: 'bg-blue-100 text-blue-700' },
@@ -17,9 +22,10 @@ const METHOD_STYLES: Record<string, { label: string; color: string }> = {
 };
 
 export default function RoundRobinHistoryPage() {
-  const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState<string>(indiaTodayIso());
   const [method, setMethod] = useState<string>('');
-  const [cursor, setCursor] = useState<string | null>(null);
+  const [page, setPage] = usePage(`${date}|${method}`);
+  const topRef = useRef<HTMLDivElement>(null);
 
   const [data, setData] = useState<any>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -29,13 +35,14 @@ export default function RoundRobinHistoryPage() {
     let active = true;
     setIsLoading(true);
     setFetchError(null);
-    getDistributionHistory({ date, method, cursor })
+    getDistributionHistory({ date, method, page, limit: PAGE_SIZE })
       .then(res => { if (active) { setData(res); setIsLoading(false); } })
       .catch(err => { if (active) { setFetchError(err?.message || 'Failed to load'); setIsLoading(false); } });
     return () => { active = false; };
-  }, [date, method, cursor]);
+  }, [date, method, page]);
 
   const events: any[] = data?.data ?? [];
+  const total: number = data?.pagination?.total ?? 0;
 
   return (
     <div className="space-y-6">
@@ -50,13 +57,13 @@ export default function RoundRobinHistoryPage() {
         {/* Date */}
         <div className="flex-1 space-y-1">
           <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            <Calendar className="w-3.5 h-3.5" /> Date (UAE)
+            <Calendar className="w-3.5 h-3.5" /> Date
           </label>
           <input
             type="date"
             className="w-full h-9 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
             value={date}
-            onChange={e => { setDate(e.target.value); setCursor(null); }}
+            onChange={e => { setDate(e.target.value); }}
           />
         </div>
 
@@ -68,7 +75,7 @@ export default function RoundRobinHistoryPage() {
           <select
             className="w-full h-9 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 bg-white"
             value={method}
-            onChange={e => { setMethod(e.target.value); setCursor(null); }}
+            onChange={e => { setMethod(e.target.value); }}
           >
             <option value="">All Methods</option>
             <option value="ROUND_ROBIN">Round Robin</option>
@@ -88,14 +95,14 @@ export default function RoundRobinHistoryPage() {
           <span>
             {events.length === 0
               ? 'No events found'
-              : `Showing ${events.length} event${events.length !== 1 ? 's' : ''}`}
+              : `${total} event${total !== 1 ? 's' : ''}`}
             {method && ` · ${METHOD_STYLES[method]?.label ?? method}`}
           </span>
         </div>
       )}
 
       {/* Event list */}
-      <div className="space-y-3">
+      <div ref={topRef} className="scroll-mt-4 space-y-3">
         {isLoading && (
           Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="bg-white rounded-xl border border-slate-200 p-4 animate-pulse">
@@ -204,7 +211,7 @@ export default function RoundRobinHistoryPage() {
                   {/* Time + latency */}
                   <div className="flex items-center gap-1.5 text-xs text-slate-400">
                     <Clock className="w-3 h-3" />
-                    <span>{fmtTime(event.assignedAt)}</span>
+                    <span>{fmtIstTime(event.assignedAt)}</span>
                     {event.assignmentLatencyMs !== null && (
                       <>
                         <span className="opacity-30">·</span>
@@ -222,17 +229,7 @@ export default function RoundRobinHistoryPage() {
         })}
       </div>
 
-      {/* Load more */}
-      {data?.pagination?.hasNextPage && (
-        <div className="flex justify-center pt-2">
-          <button
-            onClick={() => setCursor(data.pagination.nextCursor)}
-            className="px-6 py-2.5 border border-slate-300 rounded-lg text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 shadow-sm transition-colors"
-          >
-            Load More
-          </button>
-        </div>
-      )}
+      {!fetchError && <Pagination page={page} pageSize={PAGE_SIZE} total={total} onChange={setPage} noun="events" topRef={topRef} disabled={isLoading} />}
     </div>
   );
 }

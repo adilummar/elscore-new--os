@@ -6,12 +6,16 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { AgreedHoursInput } from '@/components/AgreedHoursInput';
 import { HoursPeriod, periodOf, toAgreed, toMonthly } from '@/lib/agreed-hours';
-import { previewQuotationAction, generateQuotationAction } from '../../actions';
+import { usePermissions } from '@/components/providers/AuthProvider';
+import { editQuotationAction, previewQuotationAction, generateQuotationAction } from '../../actions';
+import { Segmented } from '@/app/(app)/finance/components/FormBits';
+import { CURRENCY_OPTIONS, type Currency } from '@/lib/finance/types';
 import { useDebounce } from '@/hooks/use-debounce';
 
 export function GenerateQuotationDialog({
   student,
   lead,
+  quotation,
   isOpen,
   onClose,
   onSuccess,
@@ -19,6 +23,8 @@ export function GenerateQuotationDialog({
 }: {
   student: any;
   lead: any;
+  /** Change this quotation in place of making a new one. */
+  quotation?: any;
   isOpen: boolean;
   onClose: () => void;
   onSuccess: (quotationId: string) => void;
@@ -27,32 +33,42 @@ export function GenerateQuotationDialog({
   /** Leave out where subjects cannot be changed here (Mentoring: the hours are verified by the Mentor). */
   onEditRequirement?: (req: any) => void;
 }) {
+  const { hasPermission } = usePermissions();
+  const isHead = hasPermission('lead.reassign');
+  const offered: any[] = (quotation?.lineItems ?? []).filter((l: any) => Number(l.appliedOfferHourlyRate) > 0);
+  const allOffer = Number(quotation?.offerHourlyRate) > 0;
   const [loading, setLoading] = React.useState(false);
   const [fetchingPreview, setFetchingPreview] = React.useState(true);
-  const [offerRateInput, setOfferRateInput] = React.useState<string>('');
-  const [quotationNotes, setQuotationNotes] = React.useState<string>('');
+  const [offerRateInput, setOfferRateInput] = React.useState<string>(allOffer ? String(Number(quotation.offerHourlyRate)) : '');
+  // Null: the API picks the student's usual currency and says which one it used.
+  const [chosenCurrency, setChosenCurrency] = React.useState<Currency | null>(quotation?.currency ?? null);
+  const [quotationNotes, setQuotationNotes] = React.useState<string>(quotation?.quotationNotes ?? '');
   // The hours as agreed with the parent, and how often they repeat. The API is sent the month they come to.
   const [subjectHours, setSubjectHours] = React.useState<Record<string, string>>({});
   const [subjectPeriods, setSubjectPeriods] = React.useState<Record<string, HoursPeriod>>({});
   // Special offer: none, one rate for all subjects, or a rate per subject.
-  const [offerMode, setOfferMode] = React.useState<'none' | 'all' | 'subject'>('none');
-  const [subjectOffers, setSubjectOffers] = React.useState<Record<string, string>>({});
+  const [offerMode, setOfferMode] = React.useState<'none' | 'all' | 'subject'>(allOffer ? 'all' : offered.length > 0 ? 'subject' : 'none');
+  const [subjectOffers, setSubjectOffers] = React.useState<Record<string, string>>(() =>
+    allOffer ? {} : Object.fromEntries(offered.map((l) => [l.subjectId, String(Number(l.appliedOfferHourlyRate))])),
+  );
   // A second child of the family: the Sales Head may leave the registration fee out, with a reason.
-  const [removeFee, setRemoveFee] = React.useState(false);
-  const [feeReason, setFeeReason] = React.useState('');
+  const [removeFee, setRemoveFee] = React.useState(isHead && !!quotation?.feeRemovedReason);
+  const [feeReason, setFeeReason] = React.useState<string>(quotation?.feeRemovedReason ?? '');
   
   React.useEffect(() => {
     if (student?.requirements) {
       const initial: Record<string, string> = {};
       const periods: Record<string, HoursPeriod> = {};
       student.requirements.forEach((r: any) => {
+        // The hours this quotation was made with; the subject's own hours may have changed since.
+        const quoted = quotation?.lineItems?.find((l: any) => l.subjectId === r.subjectId)?.monthlyHours;
         periods[r.subjectId] = r.monthlyHours ? periodOf(r.hoursPeriod) : 'WEEKLY';
-        initial[r.subjectId] = String(toAgreed(r.monthlyHours, periods[r.subjectId]) ?? '');
+        initial[r.subjectId] = String(toAgreed(quoted ?? r.monthlyHours, periods[r.subjectId]) ?? '');
       });
       setSubjectHours(initial);
       setSubjectPeriods(periods);
     }
-  }, [student]);
+  }, [student, quotation]);
 
   const debouncedOfferRate = useDebounce(offerRateInput, 500);
   const debouncedNotes = useDebounce(quotationNotes, 500);
@@ -73,6 +89,17 @@ export function GenerateQuotationDialog({
   
   const [previewData, setPreviewData] = React.useState<any>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const currency: Currency = chosenCurrency ?? previewData?.currency ?? 'AED';
+  const latestPreview = React.useRef(0);
+
+  // An offer is a price in one currency, so it does not carry over to the other.
+  const changeCurrency = (next: Currency) => {
+    if (next === currency) return;
+    setChosenCurrency(next);
+    setOfferMode('none');
+    setOfferRateInput('');
+    setSubjectOffers({});
+  };
 
   // Subjects still without agreed hours. Until every subject has them there is
   // no price to show, so ask for the hours instead of showing a server error.
@@ -98,7 +125,7 @@ export function GenerateQuotationDialog({
     }
   // fetchPreview reads the same debounced inputs listed here; it is not memoised, so leave it out.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, student, debouncedOfferRate, debouncedNotes, debouncedSubjectHours, subjectPeriods, debouncedSubjectOffers, offerMode, hoursComplete, removeFee]);
+  }, [isOpen, student, debouncedOfferRate, debouncedNotes, debouncedSubjectHours, subjectPeriods, debouncedSubjectOffers, offerMode, hoursComplete, removeFee, chosenCurrency]);
 
   const fetchPreview = async (
     studentId: string,
@@ -106,12 +133,15 @@ export function GenerateQuotationDialog({
     notes?: string,
     hoursMap?: Record<string, string>,
   ) => {
+    // Only the newest answer counts: an older one can arrive late with the other currency's prices.
+    const mine = ++latestPreview.current;
     setFetchingPreview(true);
     setError(null);
     try {
       const subjectHoursList = hoursMap ? buildSubjectList(hoursMap, debouncedSubjectOffers) : undefined;
 
-      const res = await previewQuotationAction(studentId, offerRate, notes, subjectHoursList, removeFee);
+      const res = await previewQuotationAction(studentId, offerRate, notes, subjectHoursList, removeFee, chosenCurrency ?? undefined);
+      if (mine !== latestPreview.current) return;
       if (res.error) {
         setError(res.error);
         setPreviewData(null);
@@ -119,10 +149,11 @@ export function GenerateQuotationDialog({
         setPreviewData(res.data);
       }
     } catch (err: any) {
+      if (mine !== latestPreview.current) return;
       setError(err.message || 'Failed to calculate pricing.');
       setPreviewData(null);
     } finally {
-      setFetchingPreview(false);
+      if (mine === latestPreview.current) setFetchingPreview(false);
     }
   };
 
@@ -137,7 +168,19 @@ export function GenerateQuotationDialog({
       const rate = allSubjectsRate(offerRateInput);
       const subjectHoursList = buildSubjectList(subjectHours, subjectOffers);
 
-      const res = await generateQuotationAction(student.id, rate, quotationNotes, subjectHoursList, removeFee ? feeReason.trim() : undefined);
+      if (quotation) {
+        const saved = await editQuotationAction(
+          quotation.id,
+          quotation.updatedAt,
+          { studentId: student.id, currency, offerHourlyRate: rate, quotationNotes, subjectHours: subjectHoursList, ...(removeFee ? { removeFee: true, feeRemovedReason: feeReason.trim() } : {}) },
+          lead?.id ?? quotation.leadId,
+        );
+        if (saved.ok) onSuccess(quotation.id);
+        else setError(saved.error);
+        return;
+      }
+
+      const res = await generateQuotationAction(student.id, rate, quotationNotes, subjectHoursList, removeFee ? feeReason.trim() : undefined, currency);
       if (res.error) {
         setError(res.error);
       } else if (res.data && res.data.id) {
@@ -170,7 +213,7 @@ export function GenerateQuotationDialog({
   return (
     <Modal isOpen={isOpen} onClose={onClose} size="xl">
       <div className="flex justify-between items-start mb-6 border-b border-slate-200 pb-4">
-        <h2 className="text-2xl font-bold text-slate-900">Quotation Builder</h2>
+        <h2 className="text-2xl font-bold text-slate-900">{quotation ? `Edit ${quotation.quotationNumber}` : 'Quotation Builder'}</h2>
       </div>
 
       {error && <div className="mb-4 p-4 bg-red-50 text-red-700 border border-red-200 rounded-md text-sm" role="alert">{error}</div>}
@@ -204,7 +247,11 @@ export function GenerateQuotationDialog({
           <div className="bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
             <div className="bg-slate-50 p-4 border-b border-slate-200 flex justify-between items-center">
               <h3 className="font-semibold text-slate-800 uppercase tracking-wider text-sm">SUBJECTS / REQUIREMENTS</h3>
-              <span className="text-xs text-slate-500">{student?.requirements?.length ?? 0} on file</span>
+              {previewData?.currencyLocked ? (
+                <span className="text-sm font-medium text-slate-700">Billed in {currency}</span>
+              ) : (
+                <Segmented label="Currency" value={currency} onChange={changeCurrency} options={CURRENCY_OPTIONS} />
+              )}
             </div>
             
             <div className="p-4 space-y-4">
@@ -238,7 +285,7 @@ export function GenerateQuotationDialog({
                         <div>
                           <p className="text-slate-500 text-xs mb-1 uppercase tracking-wider">Normal Hourly Rate</p>
                           <p className="font-semibold">
-                            {lineItem ? `AED ${lineItem.originalHourlyRate}` : '-'}
+                            {lineItem ? `${currency} ${lineItem.originalHourlyRate}` : '-'}
                           </p>
                         </div>
                         <div>
@@ -272,12 +319,12 @@ export function GenerateQuotationDialog({
                           <p className="text-slate-500 text-xs mb-1 uppercase tracking-wider">Monthly Amount</p>
                           {lineItem && lineItem.offerMonthlyAmount !== null && lineItem.offerMonthlyAmount !== undefined ? (
                             <p className="font-semibold">
-                              <span className="text-emerald-700">AED {lineItem.offerMonthlyAmount}</span>{' '}
-                              <span className="text-xs text-slate-400 line-through">AED {lineItem.normalMonthlyAmount}</span>
+                              <span className="text-emerald-700">{currency} {lineItem.offerMonthlyAmount}</span>{' '}
+                              <span className="text-xs text-slate-400 line-through">{currency} {lineItem.normalMonthlyAmount}</span>
                             </p>
                           ) : (
                             <p className="font-semibold text-brand-700">
-                              {lineItem ? `AED ${lineItem.normalMonthlyAmount}` : '-'}
+                              {lineItem ? `${currency} ${lineItem.normalMonthlyAmount}` : '-'}
                             </p>
                           )}
                         </div>
@@ -320,7 +367,7 @@ export function GenerateQuotationDialog({
               )}
               {offerMode === 'all' && (
                 <div className="space-y-2">
-                  <label htmlFor="offer-all" className="text-sm font-medium text-slate-700">Offer Hourly Rate (AED)</label>
+                  <label htmlFor="offer-all" className="text-sm font-medium text-slate-700">Offer Hourly Rate ({currency})</label>
                   <input
                     id="offer-all"
                     type="number"
@@ -367,7 +414,7 @@ export function GenerateQuotationDialog({
               <div className="space-y-4 text-sm">
                 <div className="flex justify-between items-center">
                   <span className="text-slate-300">Normal Monthly Tuition</span>
-                  <span className="font-semibold">AED {previewData.normalMonthlyTotal}</span>
+                  <span className="font-semibold">{currency} {previewData.normalMonthlyTotal}</span>
                 </div>
                 
                 {previewData.offerMonthlyTotal !== null && previewData.offerMonthlyTotal !== undefined && (
@@ -375,7 +422,7 @@ export function GenerateQuotationDialog({
                     {previewData.offerHourlyRate ? (
                       <div className="flex justify-between items-center text-green-400">
                         <span>Offer Hourly Rate</span>
-                        <span className="font-semibold">AED {previewData.offerHourlyRate}/hour</span>
+                        <span className="font-semibold">{currency} {previewData.offerHourlyRate}/hour</span>
                       </div>
                     ) : (
                       <div className="flex justify-between items-start gap-3 text-green-400">
@@ -383,18 +430,18 @@ export function GenerateQuotationDialog({
                         <span className="font-semibold text-right">
                           {(previewData.lineItems ?? [])
                             .filter((l: any) => l.appliedOfferHourlyRate !== null && l.appliedOfferHourlyRate !== undefined)
-                            .map((l: any) => `${l.subjectName} (AED ${l.appliedOfferHourlyRate}/hr)`)
+                            .map((l: any) => `${l.subjectName} (${currency} ${l.appliedOfferHourlyRate}/hr)`)
                             .join(', ')}
                         </span>
                       </div>
                     )}
                     <div className="flex justify-between items-center text-green-400">
                       <span>Offer Monthly Tuition</span>
-                      <span className="font-semibold">AED {previewData.offerMonthlyTotal}</span>
+                      <span className="font-semibold">{currency} {previewData.offerMonthlyTotal}</span>
                     </div>
                     <div className="flex justify-between items-center border-t border-slate-700 pt-2 text-green-300">
                       <span>Savings Amount</span>
-                      <span className="font-bold">AED {previewData.savingAmount}</span>
+                      <span className="font-bold">{currency} {previewData.savingAmount}</span>
                     </div>
                     <div className="flex justify-between items-center text-green-300">
                       <span>Savings Percentage</span>
@@ -405,7 +452,7 @@ export function GenerateQuotationDialog({
                 
                 <div className="flex justify-between items-center border-t border-slate-700 pt-3">
                   <span className="text-slate-300">Registration Fee</span>
-                  <span className="font-semibold">{Number(previewData.registrationFee) > 0 ? `AED ${previewData.registrationFee}` : removeFee ? 'Removed' : 'Not charged, already paid'}</span>
+                  <span className="font-semibold">{Number(previewData.registrationFee) > 0 ? `${currency} ${previewData.registrationFee}` : removeFee ? 'Removed' : 'Not charged, already paid'}</span>
                 </div>
                 {previewData.canRemoveFee && (
                   <div className="space-y-2 rounded-md border border-slate-700 p-3">
@@ -430,7 +477,7 @@ export function GenerateQuotationDialog({
                 
                 <div className="flex justify-between items-center border-t border-slate-700 pt-4 mt-2">
                   <span className="font-bold text-base text-white">{Number(previewData.registrationFee) > 0 ? 'INITIAL AMOUNT DUE' : 'AMOUNT DUE'}</span>
-                  <span className="font-bold text-xl text-brand-400">AED {previewData.totalAmountDue}</span>
+                  <span className="font-bold text-xl text-brand-400">{currency} {previewData.totalAmountDue}</span>
                 </div>
               </div>
             ) : (
@@ -450,7 +497,7 @@ export function GenerateQuotationDialog({
                 onClick={handleGenerate}
                 disabled={loading || fetchingPreview || !previewData || student?.requirements?.length === 0}
               >
-                {loading ? 'Generating...' : 'Finalize & Generate'}
+                {quotation ? (loading ? 'Saving...' : isHead ? 'Save and verify' : 'Send for verification') : loading ? 'Generating...' : 'Finalize & Generate'}
               </Button>
               <Button 
                 variant="outline" 
@@ -463,7 +510,7 @@ export function GenerateQuotationDialog({
             </div>
             
             <p className="text-xs text-slate-400 text-center mt-4">
-              Generating will create an immutable snapshot.
+              {quotation ? (isHead ? 'The counsellor is told about the change.' : 'The Sales Head verifies it again.') : 'Generating will create an immutable snapshot.'}
             </p>
           </div>
         </div>

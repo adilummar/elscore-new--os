@@ -1,11 +1,11 @@
-import { BUSINESS_TIMEZONE } from '@/lib/time';
+import { INDIA_TIMEZONE } from '@/lib/time';
 
 import { personName } from './demo-access';
 
 /** The filters above the demo list. They narrow what the chosen tab already shows. */
 export interface DemoListFilters {
   search: string;
-  /** YYYY-MM-DD, UAE days, both included. */
+  /** YYYY-MM-DD, India days, both included. */
   from: string;
   to: string;
   /** An operational stage id, or empty for all. */
@@ -64,10 +64,10 @@ export function demoCoordinators(demo: any): string[] {
   return unique([staffName(demo.coordinator || demo.booking?.coordinator)]);
 }
 
-function uaeDay(value: string | null | undefined): string {
+function indiaDay(value: string | null | undefined): string {
   const date = new Date(value ?? '');
   if (!value || Number.isNaN(date.getTime())) return '';
-  return new Intl.DateTimeFormat('en-CA', { timeZone: BUSINESS_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: INDIA_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
 }
 
 const matches = (names: string[], wanted: string) => !wanted || (wanted === NOT_ASSIGNED ? names.length === 0 : names.includes(wanted));
@@ -81,7 +81,7 @@ export function applyDemoFilters<T extends Record<string, any>>(demos: readonly 
       if (!words.every((word) => text.includes(word))) return false;
     }
     if (f.from || f.to) {
-      const day = uaeDay(demo.scheduledAt);
+      const day = indiaDay(demo.scheduledAt);
       if (!day || (f.from && day < f.from) || (f.to && day > f.to)) return false;
     }
     return matches(demoSubjects(demo), f.subject) && matches(demoTutors(demo), f.tutor) && matches(demoCoordinators(demo), f.coordinator);

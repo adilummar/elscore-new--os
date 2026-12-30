@@ -18,6 +18,7 @@ import {
   SavePreparationDto,
   RecordMeetingLinkDto,
   ConfirmParentMeetingDto,
+  ParentReplyDto,
   ReassignCoordinatorDto,
   UpdateDemoReportDto,
 } from './dto/demo.dto';
@@ -115,6 +116,15 @@ export class DemoController {
     @CurrentUser() user: ValidatedUser,
   ) {
     return this.demoService.confirmParentMeeting(id, dto, user);
+  }
+
+  @Patch(':id/parent-reply')
+  async recordParentReply(
+    @Param('id') id: string,
+    @Body() dto: ParentReplyDto,
+    @CurrentUser() user: ValidatedUser,
+  ) {
+    return this.demoService.recordParentReply(id, dto, user);
   }
 
   @Patch(':id/reassign-coordinator')

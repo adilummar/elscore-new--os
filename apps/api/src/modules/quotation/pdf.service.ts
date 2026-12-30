@@ -85,7 +85,7 @@ export class PdfService {
         ['Account Holder Name', quotation.accountHolderName || 'Unavailable'],
         ['Bank Name', quotation.bankName || 'Unavailable'],
         ['Account Number', quotation.accountNumber || 'Unavailable'],
-        ['IBAN', quotation.iban || 'Unavailable'],
+        [currency === 'INR' ? 'IFSC Code' : 'IBAN', quotation.iban || 'Unavailable'],
         ['Currency', currency],
       ];
       const accountHeight = this.accountDetailsHeight(doc, accountRows, contentWidth);

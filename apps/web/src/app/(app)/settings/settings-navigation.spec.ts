@@ -20,6 +20,7 @@ describe('Settings Navigation & Layout Regression Tests', () => {
         ['Delegations', '/settings/delegations'],
         ['Pricing', '/settings/pricing'],
         ['Reference Data', '/settings/reference-data'],
+        ['Working hours', '/settings/working-hours'],
         ['Attendance', '/settings/attendance'],
         ['Mentoring Activities', '/settings/mentoring-activities'],
         ['Audit', '/settings/audit'],

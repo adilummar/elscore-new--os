@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from 'react';
-import { businessLocalInputToIso, istOfUaeInput } from '@/lib/time';
+import { indiaLocalInputToIso, hourLater, indiaSlot } from '@/lib/time';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -57,21 +57,13 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
     return () => clearTimeout(timer);
   }, [leadSearch, selectedLead, initialLead]);
 
-  let duration = 0;
-  if (date && startTime && endTime) {
-    const start = new Date(businessLocalInputToIso(`${date}T${startTime}`));
-    const end = new Date(businessLocalInputToIso(`${date}T${endTime}`));
-    duration = (end.getTime() - start.getTime()) / 60000;
-  }
+  const duration = indiaSlot(date, startTime, endTime)?.minutes ?? 0;
 
   const handleStartTimeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newStart = e.target.value;
     setStartTime(newStart);
     if (newStart && !endTime) {
-      const [hours, minutes] = newStart.split(':').map(Number);
-      let endHours = hours + 1;
-      if (endHours >= 24) endHours = 23;
-      setEndTime(`${endHours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`);
+      setEndTime(hourLater(newStart));
     }
   };
 
@@ -95,7 +87,7 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
     setIsLoading(true);
 
     try {
-      const dateObj = new Date(businessLocalInputToIso(`${date}T${startTime}`));
+      const dateObj = new Date(indiaLocalInputToIso(`${date}T${startTime}`));
       await bookDemo({
         studentId: selectedStudent,
         requirementId: selectedRequirement,
@@ -303,7 +295,7 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="text-sm font-medium text-slate-700 mb-1.5 block">From (UAE time) *</label>
+              <label className="text-sm font-medium text-slate-700 mb-1.5 block">From (India time) *</label>
               <div className="relative">
                 <Input 
                   type="time"
@@ -316,7 +308,7 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
               </div>
             </div>
             <div>
-              <label className="text-sm font-medium text-slate-700 mb-1.5 block">To (UAE time) *</label>
+              <label className="text-sm font-medium text-slate-700 mb-1.5 block">To (India time) *</label>
               <div className="relative">
                 <Input 
                   type="time"
@@ -333,7 +325,7 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
           {duration > 0 && (
             <div className={`text-sm mt-2 flex items-center gap-2 ${duration < 15 ? 'text-red-500' : 'text-slate-500'}`}>
               <ArrowRight className="w-4 h-4" />
-              <span><span className="font-semibold">{duration} minutes</span>, {istOfUaeInput(date, startTime, endTime)}</span>
+              <span><span className="font-semibold">{duration} minutes</span></span>
             </div>
           )}
           {duration < 0 && (

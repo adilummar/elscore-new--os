@@ -1,4 +1,4 @@
-import { fmtDateTimeMedium } from '@/lib/time';
+import { fmtIstDateTime } from '@/lib/time';
 import * as React from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 
@@ -39,9 +39,9 @@ export function MarketingAttributionCard({ lead }: { lead: any }) {
             <p className="text-gray-500 font-medium">Received At</p>
             <p className="mt-1">
               {interaction?.receivedAt
-                ? fmtDateTimeMedium(interaction.receivedAt)
+                ? fmtIstDateTime(interaction.receivedAt)
                 : attribution?.acquiredAt
-                  ? fmtDateTimeMedium(attribution.acquiredAt)
+                  ? fmtIstDateTime(attribution.acquiredAt)
                   : '-'}
             </p>
           </div>

@@ -22,6 +22,11 @@ function dayKey(at: Date, timeZone: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
 }
 
+/** The day it is now on the business calendar, as YYYY-MM-DD. */
+export function businessDateKey(now: Date = new Date(), timeZone: string = BUSINESS_TIMEZONE): string {
+  return dayKey(now, timeZone);
+}
+
 /** The month it is now on the business calendar, as YYYY-MM. */
 export function businessMonthNow(now: Date = new Date(), timeZone: string = BUSINESS_TIMEZONE): string {
   return dayKey(now, timeZone).slice(0, 7);
@@ -76,4 +81,22 @@ export function formatDualTime(
 export function formatDualDateTime(value: Date | string, mainZone: string = BUSINESS_TIMEZONE): string {
   const at = new Date(value);
   return `${shortDay(at, mainZone)}, ${formatDualTime(at, mainZone)}`;
+}
+
+// Sales, demos and alerts are worked in India time (owner decision 2026-12-29). UAE time is shown only in the demo
+// message sent to parents.
+
+/** "12:00 PM IST". */
+export function formatIndiaTime(value: Date | string): string {
+  return `${clockTime(new Date(value), INDIA_TIMEZONE)} ${INDIA_TIMEZONE_LABEL}`;
+}
+
+/** "Sat, 12 Dec, 12:00 PM IST". */
+export function formatIndiaDateTime(value: Date | string): string {
+  return `${shortDay(new Date(value), INDIA_TIMEZONE)}, ${formatIndiaTime(value)}`;
+}
+
+/** The first and last moment of a day in India. Give YYYY-MM-DD, or nothing for today. */
+export function indiaDayRange(day: string = businessDateKey(new Date(), INDIA_TIMEZONE)): { start: Date; end: Date } {
+  return { start: new Date(`${day}T00:00:00.000+05:30`), end: new Date(`${day}T23:59:59.999+05:30`) };
 }

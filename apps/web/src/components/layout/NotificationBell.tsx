@@ -1,55 +1,61 @@
 "use client";
 
-import { fmtShortDateTime } from '@/lib/time';
 import * as React from 'react';
 import Link from 'next/link';
-import { AlertTriangle, Bell, CheckCheck } from 'lucide-react';
-import { usePermissions } from '@/components/providers/AuthProvider';
-import {
-  listMyNotifications, listOverdueEvaluationContext, markAllNotificationsRead, markNotificationRead,
-} from '@/lib/api/notifications';
-import { cn } from '@/lib/utils';
+import { Bell, CheckCheck } from 'lucide-react';
+import { AlertList, AlertTabs, EMPTY_TEXT, EVAL_TYPE, type AlertTab } from '@/components/alerts/AlertList';
+import { AlertPopups } from '@/components/alerts/AlertPopups';
+import { useAuth, usePermissions } from '@/components/providers/AuthProvider';
+import { ALERTS_CHANGED, arrivedSince, isUnread, newestTime, POLL_MS, type Alert, type Inbox } from '@/lib/alerts/alerts';
+import { listOverdueEvaluationContext, loadInbox, markAllNotificationsRead, markNotificationRead } from '@/lib/api/notifications';
 
-const POLL_MS = 60_000;
-const EVAL_TYPE = 'TUTOR_EVALUATION_OVERDUE';
-
-const dt = (v?: string | null) => (v ? fmtShortDateTime(v) : '—');
-
-function duration(mins: number): string {
-  if (mins < 1) return 'less than a minute';
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  if (h >= 24) { const d = Math.floor(h / 24); return `${d}d ${h % 24}h`; }
-  return h ? `${h}h ${m}m` : `${m}m`;
-}
+const EMPTY: Inbox = { todo: [], updates: [], more: false, unread: 0 };
 
 export function NotificationBell() {
   const { hasPermission } = usePermissions();
+  const { user, isInGodView } = useAuth();
   const canSeeHiring = hasPermission('tutor_lead.read');
   const [open, setOpen] = React.useState(false);
-  const [items, setItems] = React.useState<any[]>([]);
-  const [unread, setUnread] = React.useState(0);
-  const [ctx, setCtx] = React.useState<Record<string, any>>({});
+  const [tab, setTab] = React.useState<AlertTab>('todo');
+  const [inbox, setInbox] = React.useState<Inbox>(EMPTY);
+  const [evaluations, setEvaluations] = React.useState<Record<string, any>>({});
+  const [popups, setPopups] = React.useState<Alert[]>([]);
   const [error, setError] = React.useState<string | null>(null);
   const [loaded, setLoaded] = React.useState(false);
   const wrap = React.useRef<HTMLDivElement>(null);
+  const seenKey = `alerts-seen:${user?.id ?? ''}`;
 
   const load = React.useCallback(async () => {
     // A server action cut off by a page change, sign-out or rebuild resolves to nothing (or rejects): skip this poll, the next one retries.
-    const r = await listMyNotifications().catch(() => undefined);
+    const r = await loadInbox().catch(() => undefined);
     if (!r) return;
     if (!r.ok) { setError(r.message); setLoaded(true); return; }
-    setItems(r.data.items); setUnread(r.data.unread); setError(null); setLoaded(true);
-    if (canSeeHiring && r.data.items.some((n) => n.type === EVAL_TYPE)) {
-      const c = await listOverdueEvaluationContext().catch(() => undefined);
-      if (c?.ok) setCtx(Object.fromEntries(c.data.filter((x) => x.notificationId).map((x) => [x.notificationId, x])));
+    setInbox(r.data); setError(null); setLoaded(true);
+
+    // Only what arrives while this tab is in use pops up: older alerts are in the bell. In God View they are someone else's.
+    if (!isInGodView) {
+      const newest = newestTime(r.data) ?? new Date(0).toISOString();
+      const seen = sessionStorage.getItem(seenKey);
+      if (!seen || newest > seen) sessionStorage.setItem(seenKey, newest);
+      const fresh = seen ? arrivedSince(r.data, seen) : [];
+      if (fresh.length) {
+        setPopups((p) => [...fresh, ...p.filter((x) => !fresh.some((f) => f.id === x.id))]);
+        window.dispatchEvent(new Event(ALERTS_CHANGED));
+      }
     }
-  }, [canSeeHiring]);
+
+    if (canSeeHiring && r.data.updates.some((n) => n.type === EVAL_TYPE)) {
+      const c = await listOverdueEvaluationContext().catch(() => undefined);
+      if (c?.ok) setEvaluations(Object.fromEntries(c.data.filter((x) => x.notificationId).map((x) => [x.notificationId, x])));
+    }
+  }, [canSeeHiring, isInGodView, seenKey]);
 
   React.useEffect(() => {
     load();
-    const t = setInterval(load, POLL_MS);
-    return () => clearInterval(t);
+    const poll = () => { if (!document.hidden) load(); };
+    const t = setInterval(poll, POLL_MS);
+    document.addEventListener('visibilitychange', poll);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', poll); };
   }, [load]);
 
   React.useEffect(() => {
@@ -61,26 +67,35 @@ export function NotificationBell() {
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
   }, [open]);
 
-  const read = async (n: any) => {
-    if (n.readAt) return;
-    setItems((p) => p.map((x) => (x.id === n.id ? { ...x, readAt: new Date().toISOString() } : x)));
-    setUnread((u) => Math.max(0, u - 1));
-    const r = await markNotificationRead(n.id).catch(() => undefined);
+  const closeAllPopups = React.useCallback(() => setPopups([]), []);
+  const closePopup = (id: string) => setPopups((p) => p.filter((x) => x.id !== id));
+
+  const openAlert = async (a: Alert) => {
+    setOpen(false);
+    closePopup(a.id);
+    // In God View the alerts belong to the person being viewed, so they stay unread for them.
+    if (isInGodView || !isUnread(a)) return;
+    const readAt = new Date().toISOString();
+    const mark = (list: Alert[]) => list.map((x) => (x.id === a.id ? { ...x, readAt } : x));
+    setInbox((i) => ({ ...i, todo: mark(i.todo), updates: mark(i.updates), unread: Math.max(0, i.unread - 1) }));
+    const r = await markNotificationRead(a.id).catch(() => undefined);
     if (!r?.ok) load();
   };
-  const readAll = async () => { await markAllNotificationsRead().catch(() => undefined); load(); };
+  const readAll = async () => { await markAllNotificationsRead().catch(() => undefined); load(); window.dispatchEvent(new Event(ALERTS_CHANGED)); };
 
+  const { unread } = inbox;
+  const shown = inbox[tab];
   return (
     <div className="relative" ref={wrap}>
       <button
         type="button"
-        onClick={() => { setOpen((o) => !o); if (!open) load(); }}
-        aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}
+        onClick={() => { if (!open) { setTab(inbox.todo.length ? 'todo' : 'updates'); load(); } setOpen(!open); }}
+        aria-label={`Alerts${unread ? `, ${unread} unread` : ''}`}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className="relative h-10 w-10 inline-flex items-center justify-center rounded-md text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+        className="relative h-11 w-11 inline-flex items-center justify-center rounded-md text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors"
       >
-        <Bell className="w-5 h-5" />
+        <Bell className="w-5 h-5" aria-hidden />
         {unread > 0 && (
           <span className="absolute top-1 right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-[18px] text-center">
             {unread > 99 ? '99+' : unread}
@@ -89,61 +104,30 @@ export function NotificationBell() {
       </button>
 
       {open && (
-        <div role="dialog" aria-label="Notifications"
+        <div role="dialog" aria-label="Alerts"
           className="fixed sm:absolute right-2 left-2 sm:left-auto top-16 sm:top-full sm:mt-2 sm:w-[26rem] max-h-[75vh] overflow-hidden flex flex-col rounded-lg border border-slate-200 bg-white shadow-xl z-50">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
-            <h2 className="text-sm font-semibold text-slate-900">Notifications</h2>
-            <button type="button" onClick={readAll} disabled={unread === 0}
-              className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 disabled:text-slate-400">
-              <CheckCheck className="w-3.5 h-3.5" aria-hidden />Mark all read
-            </button>
+          <div className="flex items-center justify-between pl-4 pr-2 pt-1">
+            <h2 className="text-sm font-semibold text-slate-900">Alerts</h2>
+            {!isInGodView && (
+              <button type="button" onClick={readAll} disabled={unread === 0} className="min-h-[44px] px-2 inline-flex items-center gap-1 text-xs font-medium text-brand-700 disabled:text-slate-400">
+                <CheckCheck className="w-3.5 h-3.5" aria-hidden />Mark all read
+              </button>
+            )}
           </div>
-          <div className="overflow-y-auto">
+          <AlertTabs tab={tab} onChange={setTab} todoCount={inbox.todo.length} idBase="bell" />
+          <div id="bell-panel" role="tabpanel" aria-labelledby={`bell-${tab}`} className="overflow-y-auto">
             {error && <p role="alert" className="p-4 text-sm text-red-700">{error}</p>}
-            {!error && loaded && items.length === 0 && <p className="p-6 text-center text-sm text-slate-500">You&apos;re all caught up.</p>}
-            <ul className="divide-y divide-slate-100">
-              {items.map((n) => {
-                const c = ctx[n.id];
-                const href = n.action || (n.entityType === 'TutorLead' && n.entityId ? `/tutor-hr/hiring/candidates/${n.entityId}` : null);
-                const body = n.type === EVAL_TYPE && c ? (
-                  <div className="space-y-1">
-                    <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
-                      <AlertTriangle className={cn('w-4 h-4', c.evaluationStatus === 'OVERDUE' ? 'text-red-600' : 'text-slate-400')} aria-hidden />
-                      Overdue evaluation: {c.candidate.name ?? c.candidate.candidateId}
-                    </p>
-                    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs text-slate-600">
-                      <dt className="text-slate-500">Candidate ID</dt><dd>{c.candidate.candidateId}</dd>
-                      <dt className="text-slate-500">Demo</dt><dd>{dt(c.demoScheduledAt)}</dd>
-                      <dt className="text-slate-500">Completed</dt><dd>{dt(c.demoCompletedAt)}</dd>
-                      <dt className="text-slate-500">Manager</dt><dd className="break-all">{c.assignedManager}</dd>
-                      <dt className="text-slate-500">Status</dt>
-                      <dd className={c.evaluationStatus === 'OVERDUE' ? 'text-red-700 font-medium' : 'text-brand-700 font-medium'}>
-                        {c.evaluationStatus === 'OVERDUE' ? 'Evaluation pending' : `Evaluated ${dt(c.evaluatedAt)}`}
-                      </dd>
-                      <dt className="text-slate-500">{c.evaluationStatus === 'OVERDUE' ? 'Overdue by' : 'Was overdue by'}</dt><dd>{duration(c.overdueMinutes)}</dd>
-                      <dt className="text-slate-500">Notified</dt><dd>{dt(c.notifiedAt ?? n.createdAt)}</dd>
-                    </dl>
-                  </div>
-                ) : (
-                  <div>
-                    <p className="text-sm text-slate-900">{n.message}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">{dt(n.createdAt)}</p>
-                  </div>
-                );
-                const cls = cn('block px-4 py-3 hover:bg-slate-50', !n.readAt && 'bg-brand-50/40');
-                return (
-                  <li key={n.id} className="flex">
-                    <span className={cn('mt-4 ml-3 h-2 w-2 rounded-full flex-shrink-0', n.readAt ? 'bg-transparent' : 'bg-brand-600')} aria-label={n.readAt ? 'Read' : 'Unread'} role="img" />
-                    {href
-                      ? <Link href={href} className={cn(cls, 'flex-1 min-w-0')} onClick={() => { read(n); setOpen(false); }}>{body}</Link>
-                      : <button type="button" className={cn(cls, 'flex-1 min-w-0 text-left')} onClick={() => read(n)}>{body}</button>}
-                  </li>
-                );
-              })}
-            </ul>
+            {!error && !loaded && <p className="p-6 text-center text-sm text-slate-500">Loading...</p>}
+            {!error && loaded && shown.length === 0 && <p className="p-6 text-center text-sm text-slate-500">{EMPTY_TEXT[tab]}</p>}
+            <AlertList alerts={shown} onOpen={openAlert} evaluations={evaluations} />
           </div>
+          <Link href="/alerts" onClick={() => setOpen(false)} className="min-h-[44px] flex items-center justify-center border-t border-slate-200 text-sm font-medium text-brand-700 hover:bg-slate-50">
+            All alerts
+          </Link>
         </div>
       )}
+
+      <AlertPopups alerts={popups} onOpen={openAlert} onClose={closePopup} onCloseAll={closeAllPopups} />
     </div>
   );
 }

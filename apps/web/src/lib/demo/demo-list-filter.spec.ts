@@ -3,7 +3,7 @@ import { activeFilterCount, applyDemoFilters, demoStageCounts, demoTutors, filte
 const person = (firstName: string, lastName = '') => ({ email: `${firstName}@x.com`, employee: { firstName, lastName } });
 const demos = [
   { id: 'old', businessId: 'DMO-0001', scheduledAt: '2026-09-23T11:01:00Z', student: { firstName: 'Sharath', lastName: null }, subject: { name: 'Maths' }, tutor: person('Priya', 'S') },
-  // 21:00 UTC is already 24 December in the UAE.
+  // 21:00 UTC is already 24 December in India.
   { id: 'late', businessId: 'DMO-0050', scheduledAt: '2026-12-23T21:00:00Z', student: { firstName: 'Alice', lastName: 'Smith' }, subject: { name: 'Physics' }, coordinator: person('Aman') },
   {
     id: 'new', businessId: 'DMO-0067', scheduledAt: '2026-12-28T06:45:00Z', student: { firstName: 'Noor', lastName: 'Khan' }, subject: { name: 'Maths' },
@@ -26,7 +26,7 @@ describe('demo list filters', () => {
     expect(ids({ search: 'nobody' })).toEqual([]);
   });
 
-  it('filters by UAE day, both ends included', () => {
+  it('filters by India day, both ends included', () => {
     expect(ids({ from: '2026-12-24', to: '2026-12-24' })).toEqual(['late']);
     expect(ids({ to: '2026-12-23' })).toEqual(['old']);
     expect(ids({ from: '2026-12-24' })).toEqual(['new', 'late']);

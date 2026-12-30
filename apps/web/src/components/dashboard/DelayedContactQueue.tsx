@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { Pagination } from '@/components/ui/Pagination';
 import Link from 'next/link';
 import { MessageCircle, PhoneCall } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
@@ -27,7 +28,6 @@ export function DelayedContactQueue({
 }) {
   const [data, setData] = React.useState<DelayedLeadsResponse | null>(initial);
   const [error, setError] = React.useState<string | null>(initialError ?? null);
-  const [now, setNow] = React.useState(() => new Date());
   const [page, setPage] = React.useState(1);
   const itemsPerPage = 5;
 
@@ -36,7 +36,6 @@ export function DelayedContactQueue({
       const next = await getDelayedLeadsAction();
       setData(next);
       setError(null);
-      setNow(new Date());
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Delayed contacts could not be refreshed');
     }
@@ -67,7 +66,7 @@ export function DelayedContactQueue({
       <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <CardTitle>Delayed Contact</CardTitle>
-          <p className="text-sm text-slate-500 mt-1">Leads not contacted within 15 minutes</p>
+          <p className="text-sm text-slate-500 mt-1">Leads not contacted within 15 minutes of working time</p>
         </div>
         <p className="text-3xl font-bold text-amber-700 tabular-nums">{count}</p>
       </CardHeader>
@@ -91,7 +90,7 @@ export function DelayedContactQueue({
                     <p className="text-xs text-slate-500 mt-0.5">{assigneeLabel(lead.assignedToUser)}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                    <span className="text-sm font-medium text-amber-700">{overdueLabel(lead.createdAt, now)}</span>
+                    <span className="text-sm font-medium text-amber-700">{overdueLabel(lead.overdueMinutes)}</span>
                     <Link
                       href={`/leads/${lead.id}`}
                       className="inline-flex h-8 items-center rounded-md border border-slate-300 px-3 text-sm text-slate-700 hover:bg-slate-50"
@@ -126,29 +125,7 @@ export function DelayedContactQueue({
               );
             })}
           </div>
-            {totalPages > 1 && (
-              <div className="flex items-center justify-between border-t border-slate-100 pt-4 mt-4">
-                <p className="text-xs text-slate-500">
-                  Showing {(page - 1) * itemsPerPage + 1} to {Math.min(page * itemsPerPage, leads.length)} of {leads.length}
-                </p>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    disabled={page === 1}
-                    className="inline-flex h-8 items-center rounded-md border border-slate-300 px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:pointer-events-none"
-                  >
-                    Previous
-                  </button>
-                  <button
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    disabled={page === totalPages}
-                    className="inline-flex h-8 items-center rounded-md border border-slate-300 px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:pointer-events-none"
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-            )}
+            {totalPages > 1 && <Pagination page={page} pageSize={itemsPerPage} total={leads.length} onChange={setPage} noun="leads" className="mt-4 border-t border-slate-100 pt-4" />}
           </>
         )}
       </CardContent>

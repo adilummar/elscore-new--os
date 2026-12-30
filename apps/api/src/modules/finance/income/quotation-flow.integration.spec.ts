@@ -265,6 +265,30 @@ describeDb('Quotation to enrolment (real database)', () => {
     expect(await prisma.invoice.count({ where: { studentId: student.id } })).toBe(1);
   });
 
+  it('a quotation the Sales Head has not verified cannot reach Finance, not by a hand-made bill either', async () => {
+    const lead = await newLead();
+    const student = await newStudent(lead.id);
+    const q = await quote(lead.id, student.id);
+    const mark = (headCheck: string) => prisma.quotation.update({ where: { id: q.id }, data: { headCheck } });
+    const byHand = (by: string) => bills.create({
+      studentId: student.id, department: 'SALES', billType: 'NEW_SALE', currency: 'AED', productName: 'First month', dueDate: TODAY,
+      lineItems: [{ type: 'TUITION', description: 'Maths', quantity: 1, unitAmount: '100.00' }],
+    } as never, by);
+
+    await mark('PENDING');
+    await expect(send.send(q.id, paid('560.00'), sales)).rejects.toThrow('has not verified this quotation');
+    await expect(byHand(sales)).rejects.toThrow('has not verified');
+    expect(await bills.quotationPriceFor(student.id, sales)).toEqual(await bills.quotationPriceFor((await newStudent(lead.id)).id, sales));
+    await mark('REJECTED');
+    await expect(send.send(q.id, paid('560.00'), sales)).rejects.toThrow('rejected this quotation');
+    expect(await prisma.invoice.count({ where: { studentId: student.id } })).toBe(0);
+
+    await mark('APPROVED');
+    expect(await bills.quotationPriceFor(student.id, sales)).not.toBeNull();
+    await send.send(q.id, paid('560.00'), sales);
+    expect((await quotationOf(q.id)).sentToFinanceAt).not.toBeNull();
+  });
+
   it('a returned payment is corrected on the same bill', async () => {
     const lead = await newLead();
     const student = await newStudent(lead.id);

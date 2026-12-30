@@ -1,4 +1,4 @@
-import { canGenerateQuotation, canSendToFinance, senderName, quotationState, amountDueLabel } from './quotation-rules';
+import { canGenerateQuotation, canSendToFinance, headCheckActions, senderName, quotationState, amountDueLabel } from './quotation-rules';
 
 describe('canGenerateQuotation', () => {
   it('allows Demo Completed, Negotiation and Enrolled', () => {
@@ -41,6 +41,37 @@ describe('canSendToFinance', () => {
     expect(canSendToFinance(fresh, true, [fresh])).toBe(true);
     expect(canSendToFinance(fresh, true, [sent, fresh], true)).toBe(true);
     expect(canSendToFinance({ ...fresh, registrationFee: '200' }, true, [sent], true)).toBe(false);
+  });
+});
+
+describe('Sales Head check (owner decision 2026-12-29)', () => {
+  const head = { isHead: true, canCreate: true };
+  const counsellor = { isHead: false, canCreate: true };
+
+  it('keeps an unverified or rejected quotation away from Finance', () => {
+    expect(canSendToFinance({ headCheck: 'PENDING' }, true)).toBe(false);
+    expect(canSendToFinance({ headCheck: 'REJECTED' }, true)).toBe(false);
+    expect(canSendToFinance({ headCheck: 'APPROVED' }, true)).toBe(true);
+    expect(canSendToFinance({ headCheck: null }, true)).toBe(true);
+  });
+
+  it('says where it stands, and Finance comes first once it was sent', () => {
+    expect(quotationState({ headCheck: 'PENDING' })).toBe('UNVERIFIED');
+    expect(quotationState({ headCheck: 'REJECTED', financeDecision: 'WITHDRAWN' })).toBe('HEAD_REJECTED');
+    expect(quotationState({ headCheck: 'APPROVED' })).toBe('VERIFIED');
+    expect(quotationState({ headCheck: 'APPROVED', financeDecision: 'WITHDRAWN' })).toBe('WITHDRAWN');
+    expect(quotationState({ headCheck: 'APPROVED', sentToFinanceAt: '2026-12-29' })).toBe('WAITING');
+  });
+
+  it('lets the head verify, reject and edit, and the counsellor only correct', () => {
+    expect(headCheckActions({ headCheck: 'PENDING' }, head)).toEqual({ verify: true, reject: true, edit: true });
+    expect(headCheckActions({ headCheck: 'APPROVED' }, head)).toEqual({ verify: false, reject: true, edit: true });
+    expect(headCheckActions({ headCheck: 'REJECTED' }, head)).toEqual({ verify: true, reject: false, edit: true });
+    expect(headCheckActions({ headCheck: 'REJECTED' }, counsellor)).toEqual({ verify: false, reject: false, edit: true });
+    const none = { verify: false, reject: false, edit: false };
+    expect(headCheckActions({ headCheck: 'APPROVED' }, counsellor)).toEqual(none);
+    expect(headCheckActions({ headCheck: 'APPROVED', sentToFinanceAt: '2026-12-29' }, head)).toEqual(none);
+    expect(headCheckActions({ headCheck: null }, head)).toEqual(none);
   });
 });
 

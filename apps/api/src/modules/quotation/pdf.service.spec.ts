@@ -159,6 +159,7 @@ describe('PdfService', () => {
 
     expect(pdfText).toContain(longIban);
     expect(pdfText).toContain('ACCOUNT DETAILS');
+    expect(decodePdfText(await service.generateQuotationPdf(snapshot({ currency: 'INR', iban: 'HDFC0001234' })))).toContain('IFSC Code');
     expect(pdfText).toContain('PACKAGE OPTIONS');
     expect(pdfText).toContain('CONTINUED');
     expect(pdfText).toContain('Snapshot Subject 40');

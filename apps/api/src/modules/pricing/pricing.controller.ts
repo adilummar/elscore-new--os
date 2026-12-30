@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Patch, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Query, UseGuards } from '@nestjs/common';
 
 import { CurrentUser, RequestUser } from '../../common/auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/auth/guards/jwt-auth.guard';
@@ -10,6 +10,7 @@ import {
   CreateExceptionalRateDto,
   UpdateExceptionalRateDto,
   UpsertFinanceSettingDto,
+  FinanceSettingQueryDto,
 } from './dto/pricing.dto';
 import { PricingService } from './pricing.service';
 
@@ -67,8 +68,8 @@ export class PricingController {
 
   @Get('finance-settings')
   @RequirePermissions('pricing.manage')
-  getFinanceSetting() {
-    return this.pricingService.getFinanceSetting();
+  getFinanceSetting(@Query() query: FinanceSettingQueryDto) {
+    return this.pricingService.getFinanceSetting(query.currency);
   }
 
   @Patch('finance-settings')
