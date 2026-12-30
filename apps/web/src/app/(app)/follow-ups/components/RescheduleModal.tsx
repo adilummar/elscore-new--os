@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { rescheduleFollowUp } from '../actions';
 import { leadLabel } from '../lead-label';
+import { isPastFollowUp, PAST_FOLLOW_UP_MESSAGE } from '../follow-up-rules';
 
 function formatDate(dateStr: string) {
   const d = new Date(dateStr);
@@ -22,6 +23,7 @@ interface RescheduleModalProps {
 
 export function RescheduleModal({ isOpen, onClose, followUp, onSuccess }: RescheduleModalProps) {
   const [isLoading, setIsLoading] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
   
   const [date, setDate] = React.useState('');
   const [time, setTime] = React.useState('');
@@ -29,10 +31,15 @@ export function RescheduleModal({ isOpen, onClose, followUp, onSuccess }: Resche
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const dateObj = new Date(businessLocalInputToIso(`${date}T${time}`));
+    if (isPastFollowUp(dateObj)) {
+      setError(PAST_FOLLOW_UP_MESSAGE);
+      return;
+    }
+    setError(null);
     setIsLoading(true);
 
     try {
-      const dateObj = new Date(businessLocalInputToIso(`${date}T${time}`));
       await rescheduleFollowUp(followUp.leadId, followUp.id, {
         newScheduledAt: dateObj.toISOString(),
         reason: reason.trim(),
@@ -40,7 +47,7 @@ export function RescheduleModal({ isOpen, onClose, followUp, onSuccess }: Resche
       
       onSuccess();
     } catch (err: any) {
-      alert(err.message || 'Failed to reschedule follow-up');
+      setError(err.message || 'Failed to reschedule follow-up');
     } finally {
       setIsLoading(false);
     }
@@ -59,6 +66,8 @@ export function RescheduleModal({ isOpen, onClose, followUp, onSuccess }: Resche
             Current: {formatDate(followUp.scheduledAt)}
           </p>
         </div>
+
+        {error && <div className="mb-4 p-3 bg-red-50 text-red-600 rounded-md text-sm border border-red-100" role="alert">{error}</div>}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">

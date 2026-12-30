@@ -1,4 +1,4 @@
-import { canDeleteFollowUp, isNextFollowUpRequired } from './follow-up-rules';
+import { canDeleteFollowUp, isNextFollowUpRequired, isPastFollowUp } from './follow-up-rules';
 
 const perms = (...codes: string[]) => (code: string) => codes.includes(code);
 
@@ -34,5 +34,19 @@ describe('isNextFollowUpRequired', () => {
 
   it('is optional when the outcome is Junk', () => {
     expect(isNextFollowUpRequired('JUNK', 'CONTACTED')).toBe(false);
+  });
+});
+
+describe('isPastFollowUp', () => {
+  const now = new Date('2026-12-29T06:00:00Z'); // 10:00 AM UAE
+
+  it('is an earlier day, or an earlier time today, in UAE time', () => {
+    expect(isPastFollowUp('2026-12-28T18:00:00+04:00', now)).toBe(true);
+    expect(isPastFollowUp('2026-12-29T09:55:00+04:00', now)).toBe(true);
+  });
+
+  it('is not later today or another day', () => {
+    expect(isPastFollowUp('2026-12-29T10:05:00+04:00', now)).toBe(false);
+    expect(isPastFollowUp('2027-01-02T09:00:00+04:00', now)).toBe(false);
   });
 });

@@ -32,3 +32,10 @@ export function canDeleteFollowUp(
   if (list.includes('SALES_COUNSELLOR')) return false;
   return hasPermission('followup.delete');
 }
+
+/** A follow-up is always for now or later (owner decision 2026-12-29). The API refuses a past time too. */
+export const PAST_FOLLOW_UP_MESSAGE = 'This date or time has already passed. Choose a later one.';
+
+export function isPastFollowUp(at: Date | string, now: Date = new Date()): boolean {
+  return new Date(at).getTime() < now.getTime();
+}
