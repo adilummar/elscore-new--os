@@ -134,9 +134,6 @@ export function EditDemoReportModal({
       <form onSubmit={submit} className="space-y-5 p-1" noValidate>
         <div>
           <h2 className="text-lg font-semibold text-slate-900">Edit demo report</h2>
-          <p className="mt-1 text-sm text-slate-500">
-            Sales and the Demo team can correct the report until the student is handed over to Mentoring. Every change is recorded.
-          </p>
         </div>
 
         <div className="max-h-[60vh] space-y-6 overflow-y-auto pr-1">

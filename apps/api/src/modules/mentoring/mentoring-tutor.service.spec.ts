@@ -151,6 +151,27 @@ describe('The demo tutor', () => {
   });
 });
 
+describe('The demo coordinator', () => {
+  it('is named per subject from the booking on, from the latest demo that is not cancelled', async () => {
+    const w = world();
+    for (const [id, first] of [['c1', 'Nisha'], ['c2', 'Omar']]) w.db.seed('employee', { id: `e-${id}`, userId: `u-${id}`, firstName: first, lastName: 'Test' });
+    const booked = (id: string, coordinatorId: string | null, subjectId: string, day: string, status = 'SCHEDULED') => {
+      w.db.seed('demoBooking', { id, studentId: 'stu-1', coordinatorId, status });
+      w.db.seed('demoSession', { id: `s-${id}`, bookingId: id, subjectId, status, scheduledStart: new Date(`${day}T10:00:00Z`) });
+    };
+    booked('b1', 'u-c1', 'sub-en', '2026-11-01', 'COMPLETED');
+    booked('b2', 'u-c2', 'sub-en', '2026-11-05');
+    booked('b3', 'u-c1', 'sub-en', '2026-11-09', 'CANCELLED');
+    booked('b4', 'u-c1', 'sub-ma', '2026-11-04');
+    booked('b5', null, 'sub-ph', '2026-11-03');
+    expect(await w.tutors.demoCoordinatorsFor('stu-1')).toEqual([
+      { subjectId: 'sub-en', coordinatorName: 'Omar Test' },
+      { subjectId: 'sub-ma', coordinatorName: 'Nisha Test' },
+    ]);
+    expect(await w.tutors.demoCoordinatorsFor('stu-2')).toEqual([]);
+  });
+});
+
 describe('Tutors for a subject', () => {
   it('lists only tutors who teach the subject, and nobody else', async () => {
     const w = world();

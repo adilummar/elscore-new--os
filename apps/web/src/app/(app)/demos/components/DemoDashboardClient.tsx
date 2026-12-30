@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { usePermissions } from '@/components/providers/AuthProvider';
-import { demoViewOf } from '@/components/dashboard/demo-home-view';
+import { demoViewOf, stageOfView } from '@/components/dashboard/demo-home-view';
 import { getDemosSummary } from '../actions';
 import { DemoList } from './DemoList';
 import { Button } from '@/components/ui/Button';
@@ -16,7 +16,9 @@ export function DemoDashboardClient() {
   const searchParams = useSearchParams();
   const router = useRouter();
   // A home tile or a sidebar link opens a queue directly with ?view=; the tab follows the address, also when only ?view= changes.
-  const urlView = demoViewOf(searchParams?.get('view'));
+  const linkView = demoViewOf(searchParams?.get('view'));
+  const linkStage = stageOfView(linkView);
+  const urlView = linkStage ? 'all' : linkView;
   const [view, setViewState] = React.useState<string>(urlView);
   React.useEffect(() => setViewState(urlView), [urlView]);
   // Picking a tab puts it in the address, so the sidebar lights the matching link and Back returns to the previous tab.
@@ -42,21 +44,18 @@ export function DemoDashboardClient() {
   interface QueueTab {
     id: string;
     label: string;
-    highlight?: boolean;
     count?: number;
     alert?: boolean;
   }
 
   const queueTabs: QueueTab[] = [
     { id: 'all', label: 'All Demos' },
-    { id: 'ready_for_sales', label: '★ Ready for Sales', highlight: true, count: summary?.readyForSales },
     { id: 'my_queue', label: 'My Queue', count: summary?.myQueue },
     { id: 'pending', label: 'No tutor', count: summary?.pending, alert: (summary?.pending || 0) > 0 },
     { id: 'unassigned', label: 'Unassigned', count: summary?.unassigned, alert: (summary?.unassigned || 0) > 0 },
     { id: 'overdue', label: 'Overdue', count: summary?.overdue, alert: (summary?.overdue || 0) > 0 },
     { id: 'today', label: 'Today', count: summary?.today },
     { id: 'upcoming', label: 'Upcoming', count: summary?.upcoming },
-    { id: 'completed', label: 'Completed' },
   ];
 
   const canBook = hasPermission('demo.book');
@@ -142,7 +141,7 @@ export function DemoDashboardClient() {
                   isSelected
                     ? 'bg-white text-slate-900 shadow-sm font-semibold'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
-                } ${t.highlight && !isSelected ? 'text-indigo-600 font-semibold' : ''}`}
+                }`}
               >
                 <span>{t.label}</span>
                 {t.count !== undefined && t.count > 0 && (
@@ -172,7 +171,7 @@ export function DemoDashboardClient() {
 
       {/* Demos Table List */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-        <DemoList view={view} />
+        <DemoList view={view} linkStage={linkStage} />
       </div>
 
       {canBook && (

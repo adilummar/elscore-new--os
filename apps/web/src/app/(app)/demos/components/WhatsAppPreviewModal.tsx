@@ -1,6 +1,6 @@
 'use client';
 
-import { fmtShortDateTime } from '@/lib/time';
+import { fmtDateTimeMedium } from '@/lib/time';
 import * as React from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -116,9 +116,6 @@ export function WhatsAppPreviewModal({
             <h3 className="text-lg font-semibold text-slate-900">
               WhatsApp Outreach Preview
             </h3>
-            <p className="text-xs text-slate-500">
-              Review authoritative message template and verified contact details before launching WhatsApp
-            </p>
           </div>
         </div>
 
@@ -208,7 +205,7 @@ export function WhatsAppPreviewModal({
                 <div className="flex items-center gap-1.5 text-slate-700">
                   <Calendar className="w-3.5 h-3.5 text-slate-500" />
                   <span className="font-medium">
-                    {previewData.scheduledDate ? fmtShortDateTime(previewData.scheduledDate) : 'Scheduled Date'}
+                    {previewData.scheduledDate ? fmtDateTimeMedium(previewData.scheduledDate) : 'Scheduled Date'}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 text-slate-600">
@@ -282,7 +279,7 @@ export function WhatsAppPreviewModal({
             <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-lg flex items-start gap-2 text-amber-900 text-xs">
               <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
               <div className="leading-relaxed">
-                <span className="font-semibold">Workflow Rule:</span> Opening WhatsApp records outreach in audit logs, but does <span className="font-semibold underline">not</span> confirm the demo. Parent confirmation must be recorded separately once attendance is acknowledged.
+                Opening WhatsApp does not confirm the parent. Confirm them after they reply.
               </div>
             </div>
           </div>

@@ -1408,6 +1408,7 @@ export class MentoringWorkflowService {
       tutorAssignments: await this.tutors.assignmentsFor(activationId),
       // Who taught the student's demo in each subject, so the Mentor knows the tutor the family has already met.
       demoTutors: await this.tutors.demoTutorsFor(activation.studentId),
+      demoCoordinators: await this.tutors.demoCoordinatorsFor(activation.studentId),
       viewer: {
         userId: scope.userId,
         isMentor: activation.currentMentorUserId === scope.userId,
