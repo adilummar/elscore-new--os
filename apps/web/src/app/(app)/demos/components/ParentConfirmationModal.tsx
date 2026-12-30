@@ -73,9 +73,6 @@ export function ParentConfirmationModal({ isOpen, onClose, demo, onSuccess }: Pa
             <h3 className="text-lg font-semibold text-slate-900">
               Confirm Parent Attendance
             </h3>
-            <p className="text-xs text-slate-500">
-              Record that the parent acknowledged and confirmed attendance for the demo
-            </p>
           </div>
         </div>
 

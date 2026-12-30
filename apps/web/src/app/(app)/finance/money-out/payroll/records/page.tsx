@@ -78,7 +78,6 @@ export default async function PayrollRecordsPage({ searchParams }: { searchParam
     <div className="space-y-6">
       <div className="space-y-2">
         <h1 className="text-2xl font-semibold text-slate-900">Payroll</h1>
-        <p className="text-sm text-slate-500">Each employee&apos;s pay for each month: gross, deductions, advance taken back, net pay and what has been paid.</p>
         <PayrollNav current="records" canRuns={access.canReadPayroll} canTerms={access.canSetSalaryTerms || access.canReadPayroll} canAdvances={access.canReadAdvances || access.canRequestAdvance} />
       </div>
 

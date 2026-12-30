@@ -1,6 +1,6 @@
 "use client";
 
-import { fmtDateTimeMedium } from '@/lib/time';
+import { fmtDateTimeMedium, fmtDate } from '@/lib/time';
 import * as React from 'react';
 import {
   AlertCircle,
@@ -56,6 +56,7 @@ import {
   withdrawOfferAction,
 } from '../actions';
 import { plainError } from '@/lib/errors/plain-error';
+import { plainWords } from '@/lib/plain-words';
 
 const getDefaultDates = () => {
   const today = new Date();
@@ -658,9 +659,6 @@ export default function CandidatesPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Candidates & Offers</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Corporate selection pipeline, interview scheduling, evaluation notes, and formal job offers.
-          </p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -880,14 +878,14 @@ export default function CandidatesPage() {
                     </TableCell>
                     <TableCell>
                       <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-800">
-                        {app.stage}
+                        {plainWords(app.stage)}
                       </span>
                     </TableCell>
                     <TableCell>
                       <StatusBadge status={app.status} />
                     </TableCell>
                     <TableCell className="text-xs text-slate-500">
-                      {new Date(app.appliedAt).toLocaleDateString()}
+                      {fmtDate(app.appliedAt)}
                     </TableCell>
                     <TableCell className="text-right space-x-1">
                       {hasPermission('offer.manage') &&
@@ -957,10 +955,10 @@ export default function CandidatesPage() {
                     <TableCell className="font-medium text-slate-900">{cand.fullName}</TableCell>
                     <TableCell className="text-sm text-slate-600">{cand.email}</TableCell>
                     <TableCell className="text-sm text-slate-600">{cand.phone || '—'}</TableCell>
-                    <TableCell className="text-xs text-slate-500">{cand.source}</TableCell>
+                    <TableCell className="text-xs text-slate-500">{plainWords(cand.source)}</TableCell>
                     <TableCell className="text-sm font-semibold">{cand.applications?.length || 0}</TableCell>
                     <TableCell className="text-xs text-slate-500">
-                      {new Date(cand.createdAt).toLocaleDateString()}
+                      {fmtDate(cand.createdAt)}
                     </TableCell>
                   </TableRow>
                 ))
@@ -1364,7 +1362,7 @@ export default function CandidatesPage() {
                 <div className="text-slate-600">{selectedApplication.vacancy?.department?.name || 'Department'}</div>
                 <div className="mt-1 flex items-center gap-2">
                   <span className="text-xs text-slate-500">Stage:</span>
-                  <span className="font-semibold">{selectedApplication.stage}</span>
+                  <span className="font-semibold">{plainWords(selectedApplication.stage)}</span>
                   <StatusBadge status={selectedApplication.status} />
                 </div>
               </div>
@@ -1430,7 +1428,7 @@ export default function CandidatesPage() {
                   {selectedApplication.interviews?.map((int: any) => (
                     <div key={int.id} className="p-3 border border-slate-200 rounded-md text-xs space-y-1">
                       <div className="flex justify-between items-center font-medium">
-                        <span>{int.interviewType} ({int.interviewMode})</span>
+                        <span>{plainWords(int.interviewType)} ({plainWords(int.interviewMode)})</span>
                         <StatusBadge status={int.status} />
                       </div>
                       <div className="text-slate-500">
@@ -1470,7 +1468,7 @@ export default function CandidatesPage() {
                 {selectedApplication.stageHistory?.map((hist: any) => (
                   <div key={hist.id} className="p-2 border-l-2 border-brand-500 bg-slate-50 text-xs">
                     <div className="font-medium">
-                      {hist.toStage} ({hist.toStatus})
+                      {plainWords(hist.toStage)} ({plainWords(hist.toStatus)})
                     </div>
                     <div className="text-slate-500">{hist.notes || 'Stage updated'}</div>
                     <div className="text-[10px] text-slate-400 mt-0.5">
@@ -1713,9 +1711,6 @@ export default function CandidatesPage() {
       >
         <div className="sticky top-0 bg-white dark:bg-slate-900 z-10 pb-3 mb-4 border-b border-slate-100 pr-10">
           <h2 className="text-xl font-bold text-slate-900">Prepare Formal Job Offer</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Configure approved compensation, position terms, and candidate acceptance window.
-          </p>
         </div>
 
         <div className="max-h-[75vh] overflow-y-auto px-1 space-y-4">
@@ -1741,9 +1736,6 @@ export default function CandidatesPage() {
                       </option>
                     ))}
                 </select>
-                <p className="text-xs text-slate-500">
-                  Select an active application to automatically load candidate, vacancy, and budget constraints.
-                </p>
               </div>
             ) : (
               /* Display selected candidate and target vacancy context */
@@ -1882,7 +1874,6 @@ export default function CandidatesPage() {
                   value={offerForm.proposedStartDate}
                   onChange={(e) => setOfferForm({ ...offerForm, proposedStartDate: e.target.value })}
                 />
-                <span className="text-[11px] text-slate-500 mt-1 block">Expected first working day</span>
               </div>
 
               <div>
@@ -2052,7 +2043,7 @@ export default function CandidatesPage() {
             {detailedOffer && <StatusBadge status={detailedOffer.status} />}
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Version {detailedOffer?.version || 1} &bull; Controlled compensation terms and lifecycle history.
+            Version {detailedOffer?.version || 1}
           </p>
         </div>
 
@@ -2095,8 +2086,8 @@ export default function CandidatesPage() {
               </div>
               <div className="p-2.5 bg-slate-50 rounded">
                 <span className="text-slate-500 block">Employment Type</span>
-                <span className="font-semibold text-slate-900">{detailedOffer?.employmentType}</span>
-                <span className="text-slate-400 block text-[10px]">Work Mode: {detailedOffer?.workMode}</span>
+                <span className="font-semibold text-slate-900">{plainWords(detailedOffer?.employmentType)}</span>
+                <span className="text-slate-400 block text-[10px]">Work Mode: {plainWords(detailedOffer?.workMode)}</span>
               </div>
               <div className="p-2.5 bg-slate-50 rounded">
                 <span className="text-slate-500 block">Work Location</span>
@@ -2180,7 +2171,7 @@ export default function CandidatesPage() {
                 {detailedOffer.versions.map((v: any) => (
                   <div key={v.id} className="p-3 bg-slate-50 border border-slate-200 rounded text-xs space-y-1">
                     <div className="flex justify-between items-center font-medium">
-                      <span>Version {v.version} — <span className="font-mono text-brand-600">{v.action}</span></span>
+                      <span>Version {v.version} — <span className="font-mono text-brand-600">{plainWords(v.action)}</span></span>
                       <StatusBadge status={v.status} />
                     </div>
                     <div className="text-slate-500 flex justify-between">
@@ -2224,12 +2215,12 @@ export default function CandidatesPage() {
                 onChange={(e) => setResponseForm({ ...responseForm, decision: e.target.value as any })}
                 className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500 shadow-sm"
               >
-                <option value="ACCEPT">Accepted (Ready for Phase 6 Onboarding)</option>
+                <option value="ACCEPT">Accepted</option>
                 <option value="DECLINE">Declined</option>
               </select>
             </div>
 
-            {responseForm.decision === 'DECLINE' ? (
+            {responseForm.decision === 'DECLINE' && (
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-red-700 mb-1.5">Decline Reason *</label>
                 <textarea
@@ -2240,10 +2231,6 @@ export default function CandidatesPage() {
                   rows={3}
                   placeholder="Reason provided by candidate for declining..."
                 />
-              </div>
-            ) : (
-              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800">
-                Note: Marking this offer as ACCEPTED establishes a handoff marker for Phase 6 Onboarding. It does not automatically create an employee account or payroll record.
               </div>
             )}
 

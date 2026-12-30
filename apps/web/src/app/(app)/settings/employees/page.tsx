@@ -37,6 +37,7 @@ import {
   Building2,
 } from 'lucide-react';
 import { showError, showProblem, showSuccess, showLoadError } from '@/lib/errors/notify';
+import { plainWords } from '@/lib/plain-words';
 
 interface EmployeeItem {
   id: string;
@@ -488,9 +489,6 @@ export default function EmployeesPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Employee Management & Lifecycle</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Maintain employee profiles, manage employment lifecycle stages, and monitor governance transitions.
-          </p>
         </div>
 
         {/* CEO Approvals Pill / Action */}
@@ -597,7 +595,7 @@ export default function EmployeesPage() {
                         <div className="text-xs text-slate-500">{emp.department?.name || 'No Department'}</div>
                       </TableCell>
                       <TableCell className="text-xs text-slate-600">
-                        {emp.employmentType ? emp.employmentType.replace('_', ' ') : '—'}
+                        {emp.employmentType ? plainWords(emp.employmentType) : '—'}
                       </TableCell>
                       <TableCell className="text-xs text-slate-600">
                         {emp.reportingManager ? (
@@ -1252,9 +1250,6 @@ export default function EmployeesPage() {
                 <CheckCircle className="w-5 h-5 text-brand-600" />
                 CEO Compensation Approvals
               </h2>
-              <p className="text-xs text-slate-500 mt-1">
-                Review and approve/reject pending employee salary revisions.
-              </p>
             </div>
           </div>
 

@@ -1,8 +1,37 @@
-import { Injectable, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { Currency, Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuditService } from '../../common/audit/audit.service';
 import { businessMonthRange } from '../../common/time/business-time';
 import { SetSalesTargetDto } from './dto/set-target.dto';
+
+/** The INR part of a money target. A percentage target has none. */
+function rupeeTarget(dto: { targetType: string; targetValue: number; targetValueInr?: number | null }): number | null {
+  const inr = dto.targetType === 'REVENUE_AED' ? Number(dto.targetValueInr ?? 0) : 0;
+  if (!(Number(dto.targetValue) >= 0) || !(inr >= 0)) throw new BadRequestException('A target cannot be less than zero.');
+  if (dto.targetType === 'REVENUE_AED' && Number(dto.targetValue) === 0 && inr === 0) throw new BadRequestException('Enter an AED target, an INR target, or both.');
+  return inr > 0 ? inr : null;
+}
+
+type MoneyTarget = { targetType: string; targetValue: unknown; targetValueInr?: unknown };
+
+const money = (currency: string, value: number) => `${currency} ${value.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+
+/**
+ * People's targets together cannot be more than the team target (owner decision 2026-12-30). AED and INR are checked
+ * apart, and a currency with no team target has no limit. Percentage targets do not count.
+ */
+function assertWithinTeamTarget(team: MoneyTarget | null, given: MoneyTarget[], others: MoneyTarget[]) {
+  if (!team || team.targetType !== 'REVENUE_AED') return;
+  for (const [currency, field] of [['AED', 'targetValue'], ['INR', 'targetValueInr']] as const) {
+    const limit = Number(team[field] ?? 0);
+    const sum = (list: MoneyTarget[]) => list.reduce((total, t) => total + (t.targetType === 'REVENUE_AED' ? Math.round(Number(t[field] ?? 0) * 100) : 0), 0) / 100;
+    const [now, already] = [sum(given), sum(others)];
+    if (!(limit > 0) || Math.round((now + already) * 100) <= Math.round(limit * 100)) continue;
+    const rest = already > 0 ? ` Others already have ${money(currency, already)}.` : '';
+    throw new BadRequestException(`The team target is ${money(currency, limit)}.${rest} ${now > 0 ? `You can give at most ${money(currency, Math.max(0, limit - already))}, not ${money(currency, now)}.` : 'Lower their targets first.'}`);
+  }
+}
 
 @Injectable()
 export class SalesTargetService {
@@ -48,7 +77,17 @@ export class SalesTargetService {
    * This preserves full history of mid-month target changes.
    */
   async setTarget(dto: SetSalesTargetDto, actorUserId: string) {
+    const targetValueInr = rupeeTarget(dto);
     return this.prisma.$transaction(async (tx) => {
+      if (dto.targetType === 'REVENUE_AED') {
+        const person = await tx.user.findUnique({ where: { id: dto.userId }, select: { employee: { select: { departmentId: true } } } });
+        const departmentId = person?.employee?.departmentId;
+        if (departmentId) {
+          const team = await tx.teamSalesTarget.findUnique({ where: { departmentId_periodYear_periodMonth: { departmentId, periodYear: dto.periodYear, periodMonth: dto.periodMonth } } });
+          if (team) assertWithinTeamTarget(team, [dto], await this.otherTargets(tx, departmentId, dto, [dto.userId]));
+        }
+      }
+
       // Check for an existing target to snapshot
       const existing = await tx.salesTarget.findUnique({
         where: {
@@ -72,6 +111,7 @@ export class SalesTargetService {
         update: {
           targetType: dto.targetType,
           targetValue: dto.targetValue,
+          targetValueInr,
           setByUserId: actorUserId,
         },
         create: {
@@ -80,6 +120,7 @@ export class SalesTargetService {
           periodMonth: dto.periodMonth,
           targetType: dto.targetType,
           targetValue: dto.targetValue,
+          targetValueInr,
           setByUserId: actorUserId,
         },
       });
@@ -87,7 +128,7 @@ export class SalesTargetService {
       // If an existing target was changed, snapshot the previous values into history
       if (existing) {
         const typeChanged = existing.targetType !== dto.targetType;
-        const valueChanged = Number(existing.targetValue) !== dto.targetValue;
+        const valueChanged = Number(existing.targetValue) !== dto.targetValue || Number(existing.targetValueInr ?? 0) !== (targetValueInr ?? 0);
 
         if (typeChanged || valueChanged) {
           await tx.salesTargetHistory.create({
@@ -100,6 +141,8 @@ export class SalesTargetService {
               previousValue: existing.targetValue,
               newType: dto.targetType,
               newValue: dto.targetValue,
+              previousValueInr: existing.targetValueInr,
+              newValueInr: targetValueInr,
               changedByUserId: actorUserId,
             },
           });
@@ -113,9 +156,9 @@ export class SalesTargetService {
         action: existing ? 'SALES_TARGET_UPDATED' : 'SALES_TARGET_CREATED',
         actorUserId,
         oldValue: existing
-          ? { targetType: existing.targetType, targetValue: String(existing.targetValue) }
+          ? { targetType: existing.targetType, targetValue: String(existing.targetValue), targetValueInr: existing.targetValueInr ? String(existing.targetValueInr) : null }
           : undefined,
-        newValue: { targetType: dto.targetType, targetValue: String(dto.targetValue) },
+        newValue: { targetType: dto.targetType, targetValue: String(dto.targetValue), targetValueInr: targetValueInr ? String(targetValueInr) : null },
         metadata: { counsellorUserId: dto.userId, period: `${dto.periodYear}-${dto.periodMonth}` },
       });
 
@@ -139,6 +182,7 @@ export class SalesTargetService {
    * REVENUE_AED:
    *   SUM(amount) from TargetCreditLedger WHERE salesOwnerId = userId AND timestamp in month.
    *   This is already the source of truth per existing Finance backend rules.
+   *   A money target has an AED part and an INR part. Each counts only payments in its own currency.
    */
   async getProgress(userId: string, month: number, year: number) {
     const target = await this.prisma.salesTarget.findUnique({
@@ -148,19 +192,15 @@ export class SalesTargetService {
       include: { history: { orderBy: { changedAt: 'desc' } } },
     });
 
-    if (!target) return { target: null, progress: 0, actual: 0, required: 0, denominatorCount: 0 };
+    if (!target) return { target: null, progress: 0, actual: 0, required: 0, denominatorCount: 0, inr: null };
 
     const { from: start, to: end } = businessMonthRange(year, month);
 
     if (target.targetType === 'REVENUE_AED') {
-      const ledger = await this.prisma.targetCreditLedger.aggregate({
-        _sum: { amount: true },
-        where: {
-          salesOwnerId: userId,
-          timestamp: { gte: start, lt: end },
-        },
-      });
-      const actual = Number(ledger._sum?.amount || 0);
+      const credit = { salesOwnerId: userId, timestamp: { gte: start, lt: end } };
+      const actual = await this.credited(credit, Currency.AED);
+      const targetInr = Number(target.targetValueInr ?? 0);
+      const actualInr = targetInr > 0 ? await this.credited(credit, Currency.INR) : 0;
       const targetVal = Number(target.targetValue);
       return {
         target,
@@ -168,6 +208,7 @@ export class SalesTargetService {
         progress: targetVal > 0 ? actual / targetVal : 0,
         required: targetVal,
         denominatorCount: null,
+        inr: targetInr > 0 ? { target: targetInr, actual: actualInr, progress: actualInr / targetInr } : null,
       };
     } else {
       // CONVERSION_PERCENTAGE
@@ -213,14 +254,31 @@ export class SalesTargetService {
         required,                    // how many PAID leads needed (e.g. 8 out of 40)
         numeratorCount,              // how many PAID leads achieved
         denominatorCount,            // total assigned leads this month
+        inr: null,
       };
     }
+  }
+
+  /** Verified money credited to Sales in one currency. */
+  private async credited(where: Prisma.TargetCreditLedgerWhereInput, currency: Currency): Promise<number> {
+    const ledger = await this.prisma.targetCreditLedger.aggregate({ _sum: { amount: true }, where: { ...where, currency } });
+    return Number(ledger._sum?.amount || 0);
+  }
+
+  /** Targets already saved this month for the other people in the department. */
+  private otherTargets(db: Prisma.TransactionClient, departmentId: string, period: { periodYear: number; periodMonth: number }, exceptUserIds: string[]) {
+    return db.salesTarget.findMany({
+      where: { periodYear: period.periodYear, periodMonth: period.periodMonth, userId: { notIn: exceptUserIds }, user: { employee: { departmentId } } },
+      select: { targetType: true, targetValue: true, targetValueInr: true },
+    });
   }
 
   /**
    * Set Team Target for a given month and department
    */
   async setTeamTarget(dto: any, actorUserId: string) {
+    const targetValueInr = rupeeTarget(dto);
+    assertWithinTeamTarget(dto, [], await this.otherTargets(this.prisma, dto.departmentId, dto, []));
     return this.prisma.teamSalesTarget.upsert({
       where: {
         departmentId_periodYear_periodMonth: {
@@ -232,6 +290,7 @@ export class SalesTargetService {
       update: {
         targetType: dto.targetType,
         targetValue: dto.targetValue,
+        targetValueInr,
         setByUserId: actorUserId,
       },
       create: {
@@ -240,6 +299,7 @@ export class SalesTargetService {
         periodYear: dto.periodYear,
         targetType: dto.targetType,
         targetValue: dto.targetValue,
+        targetValueInr,
         setByUserId: actorUserId,
       },
     });
@@ -268,9 +328,11 @@ export class SalesTargetService {
     });
 
     let totalAllocated = 0;
+    let totalAllocatedInr = 0;
     individualTargets.forEach(t => {
       if (t.targetType === 'REVENUE_AED') {
         totalAllocated += Number(t.targetValue);
+        totalAllocatedInr += Number(t.targetValueInr ?? 0);
       }
     });
 
@@ -279,15 +341,10 @@ export class SalesTargetService {
 
     const { from: start, to: end } = businessMonthRange(year, month);
 
-    const teamLedger = await this.prisma.targetCreditLedger.aggregate({
-      _sum: { amount: true },
-      where: {
-        salesOwner: { employee: { departmentId } },
-        timestamp: { gte: start, lt: end },
-      },
-    });
-    
-    const teamActual = Number(teamLedger._sum?.amount || 0);
+    const credit = { salesOwner: { employee: { departmentId } }, timestamp: { gte: start, lt: end } };
+    const teamActual = await this.credited(credit, Currency.AED);
+    const targetInr = Number(teamTarget?.targetValueInr ?? 0);
+    const actualInr = targetInr > 0 ? await this.credited(credit, Currency.INR) : 0;
     const teamProgress = targetValue > 0 ? (teamActual / targetValue) * 100 : 0;
 
     return {
@@ -296,6 +353,9 @@ export class SalesTargetService {
       unallocated,
       teamActual,
       teamProgress,
+      inr: targetInr > 0
+        ? { target: targetInr, actual: actualInr, allocated: totalAllocatedInr, unallocated: Math.max(0, targetInr - totalAllocatedInr), progress: (actualInr / targetInr) * 100 }
+        : null,
     };
   }
 
@@ -303,7 +363,11 @@ export class SalesTargetService {
    * Set Team Target and individual allocations in a single batch
    */
   async setTeamBundle(dto: any, actorUserId: string) {
+    const targetValueInr = rupeeTarget(dto);
     return this.prisma.$transaction(async (tx) => {
+      const allocations: any[] = Array.isArray(dto.allocations) ? dto.allocations : [];
+      assertWithinTeamTarget(dto, allocations, await this.otherTargets(tx, dto.departmentId, dto, allocations.map((a) => a.userId)));
+
       // 1. Set the overall team target
       const teamTarget = await tx.teamSalesTarget.upsert({
         where: {
@@ -316,6 +380,7 @@ export class SalesTargetService {
         update: {
           targetType: dto.targetType,
           targetValue: dto.targetValue,
+          targetValueInr,
           setByUserId: actorUserId,
         },
         create: {
@@ -324,6 +389,7 @@ export class SalesTargetService {
           periodYear: dto.periodYear,
           targetType: dto.targetType,
           targetValue: dto.targetValue,
+          targetValueInr,
           setByUserId: actorUserId,
         },
       });
@@ -331,6 +397,7 @@ export class SalesTargetService {
       // 2. Process individual allocations
       if (dto.allocations && Array.isArray(dto.allocations)) {
         for (const alloc of dto.allocations) {
+          const allocInr = rupeeTarget(alloc);
           const existing = await tx.salesTarget.findUnique({
             where: {
               userId_periodYear_periodMonth: {
@@ -352,6 +419,8 @@ export class SalesTargetService {
                 previousValue: existing.targetValue,
                 newType: alloc.targetType,
                 newValue: alloc.targetValue,
+                previousValueInr: existing.targetValueInr,
+                newValueInr: allocInr,
                 changedByUserId: actorUserId,
               },
             });
@@ -361,6 +430,7 @@ export class SalesTargetService {
               data: {
                 targetType: alloc.targetType,
                 targetValue: alloc.targetValue,
+                targetValueInr: allocInr,
                 setByUserId: actorUserId,
               },
             });
@@ -372,6 +442,7 @@ export class SalesTargetService {
                 periodYear: dto.periodYear,
                 targetType: alloc.targetType,
                 targetValue: alloc.targetValue,
+                targetValueInr: allocInr,
                 setByUserId: actorUserId,
               },
             });

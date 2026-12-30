@@ -41,7 +41,7 @@ describe('QuotationService', () => {
   };
 
   const mockHandover = {
-    isHandedOver: jest.fn().mockResolvedValue(false),
+    isPastFirstSale: jest.fn().mockResolvedValue(false),
   };
 
   const mockPayments = { send: jest.fn(), withdraw: jest.fn() };
@@ -63,7 +63,7 @@ describe('QuotationService', () => {
     jest.clearAllMocks();
     mockAuthzService.hasPermissions.mockResolvedValue(true);
     mockIdGenerator.nextIdInTx.mockResolvedValue('QUO-0001');
-    mockHandover.isHandedOver.mockResolvedValue(false);
+    mockHandover.isPastFirstSale.mockResolvedValue(false);
     mockPrisma.requirement.findMany.mockResolvedValue([]);
     mockPrisma.enrollmentHandover.findMany.mockResolvedValue([]);
     mockPrisma.quotation.count.mockResolvedValue(0);
@@ -144,6 +144,32 @@ describe('QuotationService', () => {
     const result: any = await service.generateQuotation({ studentId: 's1' }, testUser('u1'));
     expect(result.normalMonthlyTotal).toBeDefined();
     expect(result.quotationNumber).toBe('QUO-0001');
+  });
+
+  describe('leaving a subject out', () => {
+    const req = (id: string, name: string, monthlyHours: number | null, gradeId = 'grade1') => ({
+      subjectId: id, curriculumId: 'c1', gradeId, monthlyHours, subject: { name }, curriculum: { name: 'CBSE' }, grade: { name: gradeId, sortOrder: 6 },
+    });
+
+    it('prices and saves only the subjects that are kept, and does not touch the student', async () => {
+      setupMockStudent('DEMO_COMPLETED', { requirements: [req('subj1', 'Math', 10), req('subj2', 'Hindi', 8)] });
+      const result: any = await service.generateQuotation({ studentId: 's1', excludedSubjectIds: ['subj2'] }, testUser('u1'));
+      expect(result.lineItems.map((l: any) => l.subjectName)).toEqual(['Math']);
+      expect(result.normalMonthlyTotal).toBe(500);
+      expect(result.totalAmountDue).toBe(600);
+      expect(mockPrisma.requirement.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('does not ask for the hours or grade of a subject that is left out', async () => {
+      setupMockStudent('DEMO_COMPLETED', { requirements: [req('subj1', 'Math', 10), req('subj2', 'Hindi', null, 'grade2')] });
+      const preview: any = await service.previewQuotation({ studentId: 's1', excludedSubjectIds: ['subj2'] }, testUser('u1'));
+      expect(preview.lineItems).toHaveLength(1);
+    });
+
+    it('needs at least one subject', async () => {
+      setupMockStudent('DEMO_COMPLETED');
+      await expect(service.generateQuotation({ studentId: 's1', excludedSubjectIds: ['subj1'] }, testUser('u1'))).rejects.toThrow('Keep at least one subject in the quotation.');
+    });
   });
 
   it('TEST 5: should reject when Lead.status = CONTACTED', async () => {
@@ -360,6 +386,24 @@ describe('QuotationService', () => {
     );
   });
 
+  it('an INR quotation uses the INR price list, registration fee and bank account', async () => {
+    setupMockStudent('DEMO_COMPLETED');
+    mockPrisma.financeSetting.findUnique.mockImplementation(async ({ where }: any) =>
+      where.code === 'INR' ? { code: 'INR', registrationFee: 2000, currency: 'INR', accountHolderName: 'India', bankName: 'HDFC', accountNumber: '99', iban: 'HDFC0001234' } : null,
+    );
+    mockPricingService.resolveHourlyRate.mockResolvedValue({ rate: 250, source: 'SLAB' });
+    const result: any = await service.generateQuotation({ studentId: 's1', currency: 'INR' }, testUser('u1'));
+    expect(mockPricingService.resolveHourlyRate).toHaveBeenCalledWith('c1', 6, 'subj1', expect.anything(), mockPrisma, 'INR');
+    expect(result).toMatchObject({ currency: 'INR', registrationFee: 2000, bankName: 'HDFC', iban: 'HDFC0001234' });
+    expect(result.totalAmountDue).toBe(result.normalMonthlyTotal + 2000);
+  });
+
+  it('says what is missing when INR is not set up, and never falls back to AED', async () => {
+    setupMockStudent('DEMO_COMPLETED');
+    mockPrisma.financeSetting.findUnique.mockImplementation(async ({ where }: any) => (where.code === 'DEFAULT' ? { code: 'DEFAULT', registrationFee: 100, currency: 'AED' } : null));
+    await expect(service.previewQuotation({ studentId: 's1', currency: 'INR' }, testUser('u1'))).rejects.toThrow(/INR quotations are not set up yet/);
+  });
+
   it('should snapshot account details onto the generated quotation', async () => {
     setupMockStudent('DEMO_COMPLETED');
     const result: any = await service.generateQuotation({ studentId: 's1' }, testUser('u1'));
@@ -387,7 +431,7 @@ describe('QuotationService', () => {
 
     const preview: any = await service.previewQuotation({ studentId: 's1' }, testUser('u1'));
 
-    expect(mockPricingService.resolveHourlyRate).toHaveBeenCalledWith('cbse', 6, 'economics', expect.anything(), mockPrisma);
+    expect(mockPricingService.resolveHourlyRate).toHaveBeenCalledWith('cbse', 6, 'economics', expect.anything(), mockPrisma, 'AED');
     expect(preview.lineItems[0].originalHourlyRate).toBe(11);
     expect(preview.lineItems[0].normalMonthlyAmount).toBe(165);
     expect(preview.lineItems[0].pricingSource).toBe('SLAB');
@@ -421,7 +465,7 @@ describe('QuotationService', () => {
   it('should resolve pricing through the transaction client', async () => {
     setupMockStudent('DEMO_COMPLETED');
     await service.generateQuotation({ studentId: 's1', offerHourlyRate: 40 }, testUser('u1'));
-    expect(mockPricingService.resolveHourlyRate).toHaveBeenCalledWith('c1', 6, 'subj1', expect.anything(), mockPrisma);
+    expect(mockPricingService.resolveHourlyRate).toHaveBeenCalledWith('c1', 6, 'subj1', expect.anything(), mockPrisma, 'AED');
   });
 
   it('should apply offer totals from the shared calculation engine', async () => {
@@ -528,7 +572,7 @@ describe('QuotationService', () => {
     const handedOver = (hours: unknown = 10) => {
       // Someone from Sales: may quote, but does not manage the student in Mentoring.
       mockAuthzService.hasPermissions.mockImplementation(async (_id: string, codes: string[]) => !codes.some((c) => MENTORING_HEAD.includes(c)));
-      mockHandover.isHandedOver.mockResolvedValue(true);
+      mockHandover.isPastFirstSale.mockResolvedValue(true);
       setupMockStudent('DEMO_COMPLETED', { requirements: [storedRequirement(hours)] });
       mockPrisma.requirement.findMany.mockResolvedValue([{ subjectId: 'subj1', monthlyHours: hours, hoursPeriod: 'MONTHLY', subject: { name: 'Math' } }]);
     };
@@ -635,7 +679,7 @@ describe('QuotationService', () => {
       ).rejects.toBeInstanceOf(ForbiddenException);
 
       expect(mockPrisma.$executeRaw).toHaveBeenCalledTimes(1); // lead row locked so it cannot race a handover
-      expect(mockHandover.isHandedOver).toHaveBeenCalledWith(mockPrisma, 's1');
+      expect(mockHandover.isPastFirstSale).toHaveBeenCalledWith(mockPrisma, 's1');
       expect(mockPrisma.quotation.create).not.toHaveBeenCalled();
     });
 
@@ -652,7 +696,7 @@ describe('QuotationService', () => {
   describe('Mentoring handover: the Mentor changes the agreed hours through a quotation', () => {
     const schedule = (minutes: number) => ({ value: { version: 2, subjects: [{ subjectId: 'subj1', subjectName: 'Math', gradeId: 'grade1', gradeName: 'Grade 5', frequency: 'WEEKLY', totalMinutes: minutes, sessions: [{ day: 'Monday', durationMinutes: minutes }] }] } });
     const mentorOf = (hours: unknown, o: { limit?: number; minutes?: number } = {}) => {
-      mockHandover.isHandedOver.mockResolvedValue(true);
+      mockHandover.isPastFirstSale.mockResolvedValue(true);
       mockAuthzService.hasPermissions.mockResolvedValue(false);
       const requirement = { subjectId: 'subj1', studentId: 's1', curriculumId: 'c1', gradeId: 'grade1', monthlyHours: hours, hoursPeriod: 'MONTHLY', subject: { name: 'Math' }, curriculum: { name: 'CBSE' }, grade: { name: 'Grade 5', sortOrder: 6 } };
       setupMockStudent('PAID', { requirements: [requirement] });
@@ -752,7 +796,7 @@ describe('QuotationService', () => {
     it("the assigned Mentor may generate a quotation for the student", async () => {
       setupMockStudent("ENROLLED");
       perms(["quotation.create"]);
-      mockHandover.isHandedOver.mockResolvedValue(true);
+      mockHandover.isPastFirstSale.mockResolvedValue(true);
       mockPrisma.mentoringActivation.findFirst.mockResolvedValue({ id: "a1" });
       await expect(service.generateQuotation({ studentId: "s1" }, testUser("mentor-1"))).resolves.toBeDefined();
       expect(mockPrisma.mentoringActivation.findFirst.mock.calls[0][0].where).toEqual(
@@ -769,7 +813,7 @@ describe('QuotationService', () => {
 
     it("after handover there is no registration fee and no lead stage gate", async () => {
       setupMockStudent("LOST");
-      mockHandover.isHandedOver.mockResolvedValue(true);
+      mockHandover.isPastFirstSale.mockResolvedValue(true);
       const preview: any = await service.previewQuotation({ studentId: "s1" }, testUser("u1"));
       expect(preview.registrationFee).toBe(0);
       expect(preview.totalAmountDue).toBe(preview.normalMonthlyTotal);

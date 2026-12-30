@@ -13,6 +13,7 @@ import { DEMO_STATUS_LABEL, todayLocal } from '../constants';
 import { Empty, ErrorNote, PageHeader, SkeletonRows, SlaBadge } from '../_components/kit';
 import { cn } from '@/lib/utils';
 import { showProblem } from '@/lib/errors/notify';
+import { plainWords } from '@/lib/plain-words';
 
 type View = 'day' | 'week' | 'month';
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -140,7 +141,7 @@ export default function DemoCalendarPage() {
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Badge variant={d.status === 'ATTENDED' ? 'success' : d.status === 'BOOKED' ? 'info' : 'default'}>{DEMO_STATUS_LABEL[d.status] ?? d.status}</Badge>
+                      <Badge variant={d.status === 'ATTENDED' ? 'success' : d.status === 'BOOKED' ? 'info' : 'default'}>{DEMO_STATUS_LABEL[d.status] ?? plainWords(d.status)}</Badge>
                       <SlaBadge state={d.evaluationSla?.state} />
                     </div>
                   </li>

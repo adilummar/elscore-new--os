@@ -107,7 +107,7 @@ export default function StaffsPage() {
               Staffs
             </h1>
             <p className="text-sm text-text-muted mt-0.5">
-              Live attendance overview for {fmtLongDay(new Date())}
+              {fmtLongDay(new Date())}
             </p>
           </div>
           <button
@@ -177,7 +177,6 @@ export default function StaffsPage() {
           <div className="text-center py-16 text-text-muted">
             <Users className="w-10 h-10 mx-auto mb-3 opacity-30" />
             <p className="font-medium">No staff found</p>
-            <p className="text-sm mt-1">Try adjusting your search or filter</p>
           </div>
         ) : (
           <div className="space-y-8">

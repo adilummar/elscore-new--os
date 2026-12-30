@@ -1,4 +1,4 @@
-import { HoursPeriod } from '@prisma/client';
+import { Currency, HoursPeriod } from '@prisma/client';
 import { IsBoolean, IsString, IsNumber, IsOptional, Min, IsArray, ValidateNested, IsUUID, IsEnum, IsNotEmpty, MaxLength } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -31,6 +31,11 @@ export class GenerateQuotationDto {
   @Min(0)
   offerHourlyRate?: number;
 
+  /** AED when left out. Each currency has its own price list, registration fee and bank account. */
+  @IsOptional()
+  @IsEnum(Currency)
+  currency?: Currency;
+
   @IsOptional()
   @IsString()
   quotationNotes?: string;
@@ -51,6 +56,12 @@ export class GenerateQuotationDto {
   @ValidateNested({ each: true })
   @Type(() => SubjectHoursDto)
   subjectHours?: SubjectHoursDto[];
+
+  /** Subjects the parent does not want: left out of this quotation only. They stay on the student. */
+  @IsOptional()
+  @IsArray()
+  @IsUUID(undefined, { each: true })
+  excludedSubjectIds?: string[];
 }
 
 export class WithdrawQuotationDto {

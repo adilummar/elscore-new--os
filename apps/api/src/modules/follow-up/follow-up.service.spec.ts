@@ -85,6 +85,36 @@ describe('FollowUpService', () => {
     });
   });
 
+  describe('a past date', () => {
+    const PAST = 'already passed';
+    const yesterday = () => new Date(Date.now() - 86_400_000).toISOString();
+    const open = { id: 'fup1', leadId: 'lead1', status: 'OVERDUE', scheduledAt: new Date('2026-01-01T10:00:00Z'), classification: null };
+
+    beforeEach(() => mockPrisma.lead.findUnique.mockResolvedValue({ id: 'lead1', assignedToUserId: 'user1', isArchived: false }));
+
+    it('is refused for a new follow-up, on an earlier day or earlier today', async () => {
+      mockPrisma.followUp.findFirst.mockResolvedValue(null);
+      await expect(service.create('lead1', { scheduledAt: yesterday() }, 'user1', false)).rejects.toThrow(PAST);
+      await expect(service.create('lead1', { scheduledAt: new Date(Date.now() - 3_600_000).toISOString() }, 'user1', false)).rejects.toThrow(PAST);
+      expect(mockPrisma.followUp.create).not.toHaveBeenCalled();
+    });
+
+    it('is refused for the next follow-up, and the current one is not completed', async () => {
+      mockPrisma.followUp.findFirst.mockResolvedValue(open);
+      await expect(service.complete('lead1', 'fup1', { remarks: 'Called', nextFollowUpAt: yesterday(), nextFollowUpRemarks: 'Call' }, 'user1', false)).rejects.toThrow(PAST);
+      expect(mockPrisma.followUp.update).not.toHaveBeenCalled();
+    });
+
+    it('is refused when rescheduling, but an old follow-up can be moved to a later time', async () => {
+      mockPrisma.followUp.findFirst.mockResolvedValue(open);
+      await expect(service.reschedule('lead1', 'fup1', { newScheduledAt: yesterday(), reason: 'Busy' }, 'user1', false)).rejects.toThrow(PAST);
+      expect(mockPrisma.followUp.update).not.toHaveBeenCalled();
+      const later = new Date(Date.now() + 3_600_000);
+      mockPrisma.followUp.update.mockResolvedValue({ ...open, scheduledAt: later });
+      await expect(service.reschedule('lead1', 'fup1', { newScheduledAt: later.toISOString(), reason: 'Busy' }, 'user1', false)).resolves.toMatchObject({ scheduledAt: later });
+    });
+  });
+
   describe('remove', () => {
     const scheduled = { id: 'fup1', businessId: 'FUP-0001', leadId: 'lead1', status: 'SCHEDULED', scheduledAt: new Date('2027-01-01T10:00:00Z'), classification: null, remarks: null, reminderJobId: 'r1', overdueJobId: 'o1' };
 
@@ -147,10 +177,21 @@ describe('FollowUpService', () => {
       const res = await service.getCounsellorBreakdown();
 
       const asha = res.find((r) => r.userId === 'a')!;
-      expect(asha).toMatchObject({ name: 'Asha K', upcoming: 1, overdue: 1, totalOpen: 2 });
+      expect(asha).toMatchObject({ name: 'Asha K', today: 1, later: 1, overdue: 1, totalOpen: 2 });
       expect(res.find((r) => r.userId === 'b')).toMatchObject({ name: 'b@x.com', completedToday: 1, totalOpen: 0 });
-      expect(res.find((r) => r.userId === null)).toMatchObject({ name: 'Unassigned', upcoming: 1 });
+      expect(res.find((r) => r.userId === null)).toMatchObject({ name: 'Unassigned', today: 0, later: 1 });
       expect(res[0].userId).toBe('a');
+    });
+
+    it('puts overdue and due today under Today, and only the days after under Later', async () => {
+      mockPrisma.followUp.findMany.mockResolvedValue([]);
+      await service.findAll('head', true, { view: 'today' });
+      await service.findAll('head', true, { view: 'later' });
+      const [today, later] = mockPrisma.followUp.findMany.mock.calls.slice(-2).map((c: any) => c[0].where);
+      expect(today.scheduledAt.gte).toBeUndefined();
+      expect(today.scheduledAt.lte.getTime()).toBeGreaterThan(Date.now());
+      expect(today.status).toEqual({ in: ['SCHEDULED', 'OVERDUE'] });
+      expect(later).toEqual({ scheduledAt: { gt: today.scheduledAt.lte }, status: 'SCHEDULED' });
     });
 
     it('scopes the summary to the chosen counsellor for a Sales Head', async () => {

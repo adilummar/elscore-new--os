@@ -87,9 +87,6 @@ export default async function BorrowingPage({ searchParams }: { searchParams: { 
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">Borrowing &amp; lending</h1>
-          <p className="mt-1 max-w-2xl text-sm text-slate-500">
-            Money the company borrowed (we owe it back) or lent (they owe it back). It is never counted as income or an expense, so it does not change profit.
-          </p>
         </div>
         {access.canManageBorrowing && <NewBorrowingButton accounts={accounts} defaultDirection={direction} />}
       </div>

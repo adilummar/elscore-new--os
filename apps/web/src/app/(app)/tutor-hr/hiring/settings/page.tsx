@@ -119,7 +119,6 @@ function SettingsInner() {
       <Card>
         <CardHeader><CardTitle>Advertising spend</CardTitle></CardHeader>
         <CardContent>
-          <p className="text-sm text-slate-600 mb-4">Enter spend only from your own records. Nothing is estimated or prorated by the system.</p>
           <form className="grid grid-cols-1 sm:grid-cols-2 gap-4" onSubmit={(e) => {
             e.preventDefault();
             act('spend', addAdSpend({ ...spend, amount: Number(spend.amount), notes: spend.notes.trim() || undefined }), 'Ad spend recorded', () => setSpend({ ...spend, amount: '', notes: '' }));

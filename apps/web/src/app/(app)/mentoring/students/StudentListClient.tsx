@@ -11,6 +11,7 @@ import { statusVariant } from '../labels';
 import {
   CONSUMPTION_CHOICES, HubList, HubRow, ListFilters, SORT_CHOICES, STATUS_CHOICES, dateText, emptyListFilters, initialsOf, listQuery, pendingLinks, rowHref,
 } from '../student-hub-view';
+import { plainWords } from '@/lib/plain-words';
 
 const CELL = 'px-4 py-3 align-middle';
 const FIELD = 'block text-xs font-medium text-slate-600';
@@ -201,7 +202,7 @@ function Row({ r }: { r: HubRow }) {
           <span>{r.name}<span className="block text-xs font-normal text-slate-600">{r.studentId ?? 'No student ID'}</span></span>
         </Link>
       </td>
-      <td className={CELL}>{grade ?? NONE}{level && <span className="block text-xs text-slate-600">{level}</span>}</td>
+      <td className={CELL}>{grade ?? NONE}{level && <span className="block text-xs text-slate-600">{plainWords(level)}</span>}</td>
       <td className={CELL}>{r.tutors.length ? r.tutors.join(', ') : <span className="text-slate-600">Not assigned</span>}</td>
       <td className={CELL}>{r.mentor.name ?? <span className="text-slate-600">Unallocated</span>}</td>
       <td className={CELL}>{r.activatedAt ? dateText(r.activatedAt) : <span className="text-slate-600">Not yet</span>}</td>

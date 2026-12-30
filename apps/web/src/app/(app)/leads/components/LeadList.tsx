@@ -1,65 +1,27 @@
 "use client";
 
+import { fmtIstDate } from '@/lib/time';
 import * as React from 'react';
 import { getLeadsAction, getEmployeesAction } from '../actions';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
+import { Pagination } from '@/components/ui/Pagination';
+import { lastPage, usePage } from '@/lib/pagination';
 import { Select } from '@/components/ui/Select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
 import { useAuth, usePermissions } from '@/components/providers/AuthProvider';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Search, Plus, Calendar, User, ChevronRight, X } from 'lucide-react';
-import { leadStatusLabel } from '@/lib/leads/lead-status';
+import { Search, Plus, Calendar, User, ChevronRight, Upload, X } from 'lucide-react';
+import { familyStatusLabel } from '@/lib/leads/family-admission';
+import { LEAD_DATE_FILTERS } from '@/lib/leads/lead-date-ranges';
+import { AssignLeadsDialog } from './AssignLeadsDialog';
 import { CreateLeadDialog } from './CreateLeadDialog';
 import { plainError } from '@/lib/errors/plain-error';
 import { showLoadError } from '@/lib/errors/notify';
-
-// ─── helpers ──────────────────────────────────────────────────────────────────
-function toISODate(d: Date) {
-  return d.toISOString().split('T')[0]; // "YYYY-MM-DD"
-}
-function startOfDay(d: Date) {
-  const x = new Date(d); x.setHours(0, 0, 0, 0); return x;
-}
-function endOfDay(d: Date) {
-  const x = new Date(d); x.setHours(23, 59, 59, 999); return x;
-}
-
-const QUICK_FILTERS = [
-  {
-    label: 'Today',
-    getRange: () => {
-      const t = new Date();
-      return { from: toISODate(t), to: toISODate(t) };
-    },
-  },
-  {
-    label: 'Yesterday',
-    getRange: () => {
-      const t = new Date(); t.setDate(t.getDate() - 1);
-      return { from: toISODate(t), to: toISODate(t) };
-    },
-  },
-  {
-    label: 'This Week',
-    getRange: () => {
-      const now = new Date();
-      const mon = new Date(now);
-      mon.setDate(now.getDate() - ((now.getDay() + 6) % 7));
-      return { from: toISODate(mon), to: toISODate(now) };
-    },
-  },
-  {
-    label: 'This Month',
-    getRange: () => {
-      const now = new Date();
-      const first = new Date(now.getFullYear(), now.getMonth(), 1);
-      return { from: toISODate(first), to: toISODate(now) };
-    },
-  },
-];
+import { FamilyChildren } from './FamilyChildren';
+import { ImportLeadsDialog } from './ImportLeadsDialog';
 
 // ── Cache for instant back navigation ───────────────────────────────────────
 let cachedState: {
@@ -75,8 +37,8 @@ let cachedState: {
   dateFrom: string;
   dateTo: string;
   activeQuick: string | null;
-  nextCursor: string | null;
-  totalLoaded: number;
+  total: number;
+  pageAt: { key: string; page: number };
   scrollY: number;
 } | null = null;
 
@@ -117,9 +79,22 @@ export function LeadList() {
 
   const { hasPermission } = usePermissions();
   const router = useRouter();
-  const [nextCursor, setNextCursor] = React.useState<string | null>(viewerCache?.nextCursor || null);
-  const [totalLoaded, setTotalLoaded] = React.useState(viewerCache?.totalLoaded || 0);
+  const [total, setTotal] = React.useState(viewerCache?.total || 0);
   const canReadAllLeads = hasPermission('lead.read-all');
+  const filterKey = [debouncedSearch, status, source, classification, ownerId, followUpState, dateFrom, dateTo, limit].join('|');
+  const [page, setPage] = usePage(filterKey, viewerCache?.pageAt);
+  const latest = React.useRef(0);
+  const topRef = React.useRef<HTMLDivElement>(null);
+
+  // Many leads at once: for the people who may reassign one.
+  const canAssign = canReadAllLeads && hasPermission('lead.reassign');
+  const [selected, setSelected] = React.useState<ReadonlySet<string>>(new Set());
+  const [isAssignOpen, setIsAssignOpen] = React.useState(false);
+  const [isImportOpen, setIsImportOpen] = React.useState(false);
+  const [notice, setNotice] = React.useState<string | null>(null);
+  const toggle = (id: string) => setSelected((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
+  const allSelected = leads.length > 0 && leads.every((l) => selected.has(l.id));
+  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(leads.map((l) => l.id)));
 
   // Restore scroll position
   React.useEffect(() => {
@@ -143,10 +118,10 @@ export function LeadList() {
     cachedState = {
       userId: viewerId,
       leads, search, status, source, classification, ownerId, followUpState, limit,
-      dateFrom, dateTo, activeQuick, nextCursor, totalLoaded,
+      dateFrom, dateTo, activeQuick, total, pageAt: { key: filterKey, page },
       scrollY: cachedState?.userId === viewerId ? cachedState.scrollY : window.scrollY,
     };
-  }, [viewerId, leads, search, status, source, classification, ownerId, followUpState, limit, dateFrom, dateTo, activeQuick, nextCursor, totalLoaded]);
+  }, [viewerId, leads, search, status, source, classification, ownerId, followUpState, limit, dateFrom, dateTo, activeQuick, total, filterKey, page]);
 
 
   // ── Load employees ──────────────────────────────────────────────────────────
@@ -175,6 +150,9 @@ export function LeadList() {
     return () => clearTimeout(handler);
   }, [search]);
 
+  // Another filter or page shows other leads, so nothing out of sight stays chosen.
+  React.useEffect(() => { setSelected(new Set()); }, [filterKey, page]);
+
   // ── Apply quick filter ──────────────────────────────────────────────────────
   function applyQuick(label: string, getRange: () => { from: string; to: string }) {
     if (activeQuick === label) {
@@ -197,8 +175,10 @@ export function LeadList() {
   }
 
   // ── Load leads ──────────────────────────────────────────────────────────────
-  const loadLeads = React.useCallback(async (cursor?: string) => {
-    if (!cursor && !leads.length) setLoading(true);
+  const loadLeads = React.useCallback(async () => {
+    const ticket = ++latest.current;
+    setLoading(true);
+    setError(null);
     try {
       const params = new URLSearchParams();
       if (debouncedSearch) params.append('search', debouncedSearch);
@@ -210,27 +190,21 @@ export function LeadList() {
       if (dateFrom) params.append('dateFrom', dateFrom);
       if (dateTo) params.append('dateTo', dateTo);
       params.append('limit', String(limit));
-      if (cursor) params.append('cursor', cursor);
+      params.append('page', String(page));
 
       const res = await getLeadsAction(params.toString());
-      const newData = res?.data || [];
-      if (cursor) {
-        setLeads(prev => {
-          const updated = [...prev, ...newData];
-          setTotalLoaded(updated.length);
-          return updated;
-        });
-      } else {
-        setLeads(newData);
-        setTotalLoaded(newData.length);
-      }
-      setNextCursor(res?.pagination?.nextCursor || null);
+      if (ticket !== latest.current) return; // another page or filter was chosen meanwhile
+      const count = res?.pagination?.total ?? 0;
+      if (page > lastPage(count, limit)) return setPage(lastPage(count, limit));
+      setLeads(res?.data || []);
+      setTotal(count);
     } catch (e: any) {
-      setError(plainError(e));
+      if (ticket !== latest.current) return;
+      setError(plainError(e, 'Could not load the leads.'));
     } finally {
-      setLoading(false);
+      if (ticket === latest.current) setLoading(false);
     }
-  }, [debouncedSearch, status, source, classification, ownerId, followUpState, dateFrom, dateTo, limit, leads.length, canReadAllLeads]);
+  }, [debouncedSearch, status, source, classification, ownerId, followUpState, dateFrom, dateTo, limit, page, setPage, canReadAllLeads]);
 
 
   React.useEffect(() => {
@@ -253,20 +227,19 @@ export function LeadList() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Leads</h1>
-          <p className="text-slate-500 text-sm mt-1">
-            Manage and track your CRM leads.
-            {!loading && (
-              <span className="ml-2 text-slate-400">
-                Showing {totalLoaded}{nextCursor ? '+' : ''} lead{totalLoaded !== 1 ? 's' : ''}
-              </span>
-            )}
-          </p>
         </div>
-        {hasPermission('lead.create') && (
-          <Button onClick={() => setIsCreateOpen(true)} className="flex items-center gap-2">
-            <Plus className="w-4 h-4" /> Create Lead
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {canAssign && hasPermission('lead.create') && (
+            <Button variant="outline" onClick={() => setIsImportOpen(true)} className="flex items-center gap-2">
+              <Upload className="w-4 h-4" /> Import leads
+            </Button>
+          )}
+          {hasPermission('lead.create') && (
+            <Button onClick={() => setIsCreateOpen(true)} className="flex items-center gap-2">
+              <Plus className="w-4 h-4" /> Create Lead
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Filter Card */}
@@ -298,7 +271,6 @@ export function LeadList() {
             <option value="NO_RESPONSE">No Response</option>
             <option value="LOST">Lost</option>
             <option value="JUNK">Junk</option>
-            <option value="PAID">Paid</option>
           </Select>
           </div>
           <div className="w-full md:w-40 md:shrink-0">
@@ -341,6 +313,7 @@ export function LeadList() {
             <div className="w-full md:w-48 md:shrink-0">
             <Select value={ownerId} onChange={(e) => setOwnerId(e.target.value)}>
               <option value="">All Owners</option>
+              <option value="null">No owner</option>
               {employees.map(emp => (
                 <option key={emp.id} value={emp.userId}>{emp.firstName} {emp.lastName}</option>
               ))}
@@ -364,7 +337,7 @@ export function LeadList() {
             <span className="text-sm text-slate-500 shrink-0">Filter by date:</span>
 
             {/* Quick filter pills */}
-            {QUICK_FILTERS.map(qf => (
+            {LEAD_DATE_FILTERS.map(qf => (
               <button
                 key={qf.label}
                 onClick={() => applyQuick(qf.label, qf.getRange)}
@@ -414,10 +387,10 @@ export function LeadList() {
             <p className="text-xs text-slate-400 mt-2 ml-6">
               Showing leads created
               {dateFrom && dateTo && dateFrom === dateTo
-                ? ` on ${new Date(dateFrom).toLocaleDateString()}`
+                ? ` on ${fmtIstDate(dateFrom)}`
                 : <>
-                    {dateFrom && ` from ${new Date(dateFrom).toLocaleDateString()}`}
-                    {dateTo && ` to ${new Date(dateTo).toLocaleDateString()}`}
+                    {dateFrom && ` from ${fmtIstDate(dateFrom)}`}
+                    {dateTo && ` to ${fmtIstDate(dateTo)}`}
                   </>
               }
             </p>
@@ -425,9 +398,31 @@ export function LeadList() {
         </div>
       </Card>
 
+      {notice && (
+        <div role="status" className="flex items-center justify-between rounded-md bg-green-50 px-4 py-2 text-sm text-green-800">
+          {notice}
+          <button type="button" aria-label="Close message" onClick={() => setNotice(null)} className="p-1"><X className="h-4 w-4" /></button>
+        </div>
+      )}
+      {canAssign && leads.length > 0 && (
+        <div className={`flex flex-wrap items-center gap-3 ${selected.size ? 'sticky top-2 z-10 rounded-md border border-slate-200 bg-white px-4 py-2 shadow-sm' : 'md:hidden'}`}>
+          <label className="flex items-center gap-2 text-sm md:hidden">
+            <input type="checkbox" className="h-4 w-4" checked={allSelected} onChange={toggleAll} /> Select all shown
+          </label>
+          {selected.size > 0 && (
+            <>
+              <span className="text-sm font-medium">{selected.size} selected</span>
+              <Button size="sm" onClick={() => { setNotice(null); setIsAssignOpen(true); }}>Assign</Button>
+              <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
+            </>
+          )}
+        </div>
+      )}
+
+      <div ref={topRef} aria-busy={loading} className={`scroll-mt-4 ${loading && leads.length ? 'opacity-60' : ''}`}>
       {/* Mobile cards */}
       <div className="md:hidden space-y-4">
-        {loading ? (
+        {loading && !leads.length ? (
           // Mobile skeleton
           <div className="space-y-3">
             {Array.from({ length: 6 }).map((_, i) => (
@@ -461,13 +456,17 @@ export function LeadList() {
                 }`}
                 onClick={() => router.push(`/leads/${lead.id}`)}
               >
-                <div className="flex justify-between items-start">
-                  <div>
+                <div className="flex justify-between items-start gap-3">
+                  {canAssign && (
+                    <input type="checkbox" className="mt-1 h-5 w-5 shrink-0" aria-label={`Select ${lead.firstName || lead.primaryPhone}`} checked={selected.has(lead.id)} onClick={(e) => e.stopPropagation()} onChange={() => toggle(lead.id)} />
+                  )}
+                  <div className="flex-1">
                     <h3 className="font-semibold text-slate-900">{lead.firstName} {lead.lastName}</h3>
                     <p className="text-sm text-slate-500 mt-0.5">{lead.primaryPhone}</p>
                   </div>
-                  <Badge>{leadStatusLabel(lead.status)}</Badge>
+                  <Badge className="shrink-0">{familyStatusLabel(lead)}</Badge>
                 </div>
+                <FamilyChildren lead={lead} />
                 <div className="flex flex-col gap-1.5 text-sm text-slate-600">
                   <div className="flex items-center gap-2">
                     <User className="w-3.5 h-3.5 shrink-0" />
@@ -476,11 +475,11 @@ export function LeadList() {
                   {lead.nextFollowUpAt && (
                     <div className="flex items-center gap-2">
                       <Calendar className="w-3.5 h-3.5 shrink-0" />
-                      <span>Follow-up: {new Date(lead.nextFollowUpAt).toLocaleDateString()}</span>
+                      <span>Follow-up: {fmtIstDate(lead.nextFollowUpAt)}</span>
                     </div>
                   )}
                   <span className="text-xs text-slate-400">
-                    Created {new Date(lead.createdAt).toLocaleDateString()}
+                    Created {fmtIstDate(lead.createdAt)}
                   </span>
                 </div>
                 <div className="flex justify-end border-t border-slate-100 pt-2">
@@ -499,6 +498,11 @@ export function LeadList() {
         <Table>
           <TableHeader>
             <TableRow className="bg-slate-50">
+              {canAssign && (
+                <TableHead className="w-10">
+                  <input type="checkbox" className="h-4 w-4 align-middle" aria-label="Select all leads shown" checked={allSelected} onChange={toggleAll} />
+                </TableHead>
+              )}
               <TableHead className="font-semibold text-slate-700">Parent Name</TableHead>
               <TableHead className="font-semibold text-slate-700">Phone</TableHead>
               <TableHead className="font-semibold text-slate-700">Status</TableHead>
@@ -510,11 +514,12 @@ export function LeadList() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {loading ? (
+            {loading && !leads.length ? (
               // Desktop skeleton rows
               <>
                 {Array.from({ length: 8 }).map((_, i) => (
                   <TableRow key={i} className="animate-pulse">
+                    {canAssign && <TableCell />}
                     <TableCell><div className="h-4 bg-slate-200 rounded w-28" /></TableCell>
                     <TableCell><div className="h-4 bg-slate-100 rounded w-24" /></TableCell>
                     <TableCell><div className="h-5 bg-slate-200 rounded-full w-16" /></TableCell>
@@ -528,11 +533,11 @@ export function LeadList() {
               </>
             ) : error ? (
               <TableRow>
-                <TableCell colSpan={8} className="text-center py-12 text-red-500">{error}</TableCell>
+                <TableCell colSpan={canAssign ? 9 : 8} className="text-center py-12 text-red-500">{error}</TableCell>
               </TableRow>
             ) : leads.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} className="text-center py-12 text-slate-400">
+                <TableCell colSpan={canAssign ? 9 : 8} className="text-center py-12 text-slate-400">
                   No leads match your filters.
                 </TableCell>
               </TableRow>
@@ -547,8 +552,14 @@ export function LeadList() {
                     }`}
                     onClick={() => router.push(`/leads/${lead.id}`)}
                   >
+                    {canAssign && (
+                      <TableCell onClick={(e) => e.stopPropagation()} className="cursor-default">
+                        <input type="checkbox" className="h-4 w-4 align-middle" aria-label={`Select ${lead.firstName || lead.primaryPhone}`} checked={selected.has(lead.id)} onChange={() => toggle(lead.id)} />
+                      </TableCell>
+                    )}
                     <TableCell className="font-medium text-slate-900">
                       {lead.firstName} {lead.lastName}
+                      <FamilyChildren lead={lead} className="mt-1" />
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
@@ -578,7 +589,7 @@ export function LeadList() {
                         </div>
                       </div>
                     </TableCell>
-                    <TableCell><Badge>{leadStatusLabel(lead.status)}</Badge></TableCell>
+                    <TableCell><Badge className="whitespace-nowrap">{familyStatusLabel(lead)}</Badge></TableCell>
                     <TableCell>
                       <span className="text-sm text-slate-500 capitalize">{lead.source?.replace(/_/g, ' ').toLowerCase()}</span>
                     </TableCell>
@@ -587,12 +598,12 @@ export function LeadList() {
                     </TableCell>
                     <TableCell>
                       <span className={`text-sm ${isOverdue ? 'text-red-600 font-medium' : 'text-slate-700'}`}>
-                        {lead.nextFollowUpAt ? new Date(lead.nextFollowUpAt).toLocaleDateString() : '-'}
+                        {lead.nextFollowUpAt ? fmtIstDate(lead.nextFollowUpAt) : '-'}
                       </span>
                     </TableCell>
                     <TableCell>
                       <span className="text-sm text-slate-500">
-                        {new Date(lead.createdAt).toLocaleDateString()}
+                        {fmtIstDate(lead.createdAt)}
                       </span>
                     </TableCell>
                     <TableCell>
@@ -606,45 +617,20 @@ export function LeadList() {
         </Table>
       </Card>
 
-      {/* Pagination footer */}
-      {leads.length > 0 && (
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-1 py-3 border-t border-slate-100">
-          <p className="text-sm text-slate-500 order-2 sm:order-1">
-            Showing <span className="font-semibold text-slate-700">{totalLoaded}</span> lead{totalLoaded !== 1 ? 's' : ''}
-            {nextCursor && <span className="text-slate-400"> — more available</span>}
-          </p>
+      </div>
 
-          <div className="flex items-center gap-3 order-1 sm:order-2">
-            {nextCursor ? (
-              <Button
-                variant="outline"
-                onClick={() => loadLeads(nextCursor)}
-                disabled={loading}
-                className="flex items-center gap-2 min-w-[140px] justify-center"
-              >
-                {loading ? (
-                  <>
-                    <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
-                    </svg>
-                    Loading...
-                  </>
-                ) : (
-                  <>
-                    Load More
-                    <span className="bg-slate-100 text-slate-600 text-xs px-1.5 py-0.5 rounded-full">+{limit}</span>
-                  </>
-                )}
-              </Button>
-            ) : (
-              <span className="text-sm text-slate-400 italic">All leads loaded</span>
-            )}
-          </div>
-        </div>
+      <Pagination page={page} pageSize={limit} total={total} onChange={setPage} noun="leads" topRef={topRef} disabled={loading} className="px-1 py-3" />
+
+      {isAssignOpen && (
+        <AssignLeadsDialog
+          leadIds={[...selected]}
+          people={employees}
+          onClose={() => setIsAssignOpen(false)}
+          onDone={(message) => { setIsAssignOpen(false); setSelected(new Set()); setNotice(message); void loadLeads(); }}
+        />
       )}
-
-      <CreateLeadDialog isOpen={isCreateOpen} onClose={() => setIsCreateOpen(false)} onSuccess={loadLeads} />
+      {isImportOpen && <ImportLeadsDialog people={employees} onClose={() => setIsImportOpen(false)} onImported={() => void (page === 1 ? loadLeads() : setPage(1))} />}
+      <CreateLeadDialog isOpen={isCreateOpen} onClose={() => setIsCreateOpen(false)} onSuccess={() => (page === 1 ? loadLeads() : setPage(1))} />
     </div>
   );
 }

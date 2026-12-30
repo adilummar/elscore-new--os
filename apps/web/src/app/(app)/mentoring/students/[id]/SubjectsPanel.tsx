@@ -108,6 +108,7 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
             const plan = scheduleSubjects.find((x) => x.subjectId === l.subjectId);
             const state = stateOf(l);
             const demoTutor = tutorTools?.demoTutors?.find((d) => d.subjectId === l.subjectId);
+            const coordinator = tutorTools?.demoCoordinators?.find((d) => d.subjectId === l.subjectId);
             return (
               <li key={l.key} className={`rounded-xl border bg-white p-3 text-sm ${state.key === 'ready' ? 'border-emerald-200' : 'border-slate-200'}`} data-testid="subject-card" data-origin={l.addedByMentor ? 'mentor' : 'sales'} data-state={state.key}>
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -119,9 +120,10 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
                 <p className="text-slate-800">{cardDetail(l, !!plan)}</p>
                 {l.addedLater && <p className="text-xs text-sky-900">{l.origin}</p>}
                 <dl className="mt-2 space-y-1">
-                  <div className="flex gap-2"><dt className="w-16 shrink-0 text-slate-600">Tutor</dt><dd className="min-w-0 text-slate-900">{tutor ? tutor.tutorName : <span className="text-slate-600">None yet</span>}</dd></div>
-                  {demoTutor && <div className="flex gap-2" data-testid="demo-tutor"><dt className="w-16 shrink-0 text-slate-600">Demo by</dt><dd className="min-w-0 text-slate-900">{demoTutor.tutorName}</dd></div>}
-                  <div className="flex gap-2"><dt className="w-16 shrink-0 text-slate-600">Schedule</dt><dd className="min-w-0 text-slate-900">{plan ? scheduleLine(plan) : <span className="text-slate-600">Not set yet</span>}</dd></div>
+                  <div className="flex gap-2"><dt className="w-32 shrink-0 text-slate-600">Tutor</dt><dd className="min-w-0 text-slate-900">{tutor ? tutor.tutorName : <span className="text-slate-600">None yet</span>}</dd></div>
+                  {demoTutor && <div className="flex gap-2" data-testid="demo-tutor"><dt className="w-32 shrink-0 text-slate-600">Demo by</dt><dd className="min-w-0 text-slate-900">{demoTutor.tutorName}</dd></div>}
+                  {coordinator && <div className="flex gap-2" data-testid="demo-coordinator"><dt className="w-32 shrink-0 text-slate-600">Demo coordinator</dt><dd className="min-w-0 text-slate-900">{coordinator.coordinatorName}</dd></div>}
+                  <div className="flex gap-2"><dt className="w-32 shrink-0 text-slate-600">Schedule</dt><dd className="min-w-0 text-slate-900">{plan ? scheduleLine(plan) : <span className="text-slate-600">Not set yet</span>}</dd></div>
                 </dl>
                 {canAdd && l.subjectId && locked.has(l.subjectId) && <p className="mt-2 text-xs text-slate-600">Locked: classes have started. Move a single class from the Classes tab.</p>}
                 {canAdd && !(l.subjectId && locked.has(l.subjectId)) && (

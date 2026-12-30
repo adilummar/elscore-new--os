@@ -10,6 +10,7 @@ import { EXPENSE_CATEGORY_LABELS, EXPENSE_DEPARTMENT_LABELS, expenseSourceText, 
 import { ExpenseActions, ReversePaymentButton } from '../../components/ExpenseActions';
 import { ExpenseStatusChip } from '../../components/ExpenseBits';
 import { emptyIfRefused, missingPage } from '@/lib/errors/refused';
+import { plainWords } from '@/lib/plain-words';
 
 export default async function ExpensePage({ params }: { params: { id: string } }) {
   const user = await getSession();
@@ -114,7 +115,7 @@ export default async function ExpensePage({ params }: { params: { id: string } }
                       {formatMoney(p.amount, p.currency)} paid {formatDate(p.paidAt)}
                     </p>
                     <p className="text-xs text-slate-500">
-                      {p.businessId} · from {p.accountName} · {p.method}
+                      {p.businessId} · from {p.accountName} · {plainWords(p.method)}
                       {p.reference && ` · ${p.reference}`}
                       {reversed && ` · Reversed${p.reverseReason ? `: ${p.reverseReason}` : ''}`}
                     </p>

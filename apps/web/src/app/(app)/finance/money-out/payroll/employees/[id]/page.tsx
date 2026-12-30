@@ -12,6 +12,7 @@ import type { SalaryHistory } from '@/lib/finance/payroll';
 import { RunChip, RunPaymentChip } from '../../../../components/PayrollStatus';
 import { businessTodayIso } from '@/lib/time';
 import { missingPage } from '@/lib/errors/refused';
+import { plainWords } from '@/lib/plain-words';
 
 const ADVANCE_LABELS: Record<SalaryHistory['advances'][number]['status'], string> = {
   REQUESTED: 'Requested',
@@ -107,7 +108,7 @@ export default async function SalaryHistoryPage({ params }: { params: { id: stri
                       ) : (
                         p.payments.map((pay, i) => (
                           <span key={i} className="block tabular-nums">
-                            {formatDate(pay.paidAt)} · {formatMoney(pay.amount, p.currency)} · {pay.method}
+                            {formatDate(pay.paidAt)} · {formatMoney(pay.amount, p.currency)} · {plainWords(pay.method)}
                             {pay.reference && ` · ref ${pay.reference}`}
                           </span>
                         ))

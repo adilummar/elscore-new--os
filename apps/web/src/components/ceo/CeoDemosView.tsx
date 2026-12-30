@@ -22,7 +22,6 @@ export async function CeoDemosView({ searchParams }: { searchParams: { from?: st
       <div className="flex items-center space-x-4 bg-slate-900 text-white p-6 rounded-xl shadow-lg">
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-white">Executive Demo Analytics</h2>
-          <p className="text-slate-400 text-sm mt-1">Trial performance and tutor distribution</p>
         </div>
       </div>
 
@@ -60,7 +59,7 @@ export async function CeoDemosView({ searchParams }: { searchParams: { from?: st
             <Card className="shadow-sm border-l-4 border-l-blue-400">
               <CardContent className="p-4 flex justify-between items-center">
                 <div>
-                  <p className="text-sm font-medium text-slate-500">Scheduled</p>
+                  <p className="text-sm font-medium text-slate-500">Not done yet</p>
                   <p className="text-2xl font-bold">{data.scheduled}</p>
                 </div>
                 <Clock className="text-blue-400" />

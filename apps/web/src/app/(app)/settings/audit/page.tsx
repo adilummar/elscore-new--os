@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { showError } from '@/lib/errors/notify';
+import { plainWords } from '@/lib/plain-words';
 
 export default function AuditPage() {
   const [logs, setLogs] = React.useState<any[]>([]);
@@ -92,7 +93,7 @@ export default function AuditPage() {
           </div>
           <div>
             <label className="text-sm font-medium text-gray-700">Action</label>
-            <Input placeholder="e.g. USER_CREATED" value={action} onChange={e => setAction(e.target.value)} />
+            <Input value={action} onChange={e => setAction(e.target.value)} />
           </div>
           <div>
             <label className="text-sm font-medium text-gray-700">Actor (User ID)</label>
@@ -121,9 +122,9 @@ export default function AuditPage() {
                 <TableRow key={log.id}>
                   <TableCell className="whitespace-nowrap">{fmtDateTimeMedium(log.timestamp)}</TableCell>
                   <TableCell>{log.actor?.email || log.actorUserId || 'System'}</TableCell>
-                  <TableCell><Badge variant="info">{log.action}</Badge></TableCell>
+                  <TableCell><Badge variant="info">{plainWords(log.action)}</Badge></TableCell>
                   <TableCell>
-                    <span className="font-medium">{log.entityType}</span>
+                    <span className="font-medium">{plainWords(log.entityType)}</span>
                     <br />
                     <span className="text-xs text-gray-500 font-mono">{log.entityId}</span>
                   </TableCell>

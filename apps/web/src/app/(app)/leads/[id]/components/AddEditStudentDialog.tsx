@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from 'react';
+import { subjectOptions } from '@/lib/leads/subject-options';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -12,6 +13,7 @@ import { BulletNoteField } from '@/components/ui/BulletNoteField';
 import { STUDENT_NOTE_SECTIONS, composeStudentNotes, emptyStudentNoteFields, parseStudentNotes, type StudentNoteKey } from '@/lib/student-notes';
 import { plainError } from '@/lib/errors/plain-error';
 import { showLoadError } from '@/lib/errors/notify';
+import { plainWords } from '@/lib/plain-words';
 
 export function AddEditStudentDialog({
   leadId,
@@ -62,7 +64,7 @@ export function AddEditStudentDialog({
       // Try to auto-populate curriculum and grade directly from student, fallback to existing requirements
       const defaultCurriculum = student?.curriculumId || student?.requirements?.[0]?.curriculumId || '';
       const defaultGrade = student?.gradeId || student?.requirements?.[0]?.gradeId || '';
-      const existingSubjects = student?.requirements?.map((r: any) => r.subjectId) || [];
+      const existingSubjects = Array.from(new Set<string>((student?.requirements || []).map((r: any) => r.subjectId)));
       
       setCurriculumId(defaultCurriculum);
       setGradeId(defaultGrade);
@@ -158,7 +160,7 @@ export function AddEditStudentDialog({
             <label className="text-sm font-medium">Target Grade *</label>
             <Select required value={gradeId} onChange={e => setGradeId(e.target.value)}>
               <option value="">Select Grade...</option>
-              {gradesRef.map(g => <option key={g.id} value={g.id}>{g.code.replace('_', ' ')}</option>)}
+              {gradesRef.map(g => <option key={g.id} value={g.id}>{plainWords(g.code)}</option>)}
             </Select>
           </div>
         </div>
@@ -177,7 +179,7 @@ export function AddEditStudentDialog({
              <div key={index} className="flex gap-2 items-center">
                <Select required value={subId} onChange={e => updateSubject(index, e.target.value)}>
                  <option value="">Select Subject...</option>
-                 {subjectsRef.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                 {subjectOptions(subjectsRef, subjectIds, subId).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                </Select>
                <Button type="button" variant="ghost" className="text-rose-500 p-2" onClick={() => removeSubject(index)}>
                  <Trash className="w-4 h-4" />

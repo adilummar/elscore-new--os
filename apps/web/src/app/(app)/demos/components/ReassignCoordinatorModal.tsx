@@ -82,9 +82,6 @@ export function ReassignCoordinatorModal({ isOpen, onClose, demo, onSuccess }: R
             <h3 className="text-lg font-semibold text-slate-900">
               Reassign Demo Coordinator
             </h3>
-            <p className="text-xs text-slate-500">
-              Select an active coordinator to rebalance workload or cover leave
-            </p>
           </div>
         </div>
 

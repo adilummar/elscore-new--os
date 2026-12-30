@@ -138,7 +138,6 @@ export default function LoginPage() {
               />
               <span>
                 Remember me
-                <span className="block text-xs text-slate-500">Keeps your email on this device. Your browser will offer to save the password.</span>
               </span>
             </label>
             <Button type="submit" className="w-full mt-6" isLoading={isLoading}>

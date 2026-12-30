@@ -46,7 +46,6 @@ export default function SalesTeamPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold">Sales Team</h1>
-        <p className="text-sm text-slate-500 mt-1">Manage team eligibility and daily state.</p>
       </div>
       
       {/* Mobile Card View */}
@@ -70,7 +69,7 @@ export default function SalesTeamPage() {
                 <Button 
                   variant="outline" 
                   size="sm" 
-                  className={c.isEligible ? "text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700" : "text-emerald-600 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"}
+                  className={c.isEligible ? "whitespace-nowrap text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700" : "whitespace-nowrap text-emerald-600 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"}
                   onClick={() => handleStateChange(c.userId, !c.isEligible, c.dailyState)}
                 >
                   {c.isEligible ? 'Disable RR' : 'Enable RR'}
@@ -79,9 +78,9 @@ export default function SalesTeamPage() {
                   value={c.dailyState} 
                   onChange={e => handleStateChange(c.userId, c.isEligible, e.target.value)}
                 >
-                  <option value="ACTIVE">ACTIVE</option>
-                  <option value="INACTIVE_FROM_NOW">INACTIVE FROM NOW</option>
-                  <option value="INACTIVE_FULL_DAY">INACTIVE FULL DAY</option>
+                  <option value="ACTIVE">Active</option>
+                  <option value="INACTIVE_FROM_NOW">Inactive from now</option>
+                  <option value="INACTIVE_FULL_DAY">Inactive full day</option>
                 </Select>
               </div>
             )}
@@ -114,7 +113,7 @@ export default function SalesTeamPage() {
                     <Button 
                       variant="outline" 
                       size="sm" 
-                      className={c.isEligible ? "text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700" : "text-emerald-600 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"}
+                      className={c.isEligible ? "whitespace-nowrap text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700" : "whitespace-nowrap text-emerald-600 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"}
                       onClick={() => handleStateChange(c.userId, !c.isEligible, c.dailyState)}
                     >
                       {c.isEligible ? 'Disable RR' : 'Enable RR'}
@@ -124,9 +123,9 @@ export default function SalesTeamPage() {
                       value={c.dailyState} 
                       onChange={e => handleStateChange(c.userId, c.isEligible, e.target.value)}
                     >
-                      <option value="ACTIVE">ACTIVE</option>
-                      <option value="INACTIVE_FROM_NOW">INACTIVE_FROM_NOW</option>
-                      <option value="INACTIVE_FULL_DAY">INACTIVE_FULL_DAY</option>
+                      <option value="ACTIVE">Active</option>
+                      <option value="INACTIVE_FROM_NOW">Inactive from now</option>
+                      <option value="INACTIVE_FULL_DAY">Inactive full day</option>
                     </Select>
                   </TableCell>
                 )}

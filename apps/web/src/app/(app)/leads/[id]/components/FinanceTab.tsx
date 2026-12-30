@@ -1,11 +1,13 @@
 "use client";
 
+import { fmtIstDate } from '@/lib/time';
 import * as React from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
 import { usePermissions } from '@/components/providers/AuthProvider';
 import { LeadQuotations } from './LeadQuotations';
+import { plainWords } from '@/lib/plain-words';
 
 export function FinanceTab({ lead, onUpdate }: { lead: any; onUpdate: () => void }) {
   const { hasPermission } = usePermissions();
@@ -58,7 +60,7 @@ function Invoices({ lead }: { lead: any }) {
                     invoice.status === 'PARTIALLY_PAID' ? 'warning' : 
                     invoice.status === 'VOIDED' ? 'danger' : 'default'
                   }>
-                    {invoice.status}
+                    {plainWords(invoice.status)}
                   </Badge>
                 </CardTitle>
                 <div className="text-sm text-slate-500 mt-1">
@@ -67,7 +69,7 @@ function Invoices({ lead }: { lead: any }) {
               </div>
               <div className="text-right">
                 <div className="text-sm text-slate-500">Outstanding Balance</div>
-                <div className="text-xl font-bold text-slate-900">AED {Number(invoice.outstanding).toFixed(2)}</div>
+                <div className="text-xl font-bold text-slate-900">{invoice.currency ?? 'AED'} {Number(invoice.outstanding).toFixed(2)}</div>
               </div>
             </div>
           </CardHeader>
@@ -75,15 +77,15 @@ function Invoices({ lead }: { lead: any }) {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
               <div>
                 <div className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-1">Total Amount</div>
-                <div className="text-lg font-semibold">AED {Number(invoice.total).toFixed(2)}</div>
+                <div className="text-lg font-semibold">{invoice.currency ?? 'AED'} {Number(invoice.total).toFixed(2)}</div>
               </div>
               <div>
                 <div className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-1">Amount Paid</div>
-                <div className="text-lg font-semibold text-emerald-600">AED {Number(invoice.amountPaid).toFixed(2)}</div>
+                <div className="text-lg font-semibold text-emerald-600">{invoice.currency ?? 'AED'} {Number(invoice.amountPaid).toFixed(2)}</div>
               </div>
               <div>
                 <div className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-1">Discount</div>
-                <div className="text-lg font-semibold text-slate-700">AED {Number(invoice.discountAmount).toFixed(2)}</div>
+                <div className="text-lg font-semibold text-slate-700">{invoice.currency ?? 'AED'} {Number(invoice.discountAmount).toFixed(2)}</div>
               </div>
             </div>
 
@@ -104,11 +106,11 @@ function Invoices({ lead }: { lead: any }) {
                       {invoice.payments.map((payment: any) => (
                         <TableRow key={payment.id}>
                           <TableCell className="font-medium text-slate-700">{payment.receipt?.businessId || '--'}</TableCell>
-                          <TableCell className="text-sm text-slate-600">{new Date(payment.receivedAt).toLocaleDateString()}</TableCell>
+                          <TableCell className="text-sm text-slate-600">{fmtIstDate(payment.receivedAt)}</TableCell>
                           <TableCell>
-                            <Badge variant="info" className="text-xs">{payment.method}</Badge>
+                            <Badge variant="info" className="text-xs">{plainWords(payment.method)}</Badge>
                           </TableCell>
-                          <TableCell className="text-right font-medium text-emerald-600">AED {Number(payment.amount).toFixed(2)}</TableCell>
+                          <TableCell className="text-right font-medium text-emerald-600">{invoice.currency ?? 'AED'} {Number(payment.amount).toFixed(2)}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>

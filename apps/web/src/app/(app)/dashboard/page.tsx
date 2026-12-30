@@ -33,6 +33,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
       // The Finance Home already shows what waits on the person, the period's totals and collections.
       return redirect('/finance');
     default:
-      return <OperationalDashboard />;
+      return <OperationalDashboard searchParams={searchParams} />;
   }
 }

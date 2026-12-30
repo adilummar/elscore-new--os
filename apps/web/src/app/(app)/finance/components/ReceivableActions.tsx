@@ -116,7 +116,6 @@ function AssignDialog({ item, onClose }: { item: ReceivableItem; onClose: () => 
       >
         <div>
           <h2 className="text-lg font-semibold text-slate-900">Who should follow this up?</h2>
-          <p className="mt-1 text-sm text-slate-500">They get a notification. A department request goes to its head, who can pick someone.</p>
         </div>
 
         {person ? (
@@ -179,7 +178,6 @@ function CloseDialog({ item, bills, onClose }: { item: ReceivableItem; bills: Re
       >
         <div>
           <h2 className="text-lg font-semibold text-slate-900">Close {item.reference}</h2>
-          <p className="mt-1 text-sm text-slate-500">Use this when the amount was billed, written off or recorded by mistake. It leaves the list and stays on record.</p>
         </div>
         {bills.length > 0 && (
           <Field label="Which bill includes it?">

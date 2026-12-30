@@ -4,14 +4,15 @@ import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, Min } from 'class-valid
 
 export class FollowUpQueryDto {
   /**
-   * today    — FUPs scheduled today
+   * today    — overdue, and due today
+   * later    — after today
    * upcoming — FUPs scheduled in the future (SCHEDULED only)
    * overdue  — FUPs with status OVERDUE
    * all      — no date filter
    */
-  @IsIn(['today', 'upcoming', 'overdue', 'all'])
+  @IsIn(['today', 'later', 'upcoming', 'overdue', 'all'])
   @IsOptional()
-  view?: 'today' | 'upcoming' | 'overdue' | 'all';
+  view?: 'today' | 'later' | 'upcoming' | 'overdue' | 'all';
 
   /** Filter by a specific Lead ID. */
   @IsUUID()
@@ -33,6 +34,13 @@ export class FollowUpQueryDto {
   @Max(100)
   @IsOptional()
   limit?: number;
+
+  /** Page number for a numbered list; the answer then carries the total. Without it the list pages by cursor. */
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  page?: number;
 
   @IsString()
   @IsOptional()

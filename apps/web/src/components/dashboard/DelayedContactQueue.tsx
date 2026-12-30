@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { Pagination } from '@/components/ui/Pagination';
 import Link from 'next/link';
 import { MessageCircle, PhoneCall } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
@@ -127,29 +128,7 @@ export function DelayedContactQueue({
               );
             })}
           </div>
-            {totalPages > 1 && (
-              <div className="flex items-center justify-between border-t border-slate-100 pt-4 mt-4">
-                <p className="text-xs text-slate-500">
-                  Showing {(page - 1) * itemsPerPage + 1} to {Math.min(page * itemsPerPage, leads.length)} of {leads.length}
-                </p>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    disabled={page === 1}
-                    className="inline-flex h-8 items-center rounded-md border border-slate-300 px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:pointer-events-none"
-                  >
-                    Previous
-                  </button>
-                  <button
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    disabled={page === totalPages}
-                    className="inline-flex h-8 items-center rounded-md border border-slate-300 px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:pointer-events-none"
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-            )}
+            {totalPages > 1 && <Pagination page={page} pageSize={itemsPerPage} total={leads.length} onChange={setPage} noun="leads" className="mt-4 border-t border-slate-100 pt-4" />}
           </>
         )}
       </CardContent>

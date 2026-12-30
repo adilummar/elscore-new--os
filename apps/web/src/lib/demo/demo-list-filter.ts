@@ -11,13 +11,12 @@ export interface DemoListFilters {
   /** An operational stage id, or empty for all. */
   stage: string;
   subject: string;
-  tutor: string;
   coordinator: string;
   sort: 'newest' | 'oldest';
 }
 
 /** Newest class date first (owner request 2026-12-28). */
-export const NO_DEMO_FILTERS: DemoListFilters = { search: '', from: '', to: '', stage: '', subject: '', tutor: '', coordinator: '', sort: 'newest' };
+export const NO_DEMO_FILTERS: DemoListFilters = { search: '', from: '', to: '', stage: '', subject: '', coordinator: '', sort: 'newest' };
 
 /** Picks demos where nobody is assigned yet. */
 export const NOT_ASSIGNED = '__none__';
@@ -42,7 +41,7 @@ export function demoStageCounts(demos: readonly any[]): Record<string, number> {
   return counts;
 }
 
-function staffName(person: any): string {
+export function staffName(person: any): string {
   if (!person) return '';
   const first = person.employee?.firstName ?? person.firstName;
   const last = person.employee?.lastName ?? person.lastName;
@@ -53,11 +52,6 @@ const unique = (names: string[]) => Array.from(new Set(names.filter(Boolean)));
 
 export function demoSubjects(demo: any): string[] {
   return unique([demo.subject?.name, ...(demo.booking?.sessions ?? []).map((s: any) => s.subject?.name)]);
-}
-
-export function demoTutors(demo: any): string[] {
-  const assigned = (demo.booking?.sessions ?? []).flatMap((s: any) => (s.tutorAssignments ?? []).map((a: any) => staffName(a.tutor)));
-  return unique([staffName(demo.tutor), ...assigned]);
 }
 
 export function demoCoordinators(demo: any): string[] {
@@ -84,7 +78,7 @@ export function applyDemoFilters<T extends Record<string, any>>(demos: readonly 
       const day = uaeDay(demo.scheduledAt);
       if (!day || (f.from && day < f.from) || (f.to && day > f.to)) return false;
     }
-    return matches(demoSubjects(demo), f.subject) && matches(demoTutors(demo), f.tutor) && matches(demoCoordinators(demo), f.coordinator);
+    return matches(demoSubjects(demo), f.subject) && matches(demoCoordinators(demo), f.coordinator);
   });
 
   const direction = f.sort === 'oldest' ? 1 : -1;
@@ -106,5 +100,5 @@ export function filterOptions(demos: readonly any[], names: (demo: any) => strin
 
 /** How many filters are narrowing the list. The order is not a filter. */
 export function activeFilterCount(f: DemoListFilters): number {
-  return [f.search.trim(), f.from, f.to, f.stage, f.subject, f.tutor, f.coordinator].filter(Boolean).length;
+  return [f.search.trim(), f.from, f.to, f.stage, f.subject, f.coordinator].filter(Boolean).length;
 }

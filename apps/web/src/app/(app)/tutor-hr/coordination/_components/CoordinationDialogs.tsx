@@ -37,7 +37,6 @@ export function AssignDialog({ tutors, ...c }: Common & { tutors: Array<{ id: st
   return (
     <ActionDialog isOpen={c.isOpen} onClose={c.onClose}
       title={tutors.length === 1 ? `Assign coordinator: ${tutors[0].name}` : `Assign coordinator to ${tutors.length} tutors`}
-      description="The previous coordinator and this change are kept in the assignment history. Coordinators are notified in the OS."
       submitLabel={unassign ? 'Unassign' : 'Save'} busy={busy} error={error} danger={unassign}
       disabled={!to || (unassign && reason.trim().length < 3)}
       onSubmit={() => exec(assignCoordinator(tutors.map((t) => t.id), unassign ? null : to, reason.trim() || undefined), (r) => `${r.changed} tutor(s) updated`)}>
@@ -67,7 +66,6 @@ export function ObservationDialog({ tutorId, tutorName, observation, ...c }: Com
   const body = () => ({ observedAt: fromLocalInput(at), positiveFeedback: pos.trim() || undefined, negativeFeedback: neg.trim() || undefined });
   return (
     <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title={observation ? `Edit observation: ${tutorName}` : `Class observation: ${tutorName}`}
-      description={observation ? 'The previous values are kept in the revision history.' : 'Saved observations are read-only for coordinators. Only the Head can correct them.'}
       submitLabel="Save observation" busy={busy} error={error} disabled={!at || (!pos.trim() && !neg.trim())}
       onSubmit={() => exec(observation ? editObservation(observation.id, body()) : createObservation(tutorId, body()), 'Observation saved')}>
       <Field label="Observed class date and time" required><Input type="datetime-local" required max={toLocalInput()} value={at} onChange={(e) => setAt(e.target.value)} /></Field>
@@ -84,7 +82,6 @@ export function DeleteObservationDialog({ observation, ...c }: Common & { observ
   useEffect(() => { if (c.isOpen) setReason(''); }, [c.isOpen]);
   return (
     <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title="Delete observation"
-      description="The observation is removed from the coordinator and HR views but kept, with your reason, in history."
       submitLabel="Delete" danger busy={busy} error={error} disabled={reason.trim().length < 3}
       onSubmit={() => exec(deleteObservation(observation.id, reason.trim()), 'Observation deleted')}>
       <Field label="Reason" required><textarea rows={2} maxLength={1000} className={textareaClass} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>

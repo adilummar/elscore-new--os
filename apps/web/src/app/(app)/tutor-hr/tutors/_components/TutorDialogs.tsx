@@ -31,7 +31,7 @@ export function StatusDialog({ id, current, ...c }: Common & { id: string; curre
   useEffect(() => { if (c.isOpen) { setStatus(''); setReason(''); } }, [c.isOpen]);
   return (
     <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title="Change tutor status"
-      description="A reason is required. The previous status, reason, time and your name are kept in History & Status."
+      description="A reason is required."
       submitLabel="Change status" busy={busy} error={error} danger={status === 'SUSPENDED' || status === 'DISCONTINUED'}
       disabled={!status || reason.trim().length < 3}
       onSubmit={() => exec(changeTutorStatus(id, status, reason.trim()), 'Status changed')}>
@@ -41,9 +41,6 @@ export function StatusDialog({ id, current, ...c }: Common & { id: string; curre
           {TUTOR_STATUSES.filter((s) => s.value !== current).map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
         </Select>
       </Field>
-      {status === 'ACTIVE' && current === 'INACTIVE' && (
-        <p className="text-xs text-slate-500">Until class records are connected, HR sets Active manually after the tutor&apos;s first class.</p>
-      )}
       <Field label="Reason" required><textarea rows={3} maxLength={1000} className={textareaClass} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
     </ActionDialog>
   );
@@ -123,7 +120,6 @@ export function EditProfileDialog({ tutor, ...c }: Common & { tutor: any }) {
       <form className="space-y-5 pr-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div>
           <h2 className="text-lg font-semibold text-slate-900">Edit profile: {tutor.tutorId}</h2>
-          <p className="text-sm text-slate-500">Every change is recorded with who made it and when.</p>
         </div>
         <section className="space-y-3">
           <h3 className="text-sm font-semibold text-slate-800">Personal</h3>
@@ -197,7 +193,7 @@ export function QualificationDialog({ id, existing, ...c }: Common & { id: strin
   const body = () => ({ name: name.trim(), institution: institution.trim(), yearOfCompletion: year ? Number(year) : undefined });
   return (
     <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title={existing ? 'Edit qualification' : 'Add qualification'}
-      description="Certificate upload will be added later." submitLabel="Save" busy={busy} error={error}
+ submitLabel="Save" busy={busy} error={error}
       disabled={!name.trim() || !institution.trim()}
       onSubmit={() => exec(existing ? updateQualification(id, existing.id, body()) : addQualification(id, body()), 'Qualification saved')}>
       <Field label="Qualification" required><Input required value={name} maxLength={200} onChange={(e) => setName(e.target.value)} /></Field>
@@ -214,7 +210,7 @@ export function NoteDialog({ id, note, ...c }: Common & { id: string; note?: any
   useEffect(() => { if (c.isOpen) setBody(note?.body ?? ''); }, [c.isOpen, note]);
   return (
     <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title={note ? 'Edit HR note' : 'Add HR note'}
-      description="Confidential: visible to HR Staff and HR Head only. Edits keep the earlier text."
+      description="Confidential: visible to HR Staff and HR Head only."
       submitLabel="Save note" busy={busy} error={error} disabled={!body.trim() || (note && body.trim() === note.body)}
       onSubmit={() => exec(note ? editHrNote(id, note.id, body.trim()) : addHrNote(id, body.trim()), 'Note saved')}>
       <Field label="Note" required><textarea rows={5} maxLength={5000} className={textareaClass} value={body} onChange={(e) => setBody(e.target.value)} /></Field>

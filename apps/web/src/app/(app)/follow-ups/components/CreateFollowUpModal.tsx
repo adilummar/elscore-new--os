@@ -9,6 +9,8 @@ import { Select } from '@/components/ui/Select';
 import { createFollowUp, searchLeads } from '../actions';
 import { leadLabel } from '../lead-label';
 import { showError, showProblem } from '@/lib/errors/notify';
+import { isPastFollowUp, PAST_FOLLOW_UP_MESSAGE } from '../follow-up-rules';
+import { plainError } from '@/lib/errors/plain-error';
 
 interface CreateFollowUpModalProps {
   isOpen: boolean;
@@ -18,6 +20,7 @@ interface CreateFollowUpModalProps {
 
 export function CreateFollowUpModal({ isOpen, onClose, onSuccess }: CreateFollowUpModalProps) {
   const [isLoading, setIsLoading] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
   const [leadSearch, setLeadSearch] = React.useState('');
   const [leadResults, setLeadResults] = React.useState<any[]>([]);
   const [selectedLead, setSelectedLead] = React.useState<any | null>(null);
@@ -48,10 +51,15 @@ export function CreateFollowUpModal({ isOpen, onClose, onSuccess }: CreateFollow
       showProblem('Please select a lead first');
       return;
     }
+    const dateObj = new Date(businessLocalInputToIso(`${date}T${time}`));
+    if (isPastFollowUp(dateObj)) {
+      setError(PAST_FOLLOW_UP_MESSAGE);
+      return;
+    }
+    setError(null);
     setIsLoading(true);
 
     try {
-      const dateObj = new Date(businessLocalInputToIso(`${date}T${time}`));
       await createFollowUp(selectedLead.id, {
         scheduledAt: dateObj.toISOString(),
         remarks: remarks || undefined,
@@ -59,7 +67,7 @@ export function CreateFollowUpModal({ isOpen, onClose, onSuccess }: CreateFollow
       
       onSuccess();
     } catch (err: any) {
-      showError(err, 'Could not create follow-up.');
+      setError(plainError(err, 'Could not create the follow-up.'));
     } finally {
       setIsLoading(false);
     }
@@ -69,6 +77,8 @@ export function CreateFollowUpModal({ isOpen, onClose, onSuccess }: CreateFollow
     <Modal isOpen={isOpen} onClose={onClose}>
       <div className="p-1">
         <h2 className="text-xl font-bold text-slate-900 mb-4">New Follow-up</h2>
+
+        {error && <div className="mb-4 p-3 bg-red-50 text-red-600 rounded-md text-sm border border-red-100" role="alert">{error}</div>}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           

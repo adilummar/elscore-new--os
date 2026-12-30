@@ -52,7 +52,6 @@ export default function PaySlabDetailPage() {
       <Card>
         <CardHeader>
           <CardTitle>Tutors on this slab</CardTitle>
-          <p className="text-xs text-slate-500">Current, scheduled, past and cancelled assignments. A month runs from the 1st; &quot;Present&quot; means still on it.</p>
         </CardHeader>
         {tutors === null ? <SkeletonRows rows={3} /> : tutors.length === 0 ? <Empty title="No tutors have been on this slab" /> : (
           <div className="overflow-x-auto">

@@ -10,6 +10,6 @@ import { SalesOverviewService } from './sales-overview.service';
   imports: [PrismaModule, SalesTargetModule],
   controllers: [AnalyticsController, SalesReportsController],
   providers: [AnalyticsService, SalesOverviewService],
-  exports: [AnalyticsService],
+  exports: [AnalyticsService, SalesOverviewService],
 })
 export class AnalyticsModule {}

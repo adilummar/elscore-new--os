@@ -14,7 +14,7 @@ describe('UAE time with India time beside it', () => {
 
   it('shows UAE first and the matching IST in brackets', () => {
     expect(fmtTime(at)).toBe('10:30 AM UAE (12:00 PM IST)');
-    expect(fmtDateTime(at)).toBe('12/12/2026, 10:30 AM UAE (12:00 PM IST)');
+    expect(fmtDateTime(at)).toBe('12 Dec 2026, 10:30 AM UAE (12:00 PM IST)');
     expect(fmtDateTimeMedium(at)).toBe('12 Dec 2026, 10:30 AM UAE (12:00 PM IST)');
     expect(fmtShortDateTime(at)).toBe('Sat, 12 Dec, 10:30 AM UAE (12:00 PM IST)');
   });

@@ -44,7 +44,6 @@ export default async function AdvancesPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-2">
           <h1 className="text-2xl font-semibold text-slate-900">Salary advances</h1>
-          <p className="text-sm text-slate-500">Money paid before payday. It is not a salary expense; payroll takes it back.</p>
           <PayrollNav current="advances" canRuns={access.canReadPayroll} canTerms={access.canSetSalaryTerms || access.canReadPayroll} canAdvances />
         </div>
         {access.canRequestAdvance && employees.length > 0 && <RequestAdvanceButton employees={employees} />}

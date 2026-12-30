@@ -105,7 +105,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">Reports</h1>
           <p className="mt-1 text-sm text-slate-500">
-            {describeRange(from, to)}. Official totals count verified records only; anything waiting is shown on its own. AED and INR stay separate.
+            {describeRange(from, to)}
           </p>
         </div>
         <a
@@ -224,7 +224,7 @@ function Summary({ report, drill }: { report: ReportOverview; drill: Drill }) {
   const currencies = currenciesIn(report);
   return (
     <div className="space-y-6">
-      <Section title="Four different measures" description="Billed is not collected, and an expense incurred is not money paid. Each is counted on its own.">
+      <Section title="Four different measures">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Figure label="Income billed" amounts={t.billed} hint="Bills issued in the period, paid or not" href={drill({ kind: 'billed' })} />
           <Figure label="Money collected" amounts={t.moneyIn} hint="Verified collections" href={drill({ kind: 'income' })} />
@@ -252,7 +252,7 @@ function Summary({ report, drill }: { report: ReportOverview; drill: Drill }) {
         </Card>
       </Section>
 
-      <Section title="Waiting, not in the totals" description="These become part of the figures above only once Finance verifies them.">
+      <Section title="Waiting, not in the totals">
         <div className="grid gap-4 sm:grid-cols-2">
           <Figure
             label={`Payments waiting for verification (${report.pending.collectionCount})`}
@@ -405,7 +405,7 @@ function Cash({ report, canSetRates, rates }: { report: ReportOverview; canSetRa
   const currencies = Array.from(new Set(accounts.map((a) => a.currency))).sort();
   return (
     <div className="space-y-6">
-      <p className="text-sm text-slate-600">Balances at the end of {formatDate(report.range.to)}, worked out from every recorded movement up to that day.</p>
+      <p className="text-sm text-slate-600">Balances at the end of {formatDate(report.range.to)}</p>
       {accounts.length === 0 ? (
         <Card className="p-8 text-center text-sm text-slate-500">No accounts match these filters.</Card>
       ) : (
@@ -459,7 +459,7 @@ function Cash({ report, canSetRates, rates }: { report: ReportOverview; canSetRa
       )}
       {!report.cash.consolidated && currencies.length > 1 && <Note>Pick a currency under “Also show total in” to see all accounts as one figure.</Note>}
 
-      <Section title="Exchange rates" description="Used only for converted totals and transfers between currencies. Recorded amounts never change.">
+      <Section title="Exchange rates">
         <Card className="space-y-4 p-5">
           {canSetRates ? <ExchangeRateForm /> : <p className="text-sm text-slate-500">Ask a Finance Manager to enter rates.</p>}
           {rates.length === 0 ? (
@@ -576,7 +576,6 @@ function Receivables({ report, drill, status, bills, canOpen }: { report: Report
 
       <Section
         title={status === 'UNPAID' ? 'Unpaid bills' : status === 'PARTIALLY_PAID' ? 'Partially paid bills' : status === 'OVERDUE' ? 'Overdue bills' : 'Open bills'}
-        description="Oldest due date first."
         action={canOpen ? <Link href="/finance/receivables" className="text-sm font-medium text-brand-700 hover:underline">Work on receivables</Link> : undefined}
       >
         <RecordTable rows={bills} empty="No open bills match." amountLabel="Still to collect" />
@@ -597,7 +596,6 @@ function BorrowingFigures({ report }: { report: ReportOverview }) {
   return (
     <Section
       title="Borrowing & lending"
-      description="Money borrowed or lent changes account balances, but it is not income or an expense, so it is not in the result. Owed now is at the end of the period."
       action={<Link href="/finance/borrowing" className="text-sm font-medium text-brand-700 hover:underline">See borrowing &amp; lending</Link>}
     >
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -621,7 +619,6 @@ function ExchangeFigures({ report }: { report: ReportOverview }) {
   return (
     <Section
       title="Exchange gains & losses"
-      description="Currency transfers measured against the exchange rate on file for the transfer day, in the currency received. Bank fees are expenses; this difference is kept out of income, expenses and the result."
     >
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Figure label="Gains" amounts={x.gain} tone="result" hint={`${x.measured} transfer${x.measured === 1 ? '' : 's'} measured`} />
@@ -650,7 +647,6 @@ function Refunds({ report, drill, department }: { report: ReportOverview; drill:
 
       <Section
         title="Reversals"
-        description="Collections, payments and entries that were cancelled by an opposite entry. Each keeps its reason."
         action={a.reversalCount + a.adjustmentCount > 0 ? <Link href={drill({ kind: 'adjustments' })} className="text-sm font-medium text-brand-700 hover:underline">See every correction</Link> : undefined}
       >
         {a.reversals.length === 0 ? (
@@ -681,7 +677,7 @@ function Refunds({ report, drill, department }: { report: ReportOverview; drill:
         )}
       </Section>
 
-      <Section title="Authorised adjustments" description="Entries a reviewer approved while reconciling a bank statement, such as a bank fee found on the statement.">
+      <Section title="Authorised adjustments">
         <div className="grid gap-4 sm:grid-cols-2">
           <Figure label={`Adjustments in (${a.adjustmentCount})`} amounts={a.adjustmentsIn} hint="Added to account balances" />
           <Figure label="Adjustments out" amounts={a.adjustmentsOut} hint="Taken off account balances" />
@@ -763,7 +759,6 @@ function Exceptions({ exceptions, drill }: { exceptions: ExceptionsReport | null
   const clear = exceptions.checks.filter((c) => c.count === 0);
   return (
     <div className="space-y-6">
-      <p className="text-sm text-slate-600">Records that are missing something, do not agree, or look unusual. Fix each one in the module it came from; the report updates by itself.</p>
       {found.length === 0 ? (
         <Card className="flex items-center gap-3 p-6 text-sm text-slate-700">
           <CheckCircle2 className="h-5 w-5 text-brand-600" aria-hidden="true" />

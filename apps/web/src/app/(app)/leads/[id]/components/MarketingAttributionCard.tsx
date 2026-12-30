@@ -1,6 +1,7 @@
 import { fmtDateTimeMedium } from '@/lib/time';
 import * as React from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
+import { plainWords } from '@/lib/plain-words';
 
 export function MarketingAttributionCard({ lead }: { lead: any }) {
   const interaction = lead.marketingInteractions?.[0];
@@ -17,7 +18,7 @@ export function MarketingAttributionCard({ lead }: { lead: any }) {
         <div className="grid grid-cols-2 gap-4 text-sm">
           <div>
             <p className="text-gray-500 font-medium">Provider</p>
-            <p className="mt-1">{interaction?.provider || attribution?.channel || '-'}</p>
+            <p className="mt-1">{plainWords(interaction?.provider) || plainWords(attribution?.channel) || '-'}</p>
           </div>
           <div>
             <p className="text-gray-500 font-medium">External Lead ID</p>

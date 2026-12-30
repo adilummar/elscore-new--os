@@ -52,7 +52,6 @@ export function SetTermsButton({ employee }: { employee: PayrollEmployee }) {
         >
           <div>
             <h2 className="text-lg font-semibold text-slate-900">Salary for {employee.name}</h2>
-            <p className="mt-1 text-sm text-slate-500">Applies from the month you choose. Earlier months keep the terms they had.</p>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <Field label="Currency">
@@ -124,7 +123,6 @@ export function RequestAdvanceButton({ employees }: { employees: PayrollEmployee
         >
           <div>
             <h2 className="text-lg font-semibold text-slate-900">Request a salary advance</h2>
-            <p className="mt-1 text-sm text-slate-500">Someone else approves it, then Finance pays it. It is taken back from the next payroll.</p>
           </div>
           <Field label="Employee">
             <select className={inputClass} value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
@@ -229,7 +227,7 @@ function PayAdvanceDialog({ advance, accounts, onClose }: { advance: AdvanceRow;
       >
         <div>
           <h2 className="text-lg font-semibold text-slate-900">Pay {advance.businessId}</h2>
-          <p className="mt-1 text-sm text-slate-500">{formatMoney(advance.amount, advance.currency)} to {advance.employeeName}. This is not a salary expense; it is taken back through payroll.</p>
+          <p className="mt-1 text-sm text-slate-500">{formatMoney(advance.amount, advance.currency)} to {advance.employeeName}</p>
         </div>
         <Field label="Pay from">
           <select className={inputClass} value={accountId} onChange={(e) => setAccountId(e.target.value)}>

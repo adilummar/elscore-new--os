@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from 'react';
+import { plainWords } from '@/lib/plain-words';
 import { Eye, X, AlertTriangle } from 'lucide-react';
 import { exitGodViewAction } from '@/app/(app)/god-view/actions';
 import { useRouter } from 'next/navigation';
@@ -34,7 +35,7 @@ export function GodViewBanner({ targetUser, canAct }: GodViewBannerProps) {
   };
 
   const displayName = targetUser.displayName || targetUser.email;
-  const roleLabel = targetUser.roles?.[0]?.replace(/_/g, ' ') || 'User';
+  const roleLabel = plainWords(targetUser.roles?.[0]) || 'User';
 
   return (
     <div className="sticky top-0 z-50 w-full bg-amber-500 text-amber-950 shadow-md">

@@ -43,7 +43,7 @@ export function StopSwitch({ data, onChange }: { data: BalanceList; onChange: (e
   const [asking, setAsking] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const affected = data.rows.filter((r) => r.state === 'STOPPED');
+  const affected = data.rows.filter((r) => r.state === 'STOPPED' && !r.unpaidStart); // those before a first payment pause either way
   const change = async (enabled: boolean) => {
     setBusy(true);
     setError(null);
@@ -62,7 +62,7 @@ export function StopSwitch({ data, onChange }: { data: BalanceList; onChange: (e
           <h2 className="text-base font-semibold text-slate-900">Stop classes after 3 extra: {data.stopEnabled ? 'on' : 'off'}</h2>
           <p className={`text-sm ${MUTED}`}>{data.stopEnabled
             ? 'Classes stop after 3 unpaid ones, until Finance confirms a payment.'
-            : 'Mentors are told, but no class is stopped.'}</p>
+            : 'Mentors are told, but no class is stopped.'} Students enrolled before payment always pause after 3 hours.</p>
         </div>
         {data.canConfigure && !asking && (data.stopEnabled
           ? <Button type="button" variant="outline" isLoading={busy} onClick={() => void change(false)}>Switch off</Button>

@@ -22,6 +22,18 @@ describe('LeadService', () => {
 
   const service = new LeadService(prisma as any, audit as any, idGen as any, roundRobin as any, {} as any);
 
+  it('refuses a student with the same subject twice, before saving anything', async () => {
+    prisma.lead.create.mockClear();
+    const maths = { subjectId: 'maths', curriculumId: 'c', gradeId: 'g' };
+    await expect(service.create({
+      firstName: 'Test',
+      primaryPhone: '1234567890',
+      source: LeadSource.DIRECT,
+      students: [{ firstName: 'Asha', requirements: [maths, maths] }],
+    } as any, 'user-id', true)).rejects.toThrow('Asha has the same subject twice. Remove one.');
+    expect(prisma.lead.create).not.toHaveBeenCalled();
+  });
+
   it('excludes continueAnyway from the lead create payload', async () => {
     await service.create({
       firstName: 'Test',

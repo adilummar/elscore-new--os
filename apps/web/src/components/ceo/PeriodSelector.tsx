@@ -61,6 +61,7 @@ export function PeriodSelector({
         value={custom ? 'custom' : currentPeriod}
         onChange={handlePeriodChange}
       >
+        <option value="month">This Month</option>
         <option value="today">Today</option>
         <option value="7d">Last 7 Days</option>
         <option value="30d">Last 30 Days</option>

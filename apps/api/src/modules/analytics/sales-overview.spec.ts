@@ -13,7 +13,7 @@ const waiting = (ownerId: string | null, leadId: string, since = '2026-12-05T00:
 const facts = (over: Partial<OverviewFacts> = {}): OverviewFacts => ({
   months: [NOV, DEC],
   team: [{ id: 'a', name: 'Asha' }, { id: 'b', name: 'Bilal' }],
-  leads: [], cohort: [], demos: [], quotations: [], enrolments: [], money: [], targets: [], teamTarget: null, open: [], lost: [],
+  leads: [], cohort: [], demos: [], quotations: [], enrolments: [], money: [], rupees: [], targets: [], teamTarget: null, teamTargetInr: null, open: [], lost: [],
   attention: { overdueFollowUps: [], notContacted: [], noFollowUp: [], demoNotQuoted: [], paymentReturned: [], noOwner: [] },
   ...over,
 });
@@ -38,7 +38,13 @@ describe('Sales report figures', () => {
   it('keeps done, missed and cancelled demos apart', () => {
     const demo = (status: 'COMPLETED' | 'NO_SHOW' | 'CANCELLED' | 'SCHEDULED') => ({ ownerId: 'a', status, at: at('2026-12-02T00:00:00Z') });
     const r = buildSalesOverview(facts({ demos: [demo('COMPLETED'), demo('COMPLETED'), demo('NO_SHOW'), demo('CANCELLED'), demo('SCHEDULED')] }), null);
-    expect(r.figures).toMatchObject({ demosDone: 2, demosMissed: 1, demosCancelled: 1 });
+    expect(r.figures).toMatchObject({ demosDone: 2, demosMissed: 1, demosCancelled: 1, demosWaiting: 1 });
+  });
+
+  it('never adds rupees to the AED figure', () => {
+    const paid = { ownerId: 'a', at: at('2026-12-02T00:00:00Z') };
+    const r = buildSalesOverview(facts({ money: [{ ...paid, amount: 100 }], rupees: [{ ...paid, amount: 5000 }] }), null);
+    expect(r.figures).toMatchObject({ collected: 100, collectedInr: 5000 });
   });
 
   it('shows work of people outside the team, so the rows add up to the total', () => {
@@ -54,12 +60,12 @@ describe('Sales report figures', () => {
   it('limits the figures to one person but keeps the whole team in the table', () => {
     const data = facts({
       leads: [{ id: '1', ownerId: 'a', at: at('2026-12-02T00:00:00Z') }, { id: '2', ownerId: 'b', at: at('2026-12-02T00:00:00Z') }],
-      targets: [{ ownerId: 'a', type: 'REVENUE_AED', value: 5000, progress: 0.2 }],
+      targets: [{ ownerId: 'a', type: 'REVENUE_AED', value: 5000, valueInr: 90000, progress: 0.2 }],
       teamTarget: 9000,
       attention: { ...facts().attention, overdueFollowUps: [waiting('a', 'x'), waiting('b', 'y')], noOwner: [waiting(null, 'z')] },
     });
     const asha = buildSalesOverview(data, 'a');
-    expect(asha).toMatchObject({ person: 'a', target: 5000, figures: { leads: 1 }, attention: { overdueFollowUps: { count: 1 }, noOwner: { count: 0 } } });
+    expect(asha).toMatchObject({ person: 'a', target: 5000, targetInr: 90000, figures: { leads: 1 }, attention: { overdueFollowUps: { count: 1 }, noOwner: { count: 0 } } });
     expect(asha.rows.map((x) => x.leads)).toEqual([1, 1]);
     // Someone who is not in Sales is not looked up: the whole team is shown.
     expect(buildSalesOverview(data, 'stranger')).toMatchObject({ person: null, target: 9000, figures: { leads: 2 } });
@@ -100,8 +106,38 @@ describe('Sales report service', () => {
     expect(prisma.targetCreditLedger.findMany.mock.calls[0][0].where.timestamp).toEqual({ gte: businessMonthRange(2026, 9).from, lt: businessMonthRange(2027, 2).to });
   });
 
+  it('lists No Response leads without a follow-up, and never enrolled or closed ones', async () => {
+    prisma.lead.findMany.mockClear();
+    await service.getOverview({ month: '2026-12' });
+    const { status } = prisma.lead.findMany.mock.calls.map((c) => c[0].where).find((w) => w.followUps);
+    expect(status.in).toEqual(expect.arrayContaining(['CONTACTED', 'NEGOTIATION', 'NO_RESPONSE']));
+    for (const s of ['ENROLLED', 'PAID', 'NOT_INTERESTED', 'LOST', 'JUNK']) expect(status.in).not.toContain(s);
+  });
+
   it('uses this month when none is given and refuses a wrong one', async () => {
     expect((await service.getOverview({}, at('2026-12-31T19:00:00Z'))).month).toBe('2026-12');
     await expect(service.getOverview({ month: '2026-13' })).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('gives the dashboards the same figures as the report for the same month', async () => {
+    const seller = { assignedToUserId: 'a' };
+    prisma.user.findMany.mockResolvedValue([{ id: 'a', email: 'a@x.test', employee: null }]);
+    prisma.lead.findMany.mockResolvedValue([{ id: '1', createdAt: at('2026-12-02T00:00:00Z'), updatedAt: at('2026-12-02T00:00:00Z'), assignedToUserId: 'a', source: 'DIRECT', status: 'ENROLLED', firstName: 'P', lastName: null, businessId: 'L', demoBookings: [], Quotation: [] }]);
+    prisma.leadStatusHistory.findMany.mockResolvedValueOnce([{ leadId: '1', changedAt: at('2026-12-03T00:00:00Z'), lead: seller }]);
+    const report = await service.getOverview({ month: '2026-12' });
+    prisma.leadStatusHistory.findMany.mockResolvedValueOnce([{ leadId: '1', changedAt: at('2026-12-03T00:00:00Z'), lead: seller }]);
+    const period = await service.getPeriod({ from: DEC.from.toISOString(), to: DEC.to.toISOString() });
+    expect(period.figures).toEqual(report.figures);
+    expect(period.funnel).toEqual(report.funnel);
+    expect(period.figures).toMatchObject({ leads: 1, enrolled: 1 });
+    expect(period.rows[0]).toMatchObject({ contacted: 1, leadsWon: 1 });
+
+    // Someone outside Sales sees their own leads, never the whole team's.
+    expect((await service.getPeriod({ from: DEC.from.toISOString(), to: DEC.to.toISOString() }, 'stranger')).figures).toMatchObject({ leads: 0, enrolled: 0 });
+  });
+
+  it('refuses a period that makes no sense', async () => {
+    await expect(service.getPeriod({ from: 'x' })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.getPeriod({ from: '2026-12-02', to: '2026-12-01' })).rejects.toBeInstanceOf(BadRequestException);
   });
 });

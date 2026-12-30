@@ -9,6 +9,7 @@ import { linkButton } from '../../mentoring-ui';
 import {
   Draft, HISTORY_LABELS, LearningPlanData, LearningPlanSubject, OVERALL_LABELS, SUBJECT_LABELS, draftOf, formatDate, formatDateTime, isDirty, missingFor, payloadOf,
 } from '../../learning-plan-view';
+import { plainWords } from '@/lib/plain-words';
 
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-slate-50 disabled:text-slate-600';
 const OVERALL_TONE: Record<LearningPlanData['status'], 'default' | 'success' | 'warning' | 'danger' | 'info'> = {
@@ -135,7 +136,7 @@ export function PlanHistory({ data }: { data: LearningPlanData }) {
         <ol className="space-y-1 text-sm">
           {data.history.map((h) => (
             <li key={h.version} className="flex flex-wrap gap-x-2">
-              <span className="font-medium">{HISTORY_LABELS[h.kind] ?? h.kind}</span>
+              <span className="font-medium">{HISTORY_LABELS[h.kind] ?? plainWords(h.kind)}</span>
               <span className="text-slate-600">version {h.version}{h.changedBy ? `, ${h.changedBy}` : ''}, {formatDateTime(h.at)}</span>
               {h.reason && <span className="w-full text-slate-600">{h.reason}</span>}
             </li>

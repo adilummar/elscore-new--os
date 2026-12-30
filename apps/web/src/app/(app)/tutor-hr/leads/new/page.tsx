@@ -44,7 +44,6 @@ export default function NewLeadPage() {
         </Link>
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Create Tutor Lead</h1>
-          <p className="text-slate-500 text-sm mt-1">Enter candidate details to begin the recruitment process.</p>
         </div>
       </div>
 

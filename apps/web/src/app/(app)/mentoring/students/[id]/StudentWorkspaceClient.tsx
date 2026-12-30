@@ -246,7 +246,7 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
 
           {stage.number === 1 && (
             <>
-              {ws.handover && <HandoverOverview handover={ws.handover} demoTutors={ws.demoTutors} />}
+              {ws.handover && <HandoverOverview handover={ws.handover} demoTutors={ws.demoTutors} demoCoordinators={ws.demoCoordinators} />}
               <HandoverReview
                 item={checklist[0]}
                 stageStatus={stage.status}

@@ -2,32 +2,32 @@ import { Injectable } from '@nestjs/common';
 import { LeadStatus } from '@prisma/client';
 
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { share } from '../analytics/analytics.service';
+import { SalesOverviewService } from '../analytics/sales-overview.service';
 
 /** Initial contact SLA. A lead at least this old, still NEW, and never contacted is delayed. */
 export const INITIAL_CONTACT_SLA_MS = 15 * 60 * 1000;
 
 @Injectable()
 export class DashboardService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly sales: SalesOverviewService,
+  ) {}
 
-  async getKpi(userId: string, readAll: boolean) {
-    const where = readAll ? { isArchived: false } : { assignedToUserId: userId, isArchived: false };
-    
-    const [totalLeads, contactedLeads, demoBooked, enrolled] = await Promise.all([
-      this.prisma.lead.count({ where }),
-      this.prisma.lead.count({ where: { ...where, status: { not: 'NEW' } } }),
-      this.prisma.lead.count({ where: { ...where, status: { in: ['DEMO_BOOKED', 'DEMO_COMPLETED'] } } }),
-      this.prisma.lead.count({ where: { ...where, status: { in: ['ENROLLED', 'PAID'] } } }),
-    ]);
-
-    const conversionRate = totalLeads > 0 ? ((enrolled / totalLeads) * 100).toFixed(1) + '%' : '0%';
-
+  /** The figures of the Sales report and the CEO dashboard for a period. Without readAll, for this person's leads only. */
+  async getKpi(userId: string, readAll: boolean, period: { from?: string; to?: string } = {}) {
+    const sales = await this.sales.getPeriod(period, readAll ? null : userId);
     return {
-      totalLeads,
-      contactedLeads,
-      demoBooked,
-      enrolled,
-      conversionRate,
+      openLeads: sales.pipeline.reduce((sum, p) => sum + p.count, 0),
+      newLeads: sales.figures.leads,
+      enrolled: sales.figures.enrolled,
+      demosDone: sales.figures.demosDone,
+      collected: sales.figures.collected,
+      collectedInr: sales.figures.collectedInr,
+      conversionRate: share(sales.funnel.enrolled, sales.funnel.leads),
+      sources: sales.sources,
+      team: readAll ? sales.rows.map((r) => ({ id: r.id, name: r.name, leads: r.leads, enrolled: r.enrolled })) : [],
     };
   }
 
@@ -46,49 +46,6 @@ export class DashboardService {
     }));
 
     return { pipeline };
-  }
-
-  async getSources(userId: string, readAll: boolean) {
-    const where = readAll ? { isArchived: false } : { assignedToUserId: userId, isArchived: false };
-    
-    const stats = await this.prisma.lead.groupBy({
-      by: ['source'],
-      where,
-      _count: { id: true },
-    });
-
-    return {
-      sources: stats
-        .map(s => ({
-          source: (s.source as string) || 'UNKNOWN',
-          count: s._count.id,
-        }))
-        .sort((a, b) => b.count - a.count)
-    };
-  }
-
-  async getTeam(userId: string, readAll: boolean) {
-    if (!readAll) return { team: [] };
-    
-    const users = await this.prisma.user.findMany({
-      where: { assignedLeads: { some: {} } },
-      include: { employee: true }
-    });
-
-    const stats = await Promise.all(users.map(async u => {
-      const employee = (u as any).employee;
-      const assigned = await this.prisma.lead.count({ where: { assignedToUserId: u.id, isArchived: false } });
-      const enrolled = await this.prisma.lead.count({ where: { assignedToUserId: u.id, status: { in: ['ENROLLED', 'PAID'] }, isArchived: false } });
-      return {
-        name: employee ? `${employee.firstName} ${employee.lastName}` : u.email,
-        assigned,
-        enrolled
-      };
-    }));
-
-    return {
-      team: stats.sort((a, b) => b.enrolled - a.enrolled).slice(0, 5)
-    };
   }
 
   /**

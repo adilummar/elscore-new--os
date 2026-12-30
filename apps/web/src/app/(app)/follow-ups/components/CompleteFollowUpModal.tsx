@@ -8,8 +8,8 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { completeFollowUp } from '../actions';
 import { leadLabel } from '../lead-label';
-import { isNextFollowUpRequired } from '../follow-up-rules';
 import { plainError } from '@/lib/errors/plain-error';
+import { isNextFollowUpRequired, isPastFollowUp, nextFollowUpHint, PAST_FOLLOW_UP_MESSAGE } from '../follow-up-rules';
 
 function formatDate(dateStr: string) {
   const d = new Date(dateStr);
@@ -34,8 +34,7 @@ export function CompleteFollowUpModal({ isOpen, onClose, followUp, onSuccess }: 
   const [nextTime, setNextTime] = React.useState('');
   const [nextRemarks, setNextRemarks] = React.useState('');
 
-  // Same rule as the lead page: a next follow-up is mandatory until the lead is
-  // Not Interested, No Response, Lost, Junk or Paid, or the outcome is Junk.
+  // Same rule as the lead page.
   const nextRequired = isNextFollowUpRequired(classification, followUp.lead?.status);
 
   React.useEffect(() => {
@@ -63,6 +62,10 @@ export function CompleteFollowUpModal({ isOpen, onClose, followUp, onSuccess }: 
       }
       if (!nextRemarks.trim()) {
         setError('Next Action Notes are mandatory.');
+        return;
+      }
+      if (isPastFollowUp(businessLocalInputToIso(`${nextDate}T${nextTime}`))) {
+        setError(PAST_FOLLOW_UP_MESSAGE);
         return;
       }
     }
@@ -145,7 +148,7 @@ export function CompleteFollowUpModal({ isOpen, onClose, followUp, onSuccess }: 
                 <div>
                   <h3 className="text-sm font-semibold text-slate-900">Schedule Next Follow-up{nextRequired ? ' *' : ''}</h3>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    {nextRequired ? 'Required while the lead is active.' : 'Optional: this lead is closed.'}
+                    {nextFollowUpHint(classification, followUp.lead)}
                   </p>
                 </div>
                 <input 

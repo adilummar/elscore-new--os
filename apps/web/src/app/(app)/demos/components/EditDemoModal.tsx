@@ -75,7 +75,6 @@ export function EditDemoModal({ isOpen, onClose, demo, onSuccess, lead }: EditDe
         </div>
         <div>
           <h2 className="text-xl font-bold text-slate-800">Edit Demo Details</h2>
-          <p className="text-sm text-slate-500">Update student and subject</p>
         </div>
       </div>
 

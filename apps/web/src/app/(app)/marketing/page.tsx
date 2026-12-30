@@ -58,9 +58,6 @@ export default async function MarketingOverviewPage({ searchParams }: { searchPa
         <>
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Marketing Overview</h1>
-            <p className="mt-1 text-sm text-gray-500">
-              Track the performance of your marketing campaigns and lead attribution.
-            </p>
           </div>
 
           <Suspense fallback={<SummaryCardsSkeleton />}>

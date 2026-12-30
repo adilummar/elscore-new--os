@@ -81,7 +81,6 @@ export function RecordEntryButton({ account }: { account: FinanceAccount }) {
         <form onSubmit={submit} className="space-y-5 p-1" noValidate>
           <div>
             <h2 className="text-lg font-semibold text-slate-900">Record an item</h2>
-            <p className="mt-1 text-sm text-slate-500">For things only the bank knows about, like fees or interest. Payments from parents go through Income.</p>
           </div>
 
           <Segmented

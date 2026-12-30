@@ -24,7 +24,6 @@ export function AttentionCard({ data }: { data: any }) {
               <div>
                 <span className="font-bold text-lg text-slate-800 block leading-tight">{data.overdueFollowUps}</span>
                 <span className="text-sm text-slate-600 font-medium">Overdue Follow-ups</span>
-                <p className="text-xs text-slate-400 mt-1">Sales actions that missed their scheduled deadline.</p>
               </div>
             </div>
           </Link>
@@ -37,7 +36,6 @@ export function AttentionCard({ data }: { data: any }) {
               <div>
                 <span className="font-bold text-lg text-slate-800 block leading-tight">{data.overdueInstallments}</span>
                 <span className="text-sm text-slate-600 font-medium">Overdue Installments</span>
-                <p className="text-xs text-slate-400 mt-1">Pending payments that are past their due date.</p>
               </div>
             </div>
           </Link>

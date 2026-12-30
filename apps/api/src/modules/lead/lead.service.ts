@@ -1,13 +1,16 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
-import { DemoStatus, LeadStatus, Prisma } from '@prisma/client';
+import { DemoStatus, LeadAssignmentType, LeadStatus, Prisma } from '@prisma/client';
+import { fromZonedTime } from 'date-fns-tz';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
 import { demoTeamLeadWhere, demoTeamWorksOnLead } from '../../common/lead-access/demo-lead-access';
-import { encodeCursor, decodeCursor } from '../../common/pagination/paginate.util';
+import { encodeCursor, pageStart } from '../../common/pagination/paginate.util';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 import { RbacService } from '../../common/rbac/rbac.service';
+import { BUSINESS_TIMEZONE } from '../../common/time/business-time';
 import { DemoService } from '../demo/demo.service';
+import { leadsWithPaymentPending } from '../follow-up/payment-pending';
 import { HANDOVER_TRIGGER_STATUS, MentoringHandoverService, OPEN_ACTIVATION_STATUSES } from '../mentoring/mentoring-handover.service';
 import { RoundRobinService } from '../round-robin/round-robin.service';
 
@@ -59,7 +62,14 @@ export class LeadService {
     return 'SALES';
   }
 
-  async create(dto: CreateLeadDto, actorUserId: string, hasReadAll: boolean, providedTx?: Prisma.TransactionClient) {
+  /** `owner` replaces the usual choice of owner (round robin, or the counsellor who adds the lead): used by the file import. */
+  async create(
+    dto: CreateLeadDto,
+    actorUserId: string,
+    hasReadAll: boolean,
+    providedTx?: Prisma.TransactionClient,
+    owner?: { pick: () => Promise<{ userId: string; assignmentType: LeadAssignmentType } | null>; reason: string },
+  ) {
     const runInTx = providedTx ? (fn: (tx: Prisma.TransactionClient) => Promise<any>) => fn(providedTx) : this.prisma.$transaction.bind(this.prisma);
 
     const normalizedIncomingPhone = dto.primaryPhone.replace(/\D/g, '');
@@ -123,6 +133,11 @@ export class LeadService {
       }
     }
 
+    for (const student of dto.students ?? []) {
+      const subjectIds = (student.requirements ?? []).map((r) => r.subjectId);
+      if (new Set(subjectIds).size < subjectIds.length) throw new BadRequestException(`${student.firstName} has the same subject twice. Remove one.`);
+    }
+
     const lead = await runInTx(async (tx: Prisma.TransactionClient) => {
       let assignedTo = hasReadAll ? null : actorUserId;
       let assignmentType = hasReadAll ? 'MANUAL_SALES_HEAD' : 'COUNSELLOR_SELF_CREATED';
@@ -130,7 +145,11 @@ export class LeadService {
       const isReferral = dto.source === 'REFERRAL';
       const shouldEnterRR = hasReadAll && !isReferral;
 
-      if (shouldEnterRR) {
+      if (owner) {
+        const picked = await owner.pick();
+        assignedTo = picked?.userId ?? null;
+        assignmentType = picked?.assignmentType ?? 'MANUAL_SALES_HEAD';
+      } else if (shouldEnterRR) {
         const nextUser = await this.roundRobin.getNextAssignee(tx);
         if (nextUser.userId) {
           assignedTo = nextUser.userId;
@@ -223,7 +242,7 @@ export class LeadService {
           data: {
             leadId: newLead.id,
             newOwnerUserId: assignedTo,
-            reason: 'Auto-assigned on creation',
+            reason: owner?.reason ?? 'Auto-assigned on creation',
             assignmentType: assignmentType as any,
             assignedByUserId: actorUserId,
           },
@@ -323,15 +342,15 @@ export class LeadService {
       }
     }
 
-    // Date range filter on createdAt
+    // Date range filter on createdAt, by the business (UAE) day
     if (query.dateFrom || query.dateTo) {
       const dateFilter: Prisma.DateTimeFilter = {};
       if (query.dateFrom) {
-        dateFilter.gte = new Date(query.dateFrom + 'T00:00:00.000Z');
+        dateFilter.gte = fromZonedTime(query.dateFrom + 'T00:00:00.000', BUSINESS_TIMEZONE);
       }
       if (query.dateTo) {
         // Include the full end day (up to 23:59:59)
-        dateFilter.lte = new Date(query.dateTo + 'T23:59:59.999Z');
+        dateFilter.lte = fromZonedTime(query.dateTo + 'T23:59:59.999', BUSINESS_TIMEZONE);
       }
       where.createdAt = dateFilter;
     }
@@ -339,11 +358,12 @@ export class LeadService {
     const limit = query.limit ?? 20;
     const take = Math.min(limit + 1, 101);
 
+    const total = query.page ? await this.prisma.lead.count({ where }) : undefined;
     const items = await this.prisma.lead.findMany({
       where,
       take,
-      ...(query.cursor ? { cursor: { id: decodeCursor(query.cursor) }, skip: 1 } : {}),
-      orderBy: { createdAt: 'desc' }, // Newest first
+      ...pageStart(query, limit),
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], // Newest first; the id keeps leads imported together in one order across pages
       include: {
         assignedToUser: {
           select: {
@@ -370,7 +390,7 @@ export class LeadService {
     }));
     const nextCursor = hasNextPage && data.length > 0 ? encodeCursor(data[data.length - 1].id) : null;
 
-    return { data, pagination: { nextCursor, hasNextPage, limit } };
+    return { data, pagination: { nextCursor, hasNextPage, limit, total } };
   }
 
   async findOne(id: string, userId: string, hasReadAll: boolean) {
@@ -380,7 +400,9 @@ export class LeadService {
     if (lead && access === 'DEMO_TEAM') {
       return { ...lead, invoices: [], salesNotes: [], followUps: [], marketingAttribution: null, marketingInteractions: [] };
     }
-    return lead;
+    if (!lead) return lead;
+    const paymentPending = lead.status === LeadStatus.ENROLLED && (await leadsWithPaymentPending(this.prisma, [id])).has(id);
+    return { ...lead, paymentPending };
   }
 
   private findOneFull(id: string) {
@@ -398,7 +420,7 @@ export class LeadService {
           include: { 
             requirements: { include: { subject: true, grade: true, curriculum: true } },
             // When the child enrolled: a subject added later can still get a demo.
-            enrollmentHandover: { select: { createdAt: true } },
+            enrollmentHandover: { select: { createdAt: true, enrolledUnpaidAt: true } },
             demos: {
               include: {
                 subject: true,
@@ -536,6 +558,10 @@ export class LeadService {
       if (SYSTEM_ONLY_LEAD_STATUSES.includes(dto.status) && dto.status !== oldLead.status) {
         throw new BadRequestException('Demo Booked and Demo Completed are set automatically when a demo is booked or completed.');
       }
+      // Paid is no longer a lead stage (owner decision 2026-12-31): payments are followed in Finance and an enrolled lead stays Enrolled.
+      if (dto.status === LeadStatus.PAID && oldLead.status !== LeadStatus.PAID) {
+        throw new BadRequestException('Paid is no longer a lead status. Use Enrolled.');
+      }
       if (dto.cancelOpenDemos && !CLOSED_LEAD_STATUSES.includes(dto.status)) {
         throw new BadRequestException('Open demos are cancelled together with the lead only when it is closed as Lost, Not Interested or Junk.');
       }
@@ -616,7 +642,8 @@ export class LeadService {
       // Sales enrollment hands the student(s) over to Mentoring in the same transaction, so a lead is
       // never ENROLLED without its handover. Only ENROLLED triggers this (PAID never does). Idempotent.
       if (dto.status === HANDOVER_TRIGGER_STATUS) {
-        await this.mentoringHandover.ensureHandoverInTx(tx, id, userId);
+        // Before any payment too: that child then gets 3 hours of classes (owner decision 2026-12-30).
+        await this.mentoringHandover.ensureHandoverInTx(tx, id, userId, { allowUnpaid: true });
       }
 
       return updated;

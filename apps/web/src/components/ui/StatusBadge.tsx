@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { Badge, BadgeProps } from './Badge';
+import { plainWords } from '@/lib/plain-words';
 
 export function StatusBadge({ status }: { status: string }) {
   let variant: BadgeProps['variant'] = 'default';
@@ -51,5 +52,5 @@ export function StatusBadge({ status }: { status: string }) {
       break;
   }
 
-  return <Badge variant={variant}>{status}</Badge>;
+  return <Badge variant={variant}>{plainWords(status)}</Badge>;
 }

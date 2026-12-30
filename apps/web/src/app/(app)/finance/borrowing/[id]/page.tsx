@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 
 import { EditBorrowingDetailsButton, RecordRepaymentButton, ReverseMovementButton } from '../../components/BorrowingActions';
 import { emptyIfRefused } from '@/lib/errors/refused';
+import { plainWords } from '@/lib/plain-words';
 
 const STATUS = {
   OPEN: { label: 'Open', tone: 'bg-amber-100 text-amber-800' },
@@ -108,7 +109,6 @@ export default async function BorrowingDetailPage({ params }: { params: { id: st
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-slate-900">History</h2>
-        <p className="text-sm text-slate-500">Every movement stays here. A mistake is reversed, never deleted.</p>
         <ul className="space-y-2">
           {b.movements.map((m) => {
             const reversed = m.status === 'REVERSED';
@@ -134,7 +134,7 @@ export default async function BorrowingDetailPage({ params }: { params: { id: st
                     ) : (
                       ' · no account (no money moved)'
                     )}
-                    {m.paymentMethod && ` · ${m.paymentMethod}`}
+                    {m.paymentMethod && ` · ${plainWords(m.paymentMethod)}`}
                     {m.reference && ` · ref ${m.reference}`}
                     {m.ledgerEntry && ` · ${m.ledgerEntry.businessId}`}
                     {m.note && ` · ${m.note}`}

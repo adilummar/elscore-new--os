@@ -29,6 +29,7 @@ import { ExamDetailDrawer } from '../../ExamDetailDrawer';
 import { mentoringApi } from '../../mentoring-client';
 import { dayLabel, longDayLabel } from '../../timetable-view';
 import { fmtDateTime } from '@/lib/time';
+import { plainWords } from '@/lib/plain-words';
 
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-slate-50';
 /** A moment in business time, 12-hour, with India time beside it. */
@@ -436,7 +437,7 @@ export function ExamDetail({ e, canWork, busy = false, error = null, subjects, c
                     {i.label}
                   </label>
                   <Badge variant={i.status === 'DONE' ? 'success' : i.status === 'NOT_APPLICABLE' ? 'default' : 'warning'}>
-                    {ITEM_STATUS_LABELS[i.status] ?? i.status}
+                    {ITEM_STATUS_LABELS[i.status] ?? plainWords(i.status)}
                   </Badge>
                 </div>
                 {i.doneAt && (

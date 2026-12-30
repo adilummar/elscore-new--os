@@ -159,7 +159,7 @@ export default function RolesPage() {
       <Modal isOpen={isOpen} onClose={() => setIsOpen(false)}>
         <h2 className="text-xl font-bold text-slate-900 mb-4">Create Custom Role</h2>
         <div className="space-y-4">
-          <div><label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">Code (e.g. SENIOR_SALES)</label><Input value={formData.code} onChange={e => setFormData({...formData, code: e.target.value})} /></div>
+          <div><label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">Code</label><Input value={formData.code} onChange={e => setFormData({...formData, code: e.target.value})} /></div>
           <div><label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">Name</label><Input value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} /></div>
           <div><label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">Description</label><Input value={formData.description} onChange={e => setFormData({...formData, description: e.target.value})} /></div>
           <Button onClick={handleCreate} className="w-full">Create</Button>

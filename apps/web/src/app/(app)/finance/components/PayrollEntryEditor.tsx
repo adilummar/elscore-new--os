@@ -104,7 +104,6 @@ function AddItemDialog({ runId, entry, onClose }: { runId: string; entry: Payrol
       >
         <div>
           <h2 className="text-lg font-semibold text-slate-900">{entry.employeeName}</h2>
-          <p className="mt-1 text-sm text-slate-500">A one-off amount for this month only. Use it for verified incentives, overtime or a deduction.</p>
         </div>
         <Field label="Type">
           <select className={inputClass} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>

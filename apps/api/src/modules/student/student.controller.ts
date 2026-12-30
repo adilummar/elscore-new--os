@@ -54,6 +54,13 @@ export class StudentController {
     return this.studentService.skipDemo(id, dto.reason, user.id);
   }
 
+  /** Sales enrols one child before any payment: 3 hours of classes, then a pause until Finance verifies one. */
+  @Post('students/:id/enrol-before-payment')
+  @RequirePermissions('lead.status.change')
+  async enrolBeforePayment(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    return this.studentService.enrolBeforePayment(id, user.id, await this.hasReadAll(user.id));
+  }
+
   @Delete('students/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequirePermissions('student.delete')

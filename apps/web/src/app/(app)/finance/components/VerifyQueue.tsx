@@ -12,6 +12,7 @@ import type { FinanceAccount } from '@/lib/finance/types';
 
 import { reviewSubmissionAction, verifyPaymentAction } from '../actions';
 import { Field, FormError, inputClass } from './FormBits';
+import { plainWords } from '@/lib/plain-words';
 
 /** One plain line about what verifying did, so Finance does not have to look it up. */
 export function verifiedMessage(student: string, receipt: string, enrolment: EnrolmentOutcome): string {
@@ -109,7 +110,7 @@ function ReviewCard({
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left hover:bg-slate-50">
         <div className="min-w-0">
           <p className="truncate text-sm font-medium text-slate-900">{student} · {item.invoice.businessId}</p>
-          <p className="truncate text-sm text-slate-500">{item.invoice.quotation && `${item.invoice.quotation.quotationNumber} · `}{item.paymentMethod} · paid {formatDate(item.paymentDate)}</p>
+          <p className="truncate text-sm text-slate-500">{item.invoice.quotation && `${item.invoice.quotation.quotationNumber} · `}{plainWords(item.paymentMethod)} · paid {formatDate(item.paymentDate)}</p>
         </div>
         <div className="flex shrink-0 items-center gap-3">
           {item.billChanged && <AlertTriangle className="h-4 w-4 text-amber-600" aria-label="Bill was edited" />}

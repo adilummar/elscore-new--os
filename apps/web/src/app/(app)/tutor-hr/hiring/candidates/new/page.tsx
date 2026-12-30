@@ -95,7 +95,6 @@ export default function RegisterLeadPage() {
         <Link href="/tutor-hr/hiring/candidates" aria-label="Back to candidates" className="text-slate-500 hover:text-slate-900"><ArrowLeft className="w-5 h-5" /></Link>
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Register lead</h1>
-          <p className="text-sm text-slate-500">Only a phone number, a source and the lead date are needed to start.</p>
         </div>
       </div>
 

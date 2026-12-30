@@ -62,7 +62,6 @@ export default function MentoringActivitiesPage() {
     <div className="space-y-6" data-testid="mentoring-activities">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Mentoring activities</h1>
-        <p className="mt-1 max-w-2xl text-sm text-slate-700">The choices a Mentor sees under &quot;Activities given&quot; on a class. Switching an activity off hides it from new choices. Classes that already used it keep it, with the name it had then.</p>
       </div>
 
       {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}

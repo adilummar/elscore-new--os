@@ -99,7 +99,7 @@ export function SendToFinanceDialog({
         <div>
           <h2 className="text-lg font-semibold text-slate-900">Parent paid {quotation.quotationNumber}</h2>
           <p className="mt-1 text-sm text-slate-600">
-            {[studentName || quotation.studentName, `${amountDueLabel(quotation.registrationFee)} ${money(currency, due)}`].filter(Boolean).join(' · ')}. The bill is made from this quotation, and Finance checks the payment.
+            {[studentName || quotation.studentName, `${amountDueLabel(quotation.registrationFee)} ${money(currency, due)}`].filter(Boolean).join(' · ')}
           </p>
         </div>
 
@@ -113,7 +113,7 @@ export function SendToFinanceDialog({
         </div>
 
         {part && (
-          <Field label={`${money(currency, fromCents(-difference))} is left. When is it due?`} error={fieldErrors.restDue} hint="You are reminded on that day and every 3 days after.">
+          <Field label={`${money(currency, fromCents(-difference))} is left. When is it due?`} error={fieldErrors.restDue}>
             <input type="date" className={inputClass} value={restDue} min={todayISO()} onChange={(e) => setRestDue(e.target.value)} />
           </Field>
         )}
@@ -143,10 +143,10 @@ export function SendToFinanceDialog({
             <input type="month" className={inputClass} value={month} onChange={(e) => setMonth(e.target.value)} />
           </Field>
         )}
-        <Field label="Transaction reference" error={fieldErrors.reference} hint="From the bank or UPI app.">
+        <Field label="Transaction reference" error={fieldErrors.reference}>
           <input className={inputClass} value={reference} onChange={(e) => setReference(e.target.value)} />
         </Field>
-        <Field label="Proof" hint="Optional if you added a reference. Attach the screenshot or receipt, or paste a link.">
+        <Field label="Proof" hint="Optional if you added a reference.">
           <ProofInput value={proof} onChange={setProof} />
         </Field>
 

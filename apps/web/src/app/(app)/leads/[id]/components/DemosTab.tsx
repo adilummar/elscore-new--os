@@ -1,6 +1,6 @@
 "use client";
 
-import { fmtIstDateTime, fmtIstTimeRange } from '@/lib/time';
+import { fmtIstDateTime, fmtIstTimeRange, fmtIstDate } from '@/lib/time';
 import * as React from 'react';
 import Link from 'next/link';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
@@ -18,6 +18,7 @@ import { EditDemoModal } from '../../../demos/components/EditDemoModal';
 import { WhatsAppPreviewModal } from '../../../demos/components/WhatsAppPreviewModal';
 import { ParentConfirmationModal } from '../../../demos/components/ParentConfirmationModal';
 import { OperationalStageBadge } from '../../../demos/components/DemoList';
+import { plainWords } from '@/lib/plain-words';
 
 export function DemosTab({
   lead,
@@ -200,7 +201,7 @@ export function DemosTab({
             <p className="text-slate-800 font-semibold text-base mb-1">No demos scheduled for this lead</p>
             <p className="text-slate-500 text-sm max-w-sm mx-auto mb-5">
               {canBookDemoForLead(lead)
-                ? 'Book a demo for each subject a child wants. Every subject becomes its own demo.'
+                ? 'Each subject gets its own demo.'
                 : `Demos can be booked when the lead is ${DEMO_BOOKABLE_LEAD_STATUS_TEXT}.`}
             </p>
             {onBookDemo && hasPermission('demo.book') && canBookDemoForLead(lead) && (
@@ -256,9 +257,9 @@ export function DemosTab({
                   <p>
                     Scheduled: <span className="font-medium text-slate-700">{fmtIstDateTime(demo.scheduledAt)} ({demo.totalDurationMin} min)</span>
                   </p>
-                  {demo.coordinatorName && (
+                  {(demo.coordinatorName || (demo.isBooking && !isTerminal)) && (
                     <p>
-                      Coordinator: <span className="font-medium text-slate-700">{demo.coordinatorName}</span>
+                      Demo coordinator: <span className={demo.coordinatorName ? 'font-medium text-slate-700' : 'text-amber-700'}>{demo.coordinatorName || 'Not assigned yet'}</span>
                     </p>
                   )}
                   {demo.tutorName && (
@@ -272,7 +273,7 @@ export function DemosTab({
                 {demo.parentConfirmedAt ? (
                   <div className="text-xs text-teal-700 bg-teal-50 border border-teal-200 px-2.5 py-1 rounded-md font-medium flex items-center gap-1.5 w-fit mt-1">
                     <CheckCircle className="w-3.5 h-3.5 text-teal-600" />
-                    <span>Parent Confirmed {demo.parentConfirmedByUser?.employee?.firstName ? `by ${demo.parentConfirmedByUser.employee.firstName}` : ''} ({new Date(demo.parentConfirmedAt).toLocaleDateString()})</span>
+                    <span>Parent Confirmed {demo.parentConfirmedByUser?.employee?.firstName ? `by ${demo.parentConfirmedByUser.employee.firstName}` : ''} ({fmtIstDate(demo.parentConfirmedAt)})</span>
                   </div>
                 ) : (stage === 'LINK_SHARED' || stage === 'TUTOR_ASSIGNED') ? (
                   <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-md font-medium flex items-center gap-1.5 w-fit mt-1">
@@ -296,7 +297,7 @@ export function DemosTab({
                           <div key={s.id || idx} className="bg-slate-50 p-2.5 rounded-lg border border-slate-100 text-xs space-y-1">
                             <div className="flex items-center justify-between font-medium text-slate-800">
                               <span>Session {s.sessionOrder || idx + 1}: {s.subject?.name || 'Subject'}</span>
-                              <Badge variant="default" className="text-[10px] px-1.5 py-0">{s.status}</Badge>
+                              <Badge variant="default" className="text-[10px] px-1.5 py-0">{plainWords(s.status)}</Badge>
                             </div>
                             <div className="text-slate-500">
                               {fmtIstTimeRange(s.scheduledStart, s.scheduledEnd)} ({s.durationMinutes} min)
@@ -342,7 +343,7 @@ export function DemosTab({
                             <p className="text-slate-500"><strong className="text-slate-700">Improvement:</strong> {demo.feedbackRecord.weaknesses}</p>
                           )}
                           {demo.feedbackRecord.parentInterestLevel && (
-                            <p className="text-slate-500"><strong className="text-slate-700">Parent Interest:</strong> {demo.feedbackRecord.parentInterestLevel}</p>
+                            <p className="text-slate-500"><strong className="text-slate-700">Parent Interest:</strong> {plainWords(demo.feedbackRecord.parentInterestLevel)}</p>
                           )}
                         </div>
                       )}
@@ -352,7 +353,7 @@ export function DemosTab({
                           <p className="font-semibold text-indigo-900">Academic Roadmap (4-Week Plan)</p>
                           <p className="text-indigo-800 font-medium">{demo.roadmap.recommendationPlan}</p>
                           <p className="text-indigo-700">
-                            {demo.roadmap.recommendedClassCount} classes &bull; {demo.roadmap.recommendedFrequency}
+                            {demo.roadmap.recommendedClassCount} classes &bull; {plainWords(demo.roadmap.recommendedFrequency)}
                           </p>
                           {demo.roadmap.preferredTiming && (
                             <p className="text-indigo-600">Timing: {demo.roadmap.preferredTiming}</p>

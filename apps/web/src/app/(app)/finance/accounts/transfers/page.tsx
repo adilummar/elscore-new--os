@@ -67,9 +67,6 @@ export default async function TransfersPage({ searchParams }: { searchParams: Se
           Accounts
         </Link>
         <h1 className="text-2xl font-semibold text-slate-900">Transfers</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Money moved between El Score&apos;s own accounts. A transfer is not income or an expense, and it is Completed only once both sides are confirmed.
-        </p>
       </div>
 
       <ListFilters

@@ -57,6 +57,7 @@ import {
 } from 'lucide-react';
 import { showError, showProblem } from '@/lib/errors/notify';
 import { plainError } from '@/lib/errors/plain-error';
+import { plainWords } from '@/lib/plain-words';
 
 function formatDate(dateStr: string) {
   if (!dateStr) return 'Pending';
@@ -646,7 +647,7 @@ export function DemoDetailClient({
                 {demo.parentConfirmedAt && (
                   <div className="bg-teal-50/40 border border-teal-100 p-2.5 rounded-lg space-y-1">
                     <div className="flex items-center justify-between text-teal-900 font-medium">
-                      <span>Channel: {demo.confirmationChannel || demo.parentConfirmationChannel || 'WhatsApp'}</span>
+                      <span>Channel: {plainWords(demo.confirmationChannel) || plainWords(demo.parentConfirmationChannel) || 'WhatsApp'}</span>
                       <span className="text-[10px] text-teal-700">{formatDate(demo.parentConfirmedAt)}</span>
                     </div>
                     {(demo.parentConfirmedByUser || demo.parentConfirmedByUserId) && (
@@ -853,8 +854,7 @@ export function DemoDetailClient({
 
           {/* 4. Tutor Details */}
           <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
-            <h3 className="text-lg font-semibold text-slate-900 mb-1">Student Concerns & Expectations</h3>
-            <p className="text-xs text-slate-500 mb-4">Collected by the sales team. Read before the demo.</p>
+            <h3 className="text-lg font-semibold text-slate-900 mb-4">Student Concerns & Expectations</h3>
             <StudentNotesView notes={demo.student?.notes} emptyText="Sales has not recorded any notes for this student." />
             {demo.student?.classStartTime && (
               <p className="mt-4 text-sm text-slate-600">
@@ -1000,7 +1000,7 @@ export function DemoDetailClient({
                         <div className="bg-white p-3.5 rounded-lg border border-indigo-100 text-xs shadow-2xs">
                           <span className="font-bold text-slate-700 block mb-1">Student Engagement Level</span>
                           <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                            {fb.engagementLevel}
+                            {plainWords(fb.engagementLevel)}
                           </span>
                         </div>
                       )}
@@ -1014,7 +1014,7 @@ export function DemoDetailClient({
                         <div className="bg-white p-3.5 rounded-lg border border-indigo-100 text-xs shadow-2xs">
                           <span className="font-bold text-slate-700 block mb-1">Parent Interest Level</span>
                           <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            {fb.parentInterestLevel}
+                            {plainWords(fb.parentInterestLevel)}
                           </span>
                         </div>
                       )}
@@ -1038,7 +1038,7 @@ export function DemoDetailClient({
                       )}
                       <div className="flex flex-wrap gap-4 text-slate-600">
                         {rm?.recommendedClassCount && <span><strong>Classes:</strong> {rm.recommendedClassCount}</span>}
-                        {rm?.recommendedFrequency && <span><strong>Frequency:</strong> {rm.recommendedFrequency}</span>}
+                        {rm?.recommendedFrequency && <span><strong>Frequency:</strong> {plainWords(rm.recommendedFrequency)}</span>}
                         {rm?.preferredTiming && <span><strong>Timing:</strong> {rm.preferredTiming}</span>}
                       </div>
                       {ap?.learningGoal && (

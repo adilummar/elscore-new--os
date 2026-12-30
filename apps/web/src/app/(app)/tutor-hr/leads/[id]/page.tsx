@@ -1,6 +1,6 @@
 "use client";
 
-import { fmtDateTimeMedium, fmtTime, fmtTimeRange } from '@/lib/time';
+import { fmtDateTimeMedium, fmtTime, fmtTimeRange, fmtDate } from '@/lib/time';
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
@@ -21,6 +21,7 @@ import { Select } from "@/components/ui/Select";
 import { formatExperienceMonths } from '../../_components/experience';
 import { TimeInput12 } from '@/components/ui/TimeInput12';
 import { showError, showSuccess } from '@/lib/errors/notify';
+import { plainWords } from '@/lib/plain-words';
 
 const STAGES = [
   { value: "LEAD", label: "Lead" },
@@ -210,8 +211,8 @@ export default function TutorLeadDetailPage() {
             <h3 className="text-lg font-bold text-slate-900">Confirm Stage Change</h3>
             <p className="text-sm text-slate-600">
               Move <strong>{lead.firstName} {lead.lastName}</strong> from{" "}
-              <span className="font-medium">{lead.currentStage}</span> →{" "}
-              <span className="font-medium text-brand-700">{newStage}</span>?
+              <span className="font-medium">{plainWords(lead.currentStage)}</span> →{" "}
+              <span className="font-medium text-brand-700">{plainWords(newStage)}</span>?
             </p>
             {newStage === "TRAINING" && lead.trainingStartedAt === null && (
               <p className="text-xs bg-amber-50 text-amber-700 border border-amber-200 rounded p-2">
@@ -263,7 +264,7 @@ export default function TutorLeadDetailPage() {
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Pipeline Stage</p>
             <span className={`inline-block px-3 py-1 rounded-full text-sm font-semibold ${STAGE_COLORS[lead.currentStage] ?? "bg-slate-100 text-slate-600"}`}>
-              {STAGES.find(s => s.value === lead.currentStage)?.label ?? lead.currentStage}
+              {STAGES.find(s => s.value === lead.currentStage)?.label ?? plainWords(lead.currentStage)}
             </span>
           </div>
           <div className="flex items-center gap-2 border-t sm:border-t-0 sm:border-l border-slate-100 pt-2 sm:pt-0 sm:pl-3">
@@ -532,11 +533,11 @@ export default function TutorLeadDetailPage() {
                     <Badge className={d.isLiveDemo ? "bg-amber-100 text-amber-800 border-none" : "bg-blue-100 text-blue-800 border-none"}>
                       {d.isLiveDemo ? "Live Demo" : "Demo Shared"}
                     </Badge>
-                    <span className="text-xs text-slate-400">{new Date(d.createdAt).toLocaleDateString()}</span>
+                    <span className="text-xs text-slate-400">{fmtDate(d.createdAt)}</span>
                   </div>
                   {d.isLiveDemo && d.demoDate && (
                     <p className="text-xs text-slate-500 mt-2">
-                      📅 {new Date(d.demoDate).toLocaleDateString()}
+                      📅 {fmtDate(d.demoDate)}
                       {d.startTime && ` • ${fmtTimeRange(d.startTime, d.endTime)}`}
                     </p>
                   )}
@@ -562,7 +563,6 @@ export default function TutorLeadDetailPage() {
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-lg font-semibold text-slate-800">Training Sessions</h2>
-              <p className="text-xs text-slate-500 mt-0.5">Managed by Tutor HR. Candidate does not have OS access during training.</p>
             </div>
             <Button onClick={() => setShowTrainingForm(v => !v)} size="sm" className="flex items-center gap-1.5">
               <Plus className="w-4 h-4" /> Add Session
@@ -626,7 +626,7 @@ export default function TutorLeadDetailPage() {
                 <tbody className="divide-y divide-slate-100">
                   {lead.trainingSessions.map((t: any) => (
                     <tr key={t.id} className="hover:bg-slate-50/60">
-                      <td className="px-4 py-3 font-medium text-slate-700">{new Date(t.sessionDate).toLocaleDateString()}</td>
+                      <td className="px-4 py-3 font-medium text-slate-700">{fmtDate(t.sessionDate)}</td>
                       <td className="px-4 py-3">
                         {t.attendanceStatus === "ATTENDED"
                           ? <span className="flex items-center gap-1 text-green-700"><CheckCircle2 className="w-3.5 h-3.5" /> Attended</span>
@@ -647,7 +647,7 @@ export default function TutorLeadDetailPage() {
             <div className="py-12 text-center text-slate-400 border-2 border-dashed border-slate-200 rounded-xl">
               <Dumbbell className="w-8 h-8 mx-auto mb-2 opacity-30" />
               <p className="text-sm">No training sessions recorded yet</p>
-              <p className="text-xs text-slate-300 mt-1">Move the lead to TRAINING stage, then add sessions</p>
+              <p className="text-xs text-slate-300 mt-1">Move the lead to Training, then add sessions</p>
             </div>
           )}
         </div>
@@ -670,11 +670,11 @@ export default function TutorLeadDetailPage() {
                     <div className="flex items-center gap-2 flex-wrap">
                       {h.previousStage && (
                         <>
-                          <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded">{h.previousStage}</span>
+                          <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded">{plainWords(h.previousStage)}</span>
                           <ChevronDown className="w-3 h-3 text-slate-400 rotate-[-90deg]" />
                         </>
                       )}
-                      <span className={`text-xs font-semibold px-2 py-0.5 rounded ${STAGE_COLORS[h.newStage] ?? "bg-slate-100 text-slate-600"}`}>{h.newStage}</span>
+                      <span className={`text-xs font-semibold px-2 py-0.5 rounded ${STAGE_COLORS[h.newStage] ?? "bg-slate-100 text-slate-600"}`}>{plainWords(h.newStage)}</span>
                     </div>
                     {h.remarks && <p className="text-sm text-slate-600 mt-2 italic">&ldquo;{h.remarks}&rdquo;</p>}
                     <p className="text-xs text-slate-400 mt-2">

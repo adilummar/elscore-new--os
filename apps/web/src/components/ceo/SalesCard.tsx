@@ -24,7 +24,7 @@ export function SalesCard({ data }: { data: any }) {
             <TableHeader>
               <TableRow>
                 <TableHead>Counsellor</TableHead>
-                <TableHead className="text-right">Assigned</TableHead>
+                <TableHead className="text-right">Open</TableHead>
                 <TableHead className="text-right">New</TableHead>
                 <TableHead className="text-right">Contacted</TableHead>
                 <TableHead className="text-right">Enrolled</TableHead>
@@ -33,9 +33,9 @@ export function SalesCard({ data }: { data: any }) {
             </TableHeader>
             <TableBody>
               {data.performance?.map((p: any) => (
-                <TableRow key={p.id} className="hover:bg-slate-50 cursor-pointer">
+                <TableRow key={p.id ?? 'others'} className="hover:bg-slate-50 cursor-pointer">
                   <TableCell className="font-medium">{p.name}</TableCell>
-                  <TableCell className="text-right text-slate-600">{p.assigned}</TableCell>
+                  <TableCell className="text-right text-slate-600">{p.openLeads}</TableCell>
                   <TableCell className="text-right text-slate-600">{p.newLeads}</TableCell>
                   <TableCell className="text-right text-slate-600">{p.contacted}</TableCell>
                   <TableCell className="text-right text-slate-900 font-semibold">{p.enrolled}</TableCell>

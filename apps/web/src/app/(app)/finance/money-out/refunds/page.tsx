@@ -49,7 +49,6 @@ export default async function RefundsPage({ searchParams }: { searchParams: { st
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-slate-900">Refunds</h1>
-        <p className="mt-1 text-sm text-slate-500">Money given back from a verified payment. Ask for one from the bill. Once approved it shows up in Expenses, where it is paid.</p>
       </div>
 
       <nav className="flex gap-4 text-sm" aria-label="Filter refunds">

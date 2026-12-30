@@ -45,7 +45,6 @@ export function PrepareTutorPayments({ defaultPeriod }: { defaultPeriod: string 
     <section aria-label="Prepare tutor payments" className="space-y-4 rounded-lg border border-slate-200 bg-surface p-5">
       <div>
         <h2 className="text-base font-medium text-slate-900">Prepare a month</h2>
-        <p className="mt-1 text-sm text-slate-500">Builds each tutor&apos;s statement from classes that were verified and are not on a statement yet.</p>
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-48">

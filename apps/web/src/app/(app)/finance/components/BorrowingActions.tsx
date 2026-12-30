@@ -125,9 +125,6 @@ export function NewBorrowingButton({ accounts, defaultDirection = 'BORROWED' }: 
         <form onSubmit={submit} className="space-y-5 p-1" noValidate>
           <div>
             <h2 className="text-lg font-semibold text-slate-900">Record borrowing or lending</h2>
-            <p className="mt-1 text-sm text-slate-500">
-              This is not income or an expense. It changes the account balance and keeps track of what has to be paid back.
-            </p>
           </div>
 
           <div className="flex flex-wrap gap-3">
@@ -150,11 +147,6 @@ export function NewBorrowingButton({ accounts, defaultDirection = 'BORROWED' }: 
               ]}
             />
           </div>
-          {isOpening && (
-            <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
-              Opening balance: use this for money that was borrowed or lent before it was entered here. No account balance changes, because that money is already in the balances.
-            </p>
-          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={words.party} error={fieldErrors.partyName}>
@@ -281,7 +273,7 @@ export function RecordRepaymentButton({ borrowing, accounts }: { borrowing: Borr
           <div>
             <h2 className="text-lg font-semibold text-slate-900">{words.repayButton}</h2>
             <p className="mt-1 text-sm text-slate-500">
-              {borrowing.partyName} · {words.owed.toLowerCase()} {formatMoney(borrowing.outstanding, borrowing.currency)}. Part payments are fine.
+              {borrowing.partyName} · {words.owed.toLowerCase()} {formatMoney(borrowing.outstanding, borrowing.currency)}.
             </p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">

@@ -324,7 +324,6 @@ export function CreateBillForm({ departments, start }: { departments: Department
           ))}
         </ul>
         {fieldErrors.lines && <p className="text-xs text-accent-red">{fieldErrors.lines}</p>}
-        {department === 'ACADEMICS' && <p className="text-xs text-slate-500">No registration fee on Mentoring team bills: Sales collects it once with the first payment.</p>}
         <Button type="button" variant="ghost" size="sm" onClick={() => setRows((rs) => [...rs, emptyRow('OTHER')])}>
           <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
           Add a line

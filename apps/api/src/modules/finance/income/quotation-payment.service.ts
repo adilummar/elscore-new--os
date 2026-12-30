@@ -4,6 +4,7 @@ import { BillSourceDepartment, BillType, Currency, InvoiceStatus, Prisma, Verifi
 import { AuditService } from '../../../common/audit/audit.service';
 import { IdGeneratorService } from '../../../common/id-generator/id-generator.service';
 import { PrismaService } from '../../../common/prisma/prisma.service';
+import { FIRST_SALE_OPEN } from '../../mentoring/unpaid-start';
 import { businessToday, businessTodayIso } from '../business-day';
 import { assertNotSameBill, lockStudent } from '../duplicate.util';
 
@@ -45,7 +46,10 @@ export class QuotationPaymentService {
       if (q.status !== 'GENERATED') throw new BadRequestException('Generate the quotation before sending it.');
       if (q.currency !== Currency.AED && q.currency !== Currency.INR) throw new BadRequestException(`Finance cannot bill in ${q.currency}`);
 
-      const handedOver = (await tx.enrollmentHandover.count({ where: { studentId: q.studentId } })) > 0;
+      // Enrolled before any payment is still the first sale: Sales sends it, with the registration fee.
+      const handedOver =
+        (await tx.enrollmentHandover.count({ where: { studentId: q.studentId } })) > 0 &&
+        (await tx.enrollmentHandover.count({ where: { studentId: q.studentId, ...FIRST_SALE_OPEN } })) === 0;
       const department = handedOver ? BillSourceDepartment.ACADEMICS : BillSourceDepartment.SALES;
       if (!access.createDepartments.includes(department)) {
         throw new ForbiddenException(

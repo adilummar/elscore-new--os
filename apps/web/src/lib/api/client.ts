@@ -6,6 +6,7 @@ import { ACTIVE_ROLE_COOKIE, ACTIVE_ROLE_HEADER } from '@/lib/rbac/active-role';
 import { ApiError } from '@/lib/errors/plain-error';
 
 import { ApiUrlNotConfiguredError, resolveServerApiUrl } from './server-api-url';
+import { plainMessage } from '@/lib/plain-words';
 
 export async function fetchApi<T>(endpoint: string, options: RequestInit & { skipGodView?: boolean } = {}): Promise<T> {
   // Resolve per call. A module-level throw crashes every Server Component that imports this file.

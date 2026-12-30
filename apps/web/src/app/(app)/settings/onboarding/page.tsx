@@ -44,6 +44,7 @@ import {
   verifyOnboardingDocumentAction,
 } from '../actions';
 import { plainError } from '@/lib/errors/plain-error';
+import { plainWords } from '@/lib/plain-words';
 
 export default function OnboardingPage() {
   const { hasPermission } = usePermissions();
@@ -398,9 +399,6 @@ export default function OnboardingPage() {
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
             Employee Onboarding & Probation
           </h1>
-          <p className="text-sm text-slate-500">
-            Manage accepted offer handoff, document verification, IT/HR checklists, employee profile finalization, and probation milestones.
-          </p>
         </div>
 
         <Button variant="outline" size="sm" onClick={loadData} disabled={loading}>
@@ -463,9 +461,6 @@ export default function OnboardingPage() {
           <div className="p-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
             <div>
               <h2 className="text-base font-semibold text-slate-900">Applications with Accepted Offers</h2>
-              <p className="text-xs text-slate-500">
-                Candidates who accepted corporate job offers, waiting for an onboarding case to be initiated.
-              </p>
             </div>
           </div>
 
@@ -571,7 +566,7 @@ export default function OnboardingPage() {
                 <option value="READY_FOR_FINALIZATION">Ready for Finalization</option>
                 <option value="COMPLETED">Completed (Hired)</option>
                 <option value="WITHDRAWN">Withdrawn</option>
-                <option value="NO_SHOW">No Show</option>
+                <option value="NO_SHOW">No show</option>
                 <option value="REJECTED">Rejected</option>
               </select>
             </div>
@@ -828,9 +823,6 @@ export default function OnboardingPage() {
                   <FileCheck className="w-5 h-5 text-brand-600" />
                   Required Onboarding Documents
                 </h3>
-                <p className="text-xs text-slate-500">
-                  Securely collect and verify government IDs, certificates, and signed offer letters.
-                </p>
               </div>
 
               {hasPermission('onboarding.manage') && selectedCase.status !== 'COMPLETED' && (
@@ -864,7 +856,7 @@ export default function OnboardingPage() {
                   selectedCase.documents?.map((doc: any) => (
                     <TableRow key={doc.id}>
                       <TableCell className="font-medium text-xs text-slate-700">
-                        {doc.documentType}
+                        {plainWords(doc.documentType)}
                       </TableCell>
                       <TableCell className="text-sm text-slate-900 font-medium">
                         {doc.title}
@@ -923,9 +915,6 @@ export default function OnboardingPage() {
                   <CheckCircle2 className="w-5 h-5 text-brand-600" />
                   Onboarding Tasks Checklist
                 </h3>
-                <p className="text-xs text-slate-500">
-                  Track IT provisioning, workspace allocation, induction sessions, and administrative formalities.
-                </p>
               </div>
 
               {hasPermission('onboarding.manage') && selectedCase.status !== 'COMPLETED' && (
@@ -973,7 +962,7 @@ export default function OnboardingPage() {
                           {task.notes && <div className="text-xs text-slate-500 mt-0.5">{task.notes}</div>}
                         </TableCell>
                         <TableCell className="text-xs text-slate-600 font-mono">
-                          {task.category}
+                          {plainWords(task.category)}
                         </TableCell>
                         <TableCell className="text-xs text-slate-600">
                           {task.dueDate || '—'}
@@ -1152,8 +1141,8 @@ export default function OnboardingPage() {
                 value={verifyDocForm.status}
                 onChange={(e) => setVerifyDocForm({ ...verifyDocForm, status: e.target.value as any })}
               >
-                <option value="VERIFIED">VERIFIED — Document authentic and valid</option>
-                <option value="REJECTED">REJECTED — Document illegible, expired, or invalid</option>
+                <option value="VERIFIED">Verified</option>
+                <option value="REJECTED">Rejected</option>
               </select>
             </div>
 
@@ -1274,9 +1263,9 @@ export default function OnboardingPage() {
                 value={cancelForm.status}
                 onChange={(e) => setCancelForm({ ...cancelForm, status: e.target.value as any })}
               >
-                <option value="WITHDRAWN">WITHDRAWN — Candidate withdrew before joining</option>
-                <option value="NO_SHOW">NO_SHOW — Candidate failed to report on joining date</option>
-                <option value="REJECTED">REJECTED — Company revoked onboarding / failed checks</option>
+                <option value="WITHDRAWN">Withdrawn</option>
+                <option value="NO_SHOW">No show</option>
+                <option value="REJECTED">Rejected</option>
               </select>
             </div>
 
@@ -1444,7 +1433,7 @@ export default function OnboardingPage() {
                   </div>
                 ) : hasMissingDocsWarning ? (
                   <div className="text-[11px] text-amber-800 pt-1 border-t border-amber-200/50">
-                    Checklist tasks are completed. Missing documents are treated as non-blocking warnings and require HR follow-up.
+                    Some documents are missing.
                   </div>
                 ) : null}
               </div>
@@ -1479,10 +1468,10 @@ export default function OnboardingPage() {
                 <div className="p-3 bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-md text-xs space-y-1">
                   <div className="font-semibold flex items-center gap-1.5">
                     <ShieldAlert className="w-4 h-4 text-emerald-700" />
-                    Idempotent Employee Record Creation
+                    Create employee
                   </div>
                   <div>
-                    This action creates an Employee record (EMP-####), sets up a User account in PENDING_SETUP status with mustChangePassword=true, transitions the application to HIRED, and submits an initial Compensation Request for CEO approval.
+                    Creates the employee record and login account, and sends the salary to the CEO for approval.
                   </div>
                 </div>
 
@@ -1658,9 +1647,9 @@ export default function OnboardingPage() {
                 value={probationForm.outcome}
                 onChange={(e) => setProbationForm({ ...probationForm, outcome: e.target.value as any })}
               >
-                <option value="CONFIRMED">CONFIRMED — Promote to permanent ACTIVE status</option>
-                <option value="EXTENDED">EXTENDED — Extend probation period for improvement</option>
-                <option value="TERMINATED">TERMINATED — End employment due to unsatisfactory performance</option>
+                <option value="CONFIRMED">Confirmed</option>
+                <option value="EXTENDED">Extended</option>
+                <option value="TERMINATED">Terminated</option>
               </select>
             </div>
 

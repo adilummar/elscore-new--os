@@ -13,6 +13,7 @@ import { BillHistory } from '../../../components/BillHistory';
 import { RequestRefundButton } from '../../../components/RefundActions';
 import { PaymentStatusChip } from '../../../components/StatusChip';
 import { missingPage } from '@/lib/errors/refused';
+import { plainWords } from '@/lib/plain-words';
 
 const SUBMISSION_LABELS: Record<Submission['verification'], string> = {
   PENDING_VERIFICATION: 'Waiting for Finance',
@@ -149,7 +150,7 @@ export default async function BillPage({ params }: { params: { id: string } }) {
               <li key={s.id} className="rounded-lg border border-dashed border-slate-300 bg-surface px-4 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm font-medium text-slate-900">
-                    {formatMoney(s.amountReceived, s.currency)} · {s.paymentMethod}
+                    {formatMoney(s.amountReceived, s.currency)} · {plainWords(s.paymentMethod)}
                     {(s.paidIntoAccount || s.receivedInto) && ` · paid into ${s.paidIntoAccount?.name ?? RECEIVED_INTO_LABELS[s.receivedInto!].toLowerCase()}`} · {formatDate(s.paymentDate)}
                   </p>
                   <span className="text-xs font-semibold text-slate-600">{SUBMISSION_LABELS[s.verification]}</span>

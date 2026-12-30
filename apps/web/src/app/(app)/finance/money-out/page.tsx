@@ -90,7 +90,6 @@ export default async function MoneyOutPage({ searchParams }: { searchParams: Sea
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">Money out</h1>
-          <p className="mt-1 text-sm text-slate-500">{access.canReadExpenses ? 'Expenses to verify, approve and pay.' : 'Expenses you have submitted.'}</p>
         </div>
         {access.canRecordExpense && (
           <Link href="/finance/money-out/new" className="inline-flex h-10 items-center gap-1.5 rounded-md bg-brand-600 px-4 text-sm font-medium text-white shadow-sm hover:bg-brand-700">

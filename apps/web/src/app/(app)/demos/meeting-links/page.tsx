@@ -88,9 +88,6 @@ export default function MeetingLinksPage() {
         <div>
           <Link href="/demos" className="text-sm text-slate-500 hover:text-slate-700">&larr; Demos</Link>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">Meeting links</h1>
-          <p className="text-sm text-slate-500">
-            Saved rooms the Demo team picks when sharing a demo&apos;s link. Changing a link here does not change demos that already have it.
-          </p>
         </div>
         {!draft && <Button onClick={() => { setDraft({ ...EMPTY, name: `Link ${(links?.length ?? 0) + 1}` }); setFormError(null); }}>Add a link</Button>}
       </div>
@@ -127,7 +124,6 @@ export default function MeetingLinksPage() {
                     </button>
                   ))}
                 </div>
-                <p className="mt-1 text-xs text-slate-500">Google Meet, Zoom and Teams links are recognised from the address.</p>
               </fieldset>
               {formError && <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>}
               <div className="flex justify-end gap-2">

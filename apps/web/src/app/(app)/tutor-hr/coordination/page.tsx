@@ -67,7 +67,6 @@ export default function CoordinationPage() {
     <div className="space-y-5">
       <PageHeader
         title="Tutor Coordination"
-        subtitle={isHead ? 'All coordinators, tutors and workloads.' : 'Tutors currently assigned to you.'}
         actions={isHead && picked.length > 0 && <Button onClick={() => setDlg({ kind: 'assign', tutors: pickedRows })}>Assign {picked.length} selected</Button>}
       />
       {notice && <div role="status" className="rounded-md border border-brand-200 bg-brand-50 px-3 py-2 text-sm text-brand-800">{notice}</div>}
@@ -136,7 +135,6 @@ export default function CoordinationPage() {
             <Input aria-label="Joined to" type="date" value={f.joinedTo} onChange={(e) => set('joinedTo', e.target.value)} />
           </div>
         </div>
-        <p className="text-xs text-slate-500 mt-2">Complaint status filter: not available yet (complaints come from Mentoring).</p>
       </Card>
 
       <Card>

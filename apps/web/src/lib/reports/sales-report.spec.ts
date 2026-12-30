@@ -23,6 +23,8 @@ describe('Sales report', () => {
   it('reads both kinds of target', () => {
     expect(targetText(row())).toEqual({ target: 'Not set', reached: '-' });
     expect(targetText(row({ target: { type: 'REVENUE_AED', value: 1200, progress: 0 } }))).toEqual({ target: 'AED 1,200', reached: '50%' });
+    expect(targetText(row({ collectedInr: 5000, target: { type: 'REVENUE_AED', value: 1200, valueInr: 20000, progress: 0 } }))).toEqual({ target: 'AED 1,200, INR 20,000', reached: 'AED 50%, INR 25%' });
+    expect(targetText(row({ collectedInr: 5000, target: { type: 'REVENUE_AED', value: 0, valueInr: 20000, progress: 0 } }))).toEqual({ target: 'INR 20,000', reached: '25%' });
     expect(targetText(row({ target: { type: 'CONVERSION_PERCENTAGE', value: 20, progress: 0.75 } }))).toEqual({ target: '20% of leads', reached: '75%' });
   });
 
