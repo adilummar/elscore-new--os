@@ -1,17 +1,17 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { DemoStatus, LeadAssignmentType, LeadStatus, Prisma } from '@prisma/client';
-import { fromZonedTime } from 'date-fns-tz';
 
+import { indiaDayRange } from '../../common/time/business-time';
 import { AuditService } from '../../common/audit/audit.service';
 import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
 import { demoTeamLeadWhere, demoTeamWorksOnLead } from '../../common/lead-access/demo-lead-access';
 import { encodeCursor, pageStart } from '../../common/pagination/paginate.util';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 import { RbacService } from '../../common/rbac/rbac.service';
-import { BUSINESS_TIMEZONE } from '../../common/time/business-time';
 import { DemoService } from '../demo/demo.service';
 import { leadsWithPaymentPending } from '../follow-up/payment-pending';
 import { HANDOVER_TRIGGER_STATUS, MentoringHandoverService, OPEN_ACTIVATION_STATUSES } from '../mentoring/mentoring-handover.service';
+import { AlertsService } from '../notification/alerts.service';
 import { RoundRobinService } from '../round-robin/round-robin.service';
 
 import { CreateLeadDto } from './dto/create-lead.dto';
@@ -38,6 +38,7 @@ export class LeadService {
     private readonly mentoringHandover: MentoringHandoverService,
     @Optional() private readonly rbac?: RbacService,
     @Optional() private readonly demos?: DemoService,
+    @Optional() private readonly alerts?: AlertsService,
   ) {}
 
   private async permissionsOf(userId: string): Promise<ReadonlySet<string>> {
@@ -260,7 +261,14 @@ export class LeadService {
       return newLead;
     });
 
+    // Inside someone else's transaction the lead is not saved yet: the caller sends the alert.
+    if (!providedTx) await this.alerts?.leadOwned(lead.id, actorUserId);
     return { lead, warnings, duplicateFound: false };
+  }
+
+  /** For a lead created inside another service's transaction, once that is saved. */
+  async tellOwner(leadId: string, actorUserId: string): Promise<void> {
+    await this.alerts?.leadOwned(leadId, actorUserId);
   }
 
   async findAll(query: LeadQueryDto, userId: string, hasReadAll: boolean) {
@@ -342,15 +350,15 @@ export class LeadService {
       }
     }
 
-    // Date range filter on createdAt, by the business (UAE) day
+    // Date range filter on createdAt, in India days
     if (query.dateFrom || query.dateTo) {
       const dateFilter: Prisma.DateTimeFilter = {};
       if (query.dateFrom) {
-        dateFilter.gte = fromZonedTime(query.dateFrom + 'T00:00:00.000', BUSINESS_TIMEZONE);
+        dateFilter.gte = indiaDayRange(query.dateFrom).start;
       }
       if (query.dateTo) {
         // Include the full end day (up to 23:59:59)
-        dateFilter.lte = fromZonedTime(query.dateTo + 'T23:59:59.999', BUSINESS_TIMEZONE);
+        dateFilter.lte = indiaDayRange(query.dateTo).end;
       }
       where.createdAt = dateFilter;
     }
@@ -662,7 +670,7 @@ export class LeadService {
   async reassign(id: string, dto: ReassignLeadDto, userId: string) {
     // Only SALES_HEAD (lead.reassign) can call this, so we don't need checkOwnership (they have read-all).
     // The controller should guard this with 'lead.reassign'.
-    return this.prisma.$transaction(async (tx: PrismaTxClient) => {
+    const updated = await this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const oldLead = await tx.lead.findUniqueOrThrow({ where: { id } });
 
       const updated = await tx.lead.update({
@@ -691,6 +699,8 @@ export class LeadService {
 
       return updated;
     });
+    await this.alerts?.leadOwned(id, userId);
+    return updated;
   }
 
   async setArchive(id: string, isArchived: boolean, userId: string, hasReadAll: boolean) {

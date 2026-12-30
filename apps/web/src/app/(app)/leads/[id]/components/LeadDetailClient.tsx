@@ -1,6 +1,6 @@
 "use client";
 
-import { fmtDateTimeMedium, fmtIstDate } from '@/lib/time';
+import { fmtIstDate, fmtIstDateTime } from '@/lib/time';
 import * as React from 'react';
 import { getLeadAction, archiveLeadAction, unarchiveLeadAction, reopenLeadAction } from '../../actions';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
@@ -11,6 +11,7 @@ import { canBookDemoForLead } from '@/lib/demo/booking-rules';
 import { familyStatusLabel } from '@/lib/leads/family-admission';
 import { canArchiveLead, openDemosOf } from '@/lib/leads/lead-status';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { Mail, User, Phone, Clock, FileText, CheckCircle, Calendar, Users, DollarSign, Activity, AlertCircle, MessageSquare, RefreshCw, ArrowLeft } from 'lucide-react';
 import { FamilyChildren } from '../../components/FamilyChildren';
 import { LeadStatusChangeDialog } from './LeadStatusChangeDialog';
@@ -43,7 +44,9 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
   const [lead, setLead] = React.useState<any>(initialLead);
   const [loading, setLoading] = React.useState(!initialLead && !initialError);
   const [error, setError] = React.useState<string | null>(initialError);
-  const [activeTab, setActiveTab] = React.useState<TabId>('students');
+  // Quotation alerts open the Finance tab.
+  const openOn = useSearchParams().get('tab');
+  const [activeTab, setActiveTab] = React.useState<TabId>(openOn === 'finance' ? 'finance' : 'students');
   
   const [isStatusOpen, setIsStatusOpen] = React.useState(false);
   const [isDemoOpen, setIsDemoOpen] = React.useState(false);
@@ -225,7 +228,7 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
                 >
                   <Clock className="w-4 h-4" />
                   <span className="font-medium">
-                    {next ? `${overdue ? 'Overdue' : 'Next follow-up'}: ${fmtDateTimeMedium(next.scheduledAt)}` : 'No follow-up scheduled'}
+                    {next ? `${overdue ? 'Overdue' : 'Next follow-up'}: ${fmtIstDateTime(next.scheduledAt)}` : 'No follow-up scheduled'}
                   </span>
                   <span className="text-xs text-slate-500">· {fups.length} total, {fups.length - open.length} done</span>
                 </button>

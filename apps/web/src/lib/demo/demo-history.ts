@@ -31,6 +31,9 @@ const ACTIONS: Record<string, string> = {
   DEMO_MEETING_LINK_RECORDED: 'Meeting link added',
   DEMO_WHATSAPP_SHARED: 'WhatsApp message opened',
   DEMO_PARENT_CONFIRMED: 'Parent confirmed',
+  DEMO_PARENT_NO_ANSWER: 'Parent did not answer',
+  DEMO_PARENT_NEW_TIME: 'Parent wants another time',
+  DEMO_PARENT_NOT_COMING: 'Parent is not coming',
   DEMO_COORDINATOR_REASSIGNED: 'Coordinator changed',
   DEMO_FEEDBACK_SUBMITTED: 'Demo completed',
   DEMO_REPORT_EDITED: 'Demo report edited',
@@ -40,7 +43,7 @@ const ACTIONS: Record<string, string> = {
 };
 const STATUSES: Record<string, string> = { COMPLETED: 'Demo completed', NO_SHOW: 'No-show', CANCELLED: 'Cancelled' };
 /** The steps where the stored reason is what a person typed. */
-const WITH_REASON = new Set(['Rescheduled', 'Cancelled', 'No-show', 'Tutor changed']);
+const WITH_REASON = new Set(['Rescheduled', 'Cancelled', 'No-show', 'Tutor changed', 'Parent did not answer', 'Parent wants another time', 'Parent is not coming']);
 const SAME_MOMENT_MS = 5000;
 
 /** "DEMO_NOTE_ADDED" as "Demo note added", for an action without its own wording. */

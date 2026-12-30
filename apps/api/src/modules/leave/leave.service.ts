@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Optional,
   NotFoundException,
   BadRequestException,
   ForbiddenException,
@@ -12,12 +13,14 @@ import { QueryLeaveRequestsDto } from './dto/query-leave-requests.dto';
 import { isValidCalendarDate } from '../../common/utils/calendar-date.util';
 import { isBlockedFromLeave } from '../../common/utils/employment-status.util';
 import { Prisma } from '@prisma/client';
+import { AlertsService } from '../notification/alerts.service';
 
 @Injectable()
 export class LeaveService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    @Optional() private readonly alerts?: AlertsService,
   ) {}
 
   /**
@@ -47,7 +50,7 @@ export class LeaveService {
       throw new BadRequestException('startDate cannot be after endDate');
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const saved = await this.prisma.$transaction(async (tx) => {
       // Concurrency lock: serialize all leave submissions & reviews per employee
       // pg_advisory_xact_lock automatically releases at transaction end (commit or rollback)
       if (typeof (tx as any).$executeRaw === 'function') {
@@ -109,13 +112,15 @@ export class LeaveService {
 
       return created;
     });
+    await this.alerts?.leaveRequested(saved.id, userId);
+    return saved;
   }
 
   /**
    * Review (Approve or Reject) a pending leave request.
    */
   async reviewLeaveRequest(reviewerUserId: string, requestId: string, dto: ReviewLeaveRequestDto) {
-    return this.prisma.$transaction(async (tx) => {
+    const saved = await this.prisma.$transaction(async (tx) => {
       const request = await tx.employeeLeaveRequest.findUnique({
         where: { id: requestId },
         include: { employee: true },
@@ -207,6 +212,8 @@ export class LeaveService {
 
       return updated;
     });
+    await this.alerts?.leaveDecided(requestId, reviewerUserId);
+    return saved;
   }
 
   /**

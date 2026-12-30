@@ -3,7 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { ArrowRight, RefreshCw } from 'lucide-react';
-import { BUSINESS_LOCALE, BUSINESS_TIMEZONE } from '@/lib/time';
+import { BUSINESS_LOCALE, INDIA_TIMEZONE } from '@/lib/time';
 import { getDemos, getDemosSummary } from '@/app/(app)/demos/actions';
 import {
   Banner, Empty, FOCUS, ListSkeleton, MUTED, PANEL, PageHeader, Section, StatTile, StatusChip, linkButton,
@@ -44,7 +44,7 @@ export default function DemoHome() {
   // The date is written in the browser only: server and browser format dates differently, which broke hydration.
   const [dateLabel, setDateLabel] = React.useState('');
   React.useEffect(() => {
-    setDateLabel(new Date().toLocaleDateString(BUSINESS_LOCALE, { weekday: 'long', day: 'numeric', month: 'long', timeZone: BUSINESS_TIMEZONE }));
+    setDateLabel(new Date().toLocaleDateString(BUSINESS_LOCALE, { weekday: 'long', day: 'numeric', month: 'long', timeZone: INDIA_TIMEZONE }));
   }, []);
 
   const n = (v: number | undefined) => (summary ? v ?? 0 : '–');

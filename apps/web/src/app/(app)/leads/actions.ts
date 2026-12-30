@@ -342,6 +342,48 @@ export async function generateQuotationAction(
   }
 }
 
+type QuotationInput = {
+  studentId: string;
+  currency?: 'AED' | 'INR';
+  offerHourlyRate?: number;
+  quotationNotes?: string;
+  subjectHours?: Array<{ subjectId: string; monthlyHours: number; hoursPeriod?: string; offerHourlyRate?: number }>;
+  removeFee?: boolean;
+  feeRemovedReason?: string;
+  excludedSubjectIds?: string[];
+};
+
+/** `version` is the quotation's updatedAt on the screen: the API refuses when it changed since. */
+export async function editQuotationAction(quotationId: string, version: string, input: QuotationInput, leadId: string) {
+  return headStep(`/quotations/${encodeURIComponent(quotationId)}/edit`, { ...input, version }, leadId);
+}
+
+export async function verifyQuotationAction(quotationId: string, version: string, leadId: string) {
+  return headStep(`/quotations/${encodeURIComponent(quotationId)}/verify`, { version }, leadId);
+}
+
+export async function rejectQuotationAction(quotationId: string, version: string, reason: string, leadId: string) {
+  return headStep(`/quotations/${encodeURIComponent(quotationId)}/reject`, { version, reason }, leadId);
+}
+
+async function headStep(path: string, body: unknown, leadId: string) {
+  const result = await quotationStep(path, body, leadId);
+  if (result.ok) revalidatePath('/sales');
+  return result;
+}
+
+export type HeadCheckState = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+/** The Sales Head's list of quotations. */
+export async function quotationsToVerifyAction(state: HeadCheckState): Promise<{ ok: true; data: { rows: any[]; waiting: number } } | { ok: false; error: string }> {
+  try {
+    return { ok: true, data: await fetchApi<{ rows: any[]; waiting: number }>(`/quotations/to-verify?state=${state}`) };
+  } catch (e) {
+    if (e instanceof Error && e.message === 'UNAUTHORIZED') throw e;
+    return { ok: false, error: plainError(e, 'Could not load quotations.') };
+  }
+}
+
 /** The Sales Head lets a second child of an enrolled family join without a demo. */
 export async function skipDemoAction(studentId: string, reason: string, leadId: string): Promise<{ ok: true; data: { enrolled: boolean } } | { ok: false; error: string }> {
   return quotationStep(`/students/${encodeURIComponent(studentId)}/skip-demo`, { reason }, leadId);

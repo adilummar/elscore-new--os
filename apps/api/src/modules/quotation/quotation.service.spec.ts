@@ -7,6 +7,7 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuthorizationService } from '../../common/rbac/authorization.service';
 import { MentoringHandoverService } from '../mentoring/mentoring-handover.service';
 import { QuotationPaymentService } from '../finance/income/quotation-payment.service';
+import { AlertsService } from '../notification/alerts.service';
 import { PricingService } from '../pricing/pricing.service';
 
 import { QuotationService } from './quotation.service';
@@ -29,7 +30,9 @@ describe('QuotationService', () => {
       create: jest.fn(),
       findMany: jest.fn(),
       count: jest.fn().mockResolvedValue(0),
+      findFirst: jest.fn().mockResolvedValue(null),
     },
+    invoice: { findMany: jest.fn().mockResolvedValue([]) },
     enrollmentHandover: { findMany: jest.fn().mockResolvedValue([]) },
     requirement: {
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -44,11 +47,18 @@ describe('QuotationService', () => {
     isPastFirstSale: jest.fn().mockResolvedValue(false),
   };
 
+  const mockAlerts = {
+    safely: jest.fn((_what: string, fn: () => Promise<unknown>) => fn()),
+    deliver: jest.fn().mockResolvedValue(1),
+    usersWithRole: jest.fn((code: string) => Promise.resolve(code === 'SALES_HEAD' ? ['head'] : ['ceo'])),
+  };
   const mockPayments = { send: jest.fn(), withdraw: jest.fn() };
   const payment = { amountReceived: '600.00', paymentDate: '2026-12-22', paymentMethod: 'UPI', receivedInto: 'BANK' as const, transactionReference: 'TX-1' };
 
   const mockPricingService = {
     resolveHourlyRate: jest.fn(),
+    getFinanceSetting: jest.fn((currency: string) => mockPrisma.financeSetting.findUnique({ where: { code: currency } })),
+    currencyForPhone: jest.fn().mockResolvedValue('AED'),
   };
 
   const mockAuthzService = {
@@ -79,6 +89,7 @@ describe('QuotationService', () => {
         { provide: AuthorizationService, useValue: mockAuthzService },
         { provide: MentoringHandoverService, useValue: mockHandover },
         { provide: QuotationPaymentService, useValue: mockPayments },
+        { provide: AlertsService, useValue: mockAlerts },
       ],
     }).compile();
 
@@ -382,7 +393,7 @@ describe('QuotationService', () => {
       iban: 'AE00',
     });
     await expect(service.generateQuotation({ studentId: 's1' }, testUser('u1'))).rejects.toThrow(
-      /account details are not configured/,
+      /account details are not complete/,
     );
   });
 
@@ -744,6 +755,84 @@ describe('QuotationService', () => {
       await expect(service.generateQuotation(quote(8), testUser('mentor-1'))).rejects.toThrow(/The timetable gives Math more class time/);
       mentorOf(16, { minutes: 120 });
       await expect(service.generateQuotation(quote(8), testUser('mentor-1'))).resolves.toBeDefined();
+    });
+  });
+
+  describe('Sales Head check (owner decision 2026-12-29)', () => {
+    const at = new Date('2026-12-29T08:00:00.000Z');
+    const version = at.toISOString();
+    const asCounsellor = () => mockAuthzService.hasPermissions.mockImplementation((_id: string, codes: string[]) => Promise.resolve(!codes.includes('lead.reassign')));
+    const stored = (over: Record<string, unknown> = {}) => {
+      const q = { id: 'q1', studentId: 's1', leadId: 'lead-1', quotationNumber: 'QUO-1', studentName: 'Jane Doe', createdBy: 'u1', updatedAt: at, sentToFinanceAt: null, headCheck: 'PENDING', lineItems: [], lead: { id: 'lead-1', assignedToUserId: 'u1' }, ...over };
+      mockPrisma.quotation.findUnique = jest.fn().mockResolvedValue(q);
+      mockPrisma.quotation.findUniqueOrThrow = jest.fn().mockResolvedValue(q);
+      mockPrisma.quotation.update = jest.fn(({ data }: any) => Promise.resolve({ ...q, ...data }));
+      mockPrisma.quotationLineItem = { deleteMany: jest.fn() };
+      mockPrisma.$queryRaw = jest.fn().mockResolvedValue([]);
+      return q;
+    };
+    const written = () => mockPrisma.quotation.update.mock.calls[0]?.[0].data;
+
+    it('a counsellor quotation waits for the head, who is told', async () => {
+      setupMockStudent('DEMO_COMPLETED');
+      asCounsellor();
+      mockPrisma.quotation.create.mockImplementation(({ data }: any) => Promise.resolve({ id: 'q1', ...data }));
+      await service.generateQuotation({ studentId: 's1' }, testUser('u1'));
+      expect(mockPrisma.quotation.create.mock.calls[0][0].data.headCheck).toBe('PENDING');
+      expect(mockAlerts.deliver).toHaveBeenCalledWith(expect.objectContaining({ type: 'QUOTATION_TO_VERIFY', to: ['head'], entityId: 'q1' }));
+    });
+
+    it('the head and Mentoring need no check', async () => {
+      setupMockStudent('DEMO_COMPLETED');
+      mockPrisma.quotation.create.mockImplementation(({ data }: any) => Promise.resolve({ id: 'q1', ...data }));
+      await service.generateQuotation({ studentId: 's1' }, testUser('head'));
+      expect(mockPrisma.quotation.create.mock.calls[0][0].data).toMatchObject({ headCheck: 'APPROVED', headCheckById: 'head' });
+      mockHandover.isPastFirstSale.mockResolvedValue(true);
+      asCounsellor();
+      await service.generateQuotation({ studentId: 's1' }, testUser('mentor'));
+      expect(mockPrisma.quotation.create.mock.calls[1][0].data.headCheck).toBeUndefined();
+      expect(mockAlerts.deliver).not.toHaveBeenCalled();
+    });
+
+    it('verifying and rejecting are saved and the counsellor is told', async () => {
+      stored();
+      await service.verify('q1', version, testUser('head'));
+      expect(written()).toMatchObject({ headCheck: 'APPROVED', headCheckById: 'head' });
+      expect(mockAlerts.deliver).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'QUOTATION_VERIFIED', to: ['u1', 'u1'], action: '/leads/lead-1?tab=finance' }));
+      stored();
+      await service.reject('q1', version, ' Offer too low ', testUser('head'));
+      expect(written()).toMatchObject({ headCheck: 'REJECTED', headCheckReason: 'Offer too low' });
+      expect(mockAlerts.deliver).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'QUOTATION_REJECTED' }));
+      await expect(service.reject('q1', version, '  ', testUser('head'))).rejects.toThrow('Say what must change.');
+    });
+
+    it('refuses an answer about an older version, or once it is with Finance', async () => {
+      stored();
+      await expect(service.verify('q1', '2026-12-29T07:00:00.000Z', testUser('head'))).rejects.toThrow('changed while you had it open');
+      stored({ sentToFinanceAt: at, headCheck: 'APPROVED' });
+      await expect(service.reject('q1', version, 'no', testUser('head'))).rejects.toThrow('already with Finance');
+      expect(mockPrisma.quotation.update).not.toHaveBeenCalled();
+    });
+
+    it('a change by the head is verified at once and clears an old offer', async () => {
+      setupMockStudent('NEGOTIATION');
+      stored({ headCheck: 'REJECTED', offerHourlyRate: 40, financeDecision: 'WITHDRAWN' });
+      await service.edit('q1', { studentId: 's1', version }, testUser('head'));
+      expect(written()).toMatchObject({ headCheck: 'APPROVED', offerHourlyRate: null, offerMonthlyTotal: null, financeDecision: null });
+      expect(mockPrisma.quotationLineItem.deleteMany).toHaveBeenCalledWith({ where: { quotationId: 'q1' } });
+      expect(mockAlerts.deliver).toHaveBeenCalledWith(expect.objectContaining({ type: 'QUOTATION_VERIFIED' }));
+    });
+
+    it('a counsellor corrects a rejected one, which waits again, but cannot change a verified one', async () => {
+      setupMockStudent('NEGOTIATION');
+      asCounsellor();
+      stored({ headCheck: 'REJECTED', headCheckReason: 'Too low' });
+      await service.edit('q1', { studentId: 's1', version }, testUser('u1'));
+      expect(written()).toMatchObject({ headCheck: 'PENDING', headCheckReason: null });
+      expect(mockAlerts.deliver).toHaveBeenCalledWith(expect.objectContaining({ type: 'QUOTATION_TO_VERIFY', message: expect.stringContaining('Corrected quotation') }));
+      stored({ headCheck: 'APPROVED' });
+      await expect(service.edit('q1', { studentId: 's1', version }, testUser('u1'))).rejects.toThrow('Only the Sales Head can change a verified quotation');
+      expect(mockPrisma.quotation.update).not.toHaveBeenCalled();
     });
   });
 

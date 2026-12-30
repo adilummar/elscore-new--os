@@ -6,6 +6,7 @@ import { RbacGuard } from '../../common/rbac/rbac.guard';
 import { RequirePermissions } from '../../common/rbac/require-permissions.decorator';
 
 import { SalesOverviewService } from './sales-overview.service';
+import { SalesTodayService } from './sales-today.service';
 
 @ApiTags('Sales Reports')
 @ApiBearerAuth()
@@ -13,7 +14,16 @@ import { SalesOverviewService } from './sales-overview.service';
 @RequirePermissions('target.read.team')
 @Controller('analytics/sales-reports')
 export class SalesReportsController {
-  constructor(private readonly overview: SalesOverviewService) {}
+  constructor(
+    private readonly overview: SalesOverviewService,
+    private readonly today: SalesTodayService,
+  ) {}
+
+  @Get('today')
+  @ApiOperation({ summary: 'Sales today (India day): figures, demos, follow-ups still to do and the team' })
+  async getToday() {
+    return { data: await this.today.getToday(), timestamp: new Date().toISOString() };
+  }
 
   @Get('overview')
   @ApiOperation({ summary: 'One month of Sales: figures, team, sources, lost leads and what needs attention' })

@@ -138,6 +138,20 @@ export class ConfirmParentMeetingDto {
   confirmationNotes?: string;
 }
 
+/** What a parent can say other than yes. */
+export const PARENT_REPLIES = ['NO_ANSWER', 'NEW_TIME', 'NOT_COMING'] as const;
+export type ParentReply = (typeof PARENT_REPLIES)[number];
+
+export class ParentReplyDto {
+  @IsIn(PARENT_REPLIES)
+  reply: ParentReply;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(500)
+  note?: string;
+}
+
 export class ReassignCoordinatorDto {
   @IsString()
   @IsNotEmpty()

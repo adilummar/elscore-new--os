@@ -29,7 +29,6 @@ export function DelayedContactQueue({
 }) {
   const [data, setData] = React.useState<DelayedLeadsResponse | null>(initial);
   const [error, setError] = React.useState<string | null>(initialError ?? null);
-  const [now, setNow] = React.useState(() => new Date());
   const [page, setPage] = React.useState(1);
   const itemsPerPage = 5;
 
@@ -38,7 +37,6 @@ export function DelayedContactQueue({
       const next = await getDelayedLeadsAction();
       setData(next);
       setError(null);
-      setNow(new Date());
     } catch (e: unknown) {
       setError(plainError(e, 'Delayed contacts could not be refreshed'));
     }
@@ -69,7 +67,7 @@ export function DelayedContactQueue({
       <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <CardTitle>Delayed Contact</CardTitle>
-          <p className="text-sm text-slate-500 mt-1">Leads not contacted within 15 minutes</p>
+          <p className="text-sm text-slate-500 mt-1">Leads not contacted within 15 minutes of working time</p>
         </div>
         <p className="text-3xl font-bold text-amber-700 tabular-nums">{count}</p>
       </CardHeader>
@@ -93,7 +91,7 @@ export function DelayedContactQueue({
                     <p className="text-xs text-slate-500 mt-0.5">{assigneeLabel(lead.assignedToUser)}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                    <span className="text-sm font-medium text-amber-700">{overdueLabel(lead.createdAt, now)}</span>
+                    <span className="text-sm font-medium text-amber-700">{overdueLabel(lead.overdueMinutes)}</span>
                     <Link
                       href={`/leads/${lead.id}`}
                       className="inline-flex h-8 items-center rounded-md border border-slate-300 px-3 text-sm text-slate-700 hover:bg-slate-50"

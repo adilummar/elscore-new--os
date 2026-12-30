@@ -28,18 +28,20 @@ function setup(o: { leads?: object[]; person?: object | null; turns?: (string | 
   const turns = [...(o.turns ?? [])];
   const roundRobin = { getNextAssignee: jest.fn(() => Promise.resolve({ userId: turns.shift() ?? null })) } as any;
   const leads = new LeadService(prisma, audit, { nextIdInTx: jest.fn().mockResolvedValue('LED-1') } as any, roundRobin, {} as any);
-  return { prisma, audit, roundRobin, service: new LeadBulkService(prisma, audit, roundRobin, leads) };
+  const alerts = { leadsOwned: jest.fn() };
+  return { prisma, audit, roundRobin, alerts, service: new LeadBulkService(prisma, audit, roundRobin, leads, alerts as any) };
 }
 const history = (p: any) => p.leadAssignmentHistory.create.mock.calls.map((c: any) => c[0].data);
 const line = (primaryPhone: string, over: object = {}) => ({ firstName: 'Noor', primaryPhone, whatsappNumber: '', email: '', source: 'WEBSITE', studentName: '', note: '', ...over });
 
 describe('bulk assign', () => {
   it('gives the leads to one person, with history, and leaves out what is already theirs or gone', async () => {
-    const { prisma, service, audit } = setup({ leads: [{ id: A, assignedToUserId: 'binu' }, { id: B, assignedToUserId: 'asha' }] });
+    const { prisma, service, audit, alerts } = setup({ leads: [{ id: A, assignedToUserId: 'binu' }, { id: B, assignedToUserId: 'asha' }] });
     await expect(service.assign({ leadIds: [A, B, C], assign: 'PERSON', assignedToUserId: 'asha', reason: ' On leave ' }, 'head'))
       .resolves.toEqual({ assigned: 1, unchanged: 1, notFound: 1 });
     expect(history(prisma)).toEqual([{ leadId: A, oldOwnerUserId: 'binu', newOwnerUserId: 'asha', reason: 'On leave', assignmentType: 'MANUAL_SALES_HEAD', assignedByUserId: 'head' }]);
     expect(audit.recordInTx).toHaveBeenCalledTimes(1);
+    expect(alerts.leadsOwned).toHaveBeenCalledWith([{ leadId: A, userId: 'asha' }], 'head');
   });
 
   it('shares them by the round robin', async () => {

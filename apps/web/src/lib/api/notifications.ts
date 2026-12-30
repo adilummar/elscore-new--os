@@ -1,5 +1,6 @@
 "use server";
 
+import type { Inbox } from '@/lib/alerts/alerts';
 import { fetchApi } from '@/lib/api/client';
 import { plainError } from '@/lib/errors/plain-error';
 
@@ -9,11 +10,9 @@ async function run<T>(fn: () => Promise<T>): Promise<NotificationActionResult<T>
   try { return { ok: true, data: await fn() }; } catch (e: any) { return { ok: false, message: plainError(e) }; }
 }
 
-export const listMyNotifications = () =>
-  run(() => fetchApi<{ items: any[]; unread: number }>('/notifications?limit=30'));
-
-export const getUnreadCount = () =>
-  run(() => fetchApi<{ unread: number }>('/notifications/unread-count'));
+/** Work to do and updates. `before` asks for older updates. */
+export const loadInbox = (before?: string) =>
+  run(() => fetchApi<Inbox>(`/notifications/inbox?limit=30${before ? `&before=${encodeURIComponent(before)}` : ''}`));
 
 export const markNotificationRead = (id: string) =>
   run(() => fetchApi<any>(`/notifications/${id}/read`, { method: 'POST' }));

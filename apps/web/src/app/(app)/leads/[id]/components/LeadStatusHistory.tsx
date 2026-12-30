@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { getLeadStatusHistoryAction } from '../../actions';
 import { ArrowRight, RefreshCcw, User } from 'lucide-react';
-import { fmtDateTime } from '@/lib/time';
+import { fmtIstDateTime } from '@/lib/time';
 import { plainError } from '@/lib/errors/plain-error';
 import { leadStatusLabel } from '@/lib/leads/lead-status';
 
@@ -101,7 +101,7 @@ export function LeadStatusHistory({ leadId }: { leadId: string }) {
                 <User className="w-3 h-3" />
                 <span>{item.changedBy}</span>
                 <span className="mx-1">·</span>
-                <span>{fmtDateTime(item.changedAt)}</span>
+                <span>{fmtIstDateTime(item.changedAt)}</span>
               </div>
             </div>
           ))

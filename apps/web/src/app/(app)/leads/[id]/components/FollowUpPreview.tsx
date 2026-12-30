@@ -1,6 +1,6 @@
 "use client";
 
-import { fmtDateTimeMedium } from '@/lib/time';
+import { fmtIstDateTime, indiaLocalInputToIso } from '@/lib/time';
 import * as React from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -54,7 +54,7 @@ export function FollowUpPreview({ leadId, onAction }: { leadId: string, onAction
     e.preventDefault();
     setActionLoading(true);
     try {
-      await createFollowUpAction(leadId, new Date(scheduledAt).toISOString(), remarks);
+      await createFollowUpAction(leadId, new Date(indiaLocalInputToIso(scheduledAt)).toISOString(), remarks);
       setIsCreateOpen(false);
       loadFollowUps();
       if (onAction) onAction();
@@ -68,7 +68,7 @@ export function FollowUpPreview({ leadId, onAction }: { leadId: string, onAction
     try {
       await completeFollowUpAction(leadId, activeFup.id, classification, remarks);
       if (scheduleNext && nextScheduledAt) {
-        await createFollowUpAction(leadId, new Date(nextScheduledAt).toISOString(), nextRemarks);
+        await createFollowUpAction(leadId, new Date(indiaLocalInputToIso(nextScheduledAt)).toISOString(), nextRemarks);
       }
       setIsCompleteOpen(false);
       
@@ -89,7 +89,7 @@ export function FollowUpPreview({ leadId, onAction }: { leadId: string, onAction
     e.preventDefault();
     setActionLoading(true);
     try {
-      await rescheduleFollowUpAction(leadId, activeFup.id, new Date(scheduledAt).toISOString(), remarks);
+      await rescheduleFollowUpAction(leadId, activeFup.id, new Date(indiaLocalInputToIso(scheduledAt)).toISOString(), remarks);
       setIsRescheduleOpen(false);
       loadFollowUps();
       if (onAction) onAction();
@@ -109,7 +109,7 @@ export function FollowUpPreview({ leadId, onAction }: { leadId: string, onAction
           <div className="p-4 bg-amber-50 rounded-md border border-amber-100 flex items-start gap-3">
             <Calendar className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
             <div>
-              <p className="text-sm font-medium text-amber-900">Scheduled for {fmtDateTimeMedium(activeFup.scheduledAt)}</p>
+              <p className="text-sm font-medium text-amber-900">Scheduled for {fmtIstDateTime(activeFup.scheduledAt)}</p>
               <p className="text-xs text-amber-700 mt-1">{activeFup.remarks || 'No remarks provided.'}</p>
               <div className="mt-3 flex gap-2">
                 {hasPermission('followup.complete') && <Button size="sm" onClick={() => setIsCompleteOpen(true)}>Complete</Button>}
@@ -128,7 +128,7 @@ export function FollowUpPreview({ leadId, onAction }: { leadId: string, onAction
       <Modal isOpen={isCreateOpen} onClose={() => setIsCreateOpen(false)}>
         <h2 className="text-lg font-bold mb-4">Create Follow-up</h2>
         <form onSubmit={handleCreate} className="space-y-4">
-          <div><label className="text-sm">Date & Time *</label><Input type="datetime-local" required value={scheduledAt} onChange={e => setScheduledAt(e.target.value)} /></div>
+          <div><label className="text-sm">Date & Time (India) *</label><Input type="datetime-local" required value={scheduledAt} onChange={e => setScheduledAt(e.target.value)} /></div>
           <div><label className="text-sm">Remarks</label><Input value={remarks} onChange={e => setRemarks(e.target.value)} /></div>
           <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>Cancel</Button><Button type="submit" disabled={actionLoading}>Save</Button></div>
         </form>
@@ -163,7 +163,7 @@ export function FollowUpPreview({ leadId, onAction }: { leadId: string, onAction
           {scheduleNext && (
             <div className="space-y-4 bg-slate-50 p-4 rounded-md border border-slate-100">
               <div>
-                <label className="text-sm">Next Date & Time *</label>
+                <label className="text-sm">Next Date & Time (India) *</label>
                 <Input type="datetime-local" required={scheduleNext} value={nextScheduledAt} onChange={e => setNextScheduledAt(e.target.value)} />
               </div>
               <div>
@@ -180,7 +180,7 @@ export function FollowUpPreview({ leadId, onAction }: { leadId: string, onAction
       <Modal isOpen={isRescheduleOpen} onClose={() => setIsRescheduleOpen(false)}>
         <h2 className="text-lg font-bold mb-4">Reschedule Follow-up</h2>
         <form onSubmit={handleReschedule} className="space-y-4">
-          <div><label className="text-sm">New Date & Time *</label><Input type="datetime-local" required value={scheduledAt} onChange={e => setScheduledAt(e.target.value)} /></div>
+          <div><label className="text-sm">New Date & Time (India) *</label><Input type="datetime-local" required value={scheduledAt} onChange={e => setScheduledAt(e.target.value)} /></div>
           <div><label className="text-sm">Reason *</label><Input required value={remarks} onChange={e => setRemarks(e.target.value)} /></div>
           <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setIsRescheduleOpen(false)}>Cancel</Button><Button type="submit" disabled={actionLoading}>Reschedule</Button></div>
         </form>

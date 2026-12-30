@@ -1,4 +1,4 @@
-import { fmtTime, fmtIstDate } from '@/lib/time';
+import { fmtIstDate, fmtIstTime } from '@/lib/time';
 import * as React from 'react';
 import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
@@ -264,7 +264,7 @@ export default async function OperationalDashboard({ searchParams = {} }: { sear
                         </div>
                         <div className="text-right">
                           <p className="text-xs font-bold text-amber-600">{fmtIstDate(fup.scheduledAt)}</p>
-                          <p className="text-[10px] font-medium text-slate-500">{fmtTime(fup.scheduledAt)}</p>
+                          <p className="text-[10px] font-medium text-slate-500">{fmtIstTime(fup.scheduledAt)}</p>
                         </div>
                       </div>
                       <p className="text-xs text-slate-600 mt-1.5 italic truncate bg-slate-50 p-1.5 rounded">{fup.remarks || 'No remarks provided'}</p>

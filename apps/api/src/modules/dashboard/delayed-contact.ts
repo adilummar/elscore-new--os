@@ -1,9 +1,8 @@
-export const INITIAL_CONTACT_SLA_MS = 15 * 60 * 1000;
+/** Initial contact SLA, in working minutes. A lead that has waited at least this long, still NEW and never contacted, is delayed. */
+export const INITIAL_CONTACT_SLA_MINUTES = 15;
 
-export function overdueLabel(createdAt: string | Date, now: Date): string {
-  const created = new Date(createdAt).getTime();
-  const overdueMs = now.getTime() - (created + INITIAL_CONTACT_SLA_MS);
-  const minutes = Math.max(0, Math.floor(overdueMs / 60000));
+/** Counted by the server, in working minutes. */
+export function overdueLabel(minutes: number): string {
   return `${minutes} min overdue`;
 }
 

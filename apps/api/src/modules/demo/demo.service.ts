@@ -1,5 +1,5 @@
 import { InjectQueue } from '@nestjs/bullmq';
-import { BUSINESS_TIMEZONE, formatDualDateTime, formatDualTime } from '../../common/time/business-time';
+import { BUSINESS_TIMEZONE, formatDualTime, formatIndiaDateTime, indiaDayRange } from '../../common/time/business-time';
 import { Injectable, ForbiddenException, BadRequestException, ConflictException, NotFoundException, Logger, Optional } from '@nestjs/common';
 import {
   DemoStatus,
@@ -45,6 +45,7 @@ import {
   SavePreparationDto,
   RecordMeetingLinkDto,
   ConfirmParentMeetingDto,
+  ParentReplyDto,
   ReassignCoordinatorDto,
   UpdateDemoReportDto,
 } from './dto/demo.dto';
@@ -80,7 +81,7 @@ export function assertDemoStarted(start: Date | string | null | undefined, actio
   const at = new Date(start);
   if (Number.isNaN(at.getTime())) return;
   if (at.getTime() > now.getTime()) {
-    throw new BadRequestException(`This demo has not started yet, so it cannot be ${action}. It starts ${formatDualDateTime(at)}.`);
+    throw new BadRequestException(`This demo has not started yet, so it cannot be ${action}. It starts ${formatIndiaDateTime(at)}.`);
   }
 }
 
@@ -875,7 +876,7 @@ export class DemoService {
     }
 
     const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startOfToday = indiaDayRange().start;
     const endOfToday = new Date(startOfToday.getTime() + 86400000);
 
     if (query?.view) {
@@ -974,6 +975,9 @@ export class DemoService {
         parentConfirmedAt: booking?.parentConfirmedAt || null,
         parentConfirmedByUserId: booking?.parentConfirmedByUserId || null,
         parentConfirmedByUser: booking?.parentConfirmedByUser || null,
+        parentReply: booking?.parentReply || null,
+        parentReplyNote: booking?.parentReplyNote || null,
+        parentReplyAt: booking?.parentReplyAt || null,
         salesWhatsAppSharedAt: booking?.salesWhatsAppSharedAt || null,
         feedbackRecord: booking?.feedbackRecord || null,
         roadmap: booking?.roadmap || null,
@@ -1022,7 +1026,7 @@ export class DemoService {
     const where = await this.buildDemoVisibilityWhere(actor, user.id);
 
     const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startOfToday = indiaDayRange().start;
     const endOfToday = new Date(startOfToday.getTime() + 86400000);
 
     const [todayCount, upcomingCount, completedTodayCount, cancelledTodayCount, noShowTodayCount, pendingCount] = await Promise.all([
@@ -1542,6 +1546,9 @@ export class DemoService {
       confirmationNotes: booking?.confirmationNotes || null,
       parentConfirmationNotes: booking?.confirmationNotes || null,
       parentConfirmedByUser: booking?.parentConfirmedByUser || null,
+      parentReply: booking?.parentReply || null,
+      parentReplyNote: booking?.parentReplyNote || null,
+      parentReplyAt: booking?.parentReplyAt || null,
       whatsappOpenedAt: booking?.whatsappOpenedAt || null,
       whatsappOpenedByUser: booking?.whatsappOpenedByUser || null,
       stageHistory: booking?.stageHistory || [],
@@ -1663,6 +1670,10 @@ export class DemoService {
             operationalStage: DemoOperationalStage.RESCHEDULED,
             parentConfirmedAt: null,
             parentConfirmedByUserId: null,
+            parentReply: null,
+            parentReplyNote: null,
+            parentReplyAt: null,
+            parentReplyBy: null,
             confirmationNotes: null,
             confirmationChannel: null,
             linkSharedAt: null,
@@ -2664,11 +2675,14 @@ export class DemoService {
 
       const isAssignedCoordinator = Boolean(booking?.coordinatorId && booking.coordinatorId === user.id);
       const isAssignedTutor = demo.tutorId === user.id;
+      const isDemoStaff = actor.isCompanyWide || isAssignedCoordinator || isAssignedTutor;
+      // The family tells its Sales Counsellor first, so they can mark it too (owner request 2026-12-29).
+      const isSalesOwner = !isDemoStaff && (await this.isSalesOwnerOf(tx, demo, user.id));
 
-      if (!actor.isCompanyWide && !isAssignedCoordinator && !isAssignedTutor) {
+      if (!isDemoStaff && !isSalesOwner) {
         throw new ForbiddenException('You do not have permission to mark demos as No-Show');
       }
-      if (demo.tutorId && demo.tutorId !== user.id && !actor.isCompanyWide && !isAssignedCoordinator) {
+      if (demo.tutorId && demo.tutorId !== user.id && !actor.isCompanyWide && !isAssignedCoordinator && !isSalesOwner) {
         throw new ForbiddenException('Cannot mark another tutors demo as No-Show');
       }
       // Nobody can be a no-show before the demo starts; a single subject session is judged by its own start.
@@ -2776,6 +2790,9 @@ export class DemoService {
           entityId: id,
           message: isSessionLevel ? 'A Demo session has been marked No-Show' : 'A Demo has been marked No-Show',
         });
+      }
+      if (isSalesOwner) {
+        await this.notificationsQueue.add('send', { type: 'DEMO_NO_SHOW_BY_SALES', entityType: 'demo', entityId: id });
       }
 
       return updated;
@@ -3031,9 +3048,9 @@ export class DemoService {
     }
 
     const dateObj = new Date(payload.scheduledDate);
-    // UAE is the business day; India time is given beside it for families and tutors in India.
+    // The one place that shows UAE time: the families are there. India time is given beside it.
     const rawDateText = new Intl.DateTimeFormat('en-IN', {
-      timeZone: BUSINESS_TIMEZONE,
+      timeZone: 'Asia/Dubai',
       weekday: 'short',
       day: 'numeric',
       month: 'short',
@@ -3041,7 +3058,7 @@ export class DemoService {
     }).format(dateObj);
     const dateText = rawDateText.replace(/,\s*(\d{4})/, ' $1');
 
-    const timeText = formatDualTime(dateObj);
+    const timeText = formatDualTime(dateObj, 'Asia/Dubai');
 
     const linkText = (payload.meetingLink || '').trim();
     const coordinatorName = (payload.coordinatorName || '').trim() || 'Academic Operations';
@@ -3473,6 +3490,10 @@ export class DemoService {
             parentConfirmedAt: new Date(),
             parentConfirmedByUserId: user.id,
             confirmationNotes: dto.confirmationNotes || null,
+            parentReply: null,
+            parentReplyNote: null,
+            parentReplyAt: null,
+            parentReplyBy: null,
             operationalStage: newStage,
           },
         });
@@ -3504,6 +3525,73 @@ export class DemoService {
         },
       });
 
+      return updated;
+    });
+  }
+
+  /** The counsellor who owns the lead, or the person who booked the demo while the lead has no owner. */
+  private async isSalesOwnerOf(tx: PrismaTxClient, demo: { studentId: string; bookedByUserId?: string | null }, userId: string): Promise<boolean> {
+    const student = await tx.student?.findUnique({ where: { id: demo.studentId }, select: { lead: { select: { assignedToUserId: true } } } });
+    const owner = student?.lead?.assignedToUserId;
+    return owner ? owner === userId : Boolean(student && demo.bookedByUserId === userId);
+  }
+
+  /**
+   * Saves what the parent said when it was not yes: no answer, another time, or not coming. The demo itself stays as it
+   * is; the Demo team is told when there is something for them to do. A parent who had confirmed is no longer confirmed.
+   */
+  async recordParentReply(id: string, dto: ParentReplyDto, user: ValidatedUser) {
+    const actor = await this.getDemoActorContext(user.id);
+    this.refuseViewOnly(actor);
+
+    return this.prisma.$transaction(async (tx: PrismaTxClient) => {
+      const booking = await tx.demoBooking.findFirst({
+        where: { OR: [{ id }, { legacyDemoId: id }] },
+        include: { lead: { select: { assignedToUserId: true } } },
+      });
+      if (!booking) throw new NotFoundException('Demo booking not found');
+
+      const owner = booking.lead?.assignedToUserId;
+      const isSales = owner ? owner === user.id : booking.bookedByUserId === user.id;
+      if (!isSales && !actor.isCeo && !actor.perms.has('lead.manage_all') && !this.isDemoTeamFor(actor, booking, user.id)) {
+        throw new ForbiddenException("Only the lead's Sales Counsellor, the Demo team or the CEO can update the parent");
+      }
+      if (!OPEN_BOOKING_STATUSES.includes(booking.status)) {
+        throw new BadRequestException('This demo is already completed, missed or cancelled');
+      }
+      if (dto.reply === 'NO_ANSWER' && booking.parentConfirmedAt) {
+        throw new BadRequestException('The parent has already confirmed this demo');
+      }
+
+      const wasConfirmed = booking.operationalStage === DemoOperationalStage.PARENT_CONFIRMATION;
+      const note = dto.note?.trim() || null;
+      const updated = await tx.demoBooking.update({
+        where: { id: booking.id },
+        data: {
+          parentReply: dto.reply,
+          parentReplyNote: note,
+          parentReplyAt: new Date(),
+          parentReplyBy: user.id,
+          ...(dto.reply === 'NO_ANSWER'
+            ? {}
+            : { parentConfirmedAt: null, parentConfirmedByUserId: null, confirmationChannel: null, confirmationNotes: null }),
+          ...(wasConfirmed ? { operationalStage: DemoOperationalStage.LINK_SHARED } : {}),
+        },
+      });
+      const demoId = booking.legacyDemoId || booking.id;
+      await this.audit.recordInTx(tx, {
+        entityType: 'demo',
+        entityId: demoId,
+        action: `DEMO_PARENT_${dto.reply}`,
+        actorUserId: user.id,
+        oldValue: { parentReply: booking.parentReply, parentConfirmedAt: booking.parentConfirmedAt },
+        newValue: { parentReply: dto.reply },
+        reason: note ?? undefined,
+      });
+
+      if (dto.reply !== 'NO_ANSWER') {
+        await this.notificationsQueue.add('send', { type: 'DEMO_PARENT_REPLY', entityType: 'demo', entityId: demoId });
+      }
       return updated;
     });
   }

@@ -1,8 +1,8 @@
-import { Processor, WorkerHost } from '@nestjs/bullmq';
+import { WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { JOBS, QUEUES } from '../../common/queue/queue.constants';
+import { JOBS } from '../../common/queue/queue.constants';
 import { format, subDays } from 'date-fns';
 import { toZonedTime, fromZonedTime } from 'date-fns-tz';
 
@@ -10,7 +10,6 @@ import { BUSINESS_TIMEZONE } from '../../common/time/business-time';
 
 const TIMEZONE = BUSINESS_TIMEZONE;
 
-@Processor(QUEUES.HOUSEKEEPING)
 @Injectable()
 export class AttendanceAutoCheckoutProcessor extends WorkerHost {
   private readonly logger = new Logger(AttendanceAutoCheckoutProcessor.name);
@@ -30,10 +29,6 @@ export class AttendanceAutoCheckoutProcessor extends WorkerHost {
     const targetDate = subDays(zonedNow, 1);
     const targetDateStr = format(targetDate, 'yyyy-MM-dd');
 
-    // Build end-of-day timestamp in the business timezone (UAE) using fromZonedTime — no hardcoded offsets
-    const closureTimestamp     = fromZonedTime(`${targetDateStr}T23:59:59.999`, TIMEZONE);
-    const breakClosureTimestamp = fromZonedTime(`${targetDateStr}T23:59:59.999`, TIMEZONE);
-
 
     const openSessions = await this.prisma.employeeAttendanceSession.findMany({
       where: {
@@ -46,6 +41,9 @@ export class AttendanceAutoCheckoutProcessor extends WorkerHost {
     this.logger.log(`Found ${openSessions.length} sessions to auto-checkout`);
 
     for (const session of openSessions) {
+      // Each session ends on its own day (UAE). One left open by a missed run is not given the days in between.
+      const closureTimestamp = fromZonedTime(`${session.calendarDate}T23:59:59.999`, TIMEZONE);
+      const breakClosureTimestamp = closureTimestamp;
       await this.prisma.$transaction(async (tx) => {
         // Lock
         await tx.$executeRaw`SELECT 1 FROM employee_attendance_sessions WHERE id = ${session.id} FOR UPDATE`;

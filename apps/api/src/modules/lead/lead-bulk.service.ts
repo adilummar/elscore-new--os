@@ -1,9 +1,10 @@
-import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, Optional } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
+import { AlertsService } from '../notification/alerts.service';
 import { RoundRobinService } from '../round-robin/round-robin.service';
 
 import { BulkAssignDto, ImportLeadRowDto, ImportLeadsDto } from './dto/lead-bulk.dto';
@@ -26,6 +27,7 @@ export class LeadBulkService {
     private readonly audit: AuditService,
     private readonly roundRobin: RoundRobinService,
     private readonly leads: LeadService,
+    @Optional() private readonly alerts?: AlertsService,
   ) {}
 
   private async assertSalesPerson(userId: string | undefined): Promise<void> {
@@ -40,7 +42,8 @@ export class LeadBulkService {
   async assign(dto: BulkAssignDto, actorUserId: string) {
     if (dto.assign === 'PERSON') await this.assertSalesPerson(dto.assignedToUserId);
 
-    return this.prisma.$transaction(async (tx: PrismaTxClient) => {
+    const given: Array<{ leadId: string; userId: string }> = [];
+    const done = await this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const found = await tx.lead.findMany({ where: { id: { in: dto.leadIds }, isArchived: false } });
       const byId = new Map(found.map((l) => [l.id, l]));
       const result = { assigned: 0, unchanged: 0, notFound: 0 };
@@ -64,10 +67,13 @@ export class LeadBulkService {
           },
         });
         await this.audit.recordInTx(tx, { entityType: 'Lead', entityId: id, action: 'REASSIGN', actorUserId, oldValue: lead, newValue: updated });
+        given.push({ leadId: id, userId: next });
         result.assigned++;
       }
       return result;
     }, { maxWait: 10_000, timeout: 60_000 });
+    await this.alerts?.leadsOwned(given, actorUserId);
+    return done;
   }
 
   /** The leads that already have one of these numbers, archived ones too: the same check as adding one lead. */
@@ -90,6 +96,7 @@ export class LeadBulkService {
     if (dto.assign === 'PERSON') await this.assertSalesPerson(dto.assignedToUserId);
 
     const results: ImportRowResult[] = [];
+    const given: Array<{ leadId: string; userId: string }> = [];
     for (const raw of dto.rows) {
       const row = plainToInstance(ImportLeadRowDto, raw);
       const [problem] = await validate(row, { whitelist: true });
@@ -98,7 +105,9 @@ export class LeadBulkService {
         continue;
       }
       try {
-        results.push(await this.importRow(row, dto, actorUserId));
+        const { result, ownerId } = await this.importRow(row, dto, actorUserId);
+        results.push(result);
+        if (result.status === 'ADDED' && ownerId) given.push({ leadId: result.leadId, userId: ownerId });
       } catch (e) {
         // Nobody to give leads to. Refuse at the start; once some lines are in, report the rest as not added.
         if (e instanceof ConflictException) {
@@ -110,11 +119,12 @@ export class LeadBulkService {
         results.push({ status: 'FAILED', message: 'Could not be saved. Try this line again.' });
       }
     }
+    await this.alerts?.leadsOwned(given, actorUserId);
     return { results };
   }
 
-  private importRow(row: ImportLeadRowDto, dto: ImportLeadsDto, actorUserId: string): Promise<ImportRowResult> {
-    return this.prisma.$transaction(async (tx: PrismaTxClient): Promise<ImportRowResult> => {
+  private importRow(row: ImportLeadRowDto, dto: ImportLeadsDto, actorUserId: string): Promise<{ result: ImportRowResult; ownerId?: string | null }> {
+    return this.prisma.$transaction(async (tx: PrismaTxClient): Promise<{ result: ImportRowResult; ownerId?: string | null }> => {
       const { studentName, note, ...lead } = row;
       // The owner is picked only after the duplicate check, so a skipped line uses no round robin turn.
       const saved = await this.leads.create(
@@ -133,9 +143,9 @@ export class LeadBulkService {
           reason: 'Imported from a file',
         },
       );
-      if (saved.duplicateFound) return { status: 'DUPLICATE' };
+      if (saved.duplicateFound) return { result: { status: 'DUPLICATE' } };
       if (note) await tx.salesNote.create({ data: { leadId: saved.lead.id, content: note, createdByUserId: actorUserId } });
-      return { status: 'ADDED', leadId: saved.lead.id, businessId: saved.lead.businessId };
+      return { result: { status: 'ADDED', leadId: saved.lead.id, businessId: saved.lead.businessId }, ownerId: saved.lead.assignedToUserId };
     }, { maxWait: 10_000, timeout: 20_000 });
   }
 }

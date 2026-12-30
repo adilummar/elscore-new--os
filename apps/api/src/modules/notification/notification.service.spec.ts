@@ -36,3 +36,41 @@ describe('NotificationService', () => {
     expect(prisma.notification.updateMany.mock.calls[0][0].where).toEqual({ recipientUserId: 'u1', readAt: null });
   });
 });
+
+describe('inbox', () => {
+  const now = new Date('2026-12-29T08:00:00Z');
+  const row = (id: string, type: string, entityId: string, o: any = {}) => ({ id, type, entityId, entityType: null, action: `/x/${id}`, message: 'm', readAt: null, createdAt: new Date(now.getTime() - 3_600_000), ...o });
+  function inboxWith(rows: any[], open: Record<string, string[]>, unreadUpdates = 0) {
+    const find = (key: string) => ({ findMany: jest.fn(async () => (open[key] ?? []).map((id) => ({ id }))) });
+    const prisma: any = {
+      notification: { findMany: jest.fn().mockResolvedValueOnce(rows).mockImplementation(async ({ where }: any) => rows.filter((r) => !where.id.notIn.includes(r.id))), count: jest.fn().mockResolvedValue(unreadUpdates) },
+      lead: find('lead'), followUp: find('followUp'), demo: find('demo'), mentoringClassSession: find('class'), employeeLeaveRequest: find('leave'),
+    };
+    return { prisma, svc: new NotificationService(prisma) };
+  }
+
+  it('keeps work in To do until it is done, and does not count finished work as unread', async () => {
+    const { svc } = inboxWith([row('n1', 'LEAD_NEW', 'l1'), row('n2', 'LEAD_NEW', 'l2'), row('n3', 'LEAVE_REQUESTED', 'r1', { readAt: now })], { lead: ['l1'], leave: ['r1'] }, 4);
+    const r = await svc.inbox('u1', {}, now);
+    expect(r.todo.map((n) => n.id)).toEqual(['n1', 'n3']);
+    expect(r.updates.map((n) => [n.id, n.done])).toEqual([['n2', true]]);
+    expect(r.unread).toBe(1 + 4);
+  });
+  it('shows one entry for one piece of work, the newest', async () => {
+    const { svc } = inboxWith([row('late', 'FOLLOWUP_OVERDUE', 'f1'), row('soon', 'FOLLOWUP_REMINDER', 'f1')], { followUp: ['f1'] });
+    expect((await svc.inbox('u1', {}, now)).todo.map((n) => n.id)).toEqual(['late']);
+  });
+  it('a missing class update is work; a class reminder is not, and stops counting after a day', async () => {
+    const { svc } = inboxWith([
+      row('due', 'MENTORING_REMINDER', 'c1', { message: 'Class update pending: Maths.', action: null }),
+      row('fresh', 'MENTORING_REMINDER', 'c2', { message: 'Your class starts soon', action: null }),
+      row('old', 'MENTORING_REMINDER', 'c3', { message: 'Your class starts soon', createdAt: new Date('2026-12-01') }),
+    ], { class: ['c1'] });
+    const r = await svc.inbox('u1', {}, now);
+    expect(r.todo).toEqual([expect.objectContaining({ id: 'due', action: '/tutor-portal' })]);
+    expect(r.unread).toBe(2);
+  });
+  it('refuses a wrong date', async () => {
+    await expect(inboxWith([], {}).svc.inbox('u1', { before: 'x' })).rejects.toThrow('before must be a date');
+  });
+});

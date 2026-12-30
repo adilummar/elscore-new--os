@@ -1,5 +1,5 @@
 import { Currency, HoursPeriod } from '@prisma/client';
-import { IsBoolean, IsString, IsNumber, IsOptional, Min, IsArray, ValidateNested, IsUUID, IsEnum, IsNotEmpty, MaxLength } from 'class-validator';
+import { IsBoolean, IsDateString, IsIn, IsString, IsNumber, IsOptional, Min, IsArray, ValidateNested, IsUUID, IsEnum, IsNotEmpty, MaxLength } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class SubjectHoursDto {
@@ -62,6 +62,30 @@ export class GenerateQuotationDto {
   @IsArray()
   @IsUUID(undefined, { each: true })
   excludedSubjectIds?: string[];
+}
+
+/** The Sales Head answers for the version on their screen: a change made meanwhile is refused. */
+export class VerifyQuotationDto {
+  @IsDateString()
+  version!: string;
+}
+
+export class RejectQuotationDto extends VerifyQuotationDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  reason!: string;
+}
+
+export class EditQuotationDto extends GenerateQuotationDto {
+  @IsDateString()
+  version!: string;
+}
+
+export class HeadCheckListQueryDto {
+  @IsOptional()
+  @IsIn(['PENDING', 'APPROVED', 'REJECTED'])
+  state?: 'PENDING' | 'APPROVED' | 'REJECTED';
 }
 
 export class WithdrawQuotationDto {

@@ -22,7 +22,7 @@ export class MarketingService {
   async ingestEvent(provider: string, dto: IngestMarketingEventDto): Promise<{ status: string; isDuplicate: boolean; leadId: string }> {
     const normalizedIncomingPhone = this.normalizePhone(dto.primaryPhone);
 
-    return this.prisma.$transaction(async (tx: PrismaTxClient) => {
+    const result = await this.prisma.$transaction(async (tx: PrismaTxClient) => {
       // 1. Obtain an advisory lock based on the normalized phone number to serialize concurrent webhooks for the same phone.
       // This guarantees no race condition can create two leads for the exact same phone concurrently.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${normalizedIncomingPhone}))`;
@@ -144,6 +144,8 @@ export class MarketingService {
       this.logger.log(`New lead created via ingestion. Lead ID: ${newLead.id}, Phone: ${normalizedIncomingPhone}`);
       return { status: 'CREATED', isDuplicate: false, leadId: newLead.id };
     });
+    if (result.status === 'CREATED') await this.leadService.tellOwner(result.leadId, 'SYSTEM');
+    return result;
   }
 
   async getSummary(userId: string, hasReadAll: boolean) {

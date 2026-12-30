@@ -5,11 +5,12 @@ import { AnalyticsService } from './analytics.service';
 import { PrismaModule } from '../../common/prisma/prisma.module';
 import { SalesTargetModule } from '../sales-target/sales-target.module';
 import { SalesOverviewService } from './sales-overview.service';
+import { SalesTodayService } from './sales-today.service';
 
 @Module({
   imports: [PrismaModule, SalesTargetModule],
   controllers: [AnalyticsController, SalesReportsController],
-  providers: [AnalyticsService, SalesOverviewService],
+  providers: [AnalyticsService, SalesOverviewService, SalesTodayService],
   exports: [AnalyticsService, SalesOverviewService],
 })
 export class AnalyticsModule {}

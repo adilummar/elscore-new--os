@@ -89,14 +89,21 @@ export async function updateDemoReport(id: string, data: Record<string, unknown>
   }
 }
 
+/** The lead's status follows its demos, so the Sales pages must not keep an old copy. */
+function demoStatusChanged(id: string) {
+  revalidatePath('/demos');
+  revalidatePath(`/demos/${id}`);
+  revalidatePath('/leads', 'layout');
+  revalidatePath('/sales');
+}
+
 export async function rescheduleDemo(id: string, data: any) {
   try {
     const result = await fetchApi<any>(`/demos/${id}/reschedule`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     });
-    revalidatePath('/demos');
-    revalidatePath(`/demos/${id}`);
+    demoStatusChanged(id);
     return { success: true, data: result };
   } catch (err: any) {
     return { success: false, error: plainError(err, 'Could not reschedule demo.') };
@@ -134,19 +141,18 @@ export async function cancelDemo(id: string, data: any) {
     method: 'PATCH',
     body: JSON.stringify(data),
   });
-  revalidatePath('/demos');
-  revalidatePath(`/demos/${id}`);
+  demoStatusChanged(id);
   return result;
 }
 
-export async function markNoShowDemo(id: string, data: any) {
-  const result = await fetchApi<any>(`/demos/${id}/no-show`, {
-    method: 'PATCH',
-    body: JSON.stringify(data),
-  });
-  revalidatePath('/demos');
-  revalidatePath(`/demos/${id}`);
-  return result;
+export async function markNoShowDemo(id: string, data: { reason: string }): Promise<{ success: boolean; error?: string }> {
+  try {
+    await fetchApi<any>(`/demos/${id}/no-show`, { method: 'PATCH', body: JSON.stringify(data) });
+    demoStatusChanged(id);
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: plainError(err, 'Could not mark as no-show.') };
+  }
 }
 
 /** sessionId limits the change to one subject session of the booking; without it every session gets this tutor. */
@@ -169,8 +175,7 @@ export async function completeDemo(id: string, data: any) {
     method: 'PATCH',
     body: JSON.stringify(data),
   });
-  revalidatePath('/demos');
-  revalidatePath(`/demos/${id}`);
+  demoStatusChanged(id);
   return result;
 }
 
@@ -232,14 +237,23 @@ export async function recordWhatsAppOutreach(id: string) {
   }
 }
 
+export async function recordParentReply(id: string, data: { reply: string; note?: string }) {
+  try {
+    const result = await fetchApi<any>(`/demos/${id}/parent-reply`, { method: 'PATCH', body: JSON.stringify(data) });
+    demoStatusChanged(id);
+    return { success: true, data: result };
+  } catch (err: any) {
+    return { success: false, error: plainError(err, 'Could not save what the parent said.') };
+  }
+}
+
 export async function confirmParentMeeting(id: string, data: { confirmationChannel: string; confirmationNotes?: string }) {
   try {
     const result = await fetchApi<any>(`/demos/${id}/parent-confirmation`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     });
-    revalidatePath('/demos');
-    revalidatePath(`/demos/${id}`);
+    demoStatusChanged(id);
     return { success: true, data: result };
   } catch (err: any) {
     return { success: false, error: plainError(err, 'Could not record parent confirmation.') };

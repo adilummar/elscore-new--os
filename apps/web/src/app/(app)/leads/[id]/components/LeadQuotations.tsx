@@ -11,6 +11,7 @@ import { Download, FileText, Send } from 'lucide-react';
 import { getStudentQuotationsAction } from '../../actions';
 import { GenerateQuotationDialog } from './GenerateQuotationDialog';
 import { AddEditRequirementDialog } from './AddEditRequirementDialog';
+import { HeadCheckActions } from './HeadCheckActions';
 import { SendToFinanceDialog, WithdrawQuotationDialog } from './SendToFinanceDialog';
 import { plainError } from '@/lib/errors/plain-error';
 
@@ -57,7 +58,7 @@ export function LeadQuotations({ lead, onUpdate }: { lead: any; onUpdate: () => 
               </div>
               {canCreate && (
                 canGenerateQuotation(lead?.status, student) ? (
-                  <Button size="sm" className="gap-1.5 self-start sm:self-auto" onClick={() => setBuilderFor(student)}>
+                  <Button size="sm" className="gap-1.5 self-start sm:self-auto" onClick={() => setBuilderFor({ student })}>
                     <FileText className="h-4 w-4" aria-hidden="true" />
                     Generate Quotation
                   </Button>
@@ -74,6 +75,7 @@ export function LeadQuotations({ lead, onUpdate }: { lead: any; onUpdate: () => 
               leadId={lead.id}
               canCreate={canCreate}
               refreshKey={refreshKey}
+              onEdit={(quotation) => setBuilderFor({ student, quotation })}
             />
           </div>
         ))
@@ -81,11 +83,12 @@ export function LeadQuotations({ lead, onUpdate }: { lead: any; onUpdate: () => 
 
       {builderFor && (
         <GenerateQuotationDialog
-          student={builderFor}
+          student={builderFor.student}
+          quotation={builderFor.quotation}
           lead={lead}
           isOpen={!!builderFor}
           onClose={() => setBuilderFor(null)}
-          onEditRequirement={(req) => setRequirement({ studentId: builderFor.id, req })}
+          onEditRequirement={(req) => setRequirement({ studentId: builderFor.student.id, req })}
           onSuccess={() => {
             setBuilderFor(null);
             setRefreshKey((k) => k + 1);
@@ -114,6 +117,7 @@ export function StudentQuotationList({
   canCreate,
   mentoring = false,
   refreshKey,
+  onEdit,
 }: {
   student: any;
   leadId: string;
@@ -121,6 +125,8 @@ export function StudentQuotationList({
   /** After enrolment: the Mentor sends one quotation per payment, each for a month. */
   mentoring?: boolean;
   refreshKey: number;
+  /** Opens the builder on a quotation the Sales Head has to verify. Left out for Mentors: theirs need no check. */
+  onEdit?: (quotation: any) => void;
 }) {
   const [quotations, setQuotations] = React.useState<any[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -206,12 +212,15 @@ export function StudentQuotationList({
                     {money(q.currency, owed)} {mine ? 'still to collect' : mentoring ? 'for Sales to collect' : 'still owed'}{bill.dueDate ? `, due ${fmtIstDate(bill.dueDate)}` : ''}
                   </p>
                 )}
+                {state === 'HEAD_REJECTED' && q.headCheckReason && <p className="mt-1 text-xs text-slate-700">{q.headCheckReason}</p>}
+                {state === 'VERIFIED' && q.headCheckBy && <p className="mt-1 truncate text-xs text-slate-600">by {senderName(q.headCheckBy)}</p>}
                 {['RETURNED', 'REJECTED', 'WITHDRAWN', 'RESEND'].includes(state) && q.financeDecisionReason && (
                   <p className="mt-1 text-xs text-slate-700">{q.financeDecisionReason}</p>
                 )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                {onEdit && <HeadCheckActions quotation={q} leadId={leadId} onEdit={onEdit} onDone={replace} />}
                 {canSendToFinance(q, canCreate, quotations, mentoring) && (
                   <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setSending(q)}>
                     <Send className="h-4 w-4" aria-hidden="true" />

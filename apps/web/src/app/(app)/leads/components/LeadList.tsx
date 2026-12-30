@@ -244,7 +244,7 @@ export function LeadList() {
   function ownerName(lead: any) {
     const emp = lead.assignedToUser?.employee;
     if (emp?.firstName) return `${emp.firstName} ${emp.lastName}`;
-    return lead.assignedToUser?.email ?? '-';
+    return lead.assignedToUser?.email ?? 'Unassigned';
   }
 
   const hasDateFilter = dateFrom || dateTo;
@@ -342,7 +342,7 @@ export function LeadList() {
             <div className="w-full md:w-48 md:shrink-0">
             <Select value={ownerId} onChange={(e) => setOwnerId(e.target.value)}>
               <option value="">All Owners</option>
-              <option value="null">No owner</option>
+              <option value="null">Unassigned</option>
               {employees.map(emp => (
                 <option key={emp.id} value={emp.userId}>{emp.firstName} {emp.lastName}</option>
               ))}

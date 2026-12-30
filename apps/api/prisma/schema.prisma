@@ -432,6 +432,7 @@ model User {
   quotationsSentToFinance        Quotation[]                      @relation("QuotationSentToFinanceBy")
   studentDemosSkipped            Student[]                        @relation("StudentDemoSkippedBy")
   quotationsAcceptedByFinance    Quotation[]                      @relation("QuotationFinanceAcceptedBy")
+  quotationsCheckedByHead        Quotation[]                      @relation("QuotationHeadCheckBy")
 
   @@map("users")
 }
@@ -1926,6 +1927,12 @@ model DemoBooking {
   confirmationChannel     ParentConfirmationChannel? @map("confirmation_channel")
   confirmationNotes       String?                    @map("confirmation_notes") @db.Text
 
+  // What the parent said instead of confirming: NO_ANSWER, NEW_TIME or NOT_COMING. Emptied when they confirm or the demo moves.
+  parentReply     String?   @map("parent_reply")
+  parentReplyNote String?   @map("parent_reply_note") @db.Text
+  parentReplyAt   DateTime? @map("parent_reply_at")
+  parentReplyBy   String?   @map("parent_reply_by")
+
   // WhatsApp Outreach Tracking (Click-to-Open)
   whatsappOpenedAt       DateTime? @map("whatsapp_opened_at")
   whatsappOpenedByUserId String?   @map("whatsapp_opened_by_user_id")
@@ -2653,6 +2660,18 @@ model GlobalWorkingSchedule {
 
   @@index([effectiveFrom(sort: Desc)])
   @@map("global_working_schedules")
+}
+
+/// Working hours for the Delayed Contact list, in India time. One row, "default"; no row means the standard hours.
+model ContactWorkingHours {
+  id              String   @id @default("default")
+  startTime       String   @map("start_time") // "09:00"
+  endTime         String   @map("end_time") // "17:00"
+  workingDays     Int[]    @map("working_days") // 0=Sun..6=Sat
+  updatedByUserId String?  @map("updated_by_user_id")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("contact_working_hours")
 }
 
 enum AttendanceSessionStatus {
@@ -3649,9 +3668,16 @@ model Quotation {
   financeDecisionReason   String?   @map("finance_decision_reason") @db.Text
   financeDecisionAt       DateTime? @map("finance_decision_at")
 
+  /// Sales Head check before Finance (owner decision 2026-12-29): PENDING, APPROVED or REJECTED. Null: no check needed.
+  headCheck       String?   @map("head_check") @db.VarChar(20)
+  headCheckReason String?   @map("head_check_reason") @db.Text
+  headCheckAt     DateTime? @map("head_check_at")
+  headCheckById   String?   @map("head_check_by")
+
   accountHolderName String? @map("account_holder_name")
   bankName          String? @map("bank_name")
   accountNumber     String? @map("account_number")
+  /// IBAN, or the IFSC code for INR.
   iban              String?
 
   createdAt DateTime @default(now()) @map("created_at")
@@ -3663,6 +3689,7 @@ model Quotation {
   creator User    @relation(fields: [createdBy], references: [id], onDelete: Restrict)
   sentToFinanceBy User? @relation("QuotationSentToFinanceBy", fields: [sentToFinanceById], references: [id], onDelete: Restrict)
   financeAcceptedBy User? @relation("QuotationFinanceAcceptedBy", fields: [financeAcceptedById], references: [id], onDelete: Restrict)
+  headCheckBy User? @relation("QuotationHeadCheckBy", fields: [headCheckById], references: [id], onDelete: Restrict)
 
   lineItems QuotationLineItem[]
   /// Bills made by sending this quotation. At most one is not cancelled (partial unique index in the database).
@@ -3671,6 +3698,7 @@ model Quotation {
   @@index([studentId])
   @@index([leadId])
   @@index([quotationNumber])
+  @@index([headCheck])
   @@map("quotations")
 }
 

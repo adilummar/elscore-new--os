@@ -5,7 +5,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { getDemoById, recordWhatsAppOutreach } from '../../actions';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
-import { canRunDemoOperations, hasDemoStarted, isDemoCompanyWide, isDemoTeamFor, isSalesOnlyDemoViewer } from '@/lib/demo/demo-access';
+import { canRunDemoOperations, hasDemoStarted, isDemoCompanyWide, isDemoTeamFor, isSalesHeadDemoViewer, isSalesOnlyDemoViewer } from '@/lib/demo/demo-access';
 
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -28,7 +28,8 @@ import { NoShowDemoModal } from '../../components/NoShowDemoModal';
 import { EditDemoModal } from '../../components/EditDemoModal';
 import { PreparationModal } from '../../components/PreparationModal';
 import { MeetingLinkModal } from '../../components/MeetingLinkModal';
-import { ParentConfirmationModal } from '../../components/ParentConfirmationModal';
+import { ParentStatusModal } from '../../components/ParentStatusModal';
+import { parentReplyText } from '@/lib/demo/parent-reply';
 import { ReassignCoordinatorModal } from '../../components/ReassignCoordinatorModal';
 import { WhatsAppPreviewModal } from '../../components/WhatsAppPreviewModal';
 import { EditDemoReportModal } from '../../components/EditDemoReportModal';
@@ -262,6 +263,9 @@ export function DemoDetailClient({
   const canOperate = canRunDemoOperations(isDemoCompanyWide(hasPermission, effectiveUser?.roles), demo.coordinatorId || demo.booking?.coordinatorId, currentUserId);
   // Sales Counsellors and the Sales Head only follow the demo: stage and subject status, no actions (owner decisions 2026-12-14, 2026-12-28).
   const salesView = isSalesOnlyDemoViewer(hasPermission, effectiveUser?.roles, demo.coordinatorId || demo.booking?.coordinatorId, currentUserId);
+  // The one thing a Sales Counsellor updates here: what the parent said (owner request 2026-12-29). Not the Sales Head.
+  const canUpdateParent = canSalesOutreach && !isTerminal && !isNoShow && !isSalesHeadDemoViewer(effectiveUser?.roles);
+  const parentReply = isTerminal || isNoShow ? null : parentReplyText(demo);
   const canEditReport =
     !salesView &&
     (demo.status === 'COMPLETED' || currentStage === 'COMPLETED') &&
@@ -314,7 +318,12 @@ export function DemoDetailClient({
           </div>
 
           {/* Action Buttons (none for a Sales person, who only follows the demo) */}
-          {salesView ? (
+          {salesView ? canUpdateParent ? (
+            <Button onClick={() => setModalState('parentConfirm')} className="gap-1.5 self-start">
+              <CheckCircle className="h-4 w-4" aria-hidden="true" />
+              Update parent
+            </Button>
+          ) : (
             <span className="self-start lg:self-auto text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-full px-3 py-1">
               View only
             </span>
@@ -354,7 +363,7 @@ export function DemoDetailClient({
                     </Button>
                     <Button onClick={() => setModalState('parentConfirm')} variant="outline" className="text-teal-700 border-teal-300 hover:bg-teal-50 gap-1.5">
                       <CheckCircle className="w-4 h-4" />
-                      <span>Confirm Parent</span>
+                      <span>Update parent</span>
                     </Button>
                   </>
                 )}
@@ -432,7 +441,9 @@ export function DemoDetailClient({
 
       {/* Sales read-only status summary: where the demo stands and what happens next */}
       {salesView && (() => {
-        const note = SALES_STAGE_NOTE[isNoShow ? 'NOT_SHOW' : currentStage] || SALES_STAGE_NOTE.VALID_DEMO;
+        const note = parentReply
+          ? { now: `Parent: ${parentReply}`, next: demo.parentReply === 'NO_ANSWER' ? 'Try the parent again before the demo.' : 'The demo team has been told.' }
+          : SALES_STAGE_NOTE[isNoShow ? 'NOT_SHOW' : currentStage] || SALES_STAGE_NOTE.VALID_DEMO;
         const hasTutor = Boolean(demo.tutor || sessions.some((s: any) => s.tutorAssignments?.length > 0));
         const checks = [
           { label: 'Tutor assigned', done: hasTutor },
@@ -451,6 +462,7 @@ export function DemoDetailClient({
                   <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Status now</p>
                   <p className="text-base font-semibold text-slate-900">{note.now}</p>
                   <p className="text-sm text-slate-600">{note.next}</p>
+                  {parentReply && demo.parentReplyNote && <p className="mt-1 break-words text-sm text-slate-600">Note: {demo.parentReplyNote}</p>}
                 </div>
               </div>
               <div className="md:text-right shrink-0">
@@ -618,7 +630,7 @@ export function DemoDetailClient({
                   </span>
                 ) : (
                   <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-                    Waiting
+                    {parentReply ?? 'Waiting'}
                   </span>
                 )}
               </div>
@@ -664,7 +676,9 @@ export function DemoDetailClient({
                 )}
               </div>
 
-              {canSalesOutreach && (!isTerminal || demo.parentConfirmedAt) && (
+              {parentReply && demo.parentReplyNote && <p className="break-words text-xs text-slate-600">Note: {demo.parentReplyNote}</p>}
+
+              {canUpdateParent && (
                 <div className="flex items-center justify-end pt-1">
                   <Button 
                     size="sm" 
@@ -672,7 +686,7 @@ export function DemoDetailClient({
                     onClick={() => setModalState('parentConfirm')}
                     className="text-xs"
                   >
-                    {demo.parentConfirmedAt ? 'Update RSVP' : 'Record Confirmation'}
+                    Update parent
                   </Button>
                 </div>
               )}
@@ -1080,7 +1094,7 @@ export function DemoDetailClient({
         demo={demo}
         onSuccess={handleActionSuccess}
       />
-      <ParentConfirmationModal
+      <ParentStatusModal
         isOpen={modalState === 'parentConfirm'}
         onClose={() => setModalState('none')}
         demo={demo}

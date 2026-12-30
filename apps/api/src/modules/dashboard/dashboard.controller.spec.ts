@@ -5,6 +5,7 @@ import { RbacService } from '../../common/rbac/rbac.service';
 
 import { DashboardController } from './dashboard.controller';
 import { DashboardService } from './dashboard.service';
+import { WorkingHoursService } from './working-hours.service';
 
 describe('DashboardController delayed leads visibility', () => {
   let controller: DashboardController;
@@ -75,10 +76,11 @@ describe('CEO God View dashboard data scope', () => {
       groupBy: jest.fn().mockResolvedValue([]),
       findMany: jest.fn().mockResolvedValue([]),
     },
+    contactWorkingHours: { findUnique: jest.fn().mockResolvedValue(null) },
   };
 
   const sales = { getPeriod: jest.fn() };
-  const controller = new DashboardController(new DashboardService(prisma as any, sales as any), rbac as any);
+  const controller = new DashboardController(new DashboardService(prisma as any, new WorkingHoursService(prisma as any, {} as any), sales as any), rbac as any);
 
   beforeEach(() => {
     jest.clearAllMocks();

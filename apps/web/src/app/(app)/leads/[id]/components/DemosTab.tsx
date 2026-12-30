@@ -16,7 +16,8 @@ import { RescheduleDemoModal } from '../../../demos/components/RescheduleDemoMod
 import { CancelDemoModal } from '../../../demos/components/CancelDemoModal';
 import { EditDemoModal } from '../../../demos/components/EditDemoModal';
 import { WhatsAppPreviewModal } from '../../../demos/components/WhatsAppPreviewModal';
-import { ParentConfirmationModal } from '../../../demos/components/ParentConfirmationModal';
+import { ParentStatusModal } from '../../../demos/components/ParentStatusModal';
+import { parentReplyText } from '@/lib/demo/parent-reply';
 import { OperationalStageBadge } from '../../../demos/components/DemoList';
 import { plainWords } from '@/lib/plain-words';
 
@@ -275,7 +276,12 @@ export function DemosTab({
                     <CheckCircle className="w-3.5 h-3.5 text-teal-600" />
                     <span>Parent Confirmed {demo.parentConfirmedByUser?.employee?.firstName ? `by ${demo.parentConfirmedByUser.employee.firstName}` : ''} ({fmtIstDate(demo.parentConfirmedAt)})</span>
                   </div>
-                ) : (stage === 'LINK_SHARED' || stage === 'TUTOR_ASSIGNED') ? (
+                ) : !isTerminal && parentReplyText(demo.rawItem) ? (
+                  <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-md font-medium flex items-center gap-1.5 w-fit mt-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>Parent: {parentReplyText(demo.rawItem)}{demo.rawItem.parentReplyNote && `. ${demo.rawItem.parentReplyNote}`}</span>
+                  </div>
+                ) : !isTerminal && (stage === 'LINK_SHARED' || stage === 'TUTOR_ASSIGNED') ? (
                   <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-md font-medium flex items-center gap-1.5 w-fit mt-1">
                     <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
                     <span>Awaiting Confirmation</span>
@@ -392,16 +398,18 @@ export function DemosTab({
                         <Share2 className="w-3.5 h-3.5" />
                         <span>WhatsApp</span>
                       </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => handleOpenAction(demo, 'parentConfirm')}
-                        className="text-teal-700 border-teal-300 hover:bg-teal-50 flex items-center gap-1.5"
-                      >
-                        <CheckCircle className="w-3.5 h-3.5" />
-                        <span>Confirm Parent</span>
-                      </Button>
                     </>
+                  )}
+                  {!viewOnly && demo.isBooking && canSalesOutreach && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleOpenAction(demo, 'parentConfirm')}
+                      className="text-teal-700 border-teal-300 hover:bg-teal-50 flex items-center gap-1.5"
+                    >
+                      <CheckCircle className="w-3.5 h-3.5" />
+                      <span>Update parent</span>
+                    </Button>
                   )}
 
                   <Link href={`/demos/${demo.legacyDemoId || demo.id}`}>
@@ -454,7 +462,7 @@ export function DemosTab({
             demo={activeDemo}
             onSuccess={handleActionSuccess}
           />
-          <ParentConfirmationModal
+          <ParentStatusModal
             isOpen={modalState === 'parentConfirm'}
             onClose={() => { setModalState('none'); setActiveDemo(null); }}
             demo={activeDemo}

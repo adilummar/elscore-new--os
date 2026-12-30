@@ -6,13 +6,15 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { AgreedHoursInput } from '@/components/AgreedHoursInput';
 import { HoursPeriod, periodOf, toAgreed, toMonthly } from '@/lib/agreed-hours';
-import { previewQuotationAction, generateQuotationAction } from '../../actions';
+import { usePermissions } from '@/components/providers/AuthProvider';
+import { editQuotationAction, previewQuotationAction, generateQuotationAction } from '../../actions';
 import { useDebounce } from '@/hooks/use-debounce';
 import { plainError } from '@/lib/errors/plain-error';
 
 export function GenerateQuotationDialog({
   student,
   lead,
+  quotation,
   isOpen,
   onClose,
   onSuccess,
@@ -20,6 +22,8 @@ export function GenerateQuotationDialog({
 }: {
   student: any;
   lead: any;
+  /** Change this quotation in place of making a new one. */
+  quotation?: any;
   isOpen: boolean;
   onClose: () => void;
   onSuccess: (quotationId: string) => void;
@@ -28,24 +32,32 @@ export function GenerateQuotationDialog({
   /** Leave out where subjects cannot be changed here (Mentoring: the hours are verified by the Mentor). */
   onEditRequirement?: (req: any) => void;
 }) {
+  const { hasPermission } = usePermissions();
+  const isHead = hasPermission('lead.reassign');
+  const offered: any[] = (quotation?.lineItems ?? []).filter((l: any) => Number(l.appliedOfferHourlyRate) > 0);
+  const allOffer = Number(quotation?.offerHourlyRate) > 0;
   const [loading, setLoading] = React.useState(false);
   const [fetchingPreview, setFetchingPreview] = React.useState(true);
-  const [offerRateInput, setOfferRateInput] = React.useState<string>('');
-  const [quotationNotes, setQuotationNotes] = React.useState<string>('');
+  const [offerRateInput, setOfferRateInput] = React.useState<string>(allOffer ? String(Number(quotation.offerHourlyRate)) : '');
+  const [quotationNotes, setQuotationNotes] = React.useState<string>(quotation?.quotationNotes ?? '');
   // The hours as agreed with the parent, and how often they repeat. The API is sent the month they come to.
   const [subjectHours, setSubjectHours] = React.useState<Record<string, string>>({});
   const [subjectPeriods, setSubjectPeriods] = React.useState<Record<string, HoursPeriod>>({});
   // Each currency has its own price list, registration fee and bank account.
-  const [currency, setCurrency] = React.useState<'AED' | 'INR'>('AED');
+  const [currency, setCurrency] = React.useState<'AED' | 'INR'>(quotation?.currency ?? 'AED');
   // Special offer: none, one rate for all subjects, or a rate per subject.
-  const [offerMode, setOfferMode] = React.useState<'none' | 'all' | 'subject'>('none');
-  const [subjectOffers, setSubjectOffers] = React.useState<Record<string, string>>({});
+  const [offerMode, setOfferMode] = React.useState<'none' | 'all' | 'subject'>(allOffer ? 'all' : offered.length > 0 ? 'subject' : 'none');
+  const [subjectOffers, setSubjectOffers] = React.useState<Record<string, string>>(() =>
+    allOffer ? {} : Object.fromEntries(offered.map((l) => [l.subjectId, String(Number(l.appliedOfferHourlyRate))])),
+  );
   // A second child of the family: the Sales Head may leave the registration fee out, with a reason.
-  const [removeFee, setRemoveFee] = React.useState(false);
-  const [feeReason, setFeeReason] = React.useState('');
+  const [removeFee, setRemoveFee] = React.useState(isHead && !!quotation?.feeRemovedReason);
+  const [feeReason, setFeeReason] = React.useState<string>(quotation?.feeRemovedReason ?? '');
   // Subjects the parent does not want. Left out of this quotation only; the student record keeps them.
-  const [excluded, setExcluded] = React.useState<string[]>([]);
   const requirements: any[] = student?.requirements ?? [];
+  const [excluded, setExcluded] = React.useState<string[]>(() =>
+    quotation ? requirements.map((r) => r.subjectId).filter((id) => !quotation.lineItems?.some((l: any) => l.subjectId === id)) : [],
+  );
   const included = requirements.filter((r) => !excluded.includes(r.subjectId));
   
   React.useEffect(() => {
@@ -53,13 +65,15 @@ export function GenerateQuotationDialog({
       const initial: Record<string, string> = {};
       const periods: Record<string, HoursPeriod> = {};
       student.requirements.forEach((r: any) => {
+        // The hours this quotation was made with; the subject's own hours may have changed since.
+        const quoted = quotation?.lineItems?.find((l: any) => l.subjectId === r.subjectId)?.monthlyHours;
         periods[r.subjectId] = r.monthlyHours ? periodOf(r.hoursPeriod) : 'WEEKLY';
-        initial[r.subjectId] = String(toAgreed(r.monthlyHours, periods[r.subjectId]) ?? '');
+        initial[r.subjectId] = String(toAgreed(quoted ?? r.monthlyHours, periods[r.subjectId]) ?? '');
       });
       setSubjectHours(initial);
       setSubjectPeriods(periods);
     }
-  }, [student]);
+  }, [student, quotation]);
 
   const debouncedOfferRate = useDebounce(offerRateInput, 500);
   const debouncedNotes = useDebounce(quotationNotes, 500);
@@ -80,7 +94,6 @@ export function GenerateQuotationDialog({
   
   const [previewData, setPreviewData] = React.useState<any>(null);
   const [error, setError] = React.useState<string | null>(null);
-
   // Subjects still without agreed hours. Until every subject has them there is
   // no price to show, so ask for the hours instead of showing a server error.
   const subjectsMissingHours: string[] = included
@@ -149,6 +162,18 @@ export function GenerateQuotationDialog({
       const rate = allSubjectsRate(offerRateInput);
       const subjectHoursList = buildSubjectList(subjectHours, subjectOffers);
 
+      if (quotation) {
+        const saved = await editQuotationAction(
+          quotation.id,
+          quotation.updatedAt,
+          { studentId: student.id, currency, offerHourlyRate: rate, quotationNotes, subjectHours: subjectHoursList, ...(excluded.length ? { excludedSubjectIds: excluded } : {}), ...(removeFee ? { removeFee: true, feeRemovedReason: feeReason.trim() } : {}) },
+          lead?.id ?? quotation.leadId,
+        );
+        if (saved.ok) onSuccess(quotation.id);
+        else setError(saved.error);
+        return;
+      }
+
       const res = await generateQuotationAction(student.id, rate, quotationNotes, subjectHoursList, removeFee ? feeReason.trim() : undefined, excluded, currency);
       if (res.error) {
         setError(res.error);
@@ -191,7 +216,7 @@ export function GenerateQuotationDialog({
   return (
     <Modal isOpen={isOpen} onClose={onClose} size="xl">
       <div className="flex justify-between items-start mb-6 border-b border-slate-200 pb-4">
-        <h2 className="text-2xl font-bold text-slate-900">Quotation Builder</h2>
+        <h2 className="text-2xl font-bold text-slate-900">{quotation ? `Edit ${quotation.quotationNumber}` : 'Quotation Builder'}</h2>
         <div role="group" aria-label="Currency" className="mr-8 inline-flex shrink-0 rounded-md border border-slate-300 p-0.5">
           {(['AED', 'INR'] as const).map((c) => (
             <button key={c} type="button" aria-pressed={currency === c} disabled={loading} onClick={() => chooseCurrency(c)} className={`min-h-[40px] rounded px-4 text-sm font-medium ${currency === c ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{c}</button>
@@ -483,7 +508,7 @@ export function GenerateQuotationDialog({
                 onClick={handleGenerate}
                 disabled={loading || fetchingPreview} blockedReason={!fetchingPreview && (student?.requirements?.length === 0 ? 'Add a subject first.' : !previewData && 'The price is needed first.')}
               >
-                {loading ? 'Generating...' : 'Finalize & Generate'}
+                {quotation ? (loading ? 'Saving...' : isHead ? 'Save and verify' : 'Send for verification') : loading ? 'Generating...' : 'Finalize & Generate'}
               </Button>
               <Button 
                 variant="outline" 

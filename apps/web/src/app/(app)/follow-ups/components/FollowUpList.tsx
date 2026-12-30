@@ -1,6 +1,6 @@
 'use client';
 
-import { fmtDateTimeMedium } from '@/lib/time';
+import { fmtIstDateTime } from '@/lib/time';
 import * as React from 'react';
 import { getFollowUps, deleteFollowUp } from '../actions';
 import { Button } from '@/components/ui/Button';
@@ -62,7 +62,7 @@ function initials(lead: any): string {
 
 function formatDate(dateStr: string) {
   const d = new Date(dateStr);
-  return fmtDateTimeMedium(d);
+  return fmtIstDateTime(d);
 }
 
 export function FollowUpList({ view, ownerUserId, onChange }: FollowUpListProps) {

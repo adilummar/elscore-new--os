@@ -17,6 +17,7 @@ export function getSettingsNavigationLinks(hasPermission: (permission: string) =
     ...(hasPermission('role.assign') ? [{ name: 'Delegations', href: '/settings/delegations' }] : []),
     ...(hasPermission('pricing.manage') ? [{ name: 'Pricing', href: '/settings/pricing' }] : []),
     ...(hasPermission('reference.manage') ? [{ name: 'Reference Data', href: '/settings/reference-data' }] : []),
+    ...(hasPermission('attendance.settings.manage') ? [{ name: 'Working hours', href: '/settings/working-hours' }] : []),
     ...(hasPermission('attendance.settings.manage') ? [{ name: 'Attendance', href: '/settings/attendance' }] : []),
     ...(hasPermission('mentoring.template.manage') ? [{ name: 'Mentoring Activities', href: '/settings/mentoring-activities' }] : []),
     ...(hasPermission('audit.view') ? [{ name: 'Audit', href: '/settings/audit' }] : [])

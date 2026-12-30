@@ -4,8 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { OnEvent } from '@nestjs/event-emitter';
 import { FollowUpStatus } from '@prisma/client';
 import { Queue } from 'bullmq';
-import { endOfDay, startOfDay } from 'date-fns';
-import { fromZonedTime, toZonedTime } from 'date-fns-tz';
+import { indiaDayRange } from '../../../common/time/business-time';
 
 import { EmployeeCheckedOutPayload } from '../../../common/events/employee-checked-out.event';
 import { PrismaService } from '../../../common/prisma/prisma.service';
@@ -31,10 +30,7 @@ export class EmployeeCheckoutListener {
   async handleEmployeeCheckedOut(payload: EmployeeCheckedOutPayload): Promise<void> {
     this.logger.log('Employee checked-out event for userId ' + payload.userId);
 
-    const tz = this.config.get<string>('crm.businessTimezone') ?? 'Asia/Dubai';
-    const nowInTz = toZonedTime(new Date(), tz);
-    const todayStart = fromZonedTime(startOfDay(nowInTz), tz);
-    const todayEnd = fromZonedTime(endOfDay(nowInTz), tz);
+    const { start: todayStart, end: todayEnd } = indiaDayRange();
 
     const incompleteFups = await this.prisma.followUp.findMany({
       where: {
@@ -51,7 +47,7 @@ export class EmployeeCheckoutListener {
     }
 
     const salesHeads = await this.prisma.userRole.findMany({
-      where: { role: { code: 'SALES_HEAD' } },
+      where: { role: { code: 'SALES_HEAD' }, user: { status: 'ACTIVE' } },
       select: { userId: true },
     });
 

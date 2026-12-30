@@ -132,6 +132,24 @@ export function workingMinutesBetween(a: Date, b: Date, p: WorkingPolicy): numbe
   return Math.round(total / MINUTE);
 }
 
+/** The latest moment with at least `minutes` of working time between it and `now`: work that arrived by then has waited that long. */
+export function workingMinutesBefore(now: Date, minutes: number, p: WorkingPolicy): Date {
+  let remaining = Math.max(0, minutes) * MINUTE;
+  let { date, weekday } = localOf(now, p.timeZone);
+  for (let guard = 0; guard < 800; guard++) {
+    if (!isOff(weekday, p)) {
+      const open = instantOf(date, p.start, p.timeZone).getTime();
+      const until = Math.min(now.getTime(), instantOf(date, p.end, p.timeZone).getTime());
+      const room = Math.max(0, until - open);
+      if (room > 0 && remaining <= room) return new Date(until - remaining);
+      remaining -= room;
+    }
+    date = new Date(Date.parse(`${date}T00:00:00Z`) - DAY).toISOString().slice(0, 10);
+    weekday = (weekday + 6) % 7;
+  }
+  throw new Error('The working schedule leaves no working time.');
+}
+
 export const addMinutes = (from: Date, minutes: number, mode: SlaMode, p: WorkingPolicy): Date => (mode === 'CALENDAR' ? new Date(from.getTime() + minutes * MINUTE) : addWorkingMinutes(from, minutes, p));
 export const minutesBetween = (a: Date, b: Date, mode: SlaMode, p: WorkingPolicy): number => (mode === 'CALENDAR' ? Math.max(0, Math.round((b.getTime() - a.getTime()) / MINUTE)) : workingMinutesBetween(a, b, p));
 

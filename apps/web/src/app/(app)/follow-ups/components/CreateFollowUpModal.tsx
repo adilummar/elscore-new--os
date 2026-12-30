@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { businessLocalInputToIso, businessTodayIso } from '@/lib/time';
+import { indiaLocalInputToIso, indiaTodayIso } from '@/lib/time';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -51,7 +51,7 @@ export function CreateFollowUpModal({ isOpen, onClose, onSuccess }: CreateFollow
       showProblem('Please select a lead first');
       return;
     }
-    const dateObj = new Date(businessLocalInputToIso(`${date}T${time}`));
+    const dateObj = new Date(indiaLocalInputToIso(`${date}T${time}`));
     if (isPastFollowUp(dateObj)) {
       setError(PAST_FOLLOW_UP_MESSAGE);
       return;
@@ -132,11 +132,11 @@ export function CreateFollowUpModal({ isOpen, onClose, onSuccess }: CreateFollow
                 required 
                 value={date} 
                 onChange={(e) => setDate(e.target.value)} 
-                min={businessTodayIso()}
+                min={indiaTodayIso()}
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Time</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Time (India)</label>
               <Input 
                 type="time" 
                 required 

@@ -1,29 +1,32 @@
-import { Injectable, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Currency, DemoStatus, Prisma } from '@prisma/client';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { RequestUser } from '../../common/auth/decorators/current-user.decorator';
 import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
+import { HeadCheck, needsHead, VERIFY_QUOTATION_PERMISSION } from '../../common/quotation-check';
 import { AuthorizationService } from '../../common/rbac/authorization.service';
+import { lockStudent } from '../finance/duplicate.util';
 import { SendQuotationPaymentDto } from '../finance/income/dto/income.dto';
 import { QuotationPaymentService } from '../finance/income/quotation-payment.service';
 import { assertMentorHoursFit, HoursChange, saveMentorHours } from '../mentoring/mentor-quotation-hours';
 import { MentoringHandoverService, MONTHLY_HOURS_LOCKED_MESSAGE } from '../mentoring/mentoring-handover.service';
 import { FAMILY_EXCEPTION_PERMISSION, familyHasFeeForAnotherChild } from '../mentoring/second-child';
+import { AlertsService } from '../notification/alerts.service';
 import { financeSettingCode, PricingService } from '../pricing/pricing.service';
 
-import { GenerateQuotationDto } from './dto/quotation.dto';
+import { EditQuotationDto, GenerateQuotationDto } from './dto/quotation.dto';
 
 
 const MIXED_CURRICULUM_GRADE_MESSAGE =
   'A quotation cannot include Requirements with different Curriculum and Grade combinations. Correct the Requirements so they share one Curriculum and Grade, then try again.';
 
-const MISSING_FINANCE_MESSAGE =
-  'Configuration Error: Finance Settings (Registration Fee) are not configured. Configure the DEFAULT finance setting before generating a quotation.';
+const missingFinance = (currency: Currency) =>
+  `The ${currency} registration fee is not set. Add it in Pricing Settings before making a quotation in ${currency}.`;
 
-const MISSING_ACCOUNT_DETAILS_MESSAGE =
-  'Quotation account details are not configured. Set Account Holder Name, Bank Name, Account Number, and IBAN in Finance/Quotation settings before generating a quotation.';
+const missingAccountDetails = (currency: Currency) =>
+  `The ${currency} account details are not complete. Add them in Pricing Settings before making a quotation in ${currency}.`;
 
 @Injectable()
 export class QuotationService {
@@ -35,6 +38,7 @@ export class QuotationService {
     private readonly authzService: AuthorizationService,
     private readonly mentoringHandover: MentoringHandoverService,
     private readonly payments: QuotationPaymentService,
+    private readonly alerts: AlertsService,
   ) {}
 
   /**
@@ -154,15 +158,198 @@ export class QuotationService {
 
   private static readonly LIST_INCLUDE = {
     lineItems: true,
-    creator: { select: { id: true, email: true } },
+    creator: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } },
     sentToFinanceBy: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } },
     financeAcceptedBy: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } },
+    headCheckBy: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } },
     // The live bill made when it was sent: at most one.
     invoices: {
       where: { status: { not: 'VOIDED' } },
       select: { id: true, businessId: true, currency: true, total: true, amountPaid: true, outstanding: true, dueDate: true, status: true, sourceDepartment: true },
     },
   } satisfies Prisma.QuotationInclude;
+
+  // ── Sales Head check (owner decision 2026-12-29) ────────────────────────────
+
+  /** Quotations for the Sales Head: waiting ones oldest first, answered ones newest first. */
+  async listForHead(state: HeadCheck) {
+    const live = { sentToFinanceAt: null, lead: { isArchived: false } } satisfies Prisma.QuotationWhereInput;
+    const where: Prisma.QuotationWhereInput = state === 'APPROVED' ? { headCheck: state } : { ...live, headCheck: state };
+    const [rows, waiting] = await Promise.all([
+      this.prisma.quotation.findMany({
+        where,
+        include: {
+          ...QuotationService.LIST_INCLUDE,
+          student: { select: { id: true, businessId: true, firstName: true, lastName: true } },
+          lead: { select: { id: true, businessId: true, firstName: true, lastName: true } },
+        },
+        orderBy: state === 'PENDING' ? { updatedAt: 'asc' } : { headCheckAt: 'desc' },
+        take: 200,
+      }),
+      this.prisma.quotation.count({ where: { ...live, headCheck: 'PENDING' } }),
+    ]);
+    return { rows, waiting };
+  }
+
+  async verify(id: string, version: string, currentUser: RequestUser) {
+    return this.answer(id, version, currentUser, 'APPROVED', null);
+  }
+
+  /** Also for one already verified, as long as it is not with Finance: the Sales Head may change their mind. */
+  async reject(id: string, version: string, reason: string, currentUser: RequestUser) {
+    if (!reason.trim()) throw new BadRequestException('Say what must change.');
+    return this.answer(id, version, currentUser, 'REJECTED', reason.trim());
+  }
+
+  private async answer(id: string, version: string, currentUser: RequestUser, headCheck: HeadCheck, reason: string | null) {
+    const q = await this.prisma.$transaction(async (tx) => {
+      const found = await this.lockUnsent(tx, id, version);
+      if (!found.headCheck) throw new BadRequestException('This quotation does not need a check.');
+      if (found.headCheck === headCheck) throw new ConflictException(headCheck === 'APPROVED' ? 'This quotation is already verified.' : 'This quotation is already rejected.');
+      await tx.quotation.update({ where: { id }, data: { headCheck, headCheckReason: reason, headCheckAt: new Date(), headCheckById: currentUser.id } });
+      await this.audit.recordInTx(tx, {
+        entityType: 'Quotation', entityId: id, actorUserId: currentUser.id,
+        action: headCheck === 'APPROVED' ? 'QUOTATION_VERIFIED' : 'QUOTATION_HEAD_REJECTED',
+        ...(reason ? { reason } : {}),
+      });
+      return found;
+    });
+    const what = `${q.quotationNumber} for ${q.studentName}`;
+    await this.tellSales(q, currentUser.id, headCheck === 'APPROVED'
+      ? { type: 'QUOTATION_VERIFIED', message: `Quotation verified: ${what}. Press Parent paid once the family pays.` }
+      : { type: 'QUOTATION_REJECTED', message: `Quotation rejected: ${what}. ${reason}` });
+    return this.withDetails(id);
+  }
+
+  /** Locks the student, as sending does, so nobody verifies, changes and sends the same quotation at once. */
+  private async lockUnsent(tx: PrismaTxClient, id: string, version: string) {
+    const where = { id };
+    const found = await tx.quotation.findUnique({ where, select: { studentId: true } });
+    if (!found) throw new NotFoundException('Quotation not found');
+    await lockStudent(tx, found.studentId);
+    const q = await tx.quotation.findUniqueOrThrow({ where, include: { lineItems: true, lead: { select: { id: true, assignedToUserId: true } } } });
+    if (q.sentToFinanceAt) throw new ConflictException('This quotation is already with Finance.');
+    if (q.updatedAt.getTime() !== new Date(version).getTime()) throw new ConflictException('This quotation changed while you had it open. Reload the page and check it again.');
+    return q;
+  }
+
+  private withDetails(id: string) {
+    return this.prisma.quotation.findUnique({ where: { id }, include: QuotationService.LIST_INCLUDE });
+  }
+
+  private async tellSales(q: { id: string; leadId: string; createdBy: string; lead: { assignedToUserId: string | null } }, actorUserId: string, alert: { type: string; message: string }) {
+    await this.alerts.safely('quotation answer', () =>
+      this.alerts.deliver({ ...alert, entityType: 'Quotation', entityId: q.id, action: `/leads/${q.leadId}?tab=finance`, to: [q.createdBy, q.lead.assignedToUserId], except: actorUserId }));
+  }
+
+  private async askHead(q: { id: string; quotationNumber: string; studentName: string; currency: string; totalAmountDue: unknown }, actorUserId: string, corrected: boolean) {
+    await this.alerts.safely('quotation to verify', async () => {
+      const heads = await this.alerts.usersWithRole('SALES_HEAD');
+      await this.alerts.deliver({
+        type: 'QUOTATION_TO_VERIFY', entityType: 'Quotation', entityId: q.id, action: '/sales/quotations',
+        message: `${corrected ? 'Corrected quotation' : 'New quotation'} to verify: ${q.quotationNumber} for ${q.studentName}, ${q.currency} ${Number(q.totalAmountDue).toFixed(2)}.`,
+        to: heads.length > 0 ? heads : await this.alerts.usersWithRole('CEO'),
+        except: actorUserId,
+      });
+    });
+  }
+
+  /**
+   * Changes a quotation that is not with Finance yet, keeping its number. What the Sales Head changes is verified at
+   * once; what a counsellor changes (only before it is verified) goes back to the Sales Head.
+   */
+  async edit(id: string, dto: EditQuotationDto, currentUser: RequestUser) {
+    const feeRemovedReason = this.feeReason(dto);
+    const isHead = await this.authzService.hasPermissions(currentUser.id, [VERIFY_QUOTATION_PERMISSION]);
+    const { before, after } = await this.prisma.$transaction(async (tx) => {
+      const q = await this.lockUnsent(tx, id, dto.version);
+      if (q.studentId !== dto.studentId) throw new BadRequestException('This quotation belongs to another student.');
+      await this.assertCanWorkOnStudent(tx, { id: q.studentId, lead: q.lead }, currentUser, 'You do not have permission to change this quotation');
+      if (!isHead && !needsHead(q)) throw new ForbiddenException('Only the Sales Head can change a verified quotation. Generate a new one instead.');
+      await tx.$executeRaw`SELECT 1 FROM leads WHERE id = ${q.leadId} FOR UPDATE`;
+      if (await this.mentoringHandover.isPastFirstSale(tx, q.studentId)) throw new BadRequestException('This student is with Mentoring now, so this quotation cannot be changed.');
+
+      const calc = await this._calculateQuotation({ ...dto, currency: dto.currency ?? (q.currency as Currency) }, tx, currentUser.id);
+      await this.saveAgreedHours(tx, q.studentId, dto.subjectHours);
+      await tx.quotationLineItem.deleteMany({ where: { quotationId: id } });
+      const updated = await tx.quotation.update({
+        where: { id },
+        data: {
+          ...this.priceData(calc, feeRemovedReason),
+          quotationDate: new Date(),
+          ...this.headCheckFor(isHead, currentUser.id),
+          // Finance's or the sender's last answer was about the old version.
+          financeDecision: null,
+          financeDecisionReason: null,
+          financeDecisionAt: null,
+        },
+        include: { lineItems: true },
+      });
+      await this.audit.recordInTx(tx, { entityType: 'Quotation', entityId: id, action: 'QUOTATION_CHANGED', actorUserId: currentUser.id, oldValue: q, newValue: updated });
+      return { before: q, after: updated };
+    });
+    if (isHead) {
+      const total = `${after.currency} ${Number(after.totalAmountDue).toFixed(2)}`;
+      await this.tellSales(before, currentUser.id, {
+        type: 'QUOTATION_VERIFIED',
+        message: `The Sales Head changed and verified ${after.quotationNumber} for ${after.studentName}. It is now ${total}. Send the family the new PDF.`,
+      });
+    } else {
+      await this.askHead(after, currentUser.id, true);
+    }
+    return this.withDetails(id);
+  }
+
+  private headCheckFor(isHead: boolean, userId: string) {
+    return isHead
+      ? { headCheck: 'APPROVED', headCheckReason: null, headCheckAt: new Date(), headCheckById: userId }
+      : { headCheck: 'PENDING', headCheckReason: null, headCheckAt: null, headCheckById: null };
+  }
+
+  private feeReason(dto: GenerateQuotationDto): string | null {
+    const reason = dto.removeFee ? dto.feeRemovedReason?.trim() || null : null;
+    if (dto.removeFee && !reason) throw new BadRequestException('Say why the registration fee is removed.');
+    return reason;
+  }
+
+  private async saveAgreedHours(tx: PrismaTxClient, studentId: string, subjectHours: GenerateQuotationDto['subjectHours']) {
+    for (const sh of subjectHours ?? []) {
+      await tx.requirement.updateMany({
+        where: { studentId, subjectId: sh.subjectId },
+        data: { monthlyHours: sh.monthlyHours, ...(sh.hoursPeriod ? { hoursPeriod: sh.hoursPeriod } : {}) },
+      });
+    }
+  }
+
+  /** What a quotation says: the same for a new one and a changed one. */
+  private priceData(calc: Awaited<ReturnType<QuotationService['_calculateQuotation']>>, feeRemovedReason: string | null) {
+    return {
+      currency: calc.currency,
+      parentName: calc.parentName,
+      parentPhone: calc.parentPhone,
+      parentEmail: calc.parentEmail,
+      studentName: calc.student.firstName + (calc.student.lastName ? ' ' + calc.student.lastName : ''),
+      curriculumName: calc.curriculumName,
+      gradeName: calc.gradeName,
+      quotationNotes: calc.quotationNotes || null,
+
+      accountHolderName: calc.accountHolderName,
+      bankName: calc.bankName,
+      accountNumber: calc.accountNumber,
+      iban: calc.iban,
+
+      normalMonthlyTotal: calc.normalMonthlyTotal,
+      // Null, not undefined: a change that takes the offer away must clear it.
+      offerHourlyRate: calc.offerHourlyRate ?? null,
+      offerMonthlyTotal: calc.offerMonthlyTotal,
+      savingAmount: calc.savingAmount,
+      savingPercentage: calc.savingPercentage,
+      registrationFee: calc.registrationFee,
+      feeRemovedReason,
+      totalAmountDue: calc.totalAmountDue,
+      lineItems: { create: calc.lineItems },
+    };
+  }
 
   /** Quotations sent to Finance. Finance sees nothing else (owner decision 2026-12-14). Read only: the payment is what Finance checks. */
   async listForFinance(state: 'waiting' | 'returned' | 'accepted' | 'all' = 'waiting') {
@@ -275,11 +462,11 @@ export class QuotationService {
       throw new BadRequestException(`${currency} quotations are not set up yet. Add the ${currency} registration fee and bank account in Settings, Pricing.`);
     }
     if (!financeSetting) {
-      throw new BadRequestException(MISSING_FINANCE_MESSAGE);
+      throw new BadRequestException(missingFinance(currency));
     }
 
     if (financeSetting.registrationFee === null || financeSetting.registrationFee === undefined) {
-      throw new BadRequestException(MISSING_FINANCE_MESSAGE);
+      throw new BadRequestException(missingFinance(currency));
     }
 
     if (financeSetting.currency !== currency) {
@@ -292,17 +479,25 @@ export class QuotationService {
     const iban = financeSetting.iban?.trim();
 
     if (!accountHolderName || !bankName || !accountNumber || !iban) {
-      throw new BadRequestException(MISSING_ACCOUNT_DETAILS_MESSAGE);
+      throw new BadRequestException(missingAccountDetails(currency));
     }
 
     return {
       registrationFee: Number(financeSetting.registrationFee),
-      currency: financeSetting.currency,
+      currency,
       accountHolderName,
       bankName,
       accountNumber,
       iban,
     };
+  }
+
+  /** Paid hours are the money paid divided by the quoted price, so a student who has a bill stays in its currency. */
+  private async assertBilledCurrency(tx: PrismaTxClient | PrismaService, studentId: string, currency: Currency): Promise<void> {
+    const billed = await tx.invoice.findMany({ where: { studentId, status: { not: 'VOIDED' } }, distinct: ['currency'], select: { currency: true } });
+    if (billed.length === 1 && billed[0]!.currency !== currency) {
+      throw new BadRequestException(`This student is billed in ${billed[0]!.currency}. Choose ${billed[0]!.currency} for the quotation.`);
+    }
   }
 
   /** Only the Sales Head, only before the child is enrolled, and only when the family has the fee for another child. */
@@ -336,6 +531,7 @@ export class QuotationService {
       throw new BadRequestException('A quotation can be generated once this child has a completed demo, or when the lead is Demo Completed, Negotiation or Enrolled.');
     }
 
+    await this.assertBilledCurrency(tx, student.id, currency);
     const financeSetting = await this.loadAuthoritativeFinanceSetting(tx, currency);
 
     if (student.requirements.length === 0) {
@@ -440,7 +636,7 @@ export class QuotationService {
 
     return {
       student,
-      currency: financeSetting.currency,
+      currency,
       registrationFee,
       canRemoveFee,
       accountHolderName: financeSetting.accountHolderName,
@@ -482,9 +678,9 @@ export class QuotationService {
   }
 
   async generateQuotation(dto: GenerateQuotationDto, currentUser: RequestUser) {
-    const feeRemovedReason = dto.removeFee ? dto.feeRemovedReason?.trim() || null : null;
-    if (dto.removeFee && !feeRemovedReason) throw new BadRequestException('Say why the registration fee is removed.');
-    return this.prisma.$transaction(async (tx) => {
+    const feeRemovedReason = this.feeReason(dto);
+    const isHead = await this.authzService.hasPermissions(currentUser.id, [VERIFY_QUOTATION_PERMISSION]);
+    const created = await this.prisma.$transaction(async (tx) => {
       const studentCheck = await tx.student.findUnique({
         where: { id: dto.studentId },
         include: { lead: true },
@@ -501,14 +697,7 @@ export class QuotationService {
 
       // After handover only the Mentor or the Mentoring Head gets here with a change; it becomes the student's agreed hours.
       if (changes.length > 0) await saveMentorHours(tx, this.audit, studentCheck.id, changes, currentUser.id);
-      if (!handedOver && dto.subjectHours && dto.subjectHours.length > 0) {
-        for (const sh of dto.subjectHours) {
-          await tx.requirement.updateMany({
-            where: { studentId: studentCheck.id, subjectId: sh.subjectId },
-            data: { monthlyHours: sh.monthlyHours, ...(sh.hoursPeriod ? { hoursPeriod: sh.hoursPeriod } : {}) },
-          });
-        }
-      }
+      if (!handedOver) await this.saveAgreedHours(tx, studentCheck.id, dto.subjectHours);
 
       const quotationNumber = await this.idGenerator.nextIdInTx(tx, 'QUO');
 
@@ -518,34 +707,11 @@ export class QuotationService {
           studentId: calc.student.id,
           leadId: calc.student.leadId,
           quotationDate: new Date(),
-          currency: calc.currency,
           status: 'GENERATED',
-
-          parentName: calc.parentName,
-          parentPhone: calc.parentPhone,
-          parentEmail: calc.parentEmail,
-          studentName: calc.student.firstName + (calc.student.lastName ? ' ' + calc.student.lastName : ''),
-          curriculumName: calc.curriculumName,
-          gradeName: calc.gradeName,
-          quotationNotes: calc.quotationNotes || null,
-
-          accountHolderName: calc.accountHolderName,
-          bankName: calc.bankName,
-          accountNumber: calc.accountNumber,
-          iban: calc.iban,
-
-          normalMonthlyTotal: calc.normalMonthlyTotal,
-          offerHourlyRate: calc.offerHourlyRate,
-          offerMonthlyTotal: calc.offerMonthlyTotal,
-          savingAmount: calc.savingAmount,
-          savingPercentage: calc.savingPercentage,
-          registrationFee: calc.registrationFee,
-          feeRemovedReason,
-          totalAmountDue: calc.totalAmountDue,
+          ...this.priceData(calc, feeRemovedReason),
           createdBy: currentUser.id,
-          lineItems: {
-            create: calc.lineItems,
-          },
+          // After enrolment the Mentor quotes and Sales has no part in it.
+          ...(handedOver ? {} : this.headCheckFor(isHead, currentUser.id)),
         },
         include: { lineItems: true },
       });
@@ -560,5 +726,7 @@ export class QuotationService {
 
       return quotation;
     });
+    if (created?.headCheck === 'PENDING') await this.askHead(created, currentUser.id, false);
+    return created;
   }
 }

@@ -208,6 +208,15 @@ describe('Sales counsellor lead visibility', () => {
     expect(own.id).toBe('lead-a');
   });
 
+  it('filters to leads with no owner for the Sales Head, and never widens a counsellor', async () => {
+    const prisma = prismaForReads();
+    const service = serviceWith(prisma);
+    await service.findAll({ assignedToUserId: 'null' }, 'sales-head', true);
+    expect(prisma.lead.findMany.mock.calls.at(-1)[0].where.assignedToUserId).toBeNull();
+    await service.findAll({ assignedToUserId: 'null' }, 'counsellor-a', false);
+    expect(prisma.lead.findMany.mock.calls.at(-1)[0].where.assignedToUserId).toBe('counsellor-a');
+  });
+
   it('lets Sales Head and CEO read both counsellors’ leads', async () => {
     const prisma = prismaForReads();
     const service = serviceWith(prisma);
@@ -228,7 +237,7 @@ describe('Sales counsellor lead visibility', () => {
     const prisma = prismaForReads();
     const sales = { pipeline: [], figures: {}, funnel: { enrolled: 0, leads: 0 }, sources: [], rows: [{ id: 'counsellor-b', name: 'B', leads: 1, enrolled: 0 }] };
     const getPeriod = jest.fn().mockResolvedValue(sales);
-    const dashboard = new DashboardService(prisma, { getPeriod } as any);
+    const dashboard = new DashboardService(prisma, { policy: jest.fn() } as any, { getPeriod } as any);
 
     const counsellor = await dashboard.getKpi('counsellor-a', false);
     expect(getPeriod.mock.calls[0][1]).toBe('counsellor-a');

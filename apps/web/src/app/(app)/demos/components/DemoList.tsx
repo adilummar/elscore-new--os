@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { getDemos, recordWhatsAppOutreach } from '../actions';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
 import { canRunDemoOperations, hasDemoStarted, isDemoCompanyWide, isSalesHeadDemoViewer, personName } from '@/lib/demo/demo-access';
+import { parentReplyText } from '@/lib/demo/parent-reply';
 import { applyDemoFilters, NO_DEMO_FILTERS } from '@/lib/demo/demo-list-filter';
 import { DemoListFilterBar } from './DemoListFilterBar';
 import { Pagination } from '@/components/ui/Pagination';
@@ -22,7 +23,7 @@ import { NoShowDemoModal } from './NoShowDemoModal';
 import { EditDemoModal } from './EditDemoModal';
 import { PreparationModal } from './PreparationModal';
 import { MeetingLinkModal } from './MeetingLinkModal';
-import { ParentConfirmationModal } from './ParentConfirmationModal';
+import { ParentStatusModal } from './ParentStatusModal';
 import { ReassignCoordinatorModal } from './ReassignCoordinatorModal';
 import { WhatsAppPreviewModal } from './WhatsAppPreviewModal';
 import { showError, showProblem } from '@/lib/errors/notify';
@@ -322,10 +323,7 @@ export function DemoList({ view = 'all', linkStage = '' }: DemoListProps) {
 
                   <TableCell className="whitespace-nowrap">
                     <div>{formatDate(demo.scheduledAt)}</div>
-                    {/* India time, then UAE time under it, so the column stays narrow. */}
-                    {formatTime(demo.scheduledAt).split(/ (?=\()/).map((part) => (
-                      <div key={part} className="text-xs text-slate-600">{part.replace(/[()]/g, '')}</div>
-                    ))}
+                    <div className="text-xs text-slate-600">{formatTime(demo.scheduledAt)}</div>
                   </TableCell>
 
                   <TableCell className="whitespace-nowrap">
@@ -337,6 +335,11 @@ export function DemoList({ view = 'all', linkStage = '' }: DemoListProps) {
                         title={demo.parentConfirmedByUser ? `Confirmed by ${demo.parentConfirmedByUser.employee?.firstName || demo.parentConfirmedByUser.email} on ${formatDate(demo.parentConfirmedAt)}` : undefined}
                       >
                         Parent confirmed
+                      </div>
+                    )}
+                    {!demo.parentConfirmedAt && parentReplyText(demo) && !isTerminal && !isNoShow && (
+                      <div className="mt-1 text-xs text-amber-700" title={demo.parentReplyNote || undefined}>
+                        Parent: {parentReplyText(demo)}
                       </div>
                     )}
                   </TableCell>
@@ -402,7 +405,7 @@ export function DemoList({ view = 'all', linkStage = '' }: DemoListProps) {
             demo={activeDemo}
             onSuccess={handleActionSuccess}
           />
-          <ParentConfirmationModal
+          <ParentStatusModal
             isOpen={modalState === 'parentConfirm'}
             onClose={() => setModalState('none')}
             demo={activeDemo}

@@ -10,8 +10,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { FollowUpStatus, LeadStatus } from '@prisma/client';
 import { Queue } from 'bullmq';
-import { endOfDay, startOfDay } from 'date-fns';
-import { fromZonedTime, toZonedTime } from 'date-fns-tz';
+import { indiaDayRange } from '../../common/time/business-time';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
@@ -52,19 +51,6 @@ export class FollowUpService {
     private readonly config: ConfigService,
     @InjectQueue(QUEUES.DEADLINE_MONITOR) private readonly deadlineQueue: Queue,
   ) {}
-
-  private getTimezone(): string {
-    return this.config.get<string>('crm.businessTimezone') ?? 'Asia/Dubai';
-  }
-
-  private getTodayBounds(): { start: Date; end: Date } {
-    const tz = this.getTimezone();
-    const nowInTz = toZonedTime(new Date(), tz);
-    return {
-      start: fromZonedTime(startOfDay(nowInTz), tz),
-      end: fromZonedTime(endOfDay(nowInTz), tz),
-    };
-  }
 
   private async checkLeadAccess(leadId: string, userId: string, hasReadAll: boolean) {
     const lead = await this.prisma.lead.findUnique({
@@ -107,10 +93,11 @@ export class FollowUpService {
   }
 
   private async scheduleBullMqJobs(fup: { id: string; scheduledAt: Date }) {
-    const reminderJobId = 'followup-reminder-' + fup.id;
-    const overdueJobId = 'followup-overdue-' + fup.id;
     const now = Date.now();
     const scheduledMs = fup.scheduledAt.getTime();
+    // The time is part of the id: a rescheduled follow-up must not collide with its old, finished job.
+    const reminderJobId = `followup-reminder-${fup.id}-${scheduledMs}`;
+    const overdueJobId = `followup-overdue-${fup.id}-${scheduledMs}`;
     const reminderDelay = scheduledMs - now - 10 * 60_000;
     const overdueDelay = Math.max(0, scheduledMs - now + 60_000);
 
@@ -316,7 +303,7 @@ export class FollowUpService {
     }
     const limit = query.limit ?? 20;
     const take = limit + 1;
-    const { end: todayEnd } = this.getTodayBounds();
+    const { end: todayEnd } = indiaDayRange();
     const ownerFilter = liveLeads(hasReadAll ? query.ownerUserId : userId);
     let viewFilter: object = {};
     switch (query.view) {
@@ -366,7 +353,7 @@ export class FollowUpService {
     if (ownerUserId && ownerUserId !== userId && !hasReadAll) {
       throw new ForbiddenException('Only Sales Head can filter by ownerUserId');
     }
-    const { start: todayStart, end: todayEnd } = this.getTodayBounds();
+    const { start: todayStart, end: todayEnd } = indiaDayRange();
     const ownerFilter = liveLeads(hasReadAll ? ownerUserId : userId);
 
     const [today, later, overdue, completedToday] = await Promise.all([
@@ -395,7 +382,7 @@ export class FollowUpService {
 
   /** Sales Head view: follow-up counts per counsellor (lead owner). */
   async getCounsellorBreakdown() {
-    const { start: todayStart, end: todayEnd } = this.getTodayBounds();
+    const { start: todayStart, end: todayEnd } = indiaDayRange();
     const now = new Date();
     const rows = await this.prisma.followUp.findMany({
       where: {

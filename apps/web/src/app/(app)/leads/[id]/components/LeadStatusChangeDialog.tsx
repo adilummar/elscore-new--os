@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { updateLeadStatusAction } from '../../actions';
 import { CLOSED_LEAD_STATUSES, MANUAL_LEAD_STATUSES, leadStatusLabel, type OpenDemo } from '@/lib/leads/lead-status';
-import { fmtDateTimeMedium } from '@/lib/time';
+import { fmtIstDateTime } from '@/lib/time';
 import { plainError } from '@/lib/errors/plain-error';
 
 export function LeadStatusChangeDialog({ leadId, currentStatus, openDemos = [], isOpen, onClose, onSuccess }: { leadId: string, currentStatus: string, openDemos?: OpenDemo[], isOpen: boolean, onClose: () => void, onSuccess: () => void }) {
@@ -68,7 +68,7 @@ export function LeadStatusChangeDialog({ leadId, currentStatus, openDemos = [], 
             <p className="font-medium">{openDemos.length === 1 ? 'This lead still has an open demo' : `This lead still has ${openDemos.length} open demos`}</p>
             <ul className="mt-1 space-y-0.5 text-xs">
               {openDemos.map((d) => (
-                <li key={d.id}>{[d.businessId, d.label, d.scheduledAt && fmtDateTimeMedium(d.scheduledAt)].filter(Boolean).join(' · ')}</li>
+                <li key={d.id}>{[d.businessId, d.label, d.scheduledAt && fmtIstDateTime(d.scheduledAt)].filter(Boolean).join(' · ')}</li>
               ))}
             </ul>
             <label className="mt-2 flex items-center gap-2 font-medium">

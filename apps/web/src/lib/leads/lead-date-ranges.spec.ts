@@ -8,9 +8,9 @@ describe('Lead date filters', () => {
     expect(range('This Month', '2026-12-29T10:00:00Z')).toEqual({ from: '2026-12-01', to: '2026-12-29' });
   });
 
-  it('follows the UAE day just after midnight, also when the month changes', () => {
-    // 1:00 AM on 1 January in the UAE, still 31 December in UTC.
-    const newYear = '2026-12-31T21:00:00Z';
+  it('follows the India day just after midnight, also when the month changes', () => {
+    // 1:00 AM on 1 January in India, still 31 December in the UAE.
+    const newYear = '2026-12-31T19:30:00Z';
     expect(range('Today', newYear)).toEqual({ from: '2027-01-01', to: '2027-01-01' });
     expect(range('Yesterday', newYear)).toEqual({ from: '2026-12-31', to: '2026-12-31' });
     expect(range('This Month', newYear)).toEqual({ from: '2027-01-01', to: '2027-01-01' });
