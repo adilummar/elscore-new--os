@@ -182,3 +182,56 @@ describe('stopping classes after 3 extra', () => {
     expect((await broken.jobs.run(at(MON, '10:00'))).prepared).toBeGreaterThan(0);
   });
 });
+
+describe('a student enrolled before any payment', () => {
+  /** Basil has no payment at all and is marked; Asha has none either but was enrolled before this rule. The stop switch stays off. */
+  const setup = (verified: number) => {
+    const w = world({ paid: 0, verified });
+    w.db.rows('invoice').splice(0);
+    w.db.rows('mentoringActivation').forEach((a: any) => { a.createdAt = day('2026-11-01'); });
+    w.db.seed('enrollmentHandover', { id: 'ho-B', studentId: 'stu-B', leadId: 'lead-B', enrolledUnpaidAt: day('2026-11-01') });
+    w.db.rows('student').forEach((s: any) => { s.leadId = s.id.replace('stu', 'lead'); });
+    w.db.seed('lead', { id: 'lead-B', assignedToUserId: 'sales-1' });
+    w.verify('B', verified);
+    return w;
+  };
+
+  it('pauses after 3 hours with the switch off, tells the Mentor and Sales, and leaves the older student alone', async () => {
+    const w = setup(3);
+    expect(await w.payments.sync(at(MON, '08:00'))).toMatchObject({ stopped: 1 });
+    expect(w.stops().map((s: any) => s.activationId)).toEqual(['act-B']);
+    expect(await w.upcoming('B', MON, '2026-12-11', at(MON, '08:05'))).toEqual([]);
+    expect(await w.upcoming('A', MON, '2026-12-11', at(MON, '08:05'))).toHaveLength(5);
+    const paused = w.notes().filter((n: any) => /paused: payment pending/.test(n.message));
+    expect(paused.map((n: any) => n.recipientUserId).sort()).toEqual(['mentor-2', 'sales-1']);
+    expect(await w.payments.sync(at(MON, '08:10'))).toEqual({ alerts: 0, stopped: 0, resumed: 0 });
+  });
+
+  it('counts a held class nobody has verified yet, and lets classes run under 3 hours', async () => {
+    const w = setup(2);
+    expect(await w.payments.sync(at(MON, '08:00'))).toMatchObject({ stopped: 0 });
+    // The Monday class (15:00 to 16:00) is over and waits for the tutor: that is the third hour.
+    expect((await w.payments.balanceFor('act-B', HEAD, at(MON, '17:00'))).unpaidStart).toEqual({ usedMinutes: 180, limitMinutes: 180 });
+    expect(await w.payments.sync(at(MON, '17:00'))).toMatchObject({ stopped: 1 });
+    // The pause itself never adds hours, however long it lasts.
+    expect((await w.payments.balanceFor('act-B', HEAD, at('2027-02-20'))).unpaidStart?.usedMinutes).toBe(180);
+  });
+
+  it('starts again when any payment is verified, and pauses again when that payment is reversed', async () => {
+    const w = setup(3);
+    await w.payments.sync(at(MON, '08:00'));
+    w.pay('B', 100);
+    expect(await w.payments.sync(at(MON, '09:00'))).toEqual({ alerts: 0, stopped: 0, resumed: 1 });
+    expect((await w.payments.balanceFor('act-B', HEAD, at(MON, '09:00'))).unpaidStart).toBeNull();
+    w.db.rows('invoice')[0].payments[0].status = 'REVERSED';
+    expect(await w.payments.sync(at(MON, '10:00'))).toMatchObject({ stopped: 1 });
+  });
+
+  it('gives Sales the hours used and since when classes are paused', async () => {
+    const w = setup(3);
+    const rows = [{ id: 'act-B', studentId: 'stu-B' }, { id: 'act-A', studentId: 'stu-A' }];
+    await w.payments.sync(at(MON, '08:00'));
+    const out = await w.payments.unpaidStarts(rows, at(MON, '09:00'));
+    expect([...out]).toEqual([['act-B', { usedMinutes: 180, limitMinutes: 180, stoppedSince: at(MON, '08:00').toISOString() }]]);
+  });
+});

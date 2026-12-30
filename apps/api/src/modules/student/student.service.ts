@@ -111,6 +111,17 @@ export class StudentService {
     return { enrolled: await this.mentoringHandover.isHandedOver(this.prisma, id) };
   }
 
+  /** Enrols this child before any payment. Sales only: the lead's owner, or whoever sees every lead. */
+  async enrolBeforePayment(id: string, userId: string, hasReadAll: boolean): Promise<{ enrolled: true }> {
+    const student = await this.prisma.student.findUnique({ where: { id }, select: { leadId: true } });
+    if (!student) throw new NotFoundException('Student not found');
+    if ((await this.checkLeadOwnership(student.leadId, userId, hasReadAll)) !== 'SALES') {
+      throw new ForbiddenException('Only Sales can enrol a student.');
+    }
+    await this.mentoringHandover.enrolBeforePayment(id, userId);
+    return { enrolled: true };
+  }
+
   async findAll() {
     return this.prisma.student.findMany();
   }

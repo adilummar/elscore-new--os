@@ -4517,6 +4517,8 @@ model EnrollmentHandover {
   attempts          Int                      @default(1)
   triggeredByUserId String                   @map("triggered_by_user_id")
   completedAt       DateTime?                @map("completed_at")
+  /// Set when Sales enrolled the student before any payment: 3 hours of classes, then a pause until one is verified.
+  enrolledUnpaidAt  DateTime?                @map("enrolled_unpaid_at")
   createdAt         DateTime                 @default(now()) @map("created_at")
   updatedAt         DateTime                 @updatedAt @map("updated_at")
 

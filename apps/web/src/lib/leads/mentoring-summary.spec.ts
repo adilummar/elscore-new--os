@@ -12,6 +12,12 @@ describe('mentoringSummary', () => {
     }
   });
 
+  it('says why classes are paused before the first payment', () => {
+    const unpaidStart = { usedMinutes: 180, limitMinutes: 180, stoppedSince: '2026-12-30T10:00:00Z' };
+    expect(mentoringSummary({ status: 'ACTIVATED', mentorName: 'Maya M', classesDone: 3, unpaidStart })).toContain('Classes paused: payment pending');
+    expect(mentoringSummary({ status: 'ACTIVATED', mentorName: 'Maya M', classesDone: 1, unpaidStart: { ...unpaidStart, stoppedSince: null } })).toContain('Classes running');
+  });
+
   it('says when there is no Mentor yet', () => {
     expect(mentoringSummary({ status: 'AWAITING_ALLOCATION' })).toBe('No Mentor yet · Classes not started · 0 classes done');
     expect(mentoringSummary(null)).toBe('Handover not finished');

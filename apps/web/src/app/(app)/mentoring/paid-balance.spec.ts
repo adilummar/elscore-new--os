@@ -35,6 +35,13 @@ describe('the paid class balance in words', () => {
   ])('%#', (balance, label, headline, advice) => {
     expect([balanceStatus(balance).label, balanceHeadline(balance), balanceAdvice(balance)]).toEqual([label, headline, advice]);
   });
+  it('gives the reason when a student was enrolled before payment, whatever the switch says', () => {
+    const start = b({ state: 'PENDING', paidClasses: 0, usedClasses: 0, leftClasses: 0, stopEnabled: false, unpaidStart: { usedMinutes: 90, limitMinutes: 180 } });
+    expect([balanceStatus(start).label, balanceHeadline(start), balanceAdvice(start)]).toEqual(['Payment pending', 'Enrolled before payment', '1 h 30 min of 3 h used, then classes pause.']);
+    const paused = { ...start, state: 'STOPPED' as const, stoppedSince: '2026-12-30T10:00:00Z', unpaidStart: { usedMinutes: 180, limitMinutes: 180 } };
+    expect([balanceStatus(paused).label, balanceHeadline(paused)]).toEqual(['Classes paused', 'Payment pending']);
+    expect(balanceAdvice(paused)).toMatch(/verifying a payment/);
+  });
   it('does not promise a stop while the stop is switched off', () => {
     for (const extraClasses of [0, 1]) expect(balanceAdvice(b({ state: 'PENDING', usedClasses: 12, leftClasses: 0, extraClasses, stopEnabled: false }))).not.toMatch(/stop/);
   });

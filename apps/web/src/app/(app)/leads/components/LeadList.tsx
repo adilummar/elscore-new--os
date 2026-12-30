@@ -10,9 +10,11 @@ import { Select } from '@/components/ui/Select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
 import { useAuth, usePermissions } from '@/components/providers/AuthProvider';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Search, Plus, Calendar, User, ChevronRight, X } from 'lucide-react';
+import { Search, Plus, Calendar, User, ChevronRight, Upload, X } from 'lucide-react';
 import { leadStatusLabel } from '@/lib/leads/lead-status';
+import { AssignLeadsDialog } from './AssignLeadsDialog';
 import { CreateLeadDialog } from './CreateLeadDialog';
+import { ImportLeadsDialog } from './ImportLeadsDialog';
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 function toISODate(d: Date) {
@@ -119,6 +121,16 @@ export function LeadList() {
   const [totalLoaded, setTotalLoaded] = React.useState(viewerCache?.totalLoaded || 0);
   const canReadAllLeads = hasPermission('lead.read-all');
 
+  // Many leads at once: for the people who may reassign one.
+  const canAssign = canReadAllLeads && hasPermission('lead.reassign');
+  const [selected, setSelected] = React.useState<ReadonlySet<string>>(new Set());
+  const [isAssignOpen, setIsAssignOpen] = React.useState(false);
+  const [isImportOpen, setIsImportOpen] = React.useState(false);
+  const [notice, setNotice] = React.useState<string | null>(null);
+  const toggle = (id: string) => setSelected((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
+  const allSelected = leads.length > 0 && leads.every((l) => selected.has(l.id));
+  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(leads.map((l) => l.id)));
+
   // Restore scroll position
   React.useEffect(() => {
     if (cachedState?.userId === viewerId && cachedState.scrollY) {
@@ -172,6 +184,9 @@ export function LeadList() {
     const handler = setTimeout(() => setDebouncedSearch(search), 300);
     return () => clearTimeout(handler);
   }, [search]);
+
+  // Another filter shows other leads, so nothing out of sight stays chosen.
+  React.useEffect(() => { setSelected(new Set()); }, [debouncedSearch, status, source, classification, ownerId, followUpState, dateFrom, dateTo, limit]);
 
   // ── Apply quick filter ──────────────────────────────────────────────────────
   function applyQuick(label: string, getRange: () => { from: string; to: string }) {
@@ -260,11 +275,18 @@ export function LeadList() {
             )}
           </p>
         </div>
-        {hasPermission('lead.create') && (
-          <Button onClick={() => setIsCreateOpen(true)} className="flex items-center gap-2">
-            <Plus className="w-4 h-4" /> Create Lead
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {canAssign && hasPermission('lead.create') && (
+            <Button variant="outline" onClick={() => setIsImportOpen(true)} className="flex items-center gap-2">
+              <Upload className="w-4 h-4" /> Import leads
+            </Button>
+          )}
+          {hasPermission('lead.create') && (
+            <Button onClick={() => setIsCreateOpen(true)} className="flex items-center gap-2">
+              <Plus className="w-4 h-4" /> Create Lead
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Filter Card */}
@@ -339,6 +361,7 @@ export function LeadList() {
             <div className="w-full md:w-48 md:shrink-0">
             <Select value={ownerId} onChange={(e) => setOwnerId(e.target.value)}>
               <option value="">All Owners</option>
+              <option value="null">No owner</option>
               {employees.map(emp => (
                 <option key={emp.id} value={emp.userId}>{emp.firstName} {emp.lastName}</option>
               ))}
@@ -423,6 +446,27 @@ export function LeadList() {
         </div>
       </Card>
 
+      {notice && (
+        <div role="status" className="flex items-center justify-between rounded-md bg-green-50 px-4 py-2 text-sm text-green-800">
+          {notice}
+          <button type="button" aria-label="Close message" onClick={() => setNotice(null)} className="p-1"><X className="h-4 w-4" /></button>
+        </div>
+      )}
+      {canAssign && leads.length > 0 && (
+        <div className={`flex flex-wrap items-center gap-3 ${selected.size ? 'sticky top-2 z-10 rounded-md border border-slate-200 bg-white px-4 py-2 shadow-sm' : 'md:hidden'}`}>
+          <label className="flex items-center gap-2 text-sm md:hidden">
+            <input type="checkbox" className="h-4 w-4" checked={allSelected} onChange={toggleAll} /> Select all shown
+          </label>
+          {selected.size > 0 && (
+            <>
+              <span className="text-sm font-medium">{selected.size} selected</span>
+              <Button size="sm" onClick={() => { setNotice(null); setIsAssignOpen(true); }}>Assign</Button>
+              <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
+            </>
+          )}
+        </div>
+      )}
+
       {/* Mobile cards */}
       <div className="md:hidden space-y-4">
         {loading ? (
@@ -459,8 +503,11 @@ export function LeadList() {
                 }`}
                 onClick={() => router.push(`/leads/${lead.id}`)}
               >
-                <div className="flex justify-between items-start">
-                  <div>
+                <div className="flex justify-between items-start gap-3">
+                  {canAssign && (
+                    <input type="checkbox" className="mt-1 h-5 w-5 shrink-0" aria-label={`Select ${lead.firstName || lead.primaryPhone}`} checked={selected.has(lead.id)} onClick={(e) => e.stopPropagation()} onChange={() => toggle(lead.id)} />
+                  )}
+                  <div className="flex-1">
                     <h3 className="font-semibold text-slate-900">{lead.firstName} {lead.lastName}</h3>
                     <p className="text-sm text-slate-500 mt-0.5">{lead.primaryPhone}</p>
                   </div>
@@ -497,6 +544,11 @@ export function LeadList() {
         <Table>
           <TableHeader>
             <TableRow className="bg-slate-50">
+              {canAssign && (
+                <TableHead className="w-10">
+                  <input type="checkbox" className="h-4 w-4 align-middle" aria-label="Select all leads shown" checked={allSelected} onChange={toggleAll} />
+                </TableHead>
+              )}
               <TableHead className="font-semibold text-slate-700">Parent Name</TableHead>
               <TableHead className="font-semibold text-slate-700">Phone</TableHead>
               <TableHead className="font-semibold text-slate-700">Status</TableHead>
@@ -513,6 +565,7 @@ export function LeadList() {
               <>
                 {Array.from({ length: 8 }).map((_, i) => (
                   <TableRow key={i} className="animate-pulse">
+                    {canAssign && <TableCell />}
                     <TableCell><div className="h-4 bg-slate-200 rounded w-28" /></TableCell>
                     <TableCell><div className="h-4 bg-slate-100 rounded w-24" /></TableCell>
                     <TableCell><div className="h-5 bg-slate-200 rounded-full w-16" /></TableCell>
@@ -526,11 +579,11 @@ export function LeadList() {
               </>
             ) : error ? (
               <TableRow>
-                <TableCell colSpan={8} className="text-center py-12 text-red-500">{error}</TableCell>
+                <TableCell colSpan={canAssign ? 9 : 8} className="text-center py-12 text-red-500">{error}</TableCell>
               </TableRow>
             ) : leads.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} className="text-center py-12 text-slate-400">
+                <TableCell colSpan={canAssign ? 9 : 8} className="text-center py-12 text-slate-400">
                   No leads match your filters.
                 </TableCell>
               </TableRow>
@@ -545,6 +598,11 @@ export function LeadList() {
                     }`}
                     onClick={() => router.push(`/leads/${lead.id}`)}
                   >
+                    {canAssign && (
+                      <TableCell onClick={(e) => e.stopPropagation()} className="cursor-default">
+                        <input type="checkbox" className="h-4 w-4 align-middle" aria-label={`Select ${lead.firstName || lead.primaryPhone}`} checked={selected.has(lead.id)} onChange={() => toggle(lead.id)} />
+                      </TableCell>
+                    )}
                     <TableCell className="font-medium text-slate-900">
                       {lead.firstName} {lead.lastName}
                     </TableCell>
@@ -642,6 +700,15 @@ export function LeadList() {
         </div>
       )}
 
+      {isAssignOpen && (
+        <AssignLeadsDialog
+          leadIds={[...selected]}
+          people={employees}
+          onClose={() => setIsAssignOpen(false)}
+          onDone={(message) => { setIsAssignOpen(false); setSelected(new Set()); setNotice(message); void loadLeads(); }}
+        />
+      )}
+      {isImportOpen && <ImportLeadsDialog people={employees} onClose={() => setIsImportOpen(false)} onImported={() => void loadLeads()} />}
       <CreateLeadDialog isOpen={isCreateOpen} onClose={() => setIsCreateOpen(false)} onSuccess={loadLeads} />
     </div>
   );

@@ -106,6 +106,14 @@ describe('Sales report service', () => {
     expect(prisma.targetCreditLedger.findMany.mock.calls[0][0].where.timestamp).toEqual({ gte: businessMonthRange(2026, 9).from, lt: businessMonthRange(2027, 2).to });
   });
 
+  it('lists No Response leads without a follow-up, and never enrolled or closed ones', async () => {
+    prisma.lead.findMany.mockClear();
+    await service.getOverview({ month: '2026-12' });
+    const { status } = prisma.lead.findMany.mock.calls.map((c) => c[0].where).find((w) => w.followUps);
+    expect(status.in).toEqual(expect.arrayContaining(['CONTACTED', 'NEGOTIATION', 'NO_RESPONSE']));
+    for (const s of ['ENROLLED', 'PAID', 'NOT_INTERESTED', 'LOST', 'JUNK']) expect(status.in).not.toContain(s);
+  });
+
   it('uses this month when none is given and refuses a wrong one', async () => {
     expect((await service.getOverview({}, at('2026-12-31T19:00:00Z'))).month).toBe('2026-12');
     await expect(service.getOverview({ month: '2026-13' })).rejects.toBeInstanceOf(BadRequestException);

@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
-import { DemoStatus, LeadStatus, Prisma } from '@prisma/client';
+import { DemoStatus, LeadAssignmentType, LeadStatus, Prisma } from '@prisma/client';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
@@ -8,6 +8,7 @@ import { encodeCursor, decodeCursor } from '../../common/pagination/paginate.uti
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 import { RbacService } from '../../common/rbac/rbac.service';
 import { DemoService } from '../demo/demo.service';
+import { leadsWithPaymentPending } from '../follow-up/payment-pending';
 import { HANDOVER_TRIGGER_STATUS, MentoringHandoverService, OPEN_ACTIVATION_STATUSES } from '../mentoring/mentoring-handover.service';
 import { RoundRobinService } from '../round-robin/round-robin.service';
 
@@ -59,7 +60,14 @@ export class LeadService {
     return 'SALES';
   }
 
-  async create(dto: CreateLeadDto, actorUserId: string, hasReadAll: boolean, providedTx?: Prisma.TransactionClient) {
+  /** `owner` replaces the usual choice of owner (round robin, or the counsellor who adds the lead): used by the file import. */
+  async create(
+    dto: CreateLeadDto,
+    actorUserId: string,
+    hasReadAll: boolean,
+    providedTx?: Prisma.TransactionClient,
+    owner?: { pick: () => Promise<{ userId: string; assignmentType: LeadAssignmentType } | null>; reason: string },
+  ) {
     const runInTx = providedTx ? (fn: (tx: Prisma.TransactionClient) => Promise<any>) => fn(providedTx) : this.prisma.$transaction.bind(this.prisma);
 
     const normalizedIncomingPhone = dto.primaryPhone.replace(/\D/g, '');
@@ -130,7 +138,11 @@ export class LeadService {
       const isReferral = dto.source === 'REFERRAL';
       const shouldEnterRR = hasReadAll && !isReferral;
 
-      if (shouldEnterRR) {
+      if (owner) {
+        const picked = await owner.pick();
+        assignedTo = picked?.userId ?? null;
+        assignmentType = picked?.assignmentType ?? 'MANUAL_SALES_HEAD';
+      } else if (shouldEnterRR) {
         const nextUser = await this.roundRobin.getNextAssignee(tx);
         if (nextUser.userId) {
           assignedTo = nextUser.userId;
@@ -223,7 +235,7 @@ export class LeadService {
           data: {
             leadId: newLead.id,
             newOwnerUserId: assignedTo,
-            reason: 'Auto-assigned on creation',
+            reason: owner?.reason ?? 'Auto-assigned on creation',
             assignmentType: assignmentType as any,
             assignedByUserId: actorUserId,
           },
@@ -380,7 +392,9 @@ export class LeadService {
     if (lead && access === 'DEMO_TEAM') {
       return { ...lead, invoices: [], salesNotes: [], followUps: [], marketingAttribution: null, marketingInteractions: [] };
     }
-    return lead;
+    if (!lead) return lead;
+    const paymentPending = lead.status === LeadStatus.ENROLLED && (await leadsWithPaymentPending(this.prisma, [id])).has(id);
+    return { ...lead, paymentPending };
   }
 
   private findOneFull(id: string) {
@@ -398,7 +412,7 @@ export class LeadService {
           include: { 
             requirements: { include: { subject: true, grade: true, curriculum: true } },
             // When the child enrolled: a subject added later can still get a demo.
-            enrollmentHandover: { select: { createdAt: true } },
+            enrollmentHandover: { select: { createdAt: true, enrolledUnpaidAt: true } },
             demos: {
               include: {
                 subject: true,
@@ -616,7 +630,8 @@ export class LeadService {
       // Sales enrollment hands the student(s) over to Mentoring in the same transaction, so a lead is
       // never ENROLLED without its handover. Only ENROLLED triggers this (PAID never does). Idempotent.
       if (dto.status === HANDOVER_TRIGGER_STATUS) {
-        await this.mentoringHandover.ensureHandoverInTx(tx, id, userId);
+        // Before any payment too: that child then gets 3 hours of classes (owner decision 2026-12-30).
+        await this.mentoringHandover.ensureHandoverInTx(tx, id, userId, { allowUnpaid: true });
       }
 
       return updated;

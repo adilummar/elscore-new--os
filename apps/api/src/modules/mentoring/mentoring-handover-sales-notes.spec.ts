@@ -19,7 +19,7 @@ describe('what Sales sees of an enrolled child', () => {
   it('names the Mentor and counts only the classes the Mentor verified as held', async () => {
     const { svc, groupBy } = service('mentor-1');
     const [row] = await svc.getStatusForLead('lead-1');
-    expect(row.handover?.activation).toEqual({ id: 'act-1', status: 'ACTIVATION_IN_PROGRESS', currentStage: 2, mentorName: 'Nisha Rao', classesDone: 12 });
+    expect(row.handover?.activation).toEqual({ id: 'act-1', status: 'ACTIVATION_IN_PROGRESS', currentStage: 2, mentorName: 'Nisha Rao', classesDone: 12, unpaidStart: null });
     expect(groupBy.mock.calls[0][0].where).toEqual({ activationId: { in: ['act-1'] }, status: 'VERIFIED', verifiedMinutes: { gt: 0 } });
   });
 

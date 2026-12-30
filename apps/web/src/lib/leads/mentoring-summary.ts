@@ -1,8 +1,11 @@
+import type { UnpaidStart } from './unpaid-start';
+
 /** What Sales sees about an enrolled child on the lead page: the Mentor, where the classes stand, and how many are done. */
 export interface MentoringSummaryInput {
   status: string;
   mentorName?: string | null;
   classesDone?: number | null;
+  unpaidStart?: UnpaidStart | null;
 }
 
 const CLASS_STATUS: Record<string, string> = {
@@ -18,7 +21,7 @@ export function mentoringSummary(activation: MentoringSummaryInput | null | unde
   return [
     activation.mentorName ? `Mentor: ${activation.mentorName}` : 'No Mentor yet',
     // Every earlier status is part of the setup before the first class.
-    CLASS_STATUS[activation.status] ?? 'Classes not started',
+    activation.status === 'ACTIVATED' && activation.unpaidStart?.stoppedSince ? 'Classes paused: payment pending' : CLASS_STATUS[activation.status] ?? 'Classes not started',
     `${done} ${done === 1 ? 'class' : 'classes'} done`,
   ].join(' · ');
 }

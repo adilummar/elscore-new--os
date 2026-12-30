@@ -41,7 +41,7 @@ describe('QuotationService', () => {
   };
 
   const mockHandover = {
-    isHandedOver: jest.fn().mockResolvedValue(false),
+    isPastFirstSale: jest.fn().mockResolvedValue(false),
   };
 
   const mockPayments = { send: jest.fn(), withdraw: jest.fn() };
@@ -63,7 +63,7 @@ describe('QuotationService', () => {
     jest.clearAllMocks();
     mockAuthzService.hasPermissions.mockResolvedValue(true);
     mockIdGenerator.nextIdInTx.mockResolvedValue('QUO-0001');
-    mockHandover.isHandedOver.mockResolvedValue(false);
+    mockHandover.isPastFirstSale.mockResolvedValue(false);
     mockPrisma.requirement.findMany.mockResolvedValue([]);
     mockPrisma.enrollmentHandover.findMany.mockResolvedValue([]);
     mockPrisma.quotation.count.mockResolvedValue(0);
@@ -528,7 +528,7 @@ describe('QuotationService', () => {
     const handedOver = (hours: unknown = 10) => {
       // Someone from Sales: may quote, but does not manage the student in Mentoring.
       mockAuthzService.hasPermissions.mockImplementation(async (_id: string, codes: string[]) => !codes.some((c) => MENTORING_HEAD.includes(c)));
-      mockHandover.isHandedOver.mockResolvedValue(true);
+      mockHandover.isPastFirstSale.mockResolvedValue(true);
       setupMockStudent('DEMO_COMPLETED', { requirements: [storedRequirement(hours)] });
       mockPrisma.requirement.findMany.mockResolvedValue([{ subjectId: 'subj1', monthlyHours: hours, hoursPeriod: 'MONTHLY', subject: { name: 'Math' } }]);
     };
@@ -635,7 +635,7 @@ describe('QuotationService', () => {
       ).rejects.toBeInstanceOf(ForbiddenException);
 
       expect(mockPrisma.$executeRaw).toHaveBeenCalledTimes(1); // lead row locked so it cannot race a handover
-      expect(mockHandover.isHandedOver).toHaveBeenCalledWith(mockPrisma, 's1');
+      expect(mockHandover.isPastFirstSale).toHaveBeenCalledWith(mockPrisma, 's1');
       expect(mockPrisma.quotation.create).not.toHaveBeenCalled();
     });
 
@@ -652,7 +652,7 @@ describe('QuotationService', () => {
   describe('Mentoring handover: the Mentor changes the agreed hours through a quotation', () => {
     const schedule = (minutes: number) => ({ value: { version: 2, subjects: [{ subjectId: 'subj1', subjectName: 'Math', gradeId: 'grade1', gradeName: 'Grade 5', frequency: 'WEEKLY', totalMinutes: minutes, sessions: [{ day: 'Monday', durationMinutes: minutes }] }] } });
     const mentorOf = (hours: unknown, o: { limit?: number; minutes?: number } = {}) => {
-      mockHandover.isHandedOver.mockResolvedValue(true);
+      mockHandover.isPastFirstSale.mockResolvedValue(true);
       mockAuthzService.hasPermissions.mockResolvedValue(false);
       const requirement = { subjectId: 'subj1', studentId: 's1', curriculumId: 'c1', gradeId: 'grade1', monthlyHours: hours, hoursPeriod: 'MONTHLY', subject: { name: 'Math' }, curriculum: { name: 'CBSE' }, grade: { name: 'Grade 5', sortOrder: 6 } };
       setupMockStudent('PAID', { requirements: [requirement] });
@@ -752,7 +752,7 @@ describe('QuotationService', () => {
     it("the assigned Mentor may generate a quotation for the student", async () => {
       setupMockStudent("ENROLLED");
       perms(["quotation.create"]);
-      mockHandover.isHandedOver.mockResolvedValue(true);
+      mockHandover.isPastFirstSale.mockResolvedValue(true);
       mockPrisma.mentoringActivation.findFirst.mockResolvedValue({ id: "a1" });
       await expect(service.generateQuotation({ studentId: "s1" }, testUser("mentor-1"))).resolves.toBeDefined();
       expect(mockPrisma.mentoringActivation.findFirst.mock.calls[0][0].where).toEqual(
@@ -769,7 +769,7 @@ describe('QuotationService', () => {
 
     it("after handover there is no registration fee and no lead stage gate", async () => {
       setupMockStudent("LOST");
-      mockHandover.isHandedOver.mockResolvedValue(true);
+      mockHandover.isPastFirstSale.mockResolvedValue(true);
       const preview: any = await service.previewQuotation({ studentId: "s1" }, testUser("u1"));
       expect(preview.registrationFee).toBe(0);
       expect(preview.totalAmountDue).toBe(preview.normalMonthlyTotal);

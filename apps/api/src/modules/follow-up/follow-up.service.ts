@@ -8,7 +8,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { FollowUpStatus } from '@prisma/client';
+import { FollowUpStatus, LeadStatus } from '@prisma/client';
 import { Queue } from 'bullmq';
 import { endOfDay, startOfDay } from 'date-fns';
 import { fromZonedTime, toZonedTime } from 'date-fns-tz';
@@ -24,6 +24,7 @@ import { CreateFollowUpDto } from './dto/create-follow-up.dto';
 import { FollowUpQueryDto } from './dto/follow-up-query.dto';
 import { RescheduleFollowUpDto } from './dto/reschedule-follow-up.dto';
 import { UpdateFollowUpDto } from './dto/update-follow-up.dto';
+import { leadsWithPaymentPending } from './payment-pending';
 
 @Injectable()
 export class FollowUpService {
@@ -335,7 +336,10 @@ export class FollowUpService {
       },
     });
     const hasNextPage = items.length > limit;
-    const data = hasNextPage ? items.slice(0, limit) : items;
+    const page = hasNextPage ? items.slice(0, limit) : items;
+    const enrolled = page.filter((f) => f.lead.status === LeadStatus.ENROLLED).map((f) => f.leadId);
+    const pending = await leadsWithPaymentPending(this.prisma, [...new Set(enrolled)]);
+    const data = page.map((f) => ({ ...f, lead: { ...f.lead, paymentPending: pending.has(f.leadId) } }));
     const nextCursor = hasNextPage && data.length > 0 ? encodeCursor(data[data.length - 1].id) : null;
     return { data, pagination: { nextCursor, hasNextPage, limit } };
   }

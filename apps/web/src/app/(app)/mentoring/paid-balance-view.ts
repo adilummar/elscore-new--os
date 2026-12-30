@@ -1,8 +1,11 @@
 /** The paid class balance in words. The API (paid-balance.ts) owns the rules; this only says what it found. */
 import { dateText } from './student-hub-view';
 import type { ChipTone } from './mentoring-ui';
+import { unpaidStartText, type UnpaidStart } from '@/lib/leads/unpaid-start';
 
 export interface PaidBalance {
+  /** Set while a student enrolled before any payment still has none: 3 hours of classes instead of a class balance. */
+  unpaidStart?: UnpaidStart | null;
   state: 'UNKNOWN' | 'OK' | 'LOW' | 'PENDING' | 'STOPPED';
   unknownReason: 'NO_PAYMENT' | 'NO_PRICE' | null;
   paidClasses: number;
@@ -25,6 +28,7 @@ export interface BalanceList { rows: BalanceRow[]; stopEnabled: boolean; canConf
 const classes = (n: number) => `${n} ${n === 1 ? 'class' : 'classes'}`;
 
 export function balanceStatus(b: PaidBalance): { label: string; tone: ChipTone } {
+  if (b.unpaidStart) return { label: b.stoppedSince ? 'Classes paused' : 'Payment pending', tone: b.state === 'STOPPED' ? 'danger' : 'warning' };
   if (b.stoppedSince) return { label: 'Classes stopped', tone: 'danger' };
   switch (b.state) {
     case 'STOPPED':
@@ -37,6 +41,7 @@ export function balanceStatus(b: PaidBalance): { label: string; tone: ChipTone }
 
 /** "9 of 12 paid classes used, 3 left", or why there is no balance. */
 export function balanceHeadline(b: PaidBalance): string {
+  if (b.unpaidStart) return b.stoppedSince ? 'Payment pending' : 'Enrolled before payment'; // the chip beside it says "Classes paused"
   if (b.unknownReason === 'NO_PAYMENT') return 'No class payment recorded';
   if (b.unknownReason === 'NO_PRICE') return 'No quotation, so classes cannot be counted';
   if (b.leftClasses > 0) return `${b.usedClasses} of ${b.paidClasses} paid classes used, ${b.leftClasses} left`;
@@ -46,6 +51,7 @@ export function balanceHeadline(b: PaidBalance): string {
 
 /** What it means and what to do next. Null when there is nothing to do. */
 export function balanceAdvice(b: PaidBalance): string | null {
+  if (b.unpaidStart) return unpaidStartText(b.unpaidStart).detail.replace('Enrolled before payment. ', '');
   if (b.stoppedSince) return `Classes are stopped since ${dateText(b.stoppedSince.slice(0, 10))}. They start again within a few minutes of Finance confirming the payment.`;
   if (b.state === 'STOPPED') return `The ${b.extraAllowed} extra classes are used up. Ask the parent to pay before the next class.`;
   if (b.state === 'PENDING' && !b.stopEnabled) return b.extraClasses === 0 ? `${b.extraAllowed} extra classes are allowed. Ask the parent to pay now.` : `Extra class ${b.extraClasses} of ${b.extraAllowed} is used. Ask the parent to pay now.`;

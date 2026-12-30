@@ -27,7 +27,7 @@ Owner decision, 2026-12-22. This replaces the "payment screenshot shared" tick a
 
 ## Rules
 
-- Enrolled needs a verified payment and a completed demo of that student. A demo of a brother or sister does not count. A part payment is enough.
+- Automatic enrolment needs a verified payment and a completed demo of that student. Sales can also enrol before payment, see "Enrolled before payment". A demo of a brother or sister does not count. A part payment is enough.
 - Before enrolment, only one quotation per student can be with Finance or accepted, because each one carries the registration fee.
 - After enrolment, a student has one monthly bill per month from a quotation, without a registration fee.
 - The sender can never verify their own payment.
@@ -45,6 +45,17 @@ Owner decision, 2026-12-22. This replaces the "payment screenshot shared" tick a
 | The rest is 7 days late | Sales Head or Academic Head |
 
 The hourly check also enrols any paid student who was missed.
+
+## Enrolled before payment
+
+Owner decision, 2026-12-30. After a completed (or skipped) demo, Sales can enrol a child before any payment.
+
+- **How.** **Enrol before payment** on the child, or Change Status to Enrolled when only one child can be meant. A brother or sister stays with Sales.
+- **3 hours.** Classes held count in hours, including classes nobody has verified yet. The class that reaches 3 hours may finish. Then classes pause with the reason "Payment pending", shown to Sales on the child and to Mentoring on the student and the Payments page. The Mentor and the lead's owner are told.
+- **Restart.** Classes start again within a few minutes of Finance verifying any payment. The hours already used come off that payment. If the payment is reversed, the limit applies again.
+- **First payment.** Sales still sends it, with the registration fee. The Mentor takes over after it is verified.
+- This always applies, also while "Stop classes after 3 extra" is off. Students enrolled before this rule are not affected.
+- Migration: `20261230100000_enrol_before_payment`.
 
 ## A second child of the same family
 

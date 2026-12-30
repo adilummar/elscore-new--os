@@ -13,7 +13,7 @@ import { Select } from '@/components/ui/Select';
 import { Alert } from '@/components/ui/Alert';
 import { AddEditStudentDialog } from './AddEditStudentDialog';
 import { FollowUpHistory } from './FollowUpHistory';
-import { isNextFollowUpRequired, canDeleteFollowUp } from '../../../follow-ups/follow-up-rules';
+import { isNextFollowUpRequired, nextFollowUpHint, noFollowUpNote, canDeleteFollowUp } from '../../../follow-ups/follow-up-rules';
 
 export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () => void }) {
   const [followUps, setFollowUps] = React.useState<any[]>([]);
@@ -64,6 +64,7 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
 
   const isFollowUpRequired = () => isNextFollowUpRequired(classification, lead.status);
   const nextRequired = isFollowUpRequired();
+  const emptyNote = noFollowUpNote(lead);
 
   // A required next follow-up is ticked and locked on; an optional one starts off.
   React.useEffect(() => {
@@ -226,14 +227,14 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
               </div>
               <p className="text-base font-medium text-slate-900 mb-2">No active follow-ups</p>
               
-              {lead.requiresFollowUp && lead.status !== 'LOST' && lead.status !== 'PAID' ? (
+              {emptyNote.urgent ? (
                 <div className="mb-4">
                   <p className="text-sm text-rose-600 font-medium bg-rose-50 px-3 py-1.5 rounded-full inline-block">
-                    Action Required: Lead is active but has no scheduled follow-up
+                    {emptyNote.text}
                   </p>
                 </div>
               ) : (
-                <p className="text-sm text-slate-500 mb-4">Lead is either closed, lost, or currently does not require contact.</p>
+                <p className="text-sm text-slate-500 mb-4">{emptyNote.text}</p>
               )}
               
               {hasPermission('followup.create') && (
@@ -301,11 +302,7 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
               <div>
                 <span className="text-sm font-medium text-slate-900 block">Schedule Next Follow-up{nextRequired ? ' *' : ''}</span>
                 <span className="text-xs text-slate-500">
-                  {classification === 'JUNK'
-                    ? 'Optional: the outcome is Junk.'
-                    : nextRequired
-                      ? 'Required while the lead is active (New to Enrolled).'
-                      : 'Optional: the lead is Not Interested, No Response, Lost, Junk or Paid.'}
+                  {nextFollowUpHint(classification, lead)}
                 </span>
               </div>
             </label>

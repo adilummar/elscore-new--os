@@ -34,7 +34,7 @@ describe('LeadService.updateStatus Mentoring handover', () => {
 
     await service.updateStatus('lead-1', dto('ENROLLED'), 'u-1', false);
 
-    expect(handover.ensureHandoverInTx).toHaveBeenCalledWith(tx, 'lead-1', 'u-1');
+    expect(handover.ensureHandoverInTx).toHaveBeenCalledWith(tx, 'lead-1', 'u-1', { allowUnpaid: true });
     expect(handover.assertCanLeaveEnrolled).not.toHaveBeenCalled();
   });
 

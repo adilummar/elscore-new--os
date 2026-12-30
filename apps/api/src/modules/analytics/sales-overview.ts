@@ -10,6 +10,8 @@ export const WON_STATUSES: LeadStatus[] = [LeadStatus.ENROLLED, LeadStatus.PAID]
 export const OPEN_STATUSES: LeadStatus[] = [
   LeadStatus.NEW, LeadStatus.CONTACTED, LeadStatus.INTERESTED, LeadStatus.DEMO_BOOKED, LeadStatus.DEMO_COMPLETED, LeadStatus.NEGOTIATION, LeadStatus.NURTURE,
 ];
+/** Contacted at least once and not won or closed. No Response counts as lost in the report, but Sales keeps trying (owner decision 2026-12-30). */
+export const FOLLOW_UP_STATUSES: LeadStatus[] = [...OPEN_STATUSES.filter((s) => s !== LeadStatus.NEW), LeadStatus.NO_RESPONSE];
 /** Booked, and not done, missed or cancelled yet. */
 const WAITING_DEMOS: DemoBookingStatus[] = [DemoBookingStatus.SCHEDULED, DemoBookingStatus.ASSIGNED, DemoBookingStatus.IN_PROGRESS];
 /** How many leads a "needs attention" list or the lost list names. The count is always complete. */

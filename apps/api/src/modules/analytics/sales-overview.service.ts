@@ -5,7 +5,7 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { businessMonthRange, businessMonthNow } from '../../common/time/business-time';
 import { SalesTargetService } from '../sales-target/sales-target.service';
 
-import { AttentionLead, buildSalesOverview, CLOSED_STATUSES, MonthWindow, OPEN_STATUSES, SalesOverview } from './sales-overview';
+import { AttentionLead, buildSalesOverview, CLOSED_STATUSES, FOLLOW_UP_STATUSES, MonthWindow, OPEN_STATUSES, SalesOverview } from './sales-overview';
 
 const DAY_MS = 86_400_000;
 const TREND_MONTHS = 6;
@@ -117,7 +117,7 @@ export class SalesOverviewService {
       }),
       this.prisma.lead.findMany({ where: { ...live, status: LeadStatus.NEW, createdAt: { lt: new Date(now.getTime() - DAY_MS) } }, select: { ...LEAD_LINE, createdAt: true } }),
       this.prisma.lead.findMany({
-        where: { ...live, status: { in: OPEN_STATUSES.filter((s) => s !== LeadStatus.NEW) }, followUps: { none: { status: active } } },
+        where: { ...live, status: { in: FOLLOW_UP_STATUSES }, followUps: { none: { status: active } } },
         select: { ...LEAD_LINE, updatedAt: true },
       }),
       this.prisma.lead.findMany({ where: { ...live, status: LeadStatus.DEMO_COMPLETED, Quotation: { none: {} } }, select: { ...LEAD_LINE, updatedAt: true } }),

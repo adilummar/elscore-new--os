@@ -49,7 +49,7 @@ export class QuotationService {
     subjectHours: GenerateQuotationDto['subjectHours'],
     userId: string,
   ): Promise<{ handedOver: boolean; changes: HoursChange[] }> {
-    if (!(await this.mentoringHandover.isHandedOver(client, studentId))) return { handedOver: false, changes: [] };
+    if (!(await this.mentoringHandover.isPastFirstSale(client, studentId))) return { handedOver: false, changes: [] };
     if (!subjectHours || subjectHours.length === 0) return { handedOver: true, changes: [] };
 
     const stored = await client.requirement.findMany({
@@ -205,7 +205,7 @@ export class QuotationService {
     const { lead, ...rest } = student;
     const { assignedToUserId: _owner, ...leadView } = lead;
     void _owner;
-    return { student: rest, lead: leadView, handedOver: await this.mentoringHandover.isHandedOver(this.prisma, student.id) };
+    return { student: rest, lead: leadView, handedOver: await this.mentoringHandover.isPastFirstSale(this.prisma, student.id) };
   }
 
   async getQuotationsByStudent(studentId: string, currentUser: RequestUser) {
@@ -326,7 +326,8 @@ export class QuotationService {
 
     // After handover the student is already enrolled and the registration fee is paid: Mentoring quotes
     // the monthly fee from the 2nd month on, whatever the lead stage, and never charges the fee again.
-    const handedOver = await this.mentoringHandover.isHandedOver(tx, student.id);
+    // A student enrolled before any payment has not paid it yet, so that quotation is still the first sale.
+    const handedOver = await this.mentoringHandover.isPastFirstSale(tx, student.id);
     if (!handedOver && !this.canGenerateQuotation(student.lead, (student.demos?.length ?? 0) > 0)) {
       throw new BadRequestException('A quotation can be generated once this child has a completed demo, or when the lead is Demo Completed, Negotiation or Enrolled.');
     }
