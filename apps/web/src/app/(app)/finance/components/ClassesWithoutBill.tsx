@@ -23,16 +23,12 @@ export function ClassesWithoutBill({ rows, canClear, canCreateBill }: { rows: Cl
     return (
       <Card className="p-8 text-center">
         <h2 className="text-base font-medium text-slate-900">Every student with classes has a bill</h2>
-        <p className="mt-2 text-sm text-slate-500">A student shows up here when a class is held and no bill was made.</p>
       </Card>
     );
   }
 
   return (
     <>
-      <p className="max-w-3xl text-sm text-slate-600">
-        These students already had classes, but no bill was made. Sales or the Mentor needs to send the quotation or make the bill. Estimates are only a guide and are not included in what is owed.
-      </p>
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-surface">
         <table className="w-full min-w-[960px] text-sm">
           <thead className="bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">

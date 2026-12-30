@@ -87,6 +87,12 @@ export interface DemoTutorView {
   tutorName: string;
 }
 
+/** The Demo Coordinator who handles, or handled, this student's demo in a subject. */
+export interface DemoCoordinatorView {
+  subjectId: string;
+  coordinatorName: string;
+}
+
 export interface AssignmentView {
   id: string;
   subjectId: string;
@@ -461,6 +467,25 @@ export class MentoringTutorService {
     return latest.map((d) => {
       const e = employees.find((x) => x.userId === d.userId);
       return { subjectId: d.subjectId, tutorProfileId: profiles.find((p) => p.employeeId === e?.id)?.id ?? null, tutorName: e ? `${e.firstName} ${e.lastName}`.trim() : 'Tutor' };
+    });
+  }
+
+  /** Who coordinates the student's demos, one per subject: the latest demo that is not cancelled, from the moment it is booked. */
+  async demoCoordinatorsFor(studentId: string): Promise<DemoCoordinatorView[]> {
+    const db = this.prisma as unknown as PrismaTxClient;
+    const bookings = (await db.demoBooking.findMany({ where: { studentId } })).filter((b) => b.status !== 'CANCELLED');
+    if (bookings.length === 0) return [];
+    const sessions = (await db.demoSession.findMany({ where: { bookingId: { in: bookings.map((b) => b.id) } } })).filter((s) => s.status !== 'CANCELLED');
+    sessions.sort((a, b) => b.scheduledStart.getTime() - a.scheduledStart.getTime());
+    const latest = sessions
+      .filter((s, i) => sessions.findIndex((x) => x.subjectId === s.subjectId) === i)
+      .map((s) => ({ subjectId: s.subjectId, userId: bookings.find((b) => b.id === s.bookingId)?.coordinatorId }))
+      .filter((s): s is { subjectId: string; userId: string } => !!s.userId);
+    if (latest.length === 0) return [];
+    const employees = await db.employee.findMany({ where: { userId: { in: latest.map((s) => s.userId) } } });
+    return latest.flatMap(({ subjectId, userId }) => {
+      const e = employees.find((x) => x.userId === userId);
+      return e ? [{ subjectId, coordinatorName: `${e.firstName} ${e.lastName}`.trim() }] : [];
     });
   }
 

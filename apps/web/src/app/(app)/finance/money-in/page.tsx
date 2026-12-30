@@ -85,7 +85,6 @@ export default async function MoneyInPage({ searchParams }: { searchParams: Sear
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">Money in</h1>
-          <p className="mt-1 text-sm text-slate-500">Bills and the payments against them.</p>
         </div>
         {access.canCreateBill && (
           <Link href="/finance/money-in/new" className="inline-flex h-10 items-center gap-1.5 rounded-md bg-brand-600 px-4 text-sm font-medium text-white shadow-sm hover:bg-brand-700">

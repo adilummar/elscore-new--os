@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 import { setTeamPermissionAction } from '../actions';
 
 const STATE_LABEL: Record<TeamPermissionState, string> = { ROLE: 'As role', GRANT: 'Given', REMOVE: 'Taken away' };
-const when = (v: string | null) => (v ? new Date(v).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+const when = (v: string | null) => (v ? new Date(v).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 
 interface Pending {
   member: TeamMember;
@@ -96,7 +96,6 @@ export function TeamPermissions({ view, history }: { view: TeamView; history: Te
                               <tr key={code} className="border-b border-slate-50 last:border-0">
                                 <td className="py-1.5 pr-3">
                                   <div className="text-slate-800">{description ?? code}</div>
-                                  <div className="font-mono text-[11px] text-slate-400">{code}</div>
                                   {p.state !== 'ROLE' && p.reason && <div className="text-xs text-amber-700">{STATE_LABEL[p.state]}: {p.reason}</div>}
                                 </td>
                                 <td className="w-28 py-1.5 text-xs text-slate-500">{p.fromRole ? 'Role gives it' : 'Not in role'}</td>

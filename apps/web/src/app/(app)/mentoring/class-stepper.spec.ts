@@ -94,7 +94,7 @@ describe('Before Class', () => {
     const saved = { stage: 'BEFORE', version: 1, submittedAt: '2026-11-09T08:30:00Z', submittedBy: 'Mira Staff', checklist: { items: { reminderSent: true } } };
     const out = html(React.createElement(BeforePanel, { ...props(w({ top: { workflow: flow([step('BEFORE', 'COMPLETE'), step('AFTER', 'CURRENT'), step('TIMING', 'PENDING', false), step('VERIFICATION', 'PENDING', false)], [saved]) } })), evidence: null, onReschedule: noop }));
     expect(out).toMatch(/<input[^>]*checked=""/);
-    expect(out).toContain('Submitted by Mira Staff on 09/11/2026, 12:30 PM UAE (2:00 PM IST)');
+    expect(out).toContain('Submitted by Mira Staff on 9 Nov 2026, 12:30 PM UAE (2:00 PM IST)');
     expect(out).toContain('>Continue</button>');
     expect(submissionNote({ ...saved, version: 3 })).toContain('corrected 2 times');
   });

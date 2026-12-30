@@ -13,7 +13,7 @@ const waiting = (ownerId: string | null, leadId: string, since = '2026-12-05T00:
 const facts = (over: Partial<OverviewFacts> = {}): OverviewFacts => ({
   months: [NOV, DEC],
   team: [{ id: 'a', name: 'Asha' }, { id: 'b', name: 'Bilal' }],
-  leads: [], cohort: [], demos: [], quotations: [], enrolments: [], money: [], rupees: [], targets: [], teamTarget: null, open: [], lost: [],
+  leads: [], cohort: [], demos: [], quotations: [], enrolments: [], money: [], rupees: [], targets: [], teamTarget: null, teamTargetInr: null, open: [], lost: [],
   attention: { overdueFollowUps: [], notContacted: [], noFollowUp: [], demoNotQuoted: [], paymentReturned: [], noOwner: [] },
   ...over,
 });
@@ -60,12 +60,12 @@ describe('Sales report figures', () => {
   it('limits the figures to one person but keeps the whole team in the table', () => {
     const data = facts({
       leads: [{ id: '1', ownerId: 'a', at: at('2026-12-02T00:00:00Z') }, { id: '2', ownerId: 'b', at: at('2026-12-02T00:00:00Z') }],
-      targets: [{ ownerId: 'a', type: 'REVENUE_AED', value: 5000, progress: 0.2 }],
+      targets: [{ ownerId: 'a', type: 'REVENUE_AED', value: 5000, valueInr: 90000, progress: 0.2 }],
       teamTarget: 9000,
       attention: { ...facts().attention, overdueFollowUps: [waiting('a', 'x'), waiting('b', 'y')], noOwner: [waiting(null, 'z')] },
     });
     const asha = buildSalesOverview(data, 'a');
-    expect(asha).toMatchObject({ person: 'a', target: 5000, figures: { leads: 1 }, attention: { overdueFollowUps: { count: 1 }, noOwner: { count: 0 } } });
+    expect(asha).toMatchObject({ person: 'a', target: 5000, targetInr: 90000, figures: { leads: 1 }, attention: { overdueFollowUps: { count: 1 }, noOwner: { count: 0 } } });
     expect(asha.rows.map((x) => x.leads)).toEqual([1, 1]);
     // Someone who is not in Sales is not looked up: the whole team is shown.
     expect(buildSalesOverview(data, 'stranger')).toMatchObject({ person: null, target: 9000, figures: { leads: 2 } });
@@ -95,7 +95,7 @@ describe('Sales report service', () => {
   const none = () => jest.fn().mockResolvedValue([]);
   const prisma = {
     user: { findMany: none() }, lead: { findMany: none(), groupBy: none() }, demoBooking: { findMany: none() }, quotation: { findMany: none() },
-    leadStatusHistory: { findMany: none() }, targetCreditLedger: { findMany: none() }, collection: { findMany: none() }, salesTarget: { findMany: none() },
+    leadStatusHistory: { findMany: none() }, targetCreditLedger: { findMany: none() }, salesTarget: { findMany: none() },
     teamSalesTarget: { findFirst: jest.fn().mockResolvedValue(null) }, followUp: { findMany: none() }, paymentSubmission: { findMany: none() },
   };
   const service = new SalesOverviewService(prisma as any, { getProgress: jest.fn() } as any);

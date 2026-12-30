@@ -26,6 +26,11 @@ export interface ReceivableItem {
   billingMonth: string | null;
   /** Verified collections so far (bills only). */
   collected: string | null;
+  /** Sent to Finance, not verified yet. */
+  waiting: string | null;
+  /** Some of the bill is paid and a balance is left, late or not. */
+  partPaid: boolean;
+  quotationNumber: string | null;
   assignedTo: { userId: string | null; name: string | null; department: Department | null } | null;
   lastContact: { at: string; outcome: ContactOutcome | null; notes: string | null } | null;
   followUpStatus: ContactOutcome | 'NOT_CONTACTED';

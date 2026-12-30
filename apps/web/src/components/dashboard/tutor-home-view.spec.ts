@@ -1,7 +1,7 @@
 import type { ClassItem } from '@/app/(app)/mentoring/class-view';
 import type { ExamItem } from '@/app/(app)/mentoring/exam-view';
 import { classesOn, hoursOf, tutorTodo } from './tutor-home-view';
-import { demoViewOf, toTodayDemo } from './demo-home-view';
+import { demoViewOf, stageOfView, toTodayDemo } from './demo-home-view';
 
 const cls = (key: string, date: string, state: ClassItem['state'], startMinute = 600, extra: Partial<ClassItem> = {}) =>
   ({ key, date, state, startMinute, endMinute: startMinute + 60, studentName: `Student ${key}`, subjectName: 'Maths', returned: null, sla: null, ...extra }) as unknown as ClassItem;
@@ -42,6 +42,9 @@ describe('helpers', () => {
     expect(demoViewOf('pending')).toBe('pending');
     expect(demoViewOf('<script>')).toBe('all');
     expect(demoViewOf(null)).toBe('all');
+    expect(stageOfView('completed')).toBe('COMPLETED');
+    expect(stageOfView('ready_for_sales')).toBe('LINK_SHARED');
+    expect(stageOfView('overdue')).toBe('');
   });
 
   it('reads a demo the way the Demos list does, falling back to the booking session', () => {

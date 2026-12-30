@@ -60,9 +60,6 @@ export function PreparationModal({ isOpen, onClose, demo, onSuccess }: Preparati
             <h3 className="text-lg font-semibold text-slate-900">
               Demo Preparation Guidelines
             </h3>
-            <p className="text-xs text-slate-500">
-              Provide &ldquo;How to take the class&rdquo; instructions for the tutor and student
-            </p>
           </div>
         </div>
 

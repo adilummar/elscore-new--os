@@ -72,7 +72,6 @@ export function CreateAccountButton({ defaultOpen = false }: { defaultOpen?: boo
         <form onSubmit={submit} className="space-y-5 p-1" noValidate>
           <div>
             <h2 className="text-lg font-semibold text-slate-900">New account</h2>
-            <p className="mt-1 text-sm text-slate-500">Each account holds one currency.</p>
           </div>
 
           <div className="flex flex-wrap gap-4">

@@ -1,7 +1,7 @@
 import { getTutorAvailability, mentoringApi, saveTutorAvailability } from '../../mentoring-client';
-import { AssignmentView, CandidateList, DemoTutorView, TutorTools } from '../../tutor-types';
+import { AssignmentView, CandidateList, DemoCoordinatorView, DemoTutorView, TutorTools } from '../../tutor-types';
 
-interface WorkspaceLike { tutorAssignments?: unknown; demoTutors?: unknown; viewer?: { canManageSubjects?: boolean; canEditHandover?: boolean; canEditMeetLink?: boolean; canManageTutorAvailability?: boolean; lockedSubjectIds?: string[] } }
+interface WorkspaceLike { tutorAssignments?: unknown; demoTutors?: unknown; demoCoordinators?: unknown; viewer?: { canManageSubjects?: boolean; canEditHandover?: boolean; canEditMeetLink?: boolean; canManageTutorAvailability?: boolean; lockedSubjectIds?: string[] } }
 
 /** Choosing a tutor for each subject. Every call goes to the API, which checks availability again before it saves. */
 export function tutorToolsFor(base: string, ws: WorkspaceLike, load: () => Promise<void>, setNotice: (text: string) => void): TutorTools {
@@ -9,6 +9,7 @@ export function tutorToolsFor(base: string, ws: WorkspaceLike, load: () => Promi
   return {
     assignments: (Array.isArray(ws.tutorAssignments) ? ws.tutorAssignments : []) as AssignmentView[],
     demoTutors: (Array.isArray(ws.demoTutors) ? ws.demoTutors : []) as DemoTutorView[],
+    demoCoordinators: (Array.isArray(ws.demoCoordinators) ? ws.demoCoordinators : []) as DemoCoordinatorView[],
     canAssign: Boolean(viewer.canManageSubjects ?? viewer.canEditHandover),
     lockedSubjectIds: viewer.lockedSubjectIds ?? [],
     canEditMeetLink: Boolean(viewer.canEditMeetLink),

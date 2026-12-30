@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtDate } from '@/lib/time';
 import * as React from 'react';
 import Link from 'next/link';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
@@ -17,10 +18,7 @@ import {
   DollarSign,
   FileSpreadsheet,
   Users,
-  ShieldCheck,
   CreditCard,
-  ArrowRight,
-  Info,
   Loader2,
   BookOpen,
 } from 'lucide-react';
@@ -39,6 +37,7 @@ import {
   recordTutorPayablePaymentAction,
 } from '../actions';
 import { fmtMoney, fmtTotals } from '../../tutor-hr/payables/constants';
+import { plainWords } from '@/lib/plain-words';
 
 export default function PayrollManagementPage() {
   const { hasPermission } = usePermissions();
@@ -313,9 +312,6 @@ export default function PayrollManagementPage() {
             <Calculator className="w-7 h-7 text-primary-600 dark:text-primary-400" />
             Payroll & Financial Calculation Engine
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            Manage employee payroll cycles (INR) and tutor teaching payables (INR) with audit-grade snapshots.
-          </p>
         </div>
 
         <div>
@@ -475,7 +471,7 @@ export default function PayrollManagementPage() {
                               : 'warning'
                           }
                         >
-                          {run.status}
+                          {plainWords(run.status)}
                         </Badge>
                       </div>
 
@@ -540,7 +536,7 @@ export default function PayrollManagementPage() {
                             : 'warning'
                         }
                       >
-                        {selectedRun.status}
+                        {plainWords(selectedRun.status)}
                       </Badge>
                     </CardTitle>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-2">
@@ -699,7 +695,7 @@ export default function PayrollManagementPage() {
                                   {item.classRecord?.businessId}
                                 </div>
                                 <div className="text-xs text-slate-500 dark:text-slate-400">
-                                  {new Date(item.classDate).toLocaleDateString()}
+                                  {fmtDate(item.classDate)}
                                 </div>
                               </td>
                               <td className="py-3 px-4 text-slate-700 dark:text-slate-300">
@@ -717,13 +713,13 @@ export default function PayrollManagementPage() {
                             {item.finance ? (
                               <>
                                 <Badge variant={FINANCE_STAGE[item.finance.stage]?.variant ?? 'default'}>
-                                  {FINANCE_STAGE[item.finance.stage]?.label ?? item.finance.stage}
+                                  {FINANCE_STAGE[item.finance.stage]?.label ?? plainWords(item.finance.stage)}
                                 </Badge>
                                 <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono">{item.finance.expenseNumber}</div>
                               </>
                             ) : (
                               <Badge variant={item.paymentStatus === 'PAID' ? 'success' : 'default'}>
-                                {item.paymentStatus}
+                                {plainWords(item.paymentStatus)}
                               </Badge>
                             )}
                             {item.paymentReference && (
@@ -769,98 +765,9 @@ export default function PayrollManagementPage() {
               </Card>
             </div>
           ) : (
-            /* Comprehensive Informational Architecture Guide when no run selected */
             <Card className="border-dashed">
-              <CardHeader className="pb-3 border-b border-slate-100 dark:border-slate-800">
-                <CardTitle className="text-lg flex items-center gap-2 text-slate-900 dark:text-slate-100">
-                  <ShieldCheck className="w-5 h-5 text-primary-600 dark:text-primary-400" />
-                  {activeTab === 'payroll' ? 'Employee Payroll Engine & Lifecycle' : 'Tutor Teaching Payables Lifecycle'}
-                </CardTitle>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Audit-compliant compensation calculation and immutable financial disbursement pipeline.
-                </p>
-              </CardHeader>
-              <CardContent className="p-6 space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Step 1 */}
-                  <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60 space-y-2">
-                    <div className="flex items-center gap-2 text-slate-900 dark:text-slate-100 font-semibold text-sm">
-                      <div className="w-6 h-6 rounded-full bg-primary-100 dark:bg-primary-950 text-primary-600 dark:text-primary-400 flex items-center justify-center text-xs font-bold">
-                        1
-                      </div>
-                      Prerequisite: Active Compensation
-                    </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                      {activeTab === 'payroll'
-                        ? 'Every employee in Active or Probation status must have an approved compensation profile configured with base salary, currency, and payment details.'
-                        : 'Tutors must have an INR pay slab assigned before teaching payables can be calculated.'}
-                    </p>
-                    {activeTab === 'payroll' && (
-                      <Link
-                        href="/settings/employees"
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-primary-600 dark:text-primary-400 hover:underline pt-1"
-                      >
-                        Manage Employee Compensation <ArrowRight className="w-3 h-3" />
-                      </Link>
-                    )}
-                  </div>
-
-                  {/* Step 2 */}
-                  <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60 space-y-2">
-                    <div className="flex items-center gap-2 text-slate-900 dark:text-slate-100 font-semibold text-sm">
-                      <div className="w-6 h-6 rounded-full bg-primary-100 dark:bg-primary-950 text-primary-600 dark:text-primary-400 flex items-center justify-center text-xs font-bold">
-                        2
-                      </div>
-                      Generate Draft Cycle
-                    </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                      {activeTab === 'payroll'
-                        ? 'HR initiates a cycle by defining the calendar period. The engine checks every active employee, verifies compensation dates, and snapshots gross and net pay.'
-                        : 'Tutor HR generates a batch for a calendar date range. The engine matches verified class attendance records with effective hourly rates.'}
-                    </p>
-                  </div>
-
-                  {/* Step 3 */}
-                  <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60 space-y-2">
-                    <div className="flex items-center gap-2 text-slate-900 dark:text-slate-100 font-semibold text-sm">
-                      <div className="w-6 h-6 rounded-full bg-primary-100 dark:bg-primary-950 text-primary-600 dark:text-primary-400 flex items-center justify-center text-xs font-bold">
-                        3
-                      </div>
-                      HR Review & Finalization
-                    </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                      HR verifies the itemized records. Once finalized, amounts are permanently frozen and immutable to satisfy audit integrity and prevent unauthorized modifications.
-                    </p>
-                  </div>
-
-                  {/* Step 4 */}
-                  <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60 space-y-2">
-                    <div className="flex items-center gap-2 text-slate-900 dark:text-slate-100 font-semibold text-sm">
-                      <div className="w-6 h-6 rounded-full bg-primary-100 dark:bg-primary-950 text-primary-600 dark:text-primary-400 flex items-center justify-center text-xs font-bold">
-                        4
-                      </div>
-                      Finance Payment Execution
-                    </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                      Finance executes bank disbursements and records official bank UTR/transaction references directly against individual line items.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-lg bg-primary-50 dark:bg-primary-950/30 border border-primary-200 dark:border-primary-900/40 text-xs text-primary-900 dark:text-primary-200 flex items-start gap-2.5">
-                  <Info className="w-4 h-4 flex-shrink-0 text-primary-600 dark:text-primary-400 mt-0.5" />
-                  <div>
-                    <span className="font-semibold">Next Step: </span>
-                    {currentRuns.length === 0 ? (
-                      <span>
-                        Use the <strong>&ldquo;Generate Payroll Run&rdquo;</strong> button above to calculate the current cycle. If any active employee lacks an approved compensation record, configure them first in{' '}
-                        <Link href="/settings/employees" className="underline font-bold">Settings &gt; Employees</Link>.
-                      </span>
-                    ) : (
-                      <span>Select any cycle from the left column to view its itemized breakdown, employee snapshots, and payment reconciliation.</span>
-                    )}
-                  </div>
-                </div>
+              <CardContent className="p-10 text-center text-sm text-slate-500 dark:text-slate-400">
+                {currentRuns.length === 0 ? 'No payroll runs yet.' : 'Choose a cycle from the list.'}
               </CardContent>
             </Card>
           )}
@@ -880,11 +787,6 @@ export default function PayrollManagementPage() {
                 <Calculator className="w-5 h-5 text-primary-600 dark:text-primary-400" />
                 {activeTab === 'payroll' ? 'Generate Employee Payroll Cycle' : 'Generate Tutor Payable Batch'}
               </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
-                {activeTab === 'payroll'
-                  ? 'Calculate salary snapshots for all active employees across the selected period.'
-                  : 'Calculate payables for all verified tutor classes completed within the selected period.'}
-              </p>
             </div>
 
             {modalError && (
@@ -941,7 +843,6 @@ export default function PayrollManagementPage() {
               </div>
 
               <div className="p-3 bg-slate-50 dark:bg-slate-800/50 rounded-lg border border-slate-200 dark:border-slate-700/60 text-xs text-slate-600 dark:text-slate-300">
-                <span className="font-semibold text-slate-900 dark:text-slate-100">Prerequisite Check: </span>
                 {activeTab === 'payroll'
                   ? 'All active and probation employees must have active compensation configured for this date window.'
                   : 'Classes must be verified and marked payroll-ready with approved tutor hourly rates.'}
@@ -989,9 +890,6 @@ export default function PayrollManagementPage() {
                 <CreditCard className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                 Record Manual Payment Confirmation
               </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
-                Record the official bank transaction reference or UTR number for this disbursed amount.
-              </p>
             </div>
 
             {modalError && (

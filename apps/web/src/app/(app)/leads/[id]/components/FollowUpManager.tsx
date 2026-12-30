@@ -13,7 +13,7 @@ import { Select } from '@/components/ui/Select';
 import { Alert } from '@/components/ui/Alert';
 import { AddEditStudentDialog } from './AddEditStudentDialog';
 import { FollowUpHistory } from './FollowUpHistory';
-import { isNextFollowUpRequired, nextFollowUpHint, noFollowUpNote, canDeleteFollowUp } from '../../../follow-ups/follow-up-rules';
+import { isNextFollowUpRequired, canDeleteFollowUp, isPastFollowUp, nextFollowUpHint, noFollowUpNote, PAST_FOLLOW_UP_MESSAGE } from '../../../follow-ups/follow-up-rules';
 
 export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () => void }) {
   const [followUps, setFollowUps] = React.useState<any[]>([]);
@@ -78,10 +78,16 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
       setError("Notes are mandatory for the new follow-up.");
       return;
     }
+    // Entered in business time (UAE), whatever the computer's own timezone.
+    const at = businessLocalInputToIso(scheduledAt);
+    if (isPastFollowUp(at)) {
+      setError(PAST_FOLLOW_UP_MESSAGE);
+      return;
+    }
 
     setActionLoading(true);
     try {
-      await createFollowUpAction(leadId, new Date(scheduledAt).toISOString(), remarks);
+      await createFollowUpAction(leadId, new Date(at).toISOString(), remarks);
       setIsCreateOpen(false);
       loadFollowUps();
       if (onUpdate) onUpdate();
@@ -110,6 +116,11 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
       }
       if (!nextRemarks.trim()) {
         setError("Next Action Notes are mandatory. Please provide notes for the next follow-up.");
+        return;
+      }
+      // Checked before anything is saved: completing and scheduling the next one are two steps here.
+      if (isPastFollowUp(businessLocalInputToIso(`${nextDate}T${nextTime}`))) {
+        setError(PAST_FOLLOW_UP_MESSAGE);
         return;
       }
     }
@@ -143,11 +154,16 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
       setError("Reschedule reason is REQUIRED.");
       return;
     }
+    const at = businessLocalInputToIso(scheduledAt);
+    if (isPastFollowUp(at)) {
+      setError(PAST_FOLLOW_UP_MESSAGE);
+      return;
+    }
 
     setActionLoading(true);
     setError(null);
     try {
-      await rescheduleFollowUpAction(leadId, activeFup.id, new Date(scheduledAt).toISOString(), remarks);
+      await rescheduleFollowUpAction(leadId, activeFup.id, new Date(at).toISOString(), remarks);
       setIsRescheduleOpen(false);
       loadFollowUps();
       if (onUpdate) onUpdate();
@@ -252,8 +268,8 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
         <form onSubmit={handleCreate} className="space-y-4">
           {error && <div className="p-3 bg-red-50 text-red-600 rounded-md text-sm">{error}</div>}
           <div className="space-y-2">
-            <label className="text-sm font-medium">Date & Time *</label>
-            <Input type="datetime-local" required value={scheduledAt} onChange={e => setScheduledAt(e.target.value)} />
+            <label className="text-sm font-medium">Date & Time (UAE) *</label>
+            <Input type="datetime-local" required min={businessTodayIso()} value={scheduledAt} onChange={e => setScheduledAt(e.target.value)} />
           </div>
           <div className="space-y-2">
             <label className="text-sm font-medium">Remarks</label>
@@ -335,7 +351,6 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
           <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between bg-slate-50 p-3 rounded-md">
             <div>
               <p className="text-sm font-medium text-slate-700">Need to update Student details?</p>
-              <p className="text-xs text-slate-500">Add or edit a student, their curriculum, and subjects.</p>
             </div>
             <Button type="button" variant="outline" size="sm" onClick={() => {
               if (lead.students?.length > 0) {
@@ -369,8 +384,8 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
         <form onSubmit={handleReschedule} className="space-y-4">
           {error && <div className="p-3 bg-red-50 text-red-600 rounded-md text-sm">{error}</div>}
           <div className="space-y-2">
-            <label className="text-sm font-medium">New Date & Time *</label>
-            <Input type="datetime-local" required value={scheduledAt} onChange={e => setScheduledAt(e.target.value)} />
+            <label className="text-sm font-medium">New Date & Time (UAE) *</label>
+            <Input type="datetime-local" required min={businessTodayIso()} value={scheduledAt} onChange={e => setScheduledAt(e.target.value)} />
           </div>
           <div className="space-y-2">
             <label className="text-sm font-medium">Reschedule Reason *</label>
@@ -381,7 +396,6 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
               onChange={e => setRemarks(e.target.value)} 
               placeholder="Mandatory: Why is this being rescheduled?" 
             />
-            <p className="text-xs text-slate-500">A reason is required to maintain accurate audit history.</p>
           </div>
           <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
             <Button type="button" variant="outline" onClick={() => setIsRescheduleOpen(false)} disabled={actionLoading}>Cancel</Button>

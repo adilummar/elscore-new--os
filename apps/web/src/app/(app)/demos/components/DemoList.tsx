@@ -8,6 +8,8 @@ import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
 import { canRunDemoOperations, hasDemoStarted, isDemoCompanyWide, isSalesHeadDemoViewer, personName } from '@/lib/demo/demo-access';
 import { applyDemoFilters, NO_DEMO_FILTERS } from '@/lib/demo/demo-list-filter';
 import { DemoListFilterBar } from './DemoListFilterBar';
+import { Pagination } from '@/components/ui/Pagination';
+import { lastPage, usePage } from '@/lib/pagination';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ROW_BUTTON, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -34,6 +36,8 @@ function formatTime(dateStr: string) {
   if (!dateStr) return '';
   return fmtIstTime(dateStr);
 }
+
+const PAGE_SIZE = 20;
 
 type NextStepTone = 'todo' | 'waiting' | 'ready' | 'done' | 'alert';
 
@@ -150,9 +154,11 @@ function PersonCell({ name, role, canChange, canAssign, onPick }: { name: string
 
 export interface DemoListProps {
   view?: string;
+  /** The stage a link asked for; empty when the link names none. */
+  linkStage?: string;
 }
 
-export function DemoList({ view = 'all' }: DemoListProps) {
+export function DemoList({ view = 'all', linkStage = '' }: DemoListProps) {
   const { hasPermission } = usePermissions();
   const { user, effectiveUser } = useAuth();
   const currentUserId = effectiveUser?.id || user?.id;
@@ -166,8 +172,12 @@ export function DemoList({ view = 'all' }: DemoListProps) {
 
   const [data, setData] = React.useState<any[]>([]);
   // Kept while the person moves between tabs.
-  const [filters, setFilters] = React.useState(NO_DEMO_FILTERS);
+  const [filters, setFilters] = React.useState({ ...NO_DEMO_FILTERS, stage: linkStage });
+  React.useEffect(() => setFilters((f) => ({ ...f, stage: linkStage })), [linkStage]);
   const shown = React.useMemo(() => applyDemoFilters(data, filters), [data, filters]);
+  const [chosenPage, setPage] = usePage(`${view}|${JSON.stringify(filters)}`);
+  const page = Math.min(chosenPage, lastPage(shown.length, PAGE_SIZE));
+  const topRef = React.useRef<HTMLDivElement>(null);
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [actionLoadingId, setActionLoadingId] = React.useState<string | null>(null);
@@ -254,8 +264,7 @@ export function DemoList({ view = 'all' }: DemoListProps) {
   if (data.length === 0) {
     return (
       <EmptyState 
-        title="No Demos Found"
-        description={`There are no demos matching the selected criteria.`} 
+        title="No Demos Found" 
       />
     );
   }
@@ -263,8 +272,8 @@ export function DemoList({ view = 'all' }: DemoListProps) {
   return (
     <>
       <DemoListFilterBar demos={data} shown={shown.length} filters={filters} onChange={setFilters} />
-      {shown.length === 0 && <EmptyState title="No Demos Found" description="No demo matches these filters." />}
-      <div className={shown.length === 0 ? 'hidden' : undefined}>
+      {shown.length === 0 && <EmptyState title="No Demos Found" />}
+      <div ref={topRef} className={shown.length === 0 ? 'hidden' : 'scroll-mt-4'}>
         <Table look="clean">
           <TableHeader>
             <TableRow>
@@ -278,7 +287,7 @@ export function DemoList({ view = 'all' }: DemoListProps) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {shown.map((demo) => {
+            {shown.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((demo) => {
               const studentName = personName(demo.student?.firstName, demo.student?.lastName);
               const subjectName = demo.subject?.name || demo.booking?.sessions?.[0]?.subject?.name || 'Subject';
               const gradeName = demo.grade?.name || demo.booking?.sessions?.[0]?.grade?.name || '';
@@ -375,6 +384,7 @@ export function DemoList({ view = 'all' }: DemoListProps) {
           </TableBody>
         </Table>
       </div>
+      <Pagination page={page} pageSize={PAGE_SIZE} total={shown.length} onChange={setPage} noun="demos" topRef={topRef} className="border-t border-slate-100 p-4" />
 
       {activeDemo && (
         <>

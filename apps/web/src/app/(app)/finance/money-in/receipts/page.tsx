@@ -12,6 +12,7 @@ import { billingMonthOptions, listRange } from '@/lib/finance/period';
 import { ListFilters } from '../../components/ListFilters';
 import { MoneyInTabs } from '../../components/MoneyInTabs';
 import { ReceiptDownloadLink, ReceiptStatusChip } from '../../components/ReceiptBits';
+import { plainWords } from '@/lib/plain-words';
 
 interface SearchParams {
   search?: string;
@@ -56,7 +57,6 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Sea
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-slate-900">Money in</h1>
-        <p className="mt-1 text-sm text-slate-500">Bills and the payments against them.</p>
       </div>
 
       <MoneyInTabs active="receipts" canReadPayments={access.canReadPayments} canVerify={access.canVerify} waiting={queue?.data.length ?? 0} />
@@ -109,7 +109,7 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Sea
                     </span>
                   </td>
                   <td className="px-4 py-3 text-slate-700">
-                    {r.payment.method}
+                    {plainWords(r.payment.method)}
                     {r.payment.receivedInto && <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-700">{RECEIVED_INTO_LABELS[r.payment.receivedInto]}</span>}
                     <span className="block text-xs text-slate-500">
                       Paid {formatDate(r.payment.paymentDate)}

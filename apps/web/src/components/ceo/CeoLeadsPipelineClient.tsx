@@ -5,6 +5,7 @@ import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { PeriodSelector } from './PeriodSelector';
 import { DEFAULT_PERIOD, periodLabel } from './utils';
 import { ChevronDown, ChevronUp, Layers, CheckCircle, TrendingUp, Users, X } from 'lucide-react';
+import { leadStatusLabel } from '@/lib/leads/lead-status';
 
 interface StageConfig {
   id: string;
@@ -23,7 +24,6 @@ const ACTIVE_STAGES: StageConfig[] = [
   { id: 'DEMO_BOOKED', label: 'Demo Booked', color: 'purple', bgLight: 'bg-purple-50/50 dark:bg-purple-950/20', borderLight: 'border-purple-200 dark:border-purple-800', textLight: 'text-purple-700 dark:text-purple-300', badgeBg: 'bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200', barColor: 'bg-purple-500' },
   { id: 'NEGOTIATION', label: 'Negotiation', color: 'orange', bgLight: 'bg-orange-50/50 dark:bg-orange-950/20', borderLight: 'border-orange-200 dark:border-orange-800', textLight: 'text-orange-700 dark:text-orange-300', badgeBg: 'bg-orange-100 dark:bg-orange-900/60 text-orange-800 dark:text-orange-200', barColor: 'bg-orange-500' },
   { id: 'ENROLLED', label: 'Enrolled', color: 'emerald', bgLight: 'bg-emerald-50/50 dark:bg-emerald-950/20', borderLight: 'border-emerald-200 dark:border-emerald-800', textLight: 'text-emerald-700 dark:text-emerald-300', badgeBg: 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200', barColor: 'bg-emerald-500' },
-  { id: 'PAID', label: 'Paid', color: 'green', bgLight: 'bg-green-50/50 dark:bg-green-950/20', borderLight: 'border-green-200 dark:border-green-800', textLight: 'text-green-700 dark:text-green-300', badgeBg: 'bg-green-100 dark:bg-green-900/60 text-green-800 dark:text-green-200', barColor: 'bg-green-500' },
 ];
 
 const TERMINAL_STAGES: StageConfig[] = [
@@ -122,16 +122,13 @@ export function CeoLeadsPipelineClient({
               </h2>
               {currentStatus && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-brand-100 dark:bg-brand-950/70 text-brand-800 dark:text-brand-300 border border-brand-200 dark:border-brand-800">
-                  Filtered: {currentStatus.replace('_', ' ')}
+                  Filtered: {leadStatusLabel(currentStatus)}
                   <button onClick={handleResetFilter} className="hover:text-brand-950 font-bold ml-0.5">
                     <X className="w-3 h-3" />
                   </button>
                 </span>
               )}
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">
-              Click stage cards below to filter the lead table instantly
-            </p>
           </div>
         </div>
 
@@ -193,7 +190,7 @@ export function CeoLeadsPipelineClient({
         <div className="p-3 sm:p-4 space-y-2.5">
           
           {/* Active Funnel Stages Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
             {ACTIVE_STAGES.map(stage => {
               const count = pipelineMap.get(stage.id) || 0;
               const percent = Math.round((count / denominator) * 100) || 0;

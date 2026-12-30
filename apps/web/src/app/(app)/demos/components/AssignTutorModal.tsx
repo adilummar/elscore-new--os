@@ -125,8 +125,7 @@ export function AssignTutorModal({ isOpen, onClose, demo, onSuccess, session }: 
       {isChange && (
         <div className="mb-4 space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
           <p className="text-amber-900">
-            Current tutor: <span className="font-semibold">{currentTutorName ?? 'Assigned'}</span>. The new tutor is notified, and the current tutor
-            is told they are off this demo. The meeting link and stage stay as they are.
+            Current tutor: <span className="font-semibold">{currentTutorName ?? 'Assigned'}</span>. Both tutors are told about the change.
           </p>
           <div>
             <label htmlFor="change-tutor-reason" className="mb-1 block text-xs font-medium text-amber-900">

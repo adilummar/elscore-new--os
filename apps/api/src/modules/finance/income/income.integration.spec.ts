@@ -3,6 +3,9 @@
  * Skipped unless FINANCE_IT_DATABASE_URL is set (see cash-bank.integration.spec.ts for how to run).
  * Audit is stubbed (audit rows reference users) and permissions come from a lookup table.
  */
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
 import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 
 import { IdGeneratorService } from '../../../common/id-generator/id-generator.service';
@@ -16,6 +19,7 @@ import { BillService } from './bill.service';
 import { CreateBillDto } from './dto/income.dto';
 import { PaymentVerificationService } from './payment-verification.service';
 import { renderReceiptPdf } from './receipt-pdf.util';
+import { SalesTargetService } from '../../sales-target/sales-target.service';
 import { ReceiptService } from './receipt.service';
 
 const url = process.env.FINANCE_IT_DATABASE_URL;
@@ -321,6 +325,30 @@ describeDb('Income (real database)', () => {
       await income.verify(rest.id, { accountId: aed }, exec);
       expect((await bills.get(bill.id, seller)).paymentStatus).toBe('PAID');
       expect(await creditFor(bill.id)).toBe('900.00');
+    });
+
+    it('credits a rupee payment to the INR target only, and the migration restores the same credits', async () => {
+      const targets = new SalesTargetService(prisma, { recordInTx: jest.fn() } as never);
+      const [year, month] = TODAY.split('-').map(Number);
+      await targets.setTarget({ userId: seller, periodYear: year, periodMonth: month, targetType: 'REVENUE_AED', targetValue: 1000, targetValueInr: 50000 }, exec);
+      const before = await targets.getProgress(seller, month, year);
+
+      // 2,000 registration fee, which is paid first and never counts, and 10,000 tuition.
+      const bill = await bills.create(billDto({ currency: 'INR', discountAmount: undefined, confirmDuplicate: true, lineItems: [{ type: 'REGISTRATION_FEE', description: 'Fee', quantity: 1, unitAmount: '2000.00' }, { type: 'TUITION', description: 'Dec', quantity: 1, unitAmount: '10000.00' }] }), seller);
+      for (const amount of ['1500.00', '4500.00', '6000.00']) await income.verify((await submit(bill.id, amount)).id, { accountId: inr }, exec);
+
+      const after = await targets.getProgress(seller, month, year);
+      expect(after.actual).toBe(before.actual);
+      expect(after.inr).toMatchObject({ target: 50000, actual: 10000, progress: 0.2 });
+
+      const credits = async () =>
+        (await prisma.targetCreditLedger.findMany({ where: { invoiceId: bill.id }, orderBy: { amount: 'asc' } })).map((c) => [c.collectionId, c.amount.toFixed(2), c.currency, c.salesOwnerId, c.transactionType]);
+      const made = await credits();
+      expect(made.map((c) => c[1])).toEqual(['4000.00', '6000.00']);
+      await prisma.targetCreditLedger.deleteMany({ where: { invoiceId: bill.id } });
+      const sql = readFileSync(join(process.cwd(), 'prisma/migrations/20261230100000_rupee_prices_and_targets/migration.sql'), 'utf8');
+      await prisma.$executeRawUnsafe(sql.slice(sql.indexOf('INSERT INTO "target_credit_ledger"')));
+      expect(await credits()).toEqual(made);
     });
 
     it('lets only one of two simultaneous verifications through', async () => {

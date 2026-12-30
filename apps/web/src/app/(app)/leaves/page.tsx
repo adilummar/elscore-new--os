@@ -1,5 +1,6 @@
 'use client';
 
+import { fmtDate } from '@/lib/time';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Calendar,
@@ -23,6 +24,7 @@ import {
   cancelLeaveRequestAction,
   LeaveRequest,
 } from './actions';
+import { plainWords } from '@/lib/plain-words';
 
 export default function LeavesPage() {
   const { hasPermission } = usePermissions();
@@ -206,9 +208,6 @@ export default function LeavesPage() {
             <Calendar className="w-6 h-6 text-primary" />
             Leaves & Absence
           </h1>
-          <p className="text-sm text-text-muted mt-0.5">
-            Submit leave requests, track approval status, and manage attendance restriction
-          </p>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -270,7 +269,6 @@ export default function LeavesPage() {
             <div className="bg-white rounded-lg border border-border p-12 text-center text-text-muted space-y-3">
               <Calendar className="w-12 h-12 mx-auto text-slate-300" />
               <p className="font-semibold text-text-primary">No leave requests found</p>
-              <p className="text-xs">You have not submitted any leave requests yet.</p>
               <button
                 onClick={() => setIsSubmitModalOpen(true)}
                 className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary text-white text-xs font-medium hover:bg-primary/90"
@@ -288,7 +286,7 @@ export default function LeavesPage() {
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <span className="text-xs font-bold uppercase tracking-wider text-primary">
-                        {req.leaveType} LEAVE
+                        {plainWords(req.leaveType)} leave
                       </span>
                       <p className="text-sm font-semibold text-text-primary mt-0.5">
                         {req.startDate} <span className="text-text-muted">to</span> {req.endDate}
@@ -308,7 +306,7 @@ export default function LeavesPage() {
                   )}
 
                   <div className="flex items-center justify-between text-[11px] text-text-muted pt-2 border-t border-border">
-                    <span>Applied {new Date(req.createdAt).toLocaleDateString()}</span>
+                    <span>Applied {fmtDate(req.createdAt)}</span>
                     {req.status === 'PENDING' && (
                       <button
                         onClick={() => handleCancelLeave(req.id)}
@@ -382,7 +380,7 @@ export default function LeavesPage() {
                         <p className="text-[11px] text-text-muted">{req.employee?.businessId}</p>
                       </td>
                       <td className="p-3 text-text-secondary">{req.employee?.department?.name ?? '-'}</td>
-                      <td className="p-3 font-semibold text-text-primary">{req.leaveType}</td>
+                      <td className="p-3 font-semibold text-text-primary">{plainWords(req.leaveType)}</td>
                       <td className="p-3 whitespace-nowrap">
                         <span className="font-medium text-text-primary">{req.startDate}</span>
                         <span className="text-text-muted"> to </span>
@@ -546,7 +544,7 @@ export default function LeavesPage() {
                 {reviewingRequest.employee?.businessId})
               </p>
               <p className="text-text-muted">
-                {reviewingRequest.leaveType} Leave: {reviewingRequest.startDate} to {reviewingRequest.endDate}
+                {plainWords(reviewingRequest.leaveType)} Leave: {reviewingRequest.startDate} to {reviewingRequest.endDate}
               </p>
               <p className="text-text-secondary italic">&ldquo;{reviewingRequest.reason}&rdquo;</p>
             </div>

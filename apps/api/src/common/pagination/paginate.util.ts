@@ -31,6 +31,12 @@ export function decodeCursor(cursor: string): string {
   return Buffer.from(cursor, 'base64').toString('ascii');
 }
 
+/** Where a list query starts: after `(page - 1) * limit` rows for a page number, else after the cursor. */
+export function pageStart(query: { page?: number; cursor?: string }, limit: number): { skip?: number; cursor?: { id: string } } {
+  if (query.page) return { skip: (query.page - 1) * limit };
+  return query.cursor ? { cursor: { id: decodeCursor(query.cursor) }, skip: 1 } : {};
+}
+
 /**
  * Shared utility for cursor-based pagination with Prisma.
  *

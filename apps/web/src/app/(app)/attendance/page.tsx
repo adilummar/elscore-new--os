@@ -37,6 +37,7 @@ import {
   X,
   FileSpreadsheet,
 } from "lucide-react";
+import { plainWords } from '@/lib/plain-words';
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────
 interface SummaryMetrics {
@@ -151,7 +152,7 @@ function MetricCard({
 }: {
   title: string;
   value: string | number;
-  subtext: string;
+  subtext?: string;
   definition: string;
   icon: React.ElementType;
   accentColor: {
@@ -625,13 +626,6 @@ export default function AttendancePage() {
               ? 'Daily Staff Attendance Dashboard'
               : 'My Attendance'}
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            {canViewTeam && activeTab === 'report'
-              ? 'Monthly & custom date-range employee attendance breakdown, percentages, and exports.'
-              : canViewTeam && activeTab === 'daily'
-              ? 'Real-time company attendance records, working hours, and workforce metrics.'
-              : 'Record your daily check-in, breaks, working hours, and task progress.'}
-          </p>
         </div>
 
         {canViewTeam && (
@@ -798,8 +792,7 @@ export default function AttendancePage() {
             <MetricCard
               title="Total Active Staff"
               value={dailyMetrics.totalActiveStaff}
-              subtext="Eligible workforce for this date"
-              definition="Total active employees in PROBATION, ACTIVE, or NOTICE_PERIOD lifecycle states who were hired on or before this date."
+              definition="Employees who are active, on probation or in their notice period on this date."
               icon={Users}
               accentColor={{
                 bg: "bg-slate-50",
@@ -811,7 +804,6 @@ export default function AttendancePage() {
             <MetricCard
               title="Present"
               value={dailyMetrics.present}
-              subtext="Qualifying check-in recorded"
               definition="Employees with a valid attendance session (Active, On Break, Completed, or Auto Checked Out) on this date."
               icon={CheckCircle2}
               accentColor={{
@@ -824,7 +816,6 @@ export default function AttendancePage() {
             <MetricCard
               title={isDailyToday ? "Absent / Unmarked" : "Absent"}
               value={dailyMetrics.absent}
-              subtext={isDailyToday ? "No check-in or leave yet today" : "Expected to work with no attendance"}
               definition="Employees expected to work on this working day who have no qualifying attendance record and no approved leave."
               icon={XCircle}
               accentColor={{
@@ -837,7 +828,6 @@ export default function AttendancePage() {
             <MetricCard
               title="On Leave"
               value={dailyMetrics.onLeave}
-              subtext="Covered by approved leave"
               definition="Employees who have an approved leave request covering this calendar date and did not check in to work."
               icon={Calendar}
               accentColor={{
@@ -850,7 +840,6 @@ export default function AttendancePage() {
             <MetricCard
               title="Late Arrivals"
               value={dailyMetrics.lateArrivals}
-              subtext="Checked in after scheduled start"
               definition="Present employees whose check-in time occurred after the company's scheduled start time (subset of Present)."
               icon={AlertTriangle}
               accentColor={{
@@ -980,7 +969,7 @@ export default function AttendancePage() {
                               )}
                               {record.attendanceStatus === 'ON_LEAVE' && (
                                 <Badge className="bg-sky-50 text-sky-700 border-sky-200 text-[11px]">
-                                  On Leave ({record.leave?.leaveType || 'Approved'})
+                                  On Leave ({plainWords(record.leave?.leaveType) || 'Approved'})
                                 </Badge>
                               )}
                               {record.attendanceStatus === 'ABSENT' && (
@@ -1192,9 +1181,6 @@ export default function AttendancePage() {
                 </span>
                 <span className="text-slate-400">({BUSINESS_TIMEZONE})</span>
               </div>
-              <div className="text-slate-500 text-[11px]">
-                Weekly offs (Sundays) and approved leaves are excluded from absence counts.
-              </div>
             </div>
           </div>
 
@@ -1215,7 +1201,6 @@ export default function AttendancePage() {
             <MetricCard
               title="Active Staff"
               value={periodSummary.totalEmployees}
-              subtext="Total workforce in period"
               definition="Active employees eligible for work during the selected date range."
               icon={Users}
               accentColor={{
@@ -1228,7 +1213,6 @@ export default function AttendancePage() {
             <MetricCard
               title="Avg Attendance"
               value={`${periodSummary.avgAttendanceRate}%`}
-              subtext="Workforce average rate"
               definition="Average attendance percentage across all employees: Present ÷ (Present + Absent) × 100%."
               icon={Clock}
               accentColor={{
@@ -1241,7 +1225,6 @@ export default function AttendancePage() {
             <MetricCard
               title="Total Present"
               value={periodSummary.presentDays}
-              subtext="Total present employee-days"
               definition="Sum of all qualifying attendance days worked by active staff in this period."
               icon={CheckCircle2}
               accentColor={{
@@ -1254,7 +1237,6 @@ export default function AttendancePage() {
             <MetricCard
               title="Total Absent"
               value={periodSummary.absentDays}
-              subtext="Confirmed unexcused days"
               definition="Sum of days expected to work where staff had no attendance and no approved leave."
               icon={XCircle}
               accentColor={{
@@ -1267,7 +1249,6 @@ export default function AttendancePage() {
             <MetricCard
               title="Approved Leave"
               value={periodSummary.onLeaveDays}
-              subtext="Total approved leave days"
               definition="Sum of employee-days covered by approved leave requests in this period."
               icon={Calendar}
               accentColor={{
@@ -1280,7 +1261,6 @@ export default function AttendancePage() {
             <MetricCard
               title="Late Arrivals"
               value={periodSummary.lateDays}
-              subtext="Checked in after start time"
               definition="Total number of late check-ins recorded across all employees (subset of Present)."
               icon={AlertTriangle}
               accentColor={{
@@ -1293,7 +1273,6 @@ export default function AttendancePage() {
             <MetricCard
               title="Total Worked"
               value={periodSummary.totalWorkedHours}
-              subtext="Total workforce net hours"
               definition="Total cumulative net worked hours and minutes recorded by employees in this period."
               icon={Clock}
               accentColor={{
@@ -1315,9 +1294,6 @@ export default function AttendancePage() {
                 <span className="text-xs text-slate-400">
                   ({filteredReportEmployees.length} employees)
                 </span>
-              </div>
-              <div className="text-xs text-slate-500">
-                Click any row or &ldquo;View Breakdown&rdquo; to expand day-by-day logs
               </div>
             </CardHeader>
 
@@ -1490,7 +1466,7 @@ export default function AttendancePage() {
                                                 )}
                                                 {d.status === 'ON_LEAVE' && (
                                                   <Badge className="bg-sky-50 text-sky-700 border-sky-200 text-[10px]">
-                                                    Leave ({d.leave?.leaveType || 'Approved'})
+                                                    Leave ({plainWords(d.leave?.leaveType) || 'Approved'})
                                                   </Badge>
                                                 )}
                                                 {d.status === 'ABSENT' && (
@@ -1542,7 +1518,7 @@ export default function AttendancePage() {
                                                   <span>{d.session.note}</span>
                                                 ) : d.leave ? (
                                                   <span className="text-sky-700 italic">
-                                                    {d.leave.leaveType} leave
+                                                    {plainWords(d.leave.leaveType)} leave
                                                     {d.leave.reason ? ` — ${d.leave.reason}` : ''}
                                                   </span>
                                                 ) : (
@@ -1582,7 +1558,7 @@ export default function AttendancePage() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <div>
-                  Status: <Badge>{myStatus?.state || 'Not Checked In'}</Badge>
+                  Status: <Badge>{plainWords(myStatus?.state) || 'Not Checked In'}</Badge>
                 </div>
                 <div className="flex flex-wrap gap-3 mt-2">
                   {(!myStatus?.state || myStatus?.state === 'Not Checked In') && (

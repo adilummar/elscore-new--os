@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { Button } from '@/components/ui/Button';
 import { usePermissions } from '@/components/providers/AuthProvider';
-import { fmtDate } from '@/lib/time';
+import { fmtIstDate } from '@/lib/time';
 import { QuotationStateChip } from '@/components/quotations/QuotationStateChip';
 import { amountDueLabel, canGenerateQuotation, canSendToFinance, quotationState, senderName } from '@/lib/leads/quotation-rules';
 import Link from 'next/link';
@@ -38,11 +38,6 @@ export function LeadQuotations({ lead, onUpdate }: { lead: any; onUpdate: () => 
     <section aria-labelledby="quotations-heading" className="space-y-4">
       <div>
         <h2 id="quotations-heading" className="text-base font-semibold text-slate-900">Quotations</h2>
-        <p className="mt-0.5 text-sm text-slate-600">
-          {canCreate
-            ? 'When the parent has paid, press Parent paid on the agreed quotation. The bill is made from it, and the student is enrolled once Finance verifies the payment and the student has completed a demo.'
-            : 'Quotations Sales has sent to Finance.'}
-        </p>
       </div>
 
       {students.length === 0 ? (
@@ -187,7 +182,7 @@ export function StudentQuotationList({
             <li key={q.id} className="grid grid-cols-1 gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.3fr)_auto] sm:items-center" data-testid="quotation-row" data-sent={sent}>
               <div className="min-w-0">
                 <p className="font-semibold text-slate-900">{q.quotationNumber}</p>
-                <p className="truncate text-xs text-slate-500">{fmtDate(q.quotationDate)} · by {q.creator?.email || 'Unknown'}</p>
+                <p className="truncate text-xs text-slate-500">{fmtIstDate(q.quotationDate)} · by {q.creator?.email || 'Unknown'}</p>
               </div>
 
               <div className="tabular-nums">
@@ -203,12 +198,12 @@ export function StudentQuotationList({
                 {q.feeRemovedReason && <p className="mt-1 text-xs text-slate-600">Registration fee removed: {q.feeRemovedReason}</p>}
                 {sent && (
                   <p className="mt-1 truncate text-xs text-slate-600">
-                    {q.financeAcceptedAt ? `Accepted ${fmtDate(q.financeAcceptedAt)}` : `Sent ${fmtDate(q.sentToFinanceAt)}`} · by {senderName(q.sentToFinanceBy)}
+                    {q.financeAcceptedAt ? `Accepted ${fmtIstDate(q.financeAcceptedAt)}` : `Sent ${fmtIstDate(q.sentToFinanceAt)}`} · by {senderName(q.sentToFinanceBy)}
                   </p>
                 )}
                 {owed > 0 && (
                   <p className="mt-1 text-xs font-medium text-amber-800">
-                    {money(q.currency, owed)} {mine ? 'still to collect' : mentoring ? 'for Sales to collect' : 'still owed'}{bill.dueDate ? `, due ${fmtDate(bill.dueDate)}` : ''}
+                    {money(q.currency, owed)} {mine ? 'still to collect' : mentoring ? 'for Sales to collect' : 'still owed'}{bill.dueDate ? `, due ${fmtIstDate(bill.dueDate)}` : ''}
                   </p>
                 )}
                 {['RETURNED', 'REJECTED', 'WITHDRAWN', 'RESEND'].includes(state) && q.financeDecisionReason && (

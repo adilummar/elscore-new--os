@@ -23,6 +23,13 @@ export class LeadDistributionHistoryQueryDto {
   @IsOptional()
   limit?: number;
 
+  /** Page number for a numbered list; the answer then carries the total. Without it the list pages by cursor. */
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  page?: number;
+
   @IsString()
   @IsOptional()
   cursor?: string;

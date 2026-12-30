@@ -28,12 +28,10 @@ export default async function VerifyPaymentsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-slate-900">Money in</h1>
-        <p className="mt-1 text-sm text-slate-500">Bills and the payments against them.</p>
       </div>
 
       <MoneyInTabs active="verify" canReadPayments={access.canReadPayments} canVerify={access.canVerify} waiting={queue.data.length} />
 
-      <p className="text-sm text-slate-600">Check each payment against its proof, then pick the account that received the money. Nothing counts until you verify it. Verifying a quotation&apos;s first payment also accepts the quotation and enrols the student.</p>
 
       {/* Always mounted, so what the last check did stays on screen when the queue empties. */}
       <VerifyQueue items={queue.data} accounts={accounts} currentUserId={user?.id ?? ''} />

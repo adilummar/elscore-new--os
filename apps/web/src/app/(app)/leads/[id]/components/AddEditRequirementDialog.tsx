@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from 'react';
+import { subjectOptions } from '@/lib/leads/subject-options';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
@@ -31,6 +32,9 @@ export function AddEditRequirementDialog({
 
   const defaultCurriculum = student?.requirements?.[0]?.curriculumId || '';
   const defaultGrade = student?.requirements?.[0]?.gradeId || '';
+
+  // A subject the Mentor removed can be added again.
+  const otherSubjectIds: string[] = (student?.requirements || []).filter((r: any) => !r.removedAt && r.id !== requirement?.id).map((r: any) => r.subjectId);
 
   const [subjectId, setSubjectId] = React.useState(requirement?.subjectId || '');
   const [curriculumId, setCurriculumId] = React.useState(requirement?.curriculumId || defaultCurriculum);
@@ -135,7 +139,7 @@ export function AddEditRequirementDialog({
                 required
               >
                 <option value="">Select Subject</option>
-                {subjects.map(s => (
+                {subjectOptions(subjects, otherSubjectIds, requirement?.subjectId).map(s => (
                   <option key={s.id} value={s.id}>{s.name}</option>
                 ))}
               </Select>

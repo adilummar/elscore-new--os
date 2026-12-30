@@ -16,7 +16,7 @@ Owner decision, 2026-12-22. This replaces the "payment screenshot shared" tick a
 | Finance returns it | The sender sees the reason and corrects the payment on the same bill. |
 | Finance rejects it | The unpaid bill is cancelled, the head is told, and the quotation can be sent again. |
 | Parent changes subjects | Finance returns or rejects it. A returned quotation can be withdrawn. Sales then sends the new quotation. |
-| Part payment | The student is enrolled. Sales enters when the rest is due and collects it on the same bill, even after enrolment. |
+| Part payment | The student is enrolled. Sales enters when the rest is due and collects it on the same bill, even after enrolment. Finance sees the balance under Receivables, Part paid, also when it is late or the first part is not verified yet. |
 | Parent pays too much | Only the bill amount is recorded. The extra is shown to Finance, who refunds it or uses it for the next bill. |
 | No completed demo | The money counts. The student is enrolled automatically when a demo is completed. |
 | Brothers and sisters | Only the paid child goes to Mentoring. See "A second child of the same family". |
@@ -55,7 +55,7 @@ Owner decision, 2026-12-30. After a completed (or skipped) demo, Sales can enrol
 - **Restart.** Classes start again within a few minutes of Finance verifying any payment. The hours already used come off that payment. If the payment is reversed, the limit applies again.
 - **First payment.** Sales still sends it, with the registration fee. The Mentor takes over after it is verified.
 - This always applies, also while "Stop classes after 3 extra" is off. Students enrolled before this rule are not affected.
-- Migration: `20261230100000_enrol_before_payment`.
+- Migration: `20261231090000_enrol_before_payment`.
 
 ## A second child of the same family
 
@@ -95,3 +95,12 @@ DELETE FROM role_permissions WHERE permission_id IN (SELECT id FROM permissions 
 Keep the unused `quotation.finance.accept` row in `permissions`: past changes on the Team screen can point to it.
 
 Released to staging on 2026-12-22.
+
+## AED and INR
+
+Owner decision, 2026-12-30.
+
+- Sales picks AED or INR on the quotation. INR has its own hourly rates, registration fee and bank account (IFSC code) in Settings, Pricing. Nothing is converted. Until these are filled in, an INR quotation is refused with the reason.
+- The bill, the payment and the account it is paid into keep the currency of the quotation.
+- A money target has an AED part, an INR part, or both, for a person and for the team. Each counts only verified payments in its own currency, without the registration fee.
+- Migration `20261230100000_rupee_prices_and_targets` adds the columns and gives the rupee payments their target credit back, in rupees.

@@ -2,7 +2,7 @@ import { Injectable, Logger, ConflictException } from '@nestjs/common';
 import { RoundRobinDailyState, Prisma } from '@prisma/client';
 
 import { AuditService } from '../../common/audit/audit.service';
-import { decodeCursor, encodeCursor } from '../../common/pagination/paginate.util';
+import { encodeCursor, pageStart } from '../../common/pagination/paginate.util';
 import { BUSINESS_TIMEZONE } from '../../common/time/business-time';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 
@@ -207,10 +207,12 @@ export class RoundRobinService {
 
     const limit = query.limit ?? 50;
     const person = { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } } as const;
+    const where: Prisma.LeadAssignmentHistoryWhereInput = { AND: and };
+    const total = query.page ? await this.prisma.leadAssignmentHistory.count({ where }) : undefined;
     const items = await this.prisma.leadAssignmentHistory.findMany({
-      where: { AND: and },
+      where,
       take: limit + 1,
-      ...(query.cursor ? { cursor: { id: decodeCursor(query.cursor) }, skip: 1 } : {}),
+      ...pageStart(query, limit),
       orderBy: [{ assignedAt: 'desc' }, { id: 'desc' }],
       select: {
         id: true,
@@ -225,11 +227,11 @@ export class RoundRobinService {
     });
 
     const hasNextPage = items.length > limit;
-    const page = items.slice(0, limit);
+    const shown = items.slice(0, limit);
     const name = (u: { email: string; employee: { firstName: string; lastName: string } | null } | null) =>
       u ? (u.employee ? `${u.employee.firstName} ${u.employee.lastName}`.trim() : u.email) : null;
     return {
-      data: page.map((h) => ({
+      data: shown.map((h) => ({
         id: h.id,
         assignedAt: h.assignedAt,
         method: h.assignmentType,
@@ -239,7 +241,7 @@ export class RoundRobinService {
         to: name(h.newOwner),
         by: name(h.assignedByUser),
       })),
-      pagination: { nextCursor: hasNextPage ? encodeCursor(page[page.length - 1].id) : null, hasNextPage, limit },
+      pagination: { nextCursor: hasNextPage ? encodeCursor(shown[shown.length - 1].id) : null, hasNextPage, limit, total },
     };
   }
 

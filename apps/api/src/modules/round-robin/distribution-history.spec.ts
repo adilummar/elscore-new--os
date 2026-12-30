@@ -13,7 +13,7 @@ const row = (id: string, over: object = {}) => ({
 });
 
 function setup(rows: object[] = []) {
-  const prisma = { leadAssignmentHistory: { findMany: jest.fn().mockResolvedValue(rows) }, employee: { findFirst: jest.fn().mockResolvedValue({ departmentId: 'sales' }) } };
+  const prisma = { leadAssignmentHistory: { findMany: jest.fn().mockResolvedValue(rows), count: jest.fn().mockResolvedValue(45) }, employee: { findFirst: jest.fn().mockResolvedValue({ departmentId: 'sales' }) } };
   return { prisma, service: new RoundRobinService(prisma as any, {} as any) };
 }
 
@@ -39,6 +39,13 @@ describe('distribution history', () => {
     const res = await service.getDistributionHistory({ limit: 1 }, 'head', true);
     expect(res.data).toHaveLength(1);
     expect(res.pagination).toMatchObject({ hasNextPage: true, nextCursor: Buffer.from('1').toString('base64') });
+  });
+
+  it('opens a numbered page and gives the total', async () => {
+    const { prisma, service } = setup();
+    const res = await service.getDistributionHistory({ page: 3, limit: 20 }, 'head', true);
+    expect(prisma.leadAssignmentHistory.findMany.mock.calls[0][0].skip).toBe(40);
+    expect(res.pagination.total).toBe(45);
   });
 
   it('keeps a team viewer to their own department', async () => {

@@ -353,9 +353,6 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
             </span>
           )}
         </div>
-        <p className="text-xs sm:text-sm text-slate-500 mb-4">
-          Record mandatory attendance verification, multi-role evaluation, structured 4-week academic roadmap, and monthly milestones.
-        </p>
 
         {/* Tab Switcher */}
         <div className="flex items-center gap-2 border-b border-slate-200">
@@ -419,7 +416,6 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
                     <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                     Mandatory Attendance Verification
                   </span>
-                  <span className="text-xs text-slate-500">Prerequisite for demo completion</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
@@ -555,7 +551,7 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
                     <UserCheck className="w-4 h-4 text-brand-600" />
                     About the tutor
                   </span>
-                  <span className="text-xs text-slate-500">Optional. Goes on the tutor&apos;s record; the tutor does not see it.</span>
+                  <span className="text-xs text-slate-500">Optional. The tutor does not see this.</span>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <div>
@@ -602,7 +598,6 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
                     <Award className="w-4 h-4 text-indigo-600" />
                     Coordinator & Parent Evaluation
                   </span>
-                  <span className="text-xs text-slate-500">Academic & sales engagement assessment</span>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -687,9 +682,6 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
                       <h3 className="text-base font-bold text-slate-900">
                         Academic Roadmap (Post-Demo Recommendation)
                       </h3>
-                      <p className="text-xs sm:text-sm text-slate-500">
-                        Structured 4-week acceleration plan presented to parent and sales counselor.
-                      </p>
                     </div>
                   </div>
                   <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800 self-start sm:self-auto shadow-2xs">
@@ -711,7 +703,6 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
                       placeholder="e.g. 4-week foundational acceleration plan (1 month)"
                       className="h-10 text-sm bg-white"
                     />
-                    <p className="text-xs text-slate-400 mt-1">Recommended program milestone title communicated to parent.</p>
                   </div>
 
                   <div>
@@ -728,7 +719,6 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
                       placeholder="8"
                       className="h-10 text-sm bg-white"
                     />
-                    <p className="text-xs text-slate-400 mt-1">Total class sessions in initial cycle.</p>
                   </div>
 
                   <div>
@@ -744,7 +734,6 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
                       placeholder="2 classes/week"
                       className="h-10 text-sm bg-white"
                     />
-                    <p className="text-xs text-slate-400 mt-1">Sessions per week cadence.</p>
                   </div>
 
                   <div>
@@ -760,7 +749,6 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
                       placeholder="e.g. Evening (5:00 PM - 7:00 PM)"
                       className="h-10 text-sm bg-white"
                     />
-                    <p className="text-xs text-slate-400 mt-1">Student available time band.</p>
                   </div>
                 </div>
               </div>
@@ -776,9 +764,6 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
                       <h3 className="text-base font-bold text-slate-900">
                         Academic Plan (Learning Goals & Milestones)
                       </h3>
-                      <p className="text-xs sm:text-sm text-slate-500">
-                        Curriculum targets, pedagogical approach, and formal milestone reviews.
-                      </p>
                     </div>
                   </div>
                   <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 self-start sm:self-auto shadow-2xs">
@@ -800,7 +785,6 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
                       placeholder="Primary goal to achieve in the first month"
                       className="h-10 text-sm bg-white"
                     />
-                    <p className="text-xs text-slate-400 mt-1">Core objective agreed upon for student&apos;s roadmap.</p>
                   </div>
 
                   <div>
@@ -816,7 +800,6 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
                       placeholder="e.g. Chapters 1 to 3 syllabus coverage"
                       className="h-10 text-sm bg-white"
                     />
-                    <p className="text-xs text-slate-400 mt-1">Specific syllabus topics to cover.</p>
                   </div>
 
                   <div>
@@ -832,7 +815,6 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
                       placeholder="Teaching methodology and focus areas"
                       className="h-10 text-sm bg-white"
                     />
-                    <p className="text-xs text-slate-400 mt-1">Pacing and teaching methodology.</p>
                   </div>
 
                   <div className="md:col-span-2">
@@ -848,7 +830,6 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
                       placeholder="e.g. Week 2 review, Week 4 milestone exam"
                       className="h-10 text-sm bg-white"
                     />
-                    <p className="text-xs text-slate-400 mt-1">Check-in dates and progress reviews to validate learning goals.</p>
                   </div>
                 </div>
               </div>

@@ -19,9 +19,6 @@ export default async function DemosPage({ searchParams }: { searchParams: { from
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-8">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Demo Management</h1>
-          <p className="text-slate-500 text-sm mt-1">
-            Manage scheduled demos, tutor assignments and demo outcomes.
-          </p>
         </div>
       </div>
       

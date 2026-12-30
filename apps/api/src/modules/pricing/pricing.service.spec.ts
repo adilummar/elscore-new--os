@@ -10,7 +10,7 @@ describe('PricingService grade-range lookup', () => {
   let service: PricingService;
 
   const slabs = [
-    { id: 'slab-1', curriculumId: 'cbse', isActive: true, gradeFrom: 2, gradeTo: 6, hourlyRate: 11 },
+    { id: 'slab-1', curriculumId: 'cbse', currency: 'AED', isActive: true, gradeFrom: 2, gradeTo: 6, hourlyRate: 11 },
   ];
   let exceptionalRates: any[] = [];
 
@@ -18,6 +18,7 @@ describe('PricingService grade-range lookup', () => {
     slabs.find(
       (slab) =>
         slab.curriculumId === where.curriculumId &&
+        slab.currency === where.currency &&
         slab.isActive === where.isActive &&
         slab.gradeFrom <= where.gradeFrom.lte &&
         slab.gradeTo >= where.gradeTo.gte,
@@ -49,6 +50,11 @@ describe('PricingService grade-range lookup', () => {
       ],
     }).compile();
     service = module.get(PricingService);
+  });
+
+  it('never prices an INR quotation from the AED list', async () => {
+    await expect(service.resolveHourlyRate('cbse', 6, 'economics', 'g6', undefined, 'INR')).rejects.toThrow(/There is no INR price/);
+    expect(mockPrisma.exceptionalSubjectRate.findMany.mock.calls.at(-1)[0].where.currency).toBe('INR');
   });
 
   it('matches Grade 5 (sortOrder 6) to the CBSE Grade 1–5 slab at AED 11', async () => {

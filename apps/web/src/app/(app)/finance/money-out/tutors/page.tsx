@@ -113,7 +113,6 @@ export default async function TutorPaymentsPage({ searchParams }: { searchParams
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-slate-900">Tutor payments</h1>
-        <p className="mt-1 text-sm text-slate-500">Each tutor&apos;s monthly pay, worked out from verified classes. Finalizing a statement sends it to Expenses to be paid.</p>
       </div>
 
       {access.canPrepareTutorPayments && <PrepareTutorPayments defaultPeriod={defaultPeriod} />}

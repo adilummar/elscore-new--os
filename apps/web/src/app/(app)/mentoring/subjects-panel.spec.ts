@@ -75,6 +75,12 @@ describe('choosing a tutor from the subject card', () => {
     expect(html).toContain('Rafsal K');
   });
 
+  it('names the demo coordinator on that subject only', () => {
+    const html = render({ tutorTools: { ...tools(true), demoCoordinators: [{ subjectId: 's-eng', coordinatorName: 'Nisha P' }] } });
+    expect(html.match(/data-testid="demo-coordinator"/g)).toHaveLength(1);
+    expect(html).toContain('Nisha P');
+  });
+
   it('offers Select tutor on a scheduled subject with no tutor, and Change tutor where one is chosen', () => {
     const html = render();
     expect(html).toContain('Select tutor');

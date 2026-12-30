@@ -19,9 +19,6 @@ export function MarketingActivityList({ initialData }: MarketingActivityListProp
     return (
       <Card className="p-12 text-center">
         <h3 className="text-lg font-medium text-gray-900">No marketing activity found</h3>
-        <p className="mt-2 text-sm text-gray-500">
-          Webhook ingestions will appear here.
-        </p>
       </Card>
     );
   }

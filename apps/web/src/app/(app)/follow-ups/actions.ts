@@ -13,17 +13,17 @@ export async function getFollowUpsByCounsellor() {
 }
 
 export async function getFollowUps(params: {
-  view?: 'today' | 'upcoming' | 'overdue' | 'all';
+  view?: 'overdue' | 'today' | 'later' | 'all';
   status?: string;
   ownerUserId?: string;
-  cursor?: string;
+  page?: number;
   limit?: number;
 }) {
   const query = new URLSearchParams();
   if (params.view) query.set('view', params.view);
   if (params.status) query.set('status', params.status);
   if (params.ownerUserId) query.set('ownerUserId', params.ownerUserId);
-  if (params.cursor) query.set('cursor', params.cursor);
+  if (params.page) query.set('page', params.page.toString());
   if (params.limit) query.set('limit', params.limit.toString());
 
   return fetchApi<any>(`/follow-ups?${query.toString()}`);

@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { completeFollowUp } from '../actions';
 import { leadLabel } from '../lead-label';
-import { isNextFollowUpRequired, nextFollowUpHint } from '../follow-up-rules';
+import { isNextFollowUpRequired, isPastFollowUp, nextFollowUpHint, PAST_FOLLOW_UP_MESSAGE } from '../follow-up-rules';
 
 function formatDate(dateStr: string) {
   const d = new Date(dateStr);
@@ -61,6 +61,10 @@ export function CompleteFollowUpModal({ isOpen, onClose, followUp, onSuccess }: 
       }
       if (!nextRemarks.trim()) {
         setError('Next Action Notes are mandatory.');
+        return;
+      }
+      if (isPastFollowUp(businessLocalInputToIso(`${nextDate}T${nextTime}`))) {
+        setError(PAST_FOLLOW_UP_MESSAGE);
         return;
       }
     }

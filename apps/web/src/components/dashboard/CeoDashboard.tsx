@@ -57,7 +57,6 @@ export default async function CeoDashboard({ searchParams }: { searchParams: { f
       <div className="flex justify-between items-center bg-slate-900 text-white p-6 rounded-xl shadow-lg">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Company Overview</h1>
-          <p className="text-slate-400 mt-1">Executive overview of company performance</p>
         </div>
         <PeriodSelector currentPeriod={period} currentFrom={from} currentTo={to} />
       </div>

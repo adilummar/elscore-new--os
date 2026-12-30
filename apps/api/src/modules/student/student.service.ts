@@ -177,6 +177,7 @@ export class StudentService {
         return added;
       }
       await this.mentoringHandover.assertStudentEditableBySales(tx, studentId);
+      await this.assertNewSubject(tx, studentId, dto.subjectId);
 
       const businessId = await this.idGen.nextIdInTx(tx, 'RQT');
 
@@ -203,6 +204,12 @@ export class StudentService {
     });
   }
 
+  /** A student has each subject once. One the Mentor removed can be added again. */
+  private async assertNewSubject(tx: PrismaTxClient, studentId: string, subjectId: string) {
+    const current = await tx.requirement.findMany({ where: { studentId, removedAt: null }, select: { subjectId: true } });
+    if (current.some((r) => r.subjectId === subjectId)) throw new ConflictException('This student already has this subject.');
+  }
+
   async updateRequirement(id: string, dto: UpdateRequirementDto, userId: string, hasReadAll: boolean) {
     const req = await this.prisma.requirement.findUnique({ where: { id }, include: { student: true } });
     if (!req) throw new NotFoundException('Requirement not found');
@@ -210,6 +217,7 @@ export class StudentService {
 
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       await this.lockLeadAndAssertEditable(tx, req.student.leadId, req.studentId);
+      if (dto.subjectId && dto.subjectId !== req.subjectId) await this.assertNewSubject(tx, req.studentId, dto.subjectId);
 
       const updated = await tx.requirement.update({
         where: { id },
@@ -291,7 +299,7 @@ export class StudentService {
         const existingReqs = await tx.requirement.findMany({ where: { studentId: student.id } });
         const existingSubjectIds = existingReqs.map((r: any) => r.subjectId);
 
-        const subjectsToAdd = subjectIds.filter((id: string) => !existingSubjectIds.includes(id));
+        const subjectsToAdd = [...new Set<string>(subjectIds)].filter((id) => !existingSubjectIds.includes(id));
         const subjectsToRemove = existingSubjectIds.filter((id: string) => !subjectIds.includes(id));
 
         if (subjectsToRemove.length > 0) {

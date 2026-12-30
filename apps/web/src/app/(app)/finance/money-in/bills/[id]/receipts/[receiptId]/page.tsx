@@ -9,6 +9,7 @@ import { RECEIVED_INTO_LABELS } from '@/lib/finance/money-in';
 
 import { PrintButton } from '../../../../../components/PrintButton';
 import { ReceiptDownloadLink, ReceiptStatusChip } from '../../../../../components/ReceiptBits';
+import { plainWords } from '@/lib/plain-words';
 
 export default async function ReceiptPage({ params }: { params: { id: string; receiptId: string } }) {
   let receipt;
@@ -63,7 +64,7 @@ export default async function ReceiptPage({ params }: { params: { id: string; re
           <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
             <Row label="Payment date">{formatDate(payment.paymentDate)}</Row>
             <Row label="Payment method">
-              {payment.method}
+              {plainWords(payment.method)}
               {payment.receivedInto && ` · ${RECEIVED_INTO_LABELS[payment.receivedInto].toLowerCase()}`}
             </Row>
             <Row label="Transaction reference">{payment.transactionReference || 'None given'}</Row>

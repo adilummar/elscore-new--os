@@ -8,10 +8,10 @@ import { newChildDemo, type NewChildDemo } from '@/lib/demo/booking-rules';
 import { skipDemoAction } from '../../actions';
 
 const TEXT: Record<NewChildDemo, string> = {
-  NEEDED: 'New child of an enrolled family. A demo is needed before this child can be enrolled.',
-  BOOKED: 'New child of an enrolled family. The demo is booked. Once it is completed and the payment is verified, this child is enrolled.',
-  COMPLETED: 'New child of an enrolled family. The demo is completed. This child is enrolled when Finance verifies the payment.',
-  SKIPPED: 'New child of an enrolled family. The demo is skipped. This child is enrolled when Finance verifies the payment.',
+  NEEDED: 'Not enrolled yet. A demo is needed first.',
+  BOOKED: 'Not enrolled yet. The demo is booked.',
+  COMPLETED: 'Not enrolled yet. The demo is completed, waiting for the payment.',
+  SKIPPED: 'Not enrolled yet. The demo is skipped, waiting for the payment.',
 };
 
 /** Shows where a second child stands, because the lead already says Enrolled for the first one. */

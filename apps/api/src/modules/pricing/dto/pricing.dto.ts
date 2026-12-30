@@ -1,4 +1,5 @@
-import { IsString, IsInt, IsNumber, IsBoolean, IsOptional, Min, Equals } from 'class-validator';
+import { Currency } from '@prisma/client';
+import { IsString, IsInt, IsNumber, IsBoolean, IsOptional, IsEnum, Min } from 'class-validator';
 
 export class CreatePricingSlabDto {
   @IsString()
@@ -15,6 +16,11 @@ export class CreatePricingSlabDto {
   @IsNumber()
   @Min(0)
   hourlyRate: number;
+
+  /** Which price list. AED when left out. */
+  @IsOptional()
+  @IsEnum(Currency)
+  currency?: Currency;
 }
 
 export class UpdatePricingSlabDto {
@@ -34,11 +40,22 @@ export class CreateExceptionalRateDto {
   @IsNumber()
   @Min(0)
   hourlyRate: number;
+
+  /** Which price list. AED when left out. */
+  @IsOptional()
+  @IsEnum(Currency)
+  currency?: Currency;
 }
 
 export class UpdateExceptionalRateDto {
   @IsBoolean()
   isActive: boolean;
+}
+
+export class FinanceSettingQueryDto {
+  @IsOptional()
+  @IsEnum(Currency)
+  currency?: Currency;
 }
 
 export class UpsertFinanceSettingDto {
@@ -55,11 +72,12 @@ export class UpsertFinanceSettingDto {
   @IsString()
   accountNumber: string;
 
+  /** The IBAN, or the IFSC code of an Indian account. */
   @IsString()
   iban: string;
 
   @IsOptional()
-  @Equals('AED')
-  currency?: string;
+  @IsEnum(Currency)
+  currency?: Currency;
 }
 

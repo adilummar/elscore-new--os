@@ -21,12 +21,18 @@ import {
 import { Modal } from '@/components/ui/Modal';
 import { formatSlabGradeRange, gradeIdForSortOrder, slabSortOrdersForGrades } from './grade-range';
 
+type Currency = 'AED' | 'INR';
+
 export default function PricingSettingsPage() {
   const { hasPermission } = usePermissions();
 
-  const [slabs, setSlabs] = React.useState<any[]>([]);
-  const [exceptionalRates, setExceptionalRates] = React.useState<any[]>([]);
-  const [financeSetting, setFinanceSetting] = React.useState<any>(null);
+  // AED and INR are two separate price lists. Nothing is converted.
+  const [currency, setCurrency] = React.useState<Currency>('AED');
+  const [allSlabs, setSlabs] = React.useState<any[]>([]);
+  const [allExceptionalRates, setExceptionalRates] = React.useState<any[]>([]);
+  const [financeSettings, setFinanceSettings] = React.useState<Record<Currency, any>>({ AED: null, INR: null });
+  const slabs = allSlabs.filter((s) => (s.currency ?? 'AED') === currency);
+  const exceptionalRates = allExceptionalRates.filter((r) => (r.currency ?? 'AED') === currency);
 
   const [subjects, setSubjects] = React.useState<any[]>([]);
   const [curriculums, setCurriculums] = React.useState<any[]>([]);
@@ -42,10 +48,11 @@ export default function PricingSettingsPage() {
   const loadData = React.useCallback(async () => {
     setLoading(true);
     try {
-      const [slabsRes, exRes, financeRes, subRes, curRes, gradeRes] = await Promise.all([
+      const [slabsRes, exRes, financeAed, financeInr, subRes, curRes, gradeRes] = await Promise.all([
         getPricingSlabsAction(),
         getExceptionalRatesAction(),
-        getFinanceSettingAction(),
+        getFinanceSettingAction('AED'),
+        getFinanceSettingAction('INR'),
         getReferenceDataAction('subjects'),
         getReferenceDataAction('curricula'),
         getReferenceDataAction('grades'),
@@ -53,7 +60,7 @@ export default function PricingSettingsPage() {
 
       setSlabs(Array.isArray(slabsRes) ? slabsRes : []);
       setExceptionalRates(Array.isArray(exRes) ? exRes : []);
-      setFinanceSetting(financeRes);
+      setFinanceSettings({ AED: financeAed, INR: financeInr });
       setSubjects(subRes?.data || subRes || []);
       setCurriculums(curRes?.data || curRes || []);
       setGrades(gradeRes?.data || gradeRes || []);
@@ -79,7 +86,7 @@ export default function PricingSettingsPage() {
     loadData();
   };
 
-  if (loading && slabs.length === 0) return <div className="p-8 text-center">Loading pricing configuration...</div>;
+  if (loading && allSlabs.length === 0) return <div className="p-8 text-center">Loading pricing configuration...</div>;
   if (!hasPermission('pricing.manage')) return <div className="p-8 text-center text-red-500">You do not have permission to manage pricing.</div>;
 
   return (
@@ -87,23 +94,22 @@ export default function PricingSettingsPage() {
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Pricing Settings</h1>
-          <p className="text-slate-500">
-            General slabs price by curriculum and grade range for all subjects. Subject-specific overrides belong in Exceptional Subject Rates.
-          </p>
+        </div>
+        <div role="group" aria-label="Currency" className="ml-4 inline-flex shrink-0 rounded-md border border-slate-300 p-0.5">
+          {(['AED', 'INR'] as const).map((c) => (
+            <button key={c} type="button" aria-pressed={currency === c} onClick={() => setCurrency(c)} className={`min-h-[40px] rounded px-4 text-sm font-medium ${currency === c ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{c}</button>
+          ))}
         </div>
       </div>
 
       {error && <div className="p-4 bg-red-50 text-red-600 rounded-md">{error}</div>}
 
-      <FinanceSettingsCard setting={financeSetting} onSuccess={loadData} />
+      <FinanceSettingsCard key={currency} currency={currency} setting={financeSettings[currency]} onSuccess={loadData} />
 
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center">
           <div className="space-y-1">
             <CardTitle>General Pricing Slabs</CardTitle>
-            <p className="text-sm text-slate-500">
-              Curriculum + grade range only. This hourly rate applies to all subjects in that range.
-            </p>
           </div>
           <Button onClick={() => { setEditingSlab(null); setIsSlabModalOpen(true); }} size="sm" className="shrink-0">Add Slab</Button>
         </CardHeader>
@@ -114,7 +120,7 @@ export default function PricingSettingsPage() {
                 <tr>
                   <th className="px-4 py-3">Curriculum</th>
                   <th className="px-4 py-3">Grade Range</th>
-                  <th className="px-4 py-3">Hourly Rate (AED)</th>
+                  <th className="px-4 py-3">Hourly Rate ({currency})</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
@@ -143,7 +149,7 @@ export default function PricingSettingsPage() {
                   </tr>
                 ))}
                 {slabs.length === 0 && (
-                  <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">No slabs configured.</td></tr>
+                  <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">No {currency} slabs configured.</td></tr>
                 )}
               </tbody>
             </table>
@@ -155,23 +161,17 @@ export default function PricingSettingsPage() {
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center">
           <div className="space-y-1">
             <CardTitle>Exceptional Subject Rates</CardTitle>
-            <p className="text-sm text-slate-500">
-              Subject-specific hourly rates. Use this section when one subject should not follow the general slab.
-            </p>
           </div>
           <Button onClick={() => setIsExModalOpen(true)} size="sm" className="shrink-0">Add Exceptional Rate</Button>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-brand-600 font-medium mb-4 bg-brand-50 p-3 rounded-md border border-brand-100">
-            Exceptional subject rates override the general slabs. A rate for All grades covers every grade of the subject; a rate for one grade applies only to that grade and takes priority over the All grades rate.
-          </p>
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead className="bg-slate-50 text-slate-600 font-medium border-b border-slate-200">
                 <tr>
                   <th className="px-4 py-3">Subject</th>
                   <th className="px-4 py-3">Grade</th>
-                  <th className="px-4 py-3">Hourly Rate (AED)</th>
+                  <th className="px-4 py-3">Hourly Rate ({currency})</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
@@ -197,7 +197,7 @@ export default function PricingSettingsPage() {
                   </tr>
                 ))}
                 {exceptionalRates.length === 0 && (
-                  <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">No exceptional rates configured.</td></tr>
+                  <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">No {currency} exceptional rates configured.</td></tr>
                 )}
               </tbody>
             </table>
@@ -212,6 +212,7 @@ export default function PricingSettingsPage() {
         curriculums={curriculums}
         grades={grades}
         slab={editingSlab}
+        currency={currency}
       />
 
       <AddExceptionalModal
@@ -220,12 +221,13 @@ export default function PricingSettingsPage() {
         onSuccess={loadData}
         subjects={subjects}
         grades={grades}
+        currency={currency}
       />
     </div>
   );
 }
 
-function FinanceSettingsCard({ setting, onSuccess }: { setting: any; onSuccess: () => void }) {
+function FinanceSettingsCard({ setting, currency, onSuccess }: { setting: any; currency: Currency; onSuccess: () => void }) {
   const [registrationFee, setRegistrationFee] = React.useState(setting?.registrationFee ?? '');
   const [accountHolderName, setAccountHolderName] = React.useState(setting?.accountHolderName ?? '');
   const [bankName, setBankName] = React.useState(setting?.bankName ?? '');
@@ -253,7 +255,7 @@ function FinanceSettingsCard({ setting, onSuccess }: { setting: any; onSuccess: 
         bankName,
         accountNumber,
         iban,
-        currency: 'AED',
+        currency,
       });
       onSuccess();
     } catch (err: any) {
@@ -269,19 +271,15 @@ function FinanceSettingsCard({ setting, onSuccess }: { setting: any; onSuccess: 
         <CardTitle>Quotation Account Details</CardTitle>
       </CardHeader>
       <CardContent>
-        <p className="text-sm text-slate-500 mb-4">
-          These values are snapshotted onto each generated quotation. Historical PDFs do not change when you update this form.
-          Currency is AED.
-        </p>
         {error && <div className="text-red-500 text-sm mb-3">{error}</div>}
         <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">Registration Fee (AED) *</label>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">Registration Fee ({currency}) *</label>
             <input type="number" required min="0" step="0.01" value={registrationFee} onChange={(e) => setRegistrationFee(e.target.value)} className="w-full p-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
           </div>
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">Currency</label>
-            <input value="AED" disabled className="w-full p-2 border rounded-md bg-slate-50" />
+            <input value={currency} disabled className="w-full p-2 border rounded-md bg-slate-50" />
           </div>
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">Account Holder Name *</label>
@@ -296,7 +294,7 @@ function FinanceSettingsCard({ setting, onSuccess }: { setting: any; onSuccess: 
             <input required value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} className="w-full p-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
           </div>
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">IBAN *</label>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">{currency === 'INR' ? 'IFSC Code' : 'IBAN'} *</label>
             <input required value={iban} onChange={(e) => setIban(e.target.value)} className="w-full p-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
           </div>
           <div className="md:col-span-2 flex justify-end">
@@ -308,7 +306,7 @@ function FinanceSettingsCard({ setting, onSuccess }: { setting: any; onSuccess: 
   );
 }
 
-function AddSlabModal({ isOpen, onClose, onSuccess, curriculums, grades, slab }: any) {
+function AddSlabModal({ isOpen, onClose, onSuccess, curriculums, grades, slab, currency }: any) {
   const [curriculumId, setCurriculumId] = React.useState('');
   const [gradeFromId, setGradeFromId] = React.useState('');
   const [gradeToId, setGradeToId] = React.useState('');
@@ -340,7 +338,7 @@ function AddSlabModal({ isOpen, onClose, onSuccess, curriculums, grades, slab }:
       if (slab?.id) {
         await updatePricingSlabAction(slab.id, payload);
       } else {
-        await createPricingSlabAction(payload);
+        await createPricingSlabAction({ ...payload, currency });
       }
       onSuccess();
       onClose();
@@ -354,9 +352,6 @@ function AddSlabModal({ isOpen, onClose, onSuccess, curriculums, grades, slab }:
   return (
     <Modal isOpen={isOpen} onClose={onClose}>
       <h2 className="text-lg font-bold text-slate-900 mb-2">{slab ? 'Edit General Pricing Slab' : 'Add General Pricing Slab'}</h2>
-      <p className="text-xs text-slate-500 mb-4">
-        Applies to all subjects for this curriculum and grade range. Subject-specific pricing is added under Exceptional Subject Rates.
-      </p>
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && <div className="text-red-500 text-sm">{error}</div>}
         <div>
@@ -383,8 +378,8 @@ function AddSlabModal({ isOpen, onClose, onSuccess, curriculums, grades, slab }:
           </div>
         </div>
         <div>
-          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">Hourly Rate (AED) *</label>
-          <input type="number" required min="1" step="0.01" value={hourlyRate} onChange={(e) => setHourlyRate(e.target.value)} className="w-full p-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-500" placeholder="11.00" />
+          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">Hourly Rate ({currency}) *</label>
+          <input type="number" required min="1" step="0.01" value={hourlyRate} onChange={(e) => setHourlyRate(e.target.value)} className="w-full p-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-500" placeholder={currency === 'INR' ? '250.00' : '11.00'} />
         </div>
         <div className="flex justify-end gap-2 pt-4">
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
@@ -395,7 +390,7 @@ function AddSlabModal({ isOpen, onClose, onSuccess, curriculums, grades, slab }:
   );
 }
 
-function AddExceptionalModal({ isOpen, onClose, onSuccess, subjects, grades }: any) {
+function AddExceptionalModal({ isOpen, onClose, onSuccess, subjects, grades, currency }: any) {
   const [subjectId, setSubjectId] = React.useState('');
   // gradeId '' means "All grades".
   const [rows, setRows] = React.useState<{ gradeId: string; hourlyRate: string }[]>([{ gradeId: '', hourlyRate: '' }]);
@@ -429,6 +424,7 @@ function AddExceptionalModal({ isOpen, onClose, onSuccess, subjects, grades }: a
             subjectId,
             ...(row.gradeId ? { gradeId: row.gradeId } : {}),
             hourlyRate: Number(row.hourlyRate),
+            currency,
           });
           saved.push(gradeName(row.gradeId));
         } catch (err: any) {
@@ -449,9 +445,6 @@ function AddExceptionalModal({ isOpen, onClose, onSuccess, subjects, grades }: a
   return (
     <Modal isOpen={isOpen} onClose={onClose}>
       <h2 className="text-lg font-bold text-slate-900 mb-2">Add Exceptional Subject Rate</h2>
-      <p className="text-xs text-brand-600 mb-4 bg-brand-50 p-2 rounded">
-        Pick a subject, then add a row for each grade that needs its own price, for example French Grade A and French Grade B. Choose All grades for one price across the whole subject.
-      </p>
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && <div className="text-red-500 text-sm">{error}</div>}
         <div>
@@ -463,7 +456,7 @@ function AddExceptionalModal({ isOpen, onClose, onSuccess, subjects, grades }: a
         </div>
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700">Grades and hourly rates (AED) *</label>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700">Grades and hourly rates ({currency}) *</label>
             <button type="button" className="text-sm text-brand-600 font-medium" onClick={() => setRows((p) => [...p, { gradeId: grades[0]?.id ?? '', hourlyRate: '' }])}>
               + Add another grade
             </button>

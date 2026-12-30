@@ -12,6 +12,7 @@ import { DashboardCapacity } from '../CapacityPanels';
 import { mentoringApi } from '../mentoring-client';
 import { Banner, FIELD_LABEL, ListSkeleton, MUTED, PANEL, PageHeader, StatusChip, TABLE, TABLE_WRAP, TD, TH, THEAD, TR, linkButton, FOCUS } from '../mentoring-ui';
 import { dayLabel } from '../timetable-view';
+import { plainWords } from '@/lib/plain-words';
 
 const opt = (list: Array<[string, string]>) => list.map(([v, l]) => <option key={v} value={v}>{l}</option>);
 
@@ -89,7 +90,7 @@ export function RecordRow({ r }: { r: DashRow }) {
       <td className={`${TD} text-slate-800`}>{r.title}</td>
       <td className={`${TD} text-slate-700`}>{r.tutorName ?? ''}</td>
       <td className={`${TD} text-slate-700`}>{r.date ? dayLabel(r.date) : ''}</td>
-      <td className={TD}><StatusChip tone={r.slaState === 'BREACHED' ? 'danger' : r.slaState === 'APPROACHING' ? 'warning' : 'neutral'}>{r.status}</StatusChip></td>
+      <td className={TD}><StatusChip tone={r.slaState === 'BREACHED' ? 'danger' : r.slaState === 'APPROACHING' ? 'warning' : 'neutral'}>{plainWords(r.status)}</StatusChip></td>
       <td className={`${TD} text-right`}>{href ? <Link href={href} className={linkButton('secondary')}>Open</Link> : null}</td>
     </tr>
   );

@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { CollectionStatus, Currency, FollowUpStatus, LeadStatus, Prisma, SalesTargetType, VerificationStatus } from '@prisma/client';
+import { Currency, FollowUpStatus, LeadStatus, Prisma, SalesTargetType, VerificationStatus } from '@prisma/client';
 
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { businessMonthRange, businessMonthNow } from '../../common/time/business-time';
@@ -64,7 +64,7 @@ export class SalesOverviewService {
     const active = { in: [FollowUpStatus.SCHEDULED, FollowUpStatus.OVERDUE] };
     const owner = { select: { assignedToUserId: true } };
 
-    const [team, leads, cohort, demos, quotations, enrolments, money, rupees, targets, teamTarget, open, lost] = await Promise.all([
+    const [team, leads, cohort, demos, quotations, enrolments, money, targets, teamTarget, open, lost] = await Promise.all([
       this.prisma.user.findMany({
         where: { status: 'ACTIVE', userRoles: { some: { role: { code: { in: ['SALES_HEAD', 'SALES_COUNSELLOR'] } } } } },
         select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } },
@@ -85,19 +85,14 @@ export class SalesOverviewService {
         select: { leadId: true, changedAt: true, lead: owner },
       }),
       // The same money the targets count: verified payments, without registration fees, minus reversals and refunds.
-      this.prisma.targetCreditLedger.findMany({ where: { timestamp: window }, select: { salesOwnerId: true, amount: true, timestamp: true } }),
-      // Counted from the moment Finance verified them, like the money above.
-      this.prisma.collection.findMany({
-        where: { currency: Currency.INR, status: CollectionStatus.POSTED, createdAt: window },
-        select: { amount: true, createdAt: true, student: { select: { lead: owner } } },
-      }),
+      this.prisma.targetCreditLedger.findMany({ where: { timestamp: window }, select: { salesOwnerId: true, amount: true, currency: true, timestamp: true } }),
       targetMonth
-        ? this.prisma.salesTarget.findMany({ where: { periodYear: targetMonth.year, periodMonth: targetMonth.month }, select: { userId: true, targetType: true, targetValue: true } })
+        ? this.prisma.salesTarget.findMany({ where: { periodYear: targetMonth.year, periodMonth: targetMonth.month }, select: { userId: true, targetType: true, targetValue: true, targetValueInr: true } })
         : [],
       targetMonth
         ? this.prisma.teamSalesTarget.findFirst({
             where: { periodYear: targetMonth.year, periodMonth: targetMonth.month, targetType: SalesTargetType.REVENUE_AED, department: { code: 'SALES' } },
-            select: { targetValue: true },
+            select: { targetValue: true, targetValueInr: true },
           })
         : null,
       this.prisma.lead.groupBy({ by: ['assignedToUserId', 'status'], where: { ...live, status: { in: OPEN_STATUSES } }, _count: { id: true } }),
@@ -134,6 +129,8 @@ export class SalesOverviewService {
     // Someone outside Sales who only sees their own leads must never fall back to the whole team.
     if (onlyPerson && person && !people.some((p) => p.id === person)) people.push({ id: person, name: '' });
 
+    const credited = (currency: Currency) =>
+      money.filter((m) => m.currency === currency).map((m) => ({ amount: Number(m.amount), at: m.timestamp, ownerId: m.salesOwnerId }));
     return buildSalesOverview(
       {
         months,
@@ -143,10 +140,11 @@ export class SalesOverviewService {
         demos: demos.map((d) => ({ status: d.status, at: d.scheduledDate, ownerId: d.lead.assignedToUserId })),
         quotations: quotations.map((q) => ({ leadId: q.leadId, at: q.createdAt, ownerId: q.lead.assignedToUserId })),
         enrolments: enrolments.map((e) => ({ leadId: e.leadId, at: e.changedAt, ownerId: e.lead.assignedToUserId })),
-        money: money.map((m) => ({ amount: Number(m.amount), at: m.timestamp, ownerId: m.salesOwnerId })),
-        rupees: rupees.map((r) => ({ amount: Number(r.amount), at: r.createdAt, ownerId: r.student.lead?.assignedToUserId ?? null })),
-        targets: targets.map((t) => ({ ownerId: t.userId, type: t.targetType, value: Number(t.targetValue), progress: progressOf.get(t.userId) ?? null })),
-        teamTarget: teamTarget ? Number(teamTarget.targetValue) : null,
+        money: credited(Currency.AED),
+        rupees: credited(Currency.INR),
+        targets: targets.map((t) => ({ ownerId: t.userId, type: t.targetType, value: Number(t.targetValue), valueInr: t.targetValueInr ? Number(t.targetValueInr) : null, progress: progressOf.get(t.userId) ?? null })),
+        teamTarget: Number(teamTarget?.targetValue ?? 0) || null,
+        teamTargetInr: Number(teamTarget?.targetValueInr ?? 0) || null,
         open: open.map((o) => ({ ownerId: o.assignedToUserId, status: o.status, count: o._count.id })),
         lost: latestPerLead(lost).map((l) => ({ ...line(l.lead, l.changedAt), status: l.newStatus, reason: l.reason })),
         attention: {

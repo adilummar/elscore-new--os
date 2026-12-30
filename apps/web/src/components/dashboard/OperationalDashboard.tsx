@@ -1,8 +1,9 @@
-import { fmtTime } from '@/lib/time';
+import { fmtTime, fmtIstDate } from '@/lib/time';
 import * as React from 'react';
 import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { fetchApi } from '@/lib/api/client';
+import { familyStatusLabel } from '@/lib/leads/family-admission';
 import { Users, UserPlus, Banknote, Calendar, Trophy, TrendingUp } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
@@ -12,6 +13,8 @@ import { aed, inr, sourceLabel } from '@/lib/reports/sales-report';
 import { getSession } from '@/lib/api/auth';
 import { DelayedContactQueue } from './DelayedContactQueue';
 import type { DelayedLeadsResponse } from './actions';
+import { leadStatusLabel } from '@/lib/leads/lead-status';
+import { plainWords } from '@/lib/plain-words';
 
 export default async function OperationalDashboard({ searchParams = {} }: { searchParams?: PeriodParams }) {
   const user = await getSession();
@@ -75,7 +78,6 @@ export default async function OperationalDashboard({ searchParams = {} }: { sear
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Dashboard</h1>
-          <p className="text-slate-500 text-sm mt-1">Overview of sales performance and recent activity.</p>
         </div>
         <PeriodSelector className="mt-3 sm:mt-0" currentPeriod={searchParams.period || DEFAULT_PERIOD} currentFrom={searchParams.from || ''} currentTo={searchParams.to || ''} />
       </div>
@@ -92,7 +94,6 @@ export default async function OperationalDashboard({ searchParams = {} }: { sear
               <div className="mt-4">
                 <h3 className="text-2xl font-bold tabular-nums text-slate-900">{kpi.value}</h3>
                 <p className="text-sm font-medium text-slate-500 mt-1">{kpi.title}</p>
-                <p className="text-xs text-slate-400 mt-2">{kpi.desc}</p>
               </div>
             </CardContent>
           </Card>
@@ -111,7 +112,7 @@ export default async function OperationalDashboard({ searchParams = {} }: { sear
                 <div className="space-y-4 pt-4">
                   {pipelineData.pipeline.map((p: any) => (
                     <div key={p.status} className="flex items-center">
-                      <div className="w-32 text-sm font-medium text-slate-700">{p.status}</div>
+                      <div className="w-32 text-sm font-medium text-slate-700">{leadStatusLabel(p.status)}</div>
                       <div className="flex-1 ml-4">
                         <div className="w-full bg-slate-100 rounded-full h-2.5">
                           <div className="bg-brand-500 h-2.5 rounded-full" style={{ width: `${Math.min(100, (p.count / allLeads) * 100)}%` }}></div>
@@ -213,9 +214,9 @@ export default async function OperationalDashboard({ searchParams = {} }: { sear
                             )}
                           </div>
                         </div>
-                        <p className="text-xs text-slate-500 mt-0.5">{lead.status.replace(/_/g, ' ')}</p>
+                        <p className="text-xs text-slate-500 mt-0.5">{familyStatusLabel(lead)}</p>
                       </div>
-                      <Badge>{lead.source}</Badge>
+                      <Badge>{plainWords(lead.source)}</Badge>
                     </div>
                   ))}
                 </div>
@@ -259,7 +260,7 @@ export default async function OperationalDashboard({ searchParams = {} }: { sear
                           )}
                         </div>
                         <div className="text-right">
-                          <p className="text-xs font-bold text-amber-600">{new Date(fup.scheduledAt).toLocaleDateString()}</p>
+                          <p className="text-xs font-bold text-amber-600">{fmtIstDate(fup.scheduledAt)}</p>
                           <p className="text-[10px] font-medium text-slate-500">{fmtTime(fup.scheduledAt)}</p>
                         </div>
                       </div>
@@ -281,4 +282,4 @@ export default async function OperationalDashboard({ searchParams = {} }: { sear
       <DelayedContactQueue initial={delayedData} initialError={delayedError} />
     </div>
   );
-}
+}
