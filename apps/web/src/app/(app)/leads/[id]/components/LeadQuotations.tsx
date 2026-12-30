@@ -39,11 +39,6 @@ export function LeadQuotations({ lead, onUpdate }: { lead: any; onUpdate: () => 
     <section aria-labelledby="quotations-heading" className="space-y-4">
       <div>
         <h2 id="quotations-heading" className="text-base font-semibold text-slate-900">Quotations</h2>
-        <p className="mt-0.5 text-sm text-slate-600">
-          {canCreate
-            ? 'The Sales Head verifies each quotation first. When the parent has paid, press Parent paid on the agreed one. The bill is made from it, and the student is enrolled once Finance verifies the payment and the student has completed a demo.'
-            : 'Quotations Sales has sent to Finance.'}
-        </p>
       </div>
 
       {students.length === 0 ? (

@@ -227,7 +227,7 @@ export function WeeklyHoursPicker({ value, onChange, initialOpenDay = null }: Pr
       <section className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 sm:p-4" aria-labelledby="wh-quick">
         <div>
           <h3 id="wh-quick" className="text-sm font-semibold text-slate-900">1. Pick the usual hours</h3>
-          <p className="text-xs text-slate-500">Tap an hour, or drag across several. Pick as many blocks as you need, for example 7 to 10 AM and 7 to 9 PM.</p>
+          <p className="text-xs text-slate-500">Tap an hour, or drag across several.</p>
         </div>
         <HourGrid label="Usual hours" ranges={template} onChange={(r) => (setTemplate(r), setApplied(null))} />
         <div className="flex flex-wrap items-center gap-1.5 text-xs">

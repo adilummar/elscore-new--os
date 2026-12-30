@@ -1,4 +1,4 @@
-import { IsEnum, IsNumber, IsString } from 'class-validator';
+import { IsEnum, IsNumber, IsOptional, IsString, Min } from 'class-validator';
 import { SalesTargetType } from '@prisma/client';
 
 export class SetSalesTargetDto {
@@ -14,6 +14,13 @@ export class SetSalesTargetDto {
   @IsEnum(SalesTargetType)
   targetType!: SalesTargetType;
 
+  /** Percent, or the AED target of a money target (0 when it is in INR only). */
   @IsNumber()
   targetValue!: number;
+
+  /** Money targets only: a second target, in INR. */
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  targetValueInr?: number;
 }

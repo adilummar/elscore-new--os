@@ -1,4 +1,4 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 
 import { CurrentUser, RequestUser } from '../../common/auth/decorators/current-user.decorator';
 import { RbacGuard } from '../../common/rbac/rbac.guard';
@@ -27,26 +27,14 @@ export class DashboardController {
   }
 
   @Get('kpi')
-  async getKpi(@CurrentUser() user: RequestUser) {
+  async getKpi(@CurrentUser() user: RequestUser, @Query('from') from?: string, @Query('to') to?: string) {
     const readAll = await this.hasReadAll(user.id);
-    return this.dashboardService.getKpi(user.id, readAll);
+    return this.dashboardService.getKpi(user.id, readAll, { from, to });
   }
 
   @Get('pipeline')
   async getPipeline(@CurrentUser() user: RequestUser) {
     const readAll = await this.hasReadAll(user.id);
     return this.dashboardService.getPipeline(user.id, readAll);
-  }
-
-  @Get('sources')
-  async getSources(@CurrentUser() user: RequestUser) {
-    const readAll = await this.hasReadAll(user.id);
-    return this.dashboardService.getSources(user.id, readAll);
-  }
-
-  @Get('team')
-  async getTeam(@CurrentUser() user: RequestUser) {
-    const readAll = await this.hasReadAll(user.id);
-    return this.dashboardService.getTeam(user.id, readAll);
   }
 }

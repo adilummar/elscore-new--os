@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { Card } from '../../../../components/ui/Card';
 import { StatusBadge } from '../../../../components/ui/StatusBadge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../../../components/ui/Table';
+import { plainWords } from '@/lib/plain-words';
 
 interface MarketingLeadsListProps {
   initialData: {
@@ -25,9 +26,6 @@ export function MarketingLeadsList({ initialData, searchParams }: MarketingLeads
     return (
       <Card className="p-12 text-center">
         <h3 className="text-lg font-medium text-gray-900">No marketing leads found</h3>
-        <p className="mt-2 text-sm text-gray-500">
-          Try adjusting your search or filters to find what you&apos;re looking for.
-        </p>
       </Card>
     );
   }
@@ -62,7 +60,7 @@ export function MarketingLeadsList({ initialData, searchParams }: MarketingLeads
                   </TableCell>
                   <TableCell>{lead.primaryPhone || '-'}</TableCell>
                   <TableCell><StatusBadge status={lead.status} /></TableCell>
-                  <TableCell>{interaction?.provider || attribution?.channel || '-'}</TableCell>
+                  <TableCell>{plainWords(interaction?.provider) || plainWords(attribution?.channel) || '-'}</TableCell>
                   <TableCell>{interaction?.campaignName || attribution?.campaign || '-'}</TableCell>
                   <TableCell>{interaction?.adsetName || '-'}</TableCell>
                   <TableCell>{interaction?.adName || '-'}</TableCell>

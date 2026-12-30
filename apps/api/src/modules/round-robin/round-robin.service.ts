@@ -6,6 +6,8 @@ import { encodeCursor, pageStart } from '../../common/pagination/paginate.util';
 import { BUSINESS_TIMEZONE } from '../../common/time/business-time';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 
+import { LeadDistributionHistoryQueryDto } from './dto/lead-distribution-history-query.dto';
+
 export interface RoundRobinAssignmentResult {
   userId: string | null;
   queueBefore: string[];
@@ -185,103 +187,62 @@ export class RoundRobinService {
     return [...returning.map(c => c.userId), ...orderedNormal];
   }
 
-  async getDistributionHistory(query: any, userId: string, hasReadAll: boolean, hasReadTeam: boolean) {
-    const where: Prisma.LeadDistributionEventWhereInput = {};
+  /**
+   * Who got which lead, newest first. Read from lead_assignment_history, which every assignment writes
+   * (lead_distribution_events is never written). Without hasReadAll, only leads given to the viewer's department.
+   */
+  async getDistributionHistory(query: LeadDistributionHistoryQueryDto, userId: string, hasReadAll: boolean) {
+    const and: Prisma.LeadAssignmentHistoryWhereInput[] = [];
 
-    if (query.date || query.from || query.to) {
-      const { startOfDay, endOfDay } = require('date-fns');
-      const { toZonedTime, fromZonedTime } = require('date-fns-tz');
-      const tz = BUSINESS_TIMEZONE;
-      
-      let start: Date | undefined;
-      let end: Date | undefined;
-
-      if (query.date) {
-        const tzDate = toZonedTime(query.date, tz);
-        start = fromZonedTime(startOfDay(tzDate), tz);
-        end = fromZonedTime(endOfDay(tzDate), tz);
-      } else {
-        if (query.from) {
-          start = fromZonedTime(startOfDay(toZonedTime(query.from, tz)), tz);
-        }
-        if (query.to) {
-          end = fromZonedTime(endOfDay(toZonedTime(query.to, tz)), tz);
-        }
-      }
-
-      if (start || end) {
-        where.eventDate = {};
-        if (start) where.eventDate.gte = start;
-        if (end) where.eventDate.lte = end;
-      }
+    if (query.date) {
+      const start = new Date(`${query.date}T00:00:00+05:30`);
+      and.push({ assignedAt: { gte: start, lt: new Date(start.getTime() + 24 * 60 * 60 * 1000) } });
     }
-
-    if (query.method) where.assignmentMethod = query.method;
-    
-    // Support either counsellorId or assignedTo as per requirements
-    const targetUserId = query.assignedTo || query.counsellorId;
-    if (targetUserId) where.newOwnerUserId = targetUserId;
-    
-    if (query.leadId) where.leadId = query.leadId;
-    if (query.source) where.source = query.source;
-
-    // RBAC rules
+    if (query.method) and.push({ assignmentType: query.method });
+    if (query.counsellorId) and.push({ newOwnerUserId: query.counsellorId });
     if (!hasReadAll) {
-      if (hasReadTeam) {
-        const user = await this.prisma.user.findUnique({
-          where: { id: userId },
-          include: { employee: true },
-        });
-        if (user?.employee?.departmentId) {
-          const teamUsers = await this.prisma.user.findMany({
-            where: { employee: { departmentId: user.employee.departmentId } },
-            select: { id: true },
-          });
-          const teamUserIds = teamUsers.map(u => u.id);
-          // If a specific targetUserId was requested, ensure it's in the team
-          if (targetUserId) {
-            if (!teamUserIds.includes(targetUserId)) {
-              return { data: [], pagination: { nextCursor: null, hasNextPage: false, limit: query.limit ?? 50, total: 0 } };
-            }
-          } else {
-            where.newOwnerUserId = { in: teamUserIds };
-          }
-        } else {
-          where.newOwnerUserId = targetUserId ? (targetUserId === userId ? userId : 'NO_ACCESS') : userId; 
-        }
-      } else {
-        where.newOwnerUserId = targetUserId ? (targetUserId === userId ? userId : 'NO_ACCESS') : userId;
-      }
+      const viewer = await this.prisma.employee.findFirst({ where: { userId }, select: { departmentId: true } });
+      and.push(viewer?.departmentId ? { newOwner: { employee: { departmentId: viewer.departmentId } } } : { newOwnerUserId: userId });
     }
 
-    const limit = query.limit ? parseInt(query.limit) : 50;
-    const take = Math.min(limit + 1, 101);
-
-    // The query arrives as plain text here, so the page is turned into a number first.
-    const page = Math.max(0, Math.floor(Number(query.page) || 0)) || undefined;
-    const total = page ? await this.prisma.leadDistributionEvent.count({ where }) : undefined;
-    const items = await this.prisma.leadDistributionEvent.findMany({
+    const limit = query.limit ?? 50;
+    const person = { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } } as const;
+    const where: Prisma.LeadAssignmentHistoryWhereInput = { AND: and };
+    const total = query.page ? await this.prisma.leadAssignmentHistory.count({ where }) : undefined;
+    const items = await this.prisma.leadAssignmentHistory.findMany({
       where,
-      take,
-      ...pageStart({ page, cursor: query.cursor }, limit),
-      orderBy: [
-        { eventDate: 'desc' },
-        { dailyDistributionOrder: 'desc' },
-        { id: 'desc' }
-      ],
-      include: {
-        lead: { select: { id: true, firstName: true, lastName: true, primaryPhone: true } },
-        previousOwner: { select: { id: true, employee: { select: { firstName: true, lastName: true } } } },
-        newOwner: { select: { id: true, employee: { select: { firstName: true, lastName: true } } } },
-        assignedByUser: { select: { id: true, employee: { select: { firstName: true, lastName: true } } } },
-      }
+      take: limit + 1,
+      ...pageStart(query, limit),
+      orderBy: [{ assignedAt: 'desc' }, { id: 'desc' }],
+      select: {
+        id: true,
+        assignedAt: true,
+        assignmentType: true,
+        reason: true,
+        lead: { select: { id: true, businessId: true, firstName: true, lastName: true } },
+        oldOwner: person,
+        newOwner: person,
+        assignedByUser: person,
+      },
     });
 
     const hasNextPage = items.length > limit;
-    const data = hasNextPage ? items.slice(0, limit) : items;
-    const nextCursor = hasNextPage && data.length > 0 ? encodeCursor(data[data.length - 1].id) : null;
-
-    return { data, pagination: { nextCursor, hasNextPage, limit, total } };
+    const shown = items.slice(0, limit);
+    const name = (u: { email: string; employee: { firstName: string; lastName: string } | null } | null) =>
+      u ? (u.employee ? `${u.employee.firstName} ${u.employee.lastName}`.trim() : u.email) : null;
+    return {
+      data: shown.map((h) => ({
+        id: h.id,
+        assignedAt: h.assignedAt,
+        method: h.assignmentType,
+        reason: h.reason,
+        lead: { id: h.lead.id, businessId: h.lead.businessId, name: `${h.lead.firstName ?? ''} ${h.lead.lastName ?? ''}`.trim() },
+        from: name(h.oldOwner),
+        to: name(h.newOwner),
+        by: name(h.assignedByUser),
+      })),
+      pagination: { nextCursor: hasNextPage ? encodeCursor(shown[shown.length - 1].id) : null, hasNextPage, limit, total },
+    };
   }
 
   async getNextAssignee(tx: Prisma.TransactionClient): Promise<RoundRobinAssignmentResult> {

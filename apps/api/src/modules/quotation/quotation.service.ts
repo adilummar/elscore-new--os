@@ -14,7 +14,7 @@ import { assertMentorHoursFit, HoursChange, saveMentorHours } from '../mentoring
 import { MentoringHandoverService, MONTHLY_HOURS_LOCKED_MESSAGE } from '../mentoring/mentoring-handover.service';
 import { FAMILY_EXCEPTION_PERMISSION, familyHasFeeForAnotherChild } from '../mentoring/second-child';
 import { AlertsService } from '../notification/alerts.service';
-import { PricingService } from '../pricing/pricing.service';
+import { financeSettingCode, PricingService } from '../pricing/pricing.service';
 
 import { EditQuotationDto, GenerateQuotationDto } from './dto/quotation.dto';
 
@@ -53,7 +53,7 @@ export class QuotationService {
     subjectHours: GenerateQuotationDto['subjectHours'],
     userId: string,
   ): Promise<{ handedOver: boolean; changes: HoursChange[] }> {
-    if (!(await this.mentoringHandover.isHandedOver(client, studentId))) return { handedOver: false, changes: [] };
+    if (!(await this.mentoringHandover.isPastFirstSale(client, studentId))) return { handedOver: false, changes: [] };
     if (!subjectHours || subjectHours.length === 0) return { handedOver: true, changes: [] };
 
     const stored = await client.requirement.findMany({
@@ -267,7 +267,7 @@ export class QuotationService {
       await this.assertCanWorkOnStudent(tx, { id: q.studentId, lead: q.lead }, currentUser, 'You do not have permission to change this quotation');
       if (!isHead && !needsHead(q)) throw new ForbiddenException('Only the Sales Head can change a verified quotation. Generate a new one instead.');
       await tx.$executeRaw`SELECT 1 FROM leads WHERE id = ${q.leadId} FOR UPDATE`;
-      if (await this.mentoringHandover.isHandedOver(tx, q.studentId)) throw new BadRequestException('This student is with Mentoring now, so this quotation cannot be changed.');
+      if (await this.mentoringHandover.isPastFirstSale(tx, q.studentId)) throw new BadRequestException('This student is with Mentoring now, so this quotation cannot be changed.');
 
       const calc = await this._calculateQuotation({ ...dto, currency: dto.currency ?? (q.currency as Currency) }, tx, currentUser.id);
       await this.saveAgreedHours(tx, q.studentId, dto.subjectHours);
@@ -392,7 +392,7 @@ export class QuotationService {
     const { lead, ...rest } = student;
     const { assignedToUserId: _owner, ...leadView } = lead;
     void _owner;
-    return { student: rest, lead: leadView, handedOver: await this.mentoringHandover.isHandedOver(this.prisma, student.id) };
+    return { student: rest, lead: leadView, handedOver: await this.mentoringHandover.isPastFirstSale(this.prisma, student.id) };
   }
 
   async getQuotationsByStudent(studentId: string, currentUser: RequestUser) {
@@ -454,14 +454,23 @@ export class QuotationService {
   }
 
   private async loadAuthoritativeFinanceSetting(tx: PrismaTxClient | PrismaService, currency: Currency) {
-    const financeSetting = await this.pricingService.getFinanceSetting(currency, tx);
+    const financeSetting = await tx.financeSetting.findUnique({
+      where: { code: financeSettingCode(currency) },
+    });
 
+    if (!financeSetting && currency !== Currency.AED) {
+      throw new BadRequestException(`${currency} quotations are not set up yet. Add the ${currency} registration fee and bank account in Settings, Pricing.`);
+    }
     if (!financeSetting) {
       throw new BadRequestException(missingFinance(currency));
     }
 
     if (financeSetting.registrationFee === null || financeSetting.registrationFee === undefined) {
       throw new BadRequestException(missingFinance(currency));
+    }
+
+    if (financeSetting.currency !== currency) {
+      throw new BadRequestException(`Quotation currency must be ${currency}.`);
     }
 
     const accountHolderName = financeSetting.accountHolderName?.trim();
@@ -483,21 +492,12 @@ export class QuotationService {
     };
   }
 
-  /**
-   * One student is billed in one currency: paid hours are money paid divided by the quoted price, so the two must match.
-   * Before the first bill the currency can still change.
-   */
-  private async currencyFor(tx: PrismaTxClient | PrismaService, student: { id: string; lead: { primaryPhone: string } }, asked?: Currency): Promise<{ currency: Currency; currencyLocked: boolean }> {
-    const billed = await tx.invoice.findMany({ where: { studentId: student.id, status: { not: 'VOIDED' } }, distinct: ['currency'], select: { currency: true } });
-    if (billed.length === 1) {
-      const { currency } = billed[0]!;
-      if (asked && asked !== currency) throw new BadRequestException(`This student is billed in ${currency}, so the quotation must be in ${currency} too.`);
-      return { currency, currencyLocked: true };
+  /** Paid hours are the money paid divided by the quoted price, so a student who has a bill stays in its currency. */
+  private async assertBilledCurrency(tx: PrismaTxClient | PrismaService, studentId: string, currency: Currency): Promise<void> {
+    const billed = await tx.invoice.findMany({ where: { studentId, status: { not: 'VOIDED' } }, distinct: ['currency'], select: { currency: true } });
+    if (billed.length === 1 && billed[0]!.currency !== currency) {
+      throw new BadRequestException(`This student is billed in ${billed[0]!.currency}. Choose ${billed[0]!.currency} for the quotation.`);
     }
-    if (asked) return { currency: asked, currencyLocked: false };
-    const last = await tx.quotation.findFirst({ where: { studentId: student.id }, orderBy: { createdAt: 'desc' }, select: { currency: true } });
-    const currency = (last?.currency as Currency | undefined) ?? (await this.pricingService.currencyForPhone(student.lead.primaryPhone, tx));
-    return { currency, currencyLocked: false };
   }
 
   /** Only the Sales Head, only before the child is enrolled, and only when the family has the fee for another child. */
@@ -507,6 +507,7 @@ export class QuotationService {
   }
 
   private async _calculateQuotation(dto: GenerateQuotationDto, tx: PrismaTxClient | PrismaService, userId: string) {
+    const currency = dto.currency ?? Currency.AED;
     const student = await tx.student.findUnique({
       where: { id: dto.studentId },
       include: {
@@ -524,19 +525,26 @@ export class QuotationService {
 
     // After handover the student is already enrolled and the registration fee is paid: Mentoring quotes
     // the monthly fee from the 2nd month on, whatever the lead stage, and never charges the fee again.
-    const handedOver = await this.mentoringHandover.isHandedOver(tx, student.id);
+    // A student enrolled before any payment has not paid it yet, so that quotation is still the first sale.
+    const handedOver = await this.mentoringHandover.isPastFirstSale(tx, student.id);
     if (!handedOver && !this.canGenerateQuotation(student.lead, (student.demos?.length ?? 0) > 0)) {
       throw new BadRequestException('A quotation can be generated once this child has a completed demo, or when the lead is Demo Completed, Negotiation or Enrolled.');
     }
 
-    const { currency, currencyLocked } = await this.currencyFor(tx, student, dto.currency);
+    await this.assertBilledCurrency(tx, student.id, currency);
     const financeSetting = await this.loadAuthoritativeFinanceSetting(tx, currency);
 
     if (student.requirements.length === 0) {
       throw new BadRequestException('Student has no subjects/requirements selected.');
     }
 
-    const header = this.resolveAuthoritativeCurriculumGrade(student.requirements);
+    const excluded = new Set(dto.excludedSubjectIds ?? []);
+    const quoted = student.requirements.filter((r) => !excluded.has(r.subjectId));
+    if (quoted.length === 0) {
+      throw new BadRequestException('Keep at least one subject in the quotation.');
+    }
+
+    const header = this.resolveAuthoritativeCurriculumGrade(quoted);
     const parent = this.snapshotParent(student.lead);
 
     const lineItems = [];
@@ -548,7 +556,7 @@ export class QuotationService {
     let offeredMonthlyTotal = 0;
     let anySubjectOffer = false;
 
-    for (const req of student.requirements) {
+    for (const req of quoted) {
       const override = dto.subjectHours?.find((sh) => sh.subjectId === req.subjectId);
       const hours = override ? Number(override.monthlyHours) : (req.monthlyHours ? Number(req.monthlyHours) : 0);
 
@@ -561,8 +569,8 @@ export class QuotationService {
         req.grade.sortOrder,
         req.subjectId,
         req.gradeId,
-        currency,
         tx,
+        currency,
       );
 
       if (normalRate < minNormalRate) {
@@ -629,7 +637,6 @@ export class QuotationService {
     return {
       student,
       currency,
-      currencyLocked,
       registrationFee,
       canRemoveFee,
       accountHolderName: financeSetting.accountHolderName,

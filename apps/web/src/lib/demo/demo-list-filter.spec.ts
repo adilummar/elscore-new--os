@@ -1,4 +1,4 @@
-import { activeFilterCount, applyDemoFilters, demoStageCounts, demoTutors, filterOptions, NO_DEMO_FILTERS, NOT_ASSIGNED, type DemoListFilters } from './demo-list-filter';
+import { activeFilterCount, applyDemoFilters, demoCoordinators, demoStageCounts, filterOptions, NO_DEMO_FILTERS, NOT_ASSIGNED, type DemoListFilters } from './demo-list-filter';
 
 const person = (firstName: string, lastName = '') => ({ email: `${firstName}@x.com`, employee: { firstName, lastName } });
 const demos = [
@@ -32,10 +32,8 @@ describe('demo list filters', () => {
     expect(ids({ from: '2026-12-24' })).toEqual(['new', 'late']);
   });
 
-  it('filters by subject, tutor and coordinator across all sessions', () => {
+  it('filters by subject and coordinator across all sessions', () => {
     expect(ids({ subject: 'Physics' })).toEqual(['new', 'late']);
-    expect(ids({ tutor: 'Rahul V' })).toEqual(['new']);
-    expect(ids({ tutor: NOT_ASSIGNED })).toEqual(['late', 'undated']);
     expect(ids({ coordinator: 'Aman', subject: 'Maths' })).toEqual(['new']);
     expect(ids({ coordinator: NOT_ASSIGNED })).toEqual(['old', 'undated']);
   });
@@ -49,13 +47,13 @@ describe('demo list filters', () => {
   });
 
   it('offers the names on screen and keeps the chosen one', () => {
-    expect(filterOptions(demos, demoTutors, '')).toEqual(['Priya S', 'Rahul V']);
-    expect(filterOptions([], demoTutors, 'Rahul V')).toEqual(['Rahul V']);
-    expect(filterOptions([], demoTutors, NOT_ASSIGNED)).toEqual([]);
+    expect(filterOptions(demos, demoCoordinators, '')).toContain('Aman');
+    expect(filterOptions([], demoCoordinators, 'Rahul V')).toEqual(['Rahul V']);
+    expect(filterOptions([], demoCoordinators, NOT_ASSIGNED)).toEqual([]);
   });
 
   it('counts filters, not the order', () => {
     expect(activeFilterCount({ ...NO_DEMO_FILTERS, sort: 'oldest', search: ' ' })).toBe(0);
-    expect(activeFilterCount({ ...NO_DEMO_FILTERS, tutor: 'Priya S', from: '2026-12-01' })).toBe(2);
+    expect(activeFilterCount({ ...NO_DEMO_FILTERS, coordinator: 'Aman', from: '2026-12-01' })).toBe(2);
   });
 });

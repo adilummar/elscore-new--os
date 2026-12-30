@@ -187,7 +187,7 @@ describe('matching a tutor against the whole schedule', () => {
 
   it('is not eligible when the tutor is not active', () => {
     const everyDay = [MON, TUE, THU, SAT].map((d) => w(d, '14:00', '18:00'));
-    expect(evaluateTutor(required(english()), tutor('x', everyDay, { active: false }), [], target)).toMatchObject({ verdict: 'NOT_ELIGIBLE', ineligible: 'Not active for new assignments.' });
+    expect(evaluateTutor(required(english()), tutor('x', everyDay, { active: false }), [], target)).toMatchObject({ verdict: 'NOT_ELIGIBLE', ineligible: 'Inactive. Ask HR to make this tutor active.' });
   });
 
   it('ranks fully available first, then partial by how many sessions fit, then none, then ineligible', () => {

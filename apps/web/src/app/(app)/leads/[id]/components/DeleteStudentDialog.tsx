@@ -86,7 +86,7 @@ export function DeleteStudentDialog({
           <span className="font-medium text-slate-900">Requirements that will also be removed:</span> {requirementCount}
         </p>
         <p>
-          This action permanently deletes this Student. Any associated Requirements will also be removed. This action cannot be undone.
+          This cannot be undone.
         </p>
         <div className="space-y-1">
           <label htmlFor="delete-student-reason" className="text-sm font-medium text-slate-900">Deletion reason</label>

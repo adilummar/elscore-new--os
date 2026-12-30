@@ -4,14 +4,15 @@ import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, Min } from 'class-valid
 
 export class FollowUpQueryDto {
   /**
-   * today    — FUPs scheduled today
+   * today    — overdue, and due today
+   * later    — after today
    * upcoming — FUPs scheduled in the future (SCHEDULED only)
    * overdue  — FUPs with status OVERDUE
    * all      — no date filter
    */
-  @IsIn(['today', 'upcoming', 'overdue', 'all'])
+  @IsIn(['today', 'later', 'upcoming', 'overdue', 'all'])
   @IsOptional()
-  view?: 'today' | 'upcoming' | 'overdue' | 'all';
+  view?: 'today' | 'later' | 'upcoming' | 'overdue' | 'all';
 
   /** Filter by a specific Lead ID. */
   @IsUUID()

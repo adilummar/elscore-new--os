@@ -235,18 +235,17 @@ describe('Sales counsellor lead visibility', () => {
 
   it('scopes dashboard counts to the assigned counsellor and keeps company scope for read-all', async () => {
     const prisma = prismaForReads();
-    const dashboard = new DashboardService(prisma, { policy: jest.fn() } as any);
+    const sales = { pipeline: [], figures: {}, funnel: { enrolled: 0, leads: 0 }, sources: [], rows: [{ id: 'counsellor-b', name: 'B', leads: 1, enrolled: 0 }] };
+    const getPeriod = jest.fn().mockResolvedValue(sales);
+    const dashboard = new DashboardService(prisma, { policy: jest.fn() } as any, { getPeriod } as any);
 
     const counsellor = await dashboard.getKpi('counsellor-a', false);
-    expect(counsellor.totalLeads).toBe(2);
-    expect(prisma.lead.count.mock.calls[0][0].where).toEqual({
-      assignedToUserId: 'counsellor-a',
-      isArchived: false,
-    });
+    expect(getPeriod.mock.calls[0][1]).toBe('counsellor-a');
+    expect(counsellor.team).toEqual([]);
 
     const head = await dashboard.getKpi('sales-head', true);
-    expect(head.totalLeads).toBe(3);
-    expect(prisma.lead.count.mock.calls[4][0].where).toEqual({ isArchived: false });
+    expect(getPeriod.mock.calls[1][1]).toBeNull();
+    expect(head.team).toHaveLength(1);
   });
 });
 

@@ -1,7 +1,7 @@
 import { fmtIstDateTime } from '@/lib/time';
 import * as React from 'react';
 import { fetchApi } from '@/lib/api/client';
-import { resolvePeriodToQueryString } from './utils';
+import { DEFAULT_PERIOD, resolvePeriodToQueryString } from './utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { PeriodSelector } from './PeriodSelector';
 
@@ -22,9 +22,8 @@ export async function CeoFollowupsView({ searchParams }: { searchParams: { from?
       <div className="flex justify-between items-center bg-slate-900 text-white p-6 rounded-xl shadow-lg">
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-white">Executive Follow-up Health</h2>
-          <p className="text-slate-400 text-sm mt-1">Team responsiveness and overdue metrics</p>
         </div>
-        <PeriodSelector currentPeriod={searchParams.period || '30d'} currentFrom={searchParams.from || ''} currentTo={searchParams.to || ''} />
+        <PeriodSelector currentPeriod={searchParams.period || DEFAULT_PERIOD} currentFrom={searchParams.from || ''} currentTo={searchParams.to || ''} />
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -38,7 +37,7 @@ export async function CeoFollowupsView({ searchParams }: { searchParams: { from?
                 {data.performance
                   .sort((a: any, b: any) => b.overdueFollowups - a.overdueFollowups)
                   .map((c: any) => (
-                  <div key={c.id} className="p-4 flex items-center justify-between hover:bg-slate-50 transition-colors">
+                  <div key={c.id ?? 'others'} className="p-4 flex items-center justify-between hover:bg-slate-50 transition-colors">
                     <div className="font-medium text-slate-900">{c.name}</div>
                     <div className="flex space-x-4 text-sm">
                       <div className={`font-medium ${c.overdueFollowups > 0 ? 'text-rose-600' : 'text-slate-500'}`}>
@@ -59,32 +58,27 @@ export async function CeoFollowupsView({ searchParams }: { searchParams: { from?
             <CardTitle className="text-base font-bold text-slate-800">Action Required: Overdue Leads</CardTitle>
           </CardHeader>
           <CardContent className="p-0 max-h-96 overflow-auto">
-            {data?.recentOverdueFollowups?.length > 0 ? (
+            {data?.overdue?.length > 0 ? (
               <div className="divide-y divide-slate-100">
-                {data.recentOverdueFollowups.map((fu: any) => {
-                  const leadName = fu.lead ? `${fu.lead.firstName || ''} ${fu.lead.lastName || ''}`.trim() : 'Unknown Lead';
-                  const assignee = fu.lead?.assignedToUser;
-                  const assigneeName = assignee?.employee ? `${assignee.employee.firstName} ${assignee.employee.lastName}` : (assignee?.email || 'Unassigned');
-
+                {data.overdue.map((fu: any) => {
                   return (
-                    <div key={fu.id} className="p-4 hover:bg-rose-50/50 transition-colors group">
+                    <div key={fu.leadId} className="p-4 hover:bg-rose-50/50 transition-colors group">
                       <div className="flex justify-between items-start mb-1">
                         <a href={`/leads/${fu.leadId}`} className="font-semibold text-slate-900 group-hover:text-brand-600 transition-colors">
-                          {leadName || 'Unnamed Lead'}
+                          {fu.name}
                         </a>
                         <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">OVERDUE</span>
                       </div>
                       <div className="flex items-center gap-3 text-xs text-slate-500 mt-2">
                         <div className="flex items-center gap-1.5">
                           <span className="w-5 h-5 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center font-bold text-[10px]">
-                            {assigneeName.charAt(0).toUpperCase()}
+                            {fu.ownerName.charAt(0).toUpperCase()}
                           </span>
-                          <span className="font-medium text-slate-700">{assigneeName}</span>
+                          <span className="font-medium text-slate-700">{fu.ownerName}</span>
                         </div>
                         <span className="opacity-50">•</span>
-                        <span>{fmtIstDateTime(fu.scheduledAt)}</span>
+                        <span>{fmtIstDateTime(fu.since)}</span>
                       </div>
-                      {fu.remarks && <p className="text-xs text-slate-500 mt-2 line-clamp-1 italic">&quot;{fu.remarks}&quot;</p>}
                     </div>
                   );
                 })}

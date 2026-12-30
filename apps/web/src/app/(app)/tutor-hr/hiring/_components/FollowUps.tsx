@@ -78,7 +78,6 @@ export function ScheduleFollowUpDialog({ leadId, candidate, currentUserId, ...c 
   const { busy, error, exec } = useAction(c.onDone, c.onClose);
   return (
     <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title={`Add follow-up: ${candidate}`}
-      description="You get a reminder in notifications when it is due."
       submitLabel="Save follow-up" busy={busy} error={error} disabled={!when}
       onSubmit={() => exec(scheduleFollowUp(leadId, {
         scheduledAt: fromLocalInput(when), purpose: purpose.trim() || undefined, assignedToUserId: assignee || undefined,
@@ -139,7 +138,7 @@ export function RescheduleFollowUpDialog({ followUp, currentUserId, ...c }: Comm
   const { busy, error, exec } = useAction(c.onDone, c.onClose);
   return (
     <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title={`Reschedule follow-up: ${followUp.candidateName ?? 'candidate'}`}
-      description={`Now ${fmtDateTime(followUp.scheduledAt)}. The earlier time and your reason are kept.`}
+      description={`Now ${fmtDateTime(followUp.scheduledAt)}.`}
       submitLabel="Reschedule" busy={busy} error={error} disabled={!when || reason.trim().length < 3}
       onSubmit={() => exec(rescheduleFollowUp(followUp.id, {
         scheduledAt: fromLocalInput(when), reason: reason.trim(), assignedToUserId: assignee || undefined,
@@ -165,7 +164,6 @@ export function CancelFollowUpDialog({ followUp, ...c }: Common & { followUp: an
   const { busy, error, exec } = useAction(c.onDone, c.onClose);
   return (
     <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title={`Cancel follow-up: ${followUp.candidateName ?? 'candidate'}`}
-      description="Use this when the follow-up is no longer needed. The reason is kept."
       submitLabel="Cancel follow-up" danger busy={busy} error={error} disabled={reason.trim().length < 3}
       onSubmit={() => exec(cancelFollowUp(followUp.id, reason.trim()), 'Follow-up cancelled')}>
       <Field label="Reason" required><textarea rows={2} maxLength={1000} className={textareaClass} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>

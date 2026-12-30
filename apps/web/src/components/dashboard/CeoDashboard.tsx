@@ -2,6 +2,7 @@ import * as React from 'react';
 import { fetchApi } from '@/lib/api/client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { PeriodSelector } from '../ceo/PeriodSelector';
+import { DEFAULT_PERIOD, periodLabel, resolvePeriodToQueryString } from '../ceo/utils';
 import { ExecutiveKpiStrip } from '../ceo/ExecutiveKpiStrip';
 import { MarketingCard } from '../ceo/MarketingCard';
 import { SalesCard } from '../ceo/SalesCard';
@@ -13,7 +14,7 @@ import { AttentionCard } from '../ceo/AttentionCard';
 export default async function CeoDashboard({ searchParams }: { searchParams: { from?: string; to?: string; period?: string } }) {
   const from = searchParams.from || '';
   const to = searchParams.to || '';
-  const period = searchParams.period || '30d';
+  const period = searchParams.period || DEFAULT_PERIOD;
 
   let overviewData: any = null;
   let marketingData: any = null;
@@ -25,29 +26,7 @@ export default async function CeoDashboard({ searchParams }: { searchParams: { f
   let error = null;
 
   try {
-    const qs = from && to ? `?from=${from}&to=${to}` : `?period=${period}`;
-    // Actually our backend expects from/to. If we just have period, we should calculate from/to on the client or server.
-    // Let's resolve 'period' to from/to dates here.
-    let startDate = from;
-    let endDate = to;
-    if (!startDate && !endDate) {
-      const now = new Date();
-      if (period === 'today') {
-        now.setHours(0,0,0,0);
-        startDate = now.toISOString();
-      } else if (period === '7d') {
-        const d = new Date();
-        d.setDate(d.getDate() - 7);
-        startDate = d.toISOString();
-      } else if (period === '30d') {
-        const d = new Date();
-        d.setDate(d.getDate() - 30);
-        startDate = d.toISOString();
-      }
-    }
-    
-    const apiQs = startDate ? `?from=${startDate}${endDate ? `&to=${endDate}` : ''}` : '';
-
+    const apiQs = resolvePeriodToQueryString(searchParams);
     const results = await Promise.allSettled([
       fetchApi<any>(`/analytics/ceo/overview${apiQs}`),
       fetchApi<any>(`/analytics/ceo/marketing${apiQs}`),
@@ -78,7 +57,6 @@ export default async function CeoDashboard({ searchParams }: { searchParams: { f
       <div className="flex justify-between items-center bg-slate-900 text-white p-6 rounded-xl shadow-lg">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Company Overview</h1>
-          <p className="text-slate-400 mt-1">Executive overview of company performance</p>
         </div>
         <PeriodSelector currentPeriod={period} currentFrom={from} currentTo={to} />
       </div>
@@ -89,7 +67,7 @@ export default async function CeoDashboard({ searchParams }: { searchParams: { f
         </div>
       )}
 
-      <ExecutiveKpiStrip data={overviewData} periodLabel={period} />
+      <ExecutiveKpiStrip data={overviewData} periodLabel={periodLabel(searchParams)} />
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <div className="xl:col-span-2 space-y-6">

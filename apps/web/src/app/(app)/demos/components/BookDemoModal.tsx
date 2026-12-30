@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/Input';
 import { bookDemo, searchLeads } from '../actions';
 import { canBookDemoForLead, childrenForDemo, DEMO_BOOKABLE_LEAD_STATUS_TEXT } from '@/lib/demo/booking-rules';
 import { Calendar, User, ArrowRight, Video, Search } from 'lucide-react';
+import { leadStatusLabel } from '@/lib/leads/lead-status';
 
 interface BookDemoModalProps {
   isOpen: boolean;
@@ -123,7 +124,6 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
         </div>
         <div>
           <h2 className="text-xl font-bold text-slate-800">Book Demo</h2>
-          <p className="text-sm text-slate-500">Schedule a trial session for the student</p>
         </div>
       </div>
 
@@ -177,7 +177,7 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
                           <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
                             isEligible ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
                           }`}>
-                            {lead.status || 'UNKNOWN'}
+                            {leadStatusLabel(lead.status) || 'UNKNOWN'}
                           </span>
                         </button>
                       );
@@ -193,7 +193,7 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
                     <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
                       canBookDemoForLead(selectedLead) ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'
                     }`}>
-                      {selectedLead.status || 'UNKNOWN'}
+                      {leadStatusLabel(selectedLead.status) || 'UNKNOWN'}
                     </span>
                   </div>
                 </div>
@@ -211,7 +211,7 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
 
         {selectedLead && !canBookDemoForLead(selectedLead) && (
           <div className="p-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg text-sm">
-            This lead is currently in <strong>{selectedLead.status || 'UNKNOWN'}</strong> status. Demos can be booked when the lead is <strong>{DEMO_BOOKABLE_LEAD_STATUS_TEXT}</strong>.
+            This lead is currently in <strong>{leadStatusLabel(selectedLead.status) || 'UNKNOWN'}</strong> status. Demos can be booked when the lead is <strong>{DEMO_BOOKABLE_LEAD_STATUS_TEXT}</strong>.
           </div>
         )}
 

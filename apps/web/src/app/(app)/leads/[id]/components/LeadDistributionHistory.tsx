@@ -2,9 +2,14 @@
 import { fmtIstTime } from '@/lib/time';
 import { useState, useEffect } from 'react';
 import { getLeadAssignmentHistoryAction } from '../../actions';
+import { Pagination } from '@/components/ui/Pagination';
+import { usePage } from '@/lib/pagination';
+import { plainWords } from '@/lib/plain-words';
+
+const PAGE_SIZE = 20;
 
 export function LeadDistributionHistory({ leadId }: { leadId: string }) {
-  const [cursor, setCursor] = useState<string | null>(null);
+  const [page, setPage] = usePage(leadId);
 
   const [data, setData] = useState<any>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -28,7 +33,7 @@ export function LeadDistributionHistory({ leadId }: { leadId: string }) {
         }
       });
     return () => { active = false; };
-  }, [leadId, cursor]);
+  }, [leadId]);
 
   if (isLoading) return <div className="text-gray-500 py-4 text-center">Loading assignment history...</div>;
   if (error) return <div className="text-red-500 py-4 text-center">Failed to load assignment history</div>;
@@ -41,7 +46,7 @@ export function LeadDistributionHistory({ leadId }: { leadId: string }) {
       ) : (
         <div className="bg-white shadow overflow-hidden sm:rounded-md border border-gray-200">
           <ul role="list" className="divide-y divide-gray-200">
-            {data.data.map((event: any) => (
+            {data.data.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((event: any) => (
               <li key={event.id} className="px-4 py-4 sm:px-6">
                 <div className="flex justify-between">
                   <div className="flex flex-col">
@@ -50,7 +55,7 @@ export function LeadDistributionHistory({ leadId }: { leadId: string }) {
                     </p>
                     <div className="mt-2 flex items-center gap-2">
                       <span className="inline-flex items-center rounded-md bg-gray-100 px-2 py-1 text-xs font-medium text-gray-600">
-                        {event.assignmentMethod}
+                        {plainWords(event.assignmentMethod)}
                       </span>
                       {event.isReassignment && (
                         <span className="inline-flex items-center rounded-md bg-yellow-50 px-2 py-1 text-xs font-medium text-yellow-800 border border-yellow-200">
@@ -83,16 +88,7 @@ export function LeadDistributionHistory({ leadId }: { leadId: string }) {
               </li>
             ))}
           </ul>
-          {data.pagination?.hasNextPage && (
-            <div className="bg-gray-50 px-4 py-3 border-t border-gray-200 sm:px-6 flex justify-center">
-              <button
-                onClick={() => setCursor(data.pagination.nextCursor)}
-                className="text-sm font-medium text-blue-600 hover:text-blue-500"
-              >
-                Load More
-              </button>
-            </div>
-          )}
+          {data.data.length > PAGE_SIZE && <Pagination page={page} pageSize={PAGE_SIZE} total={data.data.length} onChange={setPage} noun="assignments" className="border-t border-gray-200 p-4" />}
         </div>
       )}
     </div>

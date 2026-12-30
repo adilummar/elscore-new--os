@@ -1,6 +1,6 @@
 'use client';
 
-import { fmtIstShortDateTime } from '@/lib/time';
+import { fmtIstDateTime } from '@/lib/time';
 import * as React from 'react';
 import { getFollowUps, deleteFollowUp } from '../actions';
 import { Button } from '@/components/ui/Button';
@@ -21,7 +21,7 @@ import { leadLabel } from '../lead-label';
 const PAGE_SIZE = 20;
 
 interface FollowUpListProps {
-  view: 'today' | 'upcoming' | 'overdue' | 'all';
+  view: 'overdue' | 'today' | 'later' | 'all';
   ownerUserId?: string;
   onChange: () => void;
 }
@@ -34,8 +34,8 @@ function humanize(value: string | null | undefined): string {
 }
 
 const EMPTY_TEXT: Record<FollowUpListProps['view'], string> = {
-  today: 'Nothing due today.',
-  upcoming: 'No follow-ups are scheduled ahead.',
+  today: 'Nothing due today or overdue.',
+  later: 'No follow-ups after today.',
   overdue: 'No overdue follow-ups.',
   all: 'No follow-ups yet.',
 };
@@ -60,7 +60,7 @@ function initials(lead: any): string {
 
 function formatDate(dateStr: string) {
   const d = new Date(dateStr);
-  return fmtIstShortDateTime(d);
+  return fmtIstDateTime(d);
 }
 
 export function FollowUpList({ view, ownerUserId, onChange }: FollowUpListProps) {
@@ -134,7 +134,7 @@ export function FollowUpList({ view, ownerUserId, onChange }: FollowUpListProps)
   }
 
   if (data.length === 0) {
-    return <EmptyState title="No follow-ups" description={EMPTY_TEXT[view]} />;
+    return <EmptyState title={EMPTY_TEXT[view]} />;
   }
 
   return (

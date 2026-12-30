@@ -77,9 +77,9 @@ export default function AttendanceSettingsPage() {
                 className="w-full border rounded p-2"
                 required
               >
-                <option value="Asia/Dubai">Asia/Dubai (UAE)</option>
-                <option value="Asia/Kolkata">Asia/Kolkata (India)</option>
-                <option value="America/New_York">America/New_York</option>
+                <option value="Asia/Dubai">UAE (Dubai)</option>
+                <option value="Asia/Kolkata">India</option>
+                <option value="America/New_York">New York</option>
                 <option value="UTC">UTC</option>
               </select>
             </div>

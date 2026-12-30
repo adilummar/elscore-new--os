@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Eye, Search, ChevronRight, X } from 'lucide-react';
 import { enterGodViewAction } from '@/app/(app)/god-view/actions';
 import { useRouter } from 'next/navigation';
+import { plainWords } from '@/lib/plain-words';
 
 interface GodViewUser {
   id: string;
@@ -102,7 +103,6 @@ export function GodViewUserPicker({ isOpen, onClose, users }: GodViewUserPickerP
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900">God View</h2>
-              <p className="text-xs text-slate-500">Select a user to view their perspective</p>
             </div>
           </div>
           <button
@@ -138,7 +138,7 @@ export function GodViewUserPicker({ isOpen, onClose, users }: GodViewUserPickerP
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >
-                {role === 'ALL' ? 'All Users' : role}
+                {role === 'ALL' ? 'All Users' : plainWords(role)}
               </button>
             ))}
           </div>
@@ -182,7 +182,7 @@ export function GodViewUserPicker({ isOpen, onClose, users }: GodViewUserPickerP
                         <span className="text-sm font-semibold text-slate-900 truncate">{name}</span>
                       )}
                       <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${colorClass}`}>
-                        {primaryRole.replace(/_/g, ' ')}
+                        {plainWords(primaryRole)}
                       </span>
                     </div>
                     <span className="text-xs text-slate-400 truncate block">{user.email}</span>

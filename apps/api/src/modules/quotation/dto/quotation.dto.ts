@@ -26,15 +26,15 @@ export class GenerateQuotationDto {
   @IsString()
   studentId!: string;
 
-  /** Left out: the currency the student is billed in, was last quoted in, or the usual one for the parent's phone number. */
-  @IsOptional()
-  @IsEnum(Currency)
-  currency?: Currency;
-
   @IsOptional()
   @IsNumber()
   @Min(0)
   offerHourlyRate?: number;
+
+  /** AED when left out. Each currency has its own price list, registration fee and bank account. */
+  @IsOptional()
+  @IsEnum(Currency)
+  currency?: Currency;
 
   @IsOptional()
   @IsString()
@@ -56,6 +56,12 @@ export class GenerateQuotationDto {
   @ValidateNested({ each: true })
   @Type(() => SubjectHoursDto)
   subjectHours?: SubjectHoursDto[];
+
+  /** Subjects the parent does not want: left out of this quotation only. They stay on the student. */
+  @IsOptional()
+  @IsArray()
+  @IsUUID(undefined, { each: true })
+  excludedSubjectIds?: string[];
 }
 
 /** The Sales Head answers for the version on their screen: a change made meanwhile is refused. */

@@ -8,10 +8,12 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
 import { canBookDemoForLead } from '@/lib/demo/booking-rules';
+import { familyStatusLabel } from '@/lib/leads/family-admission';
 import { openDemosOf } from '@/lib/leads/lead-status';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Mail, User, Phone, Clock, FileText, CheckCircle, Calendar, Users, DollarSign, Activity, AlertCircle, MessageSquare, RefreshCw, ArrowLeft } from 'lucide-react';
+import { FamilyChildren } from '../../components/FamilyChildren';
 import { LeadStatusChangeDialog } from './LeadStatusChangeDialog';
 import { ReassignDialog } from './ReassignDialog';
 import { BookDemoDialog } from './BookDemoDialog';
@@ -26,6 +28,7 @@ import { EditLeadDialog } from './EditLeadDialog';
 import { LeadDistributionHistory } from './LeadDistributionHistory';
 import { LeadStatusHistory } from './LeadStatusHistory';
 import { MentoringHandoverStatus } from './MentoringHandoverStatus';
+import { plainWords } from '@/lib/plain-words';
 
 type TabId = 'students' | 'followups' | 'demos' | 'finance' | 'notes' | 'history' | 'assignments';
 
@@ -163,12 +166,13 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
         <div>
           <div className="flex items-center gap-3 mb-2">
             <h1 className="text-2xl font-bold text-slate-900">{leadLabel(lead)}</h1>
-            <Badge variant="info">{lead.status}</Badge>
+            <Badge variant="info">{familyStatusLabel(lead)}</Badge>
             {lead.isArchived && <Badge variant="warning">ARCHIVED</Badge>}
             {hasPermission('lead.update') && (
               <Button variant="outline" size="sm" onClick={() => setIsEditOpen(true)}>Edit</Button>
             )}
           </div>
+          <FamilyChildren lead={lead} showNextStep className="mb-3" />
           <div className="flex flex-wrap items-center gap-4 text-sm text-slate-500 mt-2">
             <div className="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-md border border-slate-100">
               <Phone className="w-4 h-4 text-slate-400" />
@@ -212,7 +216,7 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
                 </button>
               );
             })()}
-            <span className="flex items-center gap-1"><User className="w-4 h-4" /> Source: {lead.source}</span>
+            <span className="flex items-center gap-1"><User className="w-4 h-4" /> Source: {plainWords(lead.source)}</span>
             <span className="flex items-center gap-1"><Clock className="w-4 h-4" /> Created: {fmtIstDate(lead.createdAt)}</span>
             <span className="flex items-center gap-1"><User className="w-4 h-4" /> Owner: {lead.assignedToUser?.employee?.firstName ? `${lead.assignedToUser.employee.firstName} ${lead.assignedToUser.employee.lastName}` : lead.assignedToUser?.email || lead.assignedToUserId || 'Unassigned'}</span>
           </div>

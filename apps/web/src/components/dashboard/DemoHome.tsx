@@ -10,6 +10,7 @@ import {
 } from '@/app/(app)/mentoring/mentoring-ui';
 import type { ChipTone } from '@/app/(app)/mentoring/mentoring-ui';
 import { STAGE_LABEL, toTodayDemo, type TodayDemo } from './demo-home-view';
+import { plainWords } from '@/lib/plain-words';
 
 interface Summary {
   today: number; upcoming: number; completedToday: number; pending: number; readyForSales: number; unassigned: number; myQueue: number; overdue: number;
@@ -96,7 +97,7 @@ export default function DemoHome() {
                       {d.subject} · {d.tutor ?? <span className="font-medium text-amber-800">No tutor yet</span>}
                     </span>
                   </span>
-                  <StatusChip tone={STAGE_TONE[d.stage] ?? 'neutral'}>{STAGE_LABEL[d.stage] ?? d.status}</StatusChip>
+                  <StatusChip tone={STAGE_TONE[d.stage] ?? 'neutral'}>{STAGE_LABEL[d.stage] ?? plainWords(d.status)}</StatusChip>
                 </Link>
               </li>
             ))}

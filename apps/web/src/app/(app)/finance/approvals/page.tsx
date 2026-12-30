@@ -31,10 +31,6 @@ export default async function PayApprovalsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-slate-900">Pay approvals</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Incentives, commissions and overtime added to your department&apos;s payroll. Approve each one, or turn it down with a reason
-          and it comes off the pay. Finance cannot finalize the payroll until every one is decided.
-        </p>
       </div>
       {error ? <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800">{error}</p> : <VariablePayList items={items} />}
     </div>

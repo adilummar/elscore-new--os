@@ -150,6 +150,27 @@ describe('StudentService Mentoring handover rules', () => {
     expect(handover.ensureHandoverIfEnrolledInTx).toHaveBeenCalledWith(mockPrisma, 'lead-1', 'owner-1');
   });
 
+  it('refuses a subject the student already has, added or changed to', async () => {
+    mockPrisma.requirement.findMany.mockResolvedValue([{ subjectId: 'maths' }]);
+    const maths = { subjectId: 'maths', curriculumId: 'c', gradeId: 'g' };
+    await expect(service.createRequirement('stu-1', maths, 'owner-1', false)).rejects.toThrow('This student already has this subject.');
+    await expect(service.updateRequirement('req-1', { subjectId: 'maths' } as any, 'owner-1', false)).rejects.toThrow('already has this subject');
+    expect(mockPrisma.requirement.create).not.toHaveBeenCalled();
+    expect(mockPrisma.requirement.update).not.toHaveBeenCalled();
+    await expect(service.createRequirement('stu-1', { ...maths, subjectId: 'physics' }, 'owner-1', false)).resolves.toBeDefined();
+  });
+
+  it('still saves other changes to a subject', async () => {
+    mockPrisma.requirement.findUnique.mockResolvedValue({ id: 'req-1', studentId: 'stu-1', subjectId: 'maths', student: { leadId: 'lead-1' } });
+    mockPrisma.requirement.findMany.mockResolvedValue([{ subjectId: 'maths' }]);
+    await expect(service.updateRequirement('req-1', { subjectId: 'maths', notes: 'x' } as any, 'owner-1', false)).resolves.toBeDefined();
+  });
+
+  it('saves a repeated subject once in a bundle', async () => {
+    await service.saveBundle('lead-1', null, { firstName: 'A', curriculumId: 'c', gradeId: 'g', subjectIds: ['maths', 'maths', 'physics'] }, 'owner-1', false);
+    expect(mockPrisma.requirement.create.mock.calls.map(([c]: any) => c.data.subjectId)).toEqual(['maths', 'physics']);
+  });
+
   it('hands over automatically after a bundle save for a new student', async () => {
     await service.saveBundle('lead-1', null, { firstName: 'A', subjectIds: [] }, 'owner-1', false);
 

@@ -1,5 +1,4 @@
 export type Currency = 'AED' | 'INR';
-export const CURRENCY_OPTIONS: Array<{ value: Currency; label: string }> = [{ value: 'AED', label: 'AED' }, { value: 'INR', label: 'INR' }];
 
 export interface FinanceAccount {
   id: string;

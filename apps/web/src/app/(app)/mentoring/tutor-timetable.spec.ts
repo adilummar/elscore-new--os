@@ -65,12 +65,11 @@ describe('the tutor timetable for a chosen date', () => {
     expect(text(render())).toContain('1 h 30 min free, 4 h booked, 30 min break');
   });
 
-  it('a person who may not see students sees "Booked", and is told why', () => {
+  it('a person who may not see students sees "Booked" and no name', () => {
     const hidden: CalendarDay = { ...monday, segments: monday.segments.map((s) => (s.label ? { ...s, label: { subject: s.label.subject, student: null } } : s)) };
     const t = text(render({ calendar: calendar([hidden], false) }));
     expect(t).toContain('Science, Booked, occupied');
     expect(t).not.toMatch(/Synthetic Student/);
-    expect(t).toContain('The student is shown only to people who may see that student.');
   });
 
   it('shows leave as a whole closed day, with the classes it affects listed and not cancelled', () => {

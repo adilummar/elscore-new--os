@@ -87,7 +87,6 @@ export function SalaryTab({ tutorId, canAssign }: { tutorId: string; canAssign: 
       <Card>
         <CardHeader>
           <CardTitle>Slab history</CardTitle>
-          <p className="text-xs text-slate-500">Every slab this tutor has had, including cancelled changes. Nothing here is edited or removed.</p>
         </CardHeader>
         {history.length === 0 ? <Empty title="No slab history yet" /> : (
           <div className="overflow-x-auto">

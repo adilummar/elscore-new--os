@@ -28,7 +28,6 @@ export default async function SalaryTermsPage({ searchParams }: { searchParams: 
     <div className="space-y-6">
       <div className="space-y-2">
         <h1 className="text-2xl font-semibold text-slate-900">Salary terms</h1>
-        <p className="text-sm text-slate-500">{access.canSetSalaryTerms ? 'HR sets what each person is paid. Finance reads it but cannot change it.' : 'Set by HR. Finance reads it but cannot change it.'}</p>
         <PayrollNav current="terms" canRuns={access.canReadPayroll} canTerms canAdvances={access.canReadAdvances || access.canRequestAdvance} />
       </div>
 

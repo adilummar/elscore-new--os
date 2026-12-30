@@ -8,6 +8,27 @@ const waiting = (n: number, minutes = 60) => dates(n, '2026-12-01').map((date) =
 /** A parent who paid for 12 classes of one hour. */
 const facts = (over: Partial<BalanceFacts> = {}): BalanceFacts => ({ today: TODAY, tuitionPaid: 1200, paidMinutes: 720, verified: [], expected: ahead(2), ...over });
 
+describe('a student enrolled before any payment', () => {
+  const at = (minutes: number) => paidBalance(facts({ tuitionPaid: 0, paidMinutes: null, unpaidStartMinutes: minutes }));
+
+  it.each([[0, 'PENDING'], [90, 'PENDING'], [179, 'PENDING'], [180, 'STOPPED'], [210, 'STOPPED']] as const)('after %i minutes of classes is %s', (minutes, state) => {
+    expect(at(minutes)).toMatchObject({ state, unknownReason: null, unpaidStart: { usedMinutes: minutes, limitMinutes: 180 } });
+  });
+
+  it('tells the Mentor once at the start and once when classes pause, with the reason', () => {
+    const say = (minutes: number) => balanceAlerts(at(minutes), 'Asha', null, TODAY, false);
+    expect(say(0)).toEqual(say(90));
+    expect(say(0)[0]).toMatchObject({ key: 'unpaid-start:open', message: expect.stringContaining('3 h of classes are allowed') });
+    expect(say(180)).toHaveLength(1);
+    expect(say(180)[0]).toMatchObject({ key: 'unpaid-start:stopped', message: expect.stringContaining('paused: payment pending') });
+  });
+
+  it('has nothing to do with anyone else', () => {
+    expect(paidBalance(facts({ tuitionPaid: 0 }))).toMatchObject({ state: 'UNKNOWN', unpaidStart: null });
+    expect(paidBalance(facts())).toMatchObject({ state: 'OK', unpaidStart: null });
+  });
+});
+
 describe('a parent who paid for 12 classes', () => {
   const at = (n: number) => paidBalance(facts({ verified: held(n) }));
 

@@ -424,15 +424,16 @@ export class TutorProfileService {
           })
         : [],
     ]);
+    const plain = (code?: string | null) => (code ? code.charAt(0) + code.slice(1).toLowerCase().replace(/_/g, ' ') : '—');
     type Item = { at: Date; area: string; title: string; detail?: string | null; by?: string | null };
     const items: Item[] = [
-      ...statuses.map((s) => ({ at: s.changedAt, area: 'Status', title: `${s.previousStatus ?? '—'} → ${s.newStatus}`, detail: s.reason, by: s.changedBy.email })),
+      ...statuses.map((s) => ({ at: s.changedAt, area: 'Status', title: `${plain(s.previousStatus)} → ${plain(s.newStatus)}`, detail: s.reason, by: s.changedBy.email })),
       ...profileEvents
         .filter((e) => e.action !== 'TUTOR_STATUS_CHANGED')
         .map((e) => ({ at: e.timestamp, area: 'Profile', title: e.action.replace(/^TUTOR_/, '').replace(/_/g, ' ').toLowerCase(), detail: e.reason ?? null, by: e.actorUserId })),
-      ...stages.map((s) => ({ at: s.changedAt, area: 'Hiring', title: `Stage ${s.previousStage ?? '—'} → ${s.newStage}`, detail: s.remarks, by: s.changedBy.email })),
-      ...decisions.map((d) => ({ at: d.changedAt, area: 'Hiring', title: `Decision ${d.previousDecision ?? '—'} → ${d.newDecision}`, detail: d.remarks, by: d.changedBy.email })),
-      ...leadStatuses.map((s) => ({ at: s.changedAt, area: 'Hiring', title: `Lead status ${s.previousStatus ?? '—'} → ${s.newStatus}`, detail: s.remarks, by: s.changedBy.email })),
+      ...stages.map((s) => ({ at: s.changedAt, area: 'Hiring', title: `Stage ${plain(s.previousStage)} → ${plain(s.newStage)}`, detail: s.remarks, by: s.changedBy.email })),
+      ...decisions.map((d) => ({ at: d.changedAt, area: 'Hiring', title: `Decision ${plain(d.previousDecision)} → ${plain(d.newDecision)}`, detail: d.remarks, by: d.changedBy.email })),
+      ...leadStatuses.map((s) => ({ at: s.changedAt, area: 'Hiring', title: `Lead status ${plain(s.previousStatus)} → ${plain(s.newStatus)}`, detail: s.remarks, by: s.changedBy.email })),
       ...attempts.map((a) => ({
         at: a.recordedAt ?? a.session.scheduledAt, area: 'Training',
         title: `Session ${a.sessionNumber}: ${a.attendance}${a.taskCompleted ? ', task completed' : ', task not completed'}`,

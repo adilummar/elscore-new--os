@@ -4,13 +4,13 @@ import * as React from 'react';
 import Link from 'next/link';
 import { AlertTriangle } from 'lucide-react';
 import { hrefOf, isUnread, type Alert } from '@/lib/alerts/alerts';
-import { fmtIstShortDateTime } from '@/lib/time';
+import { fmtIstDateTime } from '@/lib/time';
 import { cn } from '@/lib/utils';
 
 /** The overdue tutor evaluation alert shows more than its message. */
 export const EVAL_TYPE = 'TUTOR_EVALUATION_OVERDUE';
 
-const dt = (v?: string | null) => (v ? fmtIstShortDateTime(v) : '-');
+const dt = (v?: string | null) => (v ? fmtIstDateTime(v) : '-');
 
 function duration(mins: number): string {
   if (mins < 1) return 'less than a minute';

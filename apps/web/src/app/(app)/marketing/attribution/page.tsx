@@ -16,9 +16,6 @@ export default async function MarketingAttributionPage({
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Marketing Attribution</h1>
-        <p className="mt-1 text-sm text-gray-500">
-          Canonical original attribution for all acquired marketing leads.
-        </p>
       </div>
 
       <Suspense fallback={<div>Loading attribution data...</div>}>

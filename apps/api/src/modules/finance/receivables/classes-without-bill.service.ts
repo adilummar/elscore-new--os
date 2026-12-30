@@ -189,7 +189,7 @@ export class ClassesWithoutBillService {
         businessId: true,
         firstName: true,
         lastName: true,
-        lead: { select: { id: true, firstName: true, lastName: true, primaryPhone: true, assignedToUserId: true } },
+        lead: { select: { id: true, firstName: true, lastName: true, assignedToUserId: true } },
         mentoringActivation: { select: { id: true, status: true, createdAt: true, currentMentorUserId: true } },
         hourExceptions: { select: { hours: true } },
         invoices: { where: { status: InvoiceStatus.VOIDED }, orderBy: { createdAt: 'desc' }, take: 1, select: { sourceDepartment: true } },
@@ -235,7 +235,7 @@ export class ClassesWithoutBillService {
         salesOwner: names.get(s.lead.assignedToUserId ?? '') ?? null,
         mentor: names.get(activation?.currentMentorUserId ?? '') ?? null,
         quotation: quotation ? { number: quotation.quotationNumber, sentToFinance: !!quotation.sentToFinanceAt } : null,
-        estimate: await this.estimate(quotation, classes, uncovered, requirements.filter((r) => r.studentId === s.id), s.lead.primaryPhone),
+        estimate: await this.estimate(quotation, classes, uncovered, requirements.filter((r) => r.studentId === s.id)),
         recorded: s.unbilledOutstanding[0] ?? null,
         uncoveredMinutes: uncovered,
         exceptions: s.hourExceptions.length,
@@ -254,12 +254,10 @@ export class ClassesWithoutBillService {
     classes: HeldClass[],
     uncovered: number,
     requirements: Array<{ subjectId: string; curriculumId: string; gradeId: string; grade: { sortOrder: number } }>,
-    phone: string,
   ): Promise<ClassWithoutBillRow['estimate']> {
     const quoted = rateFromQuotation(quotation);
     if (quotation && quoted) return { amount: ((uncovered / 60) * quoted.rate).toFixed(2), currency: quotation.currency as Currency, source: 'QUOTATION' };
 
-    const currency = (quotation?.currency as Currency | undefined) ?? (await this.pricing.currencyForPhone(phone));
     let total = 0;
     const rates = new Map<string, number>();
     for (const c of classes) {
@@ -267,7 +265,7 @@ export class ClassesWithoutBillService {
       if (!r) return null;
       if (!rates.has(r.subjectId)) {
         try {
-          rates.set(r.subjectId, (await this.pricing.resolveHourlyRate(r.curriculumId, r.grade.sortOrder, r.subjectId, r.gradeId, currency)).rate);
+          rates.set(r.subjectId, (await this.pricing.resolveHourlyRate(r.curriculumId, r.grade.sortOrder, r.subjectId, r.gradeId)).rate);
         } catch (err) {
           if (err instanceof NotFoundException) return null;
           throw err;
@@ -277,6 +275,6 @@ export class ClassesWithoutBillService {
     }
     const minutes = classes.reduce((sum, c) => sum + c.minutes, 0);
     // Hours already marked "no bill needed" come off in proportion.
-    return { amount: ((total * uncovered) / minutes).toFixed(2), currency, source: 'PRICE_LIST' };
+    return { amount: ((total * uncovered) / minutes).toFixed(2), currency: Currency.AED, source: 'PRICE_LIST' };
   }
 }

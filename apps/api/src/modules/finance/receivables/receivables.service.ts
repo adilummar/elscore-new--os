@@ -6,6 +6,7 @@ import {
   InvoiceStatus,
   Prisma,
   UnbilledStatus,
+  VerificationStatus,
 } from '@prisma/client';
 
 import { AuditService } from '../../../common/audit/audit.service';
@@ -39,6 +40,11 @@ export interface ReceivableItem {
   billDate: Date | null;
   billingMonth: Date | null;
   collected: string | null;
+  /** Bills only: sent to Finance but not verified yet, so it is still counted in the amount owed. */
+  waiting: string | null;
+  /** The parent paid some of the bill, verified or not, and a balance is left. Stays true when the balance is overdue. */
+  partPaid: boolean;
+  quotationNumber: string | null;
   assignedTo: { userId: string | null; name: string | null; department: BillSourceDepartment | null } | null;
   lastContact: { at: Date; outcome: string | null; notes: string | null } | null;
   /** The outcome of the last contact, or NOT_CONTACTED when nobody has recorded one yet. */
@@ -65,6 +71,11 @@ function canSee(access: Access, latest: { assignedUserId: string | null; assigne
   if (recordedBy === access.userId || latest?.assignedUserId === access.userId) return true;
   if (!latest || !access.assign) return false;
   return latest.createdBy === access.userId || (!!latest.assignedDepartment && access.heads.includes(latest.assignedDepartment));
+}
+
+/** Whether a bill is part paid: some money came in, verified or waiting for Finance, and it does not cover the bill. */
+export function isPartPaid(bill: { amountPaid: Prisma.Decimal; outstanding: Prisma.Decimal }, waiting: Prisma.Decimal): boolean {
+  return bill.amountPaid.add(waiting).gt(0) && bill.outstanding.sub(waiting).gt(0);
 }
 
 const DEPARTMENTS = [BillSourceDepartment.SALES, BillSourceDepartment.ACADEMICS];
@@ -191,9 +202,13 @@ export class ReceivablesService {
                 : {}),
               ...searchWhere,
             },
-            include: { student: { select: { id: true, businessId: true, firstName: true, lastName: true, lead: { select: { firstName: true, lastName: true } } } } },
+            include: {
+              student: { select: { id: true, businessId: true, firstName: true, lastName: true, lead: { select: { firstName: true, lastName: true } } } },
+              quotation: { select: { quotationNumber: true } },
+              paymentSubmissions: { where: { verification: VerificationStatus.PENDING_VERIFICATION }, select: { amountReceived: true } },
+            },
           }),
-      query.kind === 'BILLED' || billOnly
+      query.kind === 'BILLED' || query.kind === 'PART_PAID' || billOnly
         ? []
         : this.prisma.unbilledOutstanding.findMany({
             where: {
@@ -233,6 +248,7 @@ export class ReceivablesService {
       const status = paymentStatusOf(b);
       if (status === 'PAID' || status === 'CANCELLED') continue;
       if (!canSee(access, assignments.assignment.get(b.id))) continue;
+      const waiting = b.paymentSubmissions.reduce((sum, s) => sum.add(s.amountReceived), new Prisma.Decimal(0));
       items.push({
         kind: 'BILLED',
         id: b.id,
@@ -250,6 +266,9 @@ export class ReceivablesService {
         billDate: b.issuedAt ?? b.createdAt,
         billingMonth: b.billingMonth,
         collected: b.amountPaid.toFixed(2),
+        waiting: waiting.gt(0) ? waiting.toFixed(2) : null,
+        partPaid: isPartPaid(b, waiting),
+        quotationNumber: b.quotation?.quotationNumber ?? null,
         ...follow(b.id),
       });
     }
@@ -272,12 +291,17 @@ export class ReceivablesService {
         billDate: null,
         billingMonth: null,
         collected: null,
+        waiting: null,
+        partPaid: false,
+        quotationNumber: null,
         ...follow(u.id),
       });
     }
 
     return items
-      .filter((i) => (query.status ? i.status === query.status : true))
+      .filter((i) => query.kind !== 'PART_PAID' || i.partPaid)
+      // A late balance is both overdue and part paid, so "Part paid" finds it too.
+      .filter((i) => (query.status === 'PARTIALLY_PAID' ? i.partPaid : query.status ? i.status === query.status : true))
       .filter((i) => {
         if (query.assignedTo === 'me') return i.assignedTo?.userId === access.userId;
         if (query.assignedTo === 'unassigned') return !i.assignedTo;

@@ -12,6 +12,8 @@
  * difference of a minute would turn into a whole extra class.
  */
 
+import { UNPAID_START_MINUTES, UnpaidStart, hoursText } from './unpaid-start';
+
 export const LOW_CLASSES = 3;
 export const EXTRA_CLASSES = 3;
 /** From this day of the month the rest of the month is checked against what is left. */
@@ -21,6 +23,8 @@ const DEFAULT_CLASS_MINUTES = 60;
 export type BalanceState = 'UNKNOWN' | 'OK' | 'LOW' | 'PENDING' | 'STOPPED';
 
 export interface PaidBalance {
+  /** Set only while a student enrolled before any payment still has none: a limit in hours replaces the class balance. */
+  unpaidStart: UnpaidStart | null;
   /** STOPPED means the extra classes are used up. Whether classes really are stopped also depends on the setting (see `stoppedSince`). */
   state: BalanceState;
   /** Why there is no balance: no tuition payment on record, or no quotation to take a price per hour from. */
@@ -41,6 +45,8 @@ export interface PaidBalance {
 }
 
 export interface BalanceFacts {
+  /** Class time held so far, for a student enrolled before payment whose payment is still missing. Absent for everyone else. */
+  unpaidStartMinutes?: number;
   /** YYYY-MM-DD, the school day it is today. */
   today: string;
   tuitionPaid: number;
@@ -56,7 +62,12 @@ const sum = (list: ReadonlyArray<{ minutes: number }>) => list.reduce((n, c) => 
 export function paidBalance(f: BalanceFacts): PaidBalance {
   const waiting = f.expected.filter((e) => e.kind === 'WAITING');
   const scheduled = f.expected.filter((e) => e.kind === 'SCHEDULED');
-  const empty = { paidClasses: 0, usedClasses: 0, leftClasses: 0, waitingClasses: waiting.length, extraClasses: 0, extraAllowed: EXTRA_CLASSES, fewLeft: false, monthShort: false };
+  const empty = { unpaidStart: null, paidClasses: 0, usedClasses: 0, leftClasses: 0, waitingClasses: waiting.length, extraClasses: 0, extraAllowed: EXTRA_CLASSES, fewLeft: false, monthShort: false };
+  // Enrolled before payment: PENDING while the 3 hours last, STOPPED once they are used. The class that crosses them may finish.
+  if (f.unpaidStartMinutes !== undefined) {
+    const unpaidStart = { usedMinutes: f.unpaidStartMinutes, limitMinutes: UNPAID_START_MINUTES };
+    return { state: unpaidStart.usedMinutes >= UNPAID_START_MINUTES ? 'STOPPED' : 'PENDING', unknownReason: null, ...empty, unpaidStart };
+  }
   // No balance is guessed: without a payment or a price there is nothing to count, so nothing is ever stopped on it either.
   if (f.tuitionPaid <= 0) return { state: 'UNKNOWN', unknownReason: 'NO_PAYMENT', ...empty };
   if (f.paidMinutes === null) return { state: 'UNKNOWN', unknownReason: 'NO_PRICE', ...empty };
@@ -83,7 +94,7 @@ export function paidBalance(f: BalanceFacts): PaidBalance {
   const monthShort = Number(f.today.slice(8, 10)) >= MONTH_CHECK_DAY && restOfMonth - afterWaiting >= classMinutes / 2;
 
   const state: BalanceState = extraClasses >= EXTRA_CLASSES ? 'STOPPED' : leftClasses === 0 ? 'PENDING' : fewLeft || monthShort ? 'LOW' : 'OK';
-  return { state, unknownReason: null, paidClasses: usedClasses + leftClasses, usedClasses, leftClasses, waitingClasses: waiting.length, extraClasses, extraAllowed: EXTRA_CLASSES, fewLeft, monthShort };
+  return { state, unpaidStart: null, unknownReason: null, paidClasses: usedClasses + leftClasses, usedClasses, leftClasses, waitingClasses: waiting.length, extraClasses, extraAllowed: EXTRA_CLASSES, fewLeft, monthShort };
 }
 
 const classes = (n: number) => `${n} ${n === 1 ? 'class' : 'classes'}`;
@@ -94,6 +105,11 @@ const classes = (n: number) => `${n} ${n === 1 ? 'class' : 'classes'}`;
  */
 export function balanceAlerts(b: PaidBalance, studentName: string, paidMinutes: number | null, today: string, stops: boolean): Array<{ type: 'MENTORING_PAYMENT_LOW' | 'MENTORING_PAYMENT_PENDING'; key: string; message: string }> {
   const payment = paidMinutes ?? 0;
+  if (b.unpaidStart) {
+    return b.state === 'STOPPED'
+      ? [{ type: 'MENTORING_PAYMENT_PENDING', key: 'unpaid-start:stopped', message: `Classes for ${studentName} are paused: payment pending. The ${hoursText(b.unpaidStart.limitMinutes)} of classes before the first payment are used. They start again when Finance verifies a payment.` }]
+      : [{ type: 'MENTORING_PAYMENT_PENDING', key: 'unpaid-start:open', message: `${studentName} is enrolled before payment. ${hoursText(b.unpaidStart.limitMinutes)} of classes are allowed, then classes pause until Finance verifies a payment.` }];
+  }
   if (b.state === 'STOPPED') return [{ type: 'MENTORING_PAYMENT_PENDING', key: `stopped:${payment}`, message: `Payment pending for ${studentName}. All paid classes and the ${EXTRA_CLASSES} extra classes are used. Ask the parent to pay before the next class.` }];
   if (b.state === 'PENDING') return [{ type: 'MENTORING_PAYMENT_PENDING', key: `pending:${payment}`, message: `Payment pending for ${studentName}. All ${b.paidClasses} paid classes are used. ${EXTRA_CLASSES} extra classes are allowed${stops ? ', then classes stop until the parent pays' : '. Ask the parent to pay now'}.` }];
   if (b.state !== 'LOW') return [];

@@ -2,27 +2,26 @@
 
 import { fetchApi } from './client';
 
-export async function getDistributionHistory(params: {
-  date?: string;
-  from?: string;
-  to?: string;
-  method?: string;
-  counsellorId?: string;
-  assignedTo?: string;
-  leadId?: string;
-  source?: string;
-  page?: number;
-  limit?: number;
-}) {
+export interface DistributionEvent {
+  id: string;
+  assignedAt: string;
+  method: string;
+  reason: string | null;
+  lead: { id: string; businessId: string; name: string };
+  from: string | null;
+  to: string | null;
+  by: string | null;
+}
+
+export interface DistributionPage {
+  data: DistributionEvent[];
+  pagination: { nextCursor: string | null; hasNextPage: boolean; limit: number; total?: number };
+}
+
+export async function getDistributionHistory(params: { date?: string; method?: string; page?: number; limit?: number }): Promise<DistributionPage> {
   const query = new URLSearchParams();
   if (params.date) query.append('date', params.date);
-  if (params.from) query.append('from', params.from);
-  if (params.to) query.append('to', params.to);
   if (params.method) query.append('method', params.method);
-  if (params.counsellorId) query.append('counsellorId', params.counsellorId);
-  if (params.assignedTo) query.append('assignedTo', params.assignedTo);
-  if (params.leadId) query.append('leadId', params.leadId);
-  if (params.source) query.append('source', params.source);
   if (params.page) query.append('page', String(params.page));
   if (params.limit) query.append('limit', String(params.limit));
 

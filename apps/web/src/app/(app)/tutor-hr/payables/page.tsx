@@ -54,7 +54,6 @@ export default function PayablesPage() {
     <div className="space-y-5">
       <PageHeader
         title="Tutor Payables"
-        subtitle="Work out tutor pay from verified classes, check it, then finalize to send it to Finance."
         actions={canManage && <Button className="whitespace-nowrap" onClick={openCreate}>Generate payables</Button>}
       />
       <ErrorNote message={error} />
@@ -113,7 +112,6 @@ export default function PayablesPage() {
 
       <ActionDialog
         isOpen={creating} onClose={() => { setCreating(false); setDialogError(null); }} title="Generate tutor payables"
-        description="Adds up every verified class in the period that has not been paid in another run. You can check the draft before anything goes to Finance."
         submitLabel="Generate" onSubmit={generate} busy={busy} error={dialogError} disabled={!form.periodStart || !form.periodEnd || backwards}
       >
         <div className="grid gap-3 sm:grid-cols-2">

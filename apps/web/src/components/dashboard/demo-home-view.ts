@@ -6,6 +6,10 @@ export type DemoView = (typeof DEMO_VIEWS)[number];
 /** A ?view= value from a link, or 'all' for anything unknown. */
 export const demoViewOf = (v: string | null | undefined): DemoView => (DEMO_VIEWS as readonly string[]).includes(v ?? '') ? (v as DemoView) : 'all';
 
+/** Queues that are the same as one stage: they have no tab, and a link to one opens the list with that stage chosen (owner request 2026-12-31). */
+const STAGE_OF_VIEW: Partial<Record<DemoView, string>> = { ready_for_sales: 'LINK_SHARED', completed: 'COMPLETED' };
+export const stageOfView = (v: DemoView): string => STAGE_OF_VIEW[v] ?? '';
+
 export interface TodayDemo {
   id: string;
   time: string;

@@ -89,6 +89,64 @@ describe('MentoringHandoverService', () => {
       expect(tx.enrollmentHandover.create).not.toHaveBeenCalled();
     });
 
+    describe('before any payment (allowUnpaid)', () => {
+      const run = (students: unknown[], paid: string[] = []) => {
+        const tx = makeTx(makeLead(students), paid);
+        return { tx, done: service.ensureHandoverInTx(tx as any, 'lead-1', 'user-1', { allowUnpaid: true }) };
+      };
+      it('enrols the one child with a completed demo, and marks it', async () => {
+        const { tx, done } = run([makeStudent(), makeStudent({ id: 'stu-2', demos: [] })]);
+        expect((await done).created.map((c) => c.studentId)).toEqual(['stu-1']);
+        expect(tx.enrollmentHandover.create.mock.calls[0][0].data.enrolledUnpaidAt).toBeInstanceOf(Date);
+      });
+      it('asks which child when two could be meant, and still needs a demo', async () => {
+        await expect(run([makeStudent(), makeStudent({ id: 'stu-2' })]).done).rejects.toThrow(/More than one child/);
+        await expect(run([makeStudent({ demos: [] })]).done).rejects.toThrow(/demo of their own/);
+      });
+      it('never marks or drags along anyone when a child has paid', async () => {
+        const { tx, done } = run([makeStudent(), makeStudent({ id: 'stu-2' })], ['stu-2']);
+        expect((await done).created.map((c) => c.studentId)).toEqual(['stu-2']);
+        expect(tx.enrollmentHandover.create.mock.calls[0][0].data).not.toHaveProperty('enrolledUnpaidAt');
+      });
+    });
+
+    describe('enrolBeforePayment', () => {
+      const child = (over: Record<string, unknown> = {}) => ({ leadId: 'lead-1', demoSkippedAt: null, demos: [{ id: 'd' }], enrollmentHandover: null, lead: { status: 'DEMO_COMPLETED', isArchived: false }, _count: { requirements: 1 }, ...over });
+      const setup = (over: Record<string, unknown> = {}, leadStatus = 'DEMO_COMPLETED') => {
+        const tx: any = makeTx({ ...makeLead([makeStudent(), makeStudent({ id: 'stu-2' })]), status: leadStatus }, []);
+        tx.student.findUnique = jest.fn().mockResolvedValue({ leadId: 'lead-1' });
+        tx.student.findUniqueOrThrow = jest.fn().mockResolvedValue(child(over));
+        tx.lead.findUniqueOrThrow = jest.fn().mockResolvedValue({ status: leadStatus });
+        tx.lead.update = jest.fn();
+        tx.leadStatusHistory = { create: jest.fn(), count: jest.fn() };
+        prisma.$transaction.mockImplementation((fn: any) => fn(tx));
+        return tx;
+      };
+      it('enrols the chosen child only, marks it and moves the lead to Enrolled', async () => {
+        const tx = setup();
+        await expect(service.enrolBeforePayment('stu-1', 'sales-1')).resolves.toEqual({ activationId: 'act-1' });
+        expect(tx.enrollmentHandover.create).toHaveBeenCalledTimes(1);
+        expect(tx.enrollmentHandover.create.mock.calls[0][0].data).toMatchObject({ studentId: 'stu-1', enrolledUnpaidAt: expect.any(Date) });
+        expect(tx.leadStatusHistory.create.mock.calls[0][0].data).toMatchObject({ newStatus: 'ENROLLED', reason: 'Enrolled before payment' });
+      });
+      it('leaves the lead status alone for a second child of an enrolled family', async () => {
+        const tx = setup({}, 'ENROLLED');
+        await service.enrolBeforePayment('stu-1', 'sales-1');
+        expect(tx.lead.update).not.toHaveBeenCalled();
+      });
+      it.each([
+        ['already enrolled', { enrollmentHandover: { id: 'h' } }, /already enrolled/],
+        ['no demo', { demos: [] }, /demo of their own/],
+        ['no subject', { _count: { requirements: 0 } }, /at least one subject/],
+        ['a lost lead', { lead: { status: 'LOST', isArchived: false } }, /Reopen it first/],
+        ['an archived lead', { lead: { status: 'NEGOTIATION', isArchived: true } }, /Reopen it first/],
+      ])('refuses: %s', async (_name, over, message) => {
+        const tx = setup(over);
+        await expect(service.enrolBeforePayment('stu-1', 'sales-1')).rejects.toThrow(message);
+        expect(tx.enrollmentHandover.create).not.toHaveBeenCalled();
+      });
+    });
+
     it('hands over only the paid child', async () => {
       const tx = makeTx(makeLead([makeStudent(), makeStudent({ id: 'stu-2' })]), ['stu-2']);
       const result = await service.ensureHandoverInTx(tx as any, 'lead-1', 'user-1');

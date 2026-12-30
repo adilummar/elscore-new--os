@@ -13,7 +13,7 @@ export async function getFollowUpsByCounsellor() {
 }
 
 export async function getFollowUps(params: {
-  view?: 'today' | 'upcoming' | 'overdue' | 'all';
+  view?: 'overdue' | 'today' | 'later' | 'all';
   status?: string;
   ownerUserId?: string;
   page?: number;

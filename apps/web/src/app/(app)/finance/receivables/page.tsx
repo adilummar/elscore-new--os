@@ -33,6 +33,7 @@ interface SearchParams {
 const KINDS = [
   { value: '', label: 'All' },
   { value: 'BILLED', label: 'Billed' },
+  { value: 'PART_PAID', label: 'Part paid' },
   { value: 'UNBILLED', label: 'Not billed yet' },
 ];
 
@@ -75,6 +76,7 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
   });
 
   const filtered = ['kind', 'status', 'department', 'assignedTo', 'search', 'period', 'month'].some((k) => searchParams[k as keyof SearchParams]);
+  const partPaidOnly = searchParams.kind === 'PART_PAID' && !['status', 'department', 'assignedTo', 'search', 'period', 'month'].some((k) => searchParams[k as keyof SearchParams]);
   // Status, due date and billing month describe bills, so unbilled amounts drop out while one is set.
   const billFilterOn = Boolean(searchParams.status || searchParams.month || due.from || due.to);
 
@@ -89,9 +91,6 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">Receivables</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            {access.canSeeAllReceivables ? 'Money customers still owe, billed or not.' : access.canAssign ? 'Follow-ups for you and your department.' : 'The follow-ups assigned to you.'}
-          </p>
         </div>
         {access.canRecordUnbilled && (
           <Link href="/finance/receivables/new" className="inline-flex h-10 items-center gap-1.5 rounded-md bg-brand-600 px-4 text-sm font-medium text-white shadow-sm hover:bg-brand-700">
@@ -105,9 +104,9 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
         <div className="grid gap-4 sm:grid-cols-3">
           {page.totals.map((t) => (
             <React.Fragment key={t.currency}>
-              <Tile label={`Owed on bills (${t.currency})`} value={formatMoney(t.billedOutstanding, t.currency)} />
+              <Tile label={`${searchParams.kind === 'PART_PAID' ? 'Owed on part-paid bills' : 'Owed on bills'} (${t.currency})`} value={formatMoney(t.billedOutstanding, t.currency)} />
               <Tile label={`Overdue (${t.currency})`} value={formatMoney(t.overdue, t.currency)} tone={Number(t.overdue) > 0 ? 'warn' : 'plain'} />
-              <Tile label={`Not billed yet (${t.currency})`} value={formatMoney(t.unbilled, t.currency)} />
+              {searchParams.kind !== 'PART_PAID' && <Tile label={`Not billed yet (${t.currency})`} value={formatMoney(t.unbilled, t.currency)} />}
             </React.Fragment>
           ))}
         </div>
@@ -150,15 +149,15 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
         ]}
       />
 
-      {billFilterOn && searchParams.kind !== 'BILLED' && (
+      {billFilterOn && !['BILLED', 'PART_PAID'].includes(searchParams.kind ?? '') && (
         <p className="text-sm text-slate-500" role="status">Showing bills only. Status, due date and billing month don&apos;t apply to amounts not billed yet.</p>
       )}
 
       {page.data.length === 0 ? (
         <Card className="p-8 text-center">
-          <h2 className="text-base font-medium text-slate-900">{filtered ? 'Nothing matches' : access.canSeeAllReceivables ? 'Nothing is owed' : access.canAssign ? 'Nothing to follow up' : 'Nothing is assigned to you'}</h2>
+          <h2 className="text-base font-medium text-slate-900">{partPaidOnly ? 'No part payments' : filtered ? 'Nothing matches' : access.canSeeAllReceivables ? 'Nothing is owed' : access.canAssign ? 'Nothing to follow up' : 'Nothing is assigned to you'}</h2>
           <p className="mt-2 text-sm text-slate-500">
-            {filtered ? 'Try a different due date or clear a filter.' : access.canSeeAllReceivables ? 'Bills with a balance and unbilled amounts show up here.' : access.canAssign ? 'When Finance asks you or your department to follow something up, it will appear here.' : 'When someone assigns you a follow-up it will appear here.'}
+            {partPaidOnly ? 'When a parent pays only part of a quotation or bill, the rest shows here.' : filtered ? 'Try a different due date or clear a filter.' : access.canSeeAllReceivables ? 'Bills with a balance and unbilled amounts show up here.' : access.canAssign ? 'When Finance asks you or your department to follow something up, it will appear here.' : 'When someone assigns you a follow-up it will appear here.'}
           </p>
         </Card>
       ) : (
@@ -192,7 +191,7 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
                         </span>
                         {(r.reason || r.department) && (
                           <span className="block max-w-[220px] truncate text-xs text-slate-500" title={r.reason ?? undefined}>
-                            {[r.reason, r.department ? DEPARTMENT_LABELS[r.department] : null].filter(Boolean).join(' · ')}
+                            {[r.quotationNumber, r.reason, r.department ? DEPARTMENT_LABELS[r.department] : null].filter(Boolean).join(' · ')}
                           </span>
                         )}
                       </>
@@ -212,6 +211,7 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
                         Collected {formatMoney(r.collected ?? '0', r.currency)} of {formatMoney(r.totalAmount, r.currency)}
                       </span>
                     )}
+                    {r.waiting && <span className="block text-xs tabular-nums text-amber-800">{formatMoney(r.waiting, r.currency)} waiting for Finance</span>}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-slate-700">
                     {r.kind === 'BILLED' ? (

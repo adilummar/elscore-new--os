@@ -11,7 +11,6 @@ import {
   demoCoordinators,
   demoStageCounts,
   demoSubjects,
-  demoTutors,
   filterOptions,
   NO_DEMO_FILTERS,
   NOT_ASSIGNED,
@@ -31,8 +30,8 @@ export function DemoListFilterBar({ demos, shown, filters, onChange }: { demos: 
 
   return (
     <div className="border-b border-slate-200 p-4 space-y-3">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-3">
-        <div className="relative sm:col-span-2 2xl:col-span-1">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
           <Input value={filters.search} onChange={(e) => set({ search: e.target.value })} placeholder="Student or demo number" aria-label="Search demos" className="pl-9" />
         </div>
@@ -47,11 +46,6 @@ export function DemoListFilterBar({ demos, shown, filters, onChange }: { demos: 
         <Select value={filters.subject} onChange={(e) => set({ subject: e.target.value })} aria-label="Subject">
           <option value="">All subjects</option>
           {options(demoSubjects, filters.subject)}
-        </Select>
-        <Select value={filters.tutor} onChange={(e) => set({ tutor: e.target.value })} aria-label="Tutor">
-          <option value="">All tutors</option>
-          <option value={NOT_ASSIGNED}>No tutor yet</option>
-          {options(demoTutors, filters.tutor)}
         </Select>
         <Select value={filters.coordinator} onChange={(e) => set({ coordinator: e.target.value })} aria-label="Coordinator">
           <option value="">All coordinators</option>

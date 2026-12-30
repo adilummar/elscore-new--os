@@ -3,22 +3,26 @@ import * as React from 'react';
 import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { fetchApi } from '@/lib/api/client';
-import { Users, PhoneCall, Calendar, Trophy, TrendingUp } from 'lucide-react';
+import { familyStatusLabel } from '@/lib/leads/family-admission';
+import { Users, UserPlus, Banknote, Calendar, Trophy, TrendingUp } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
+import { PeriodSelector } from '@/components/ceo/PeriodSelector';
+import { DEFAULT_PERIOD, periodLabel, resolvePeriodToQueryString, type PeriodParams } from '@/components/ceo/utils';
+import { aed, inr, sourceLabel } from '@/lib/reports/sales-report';
 import { getSession } from '@/lib/api/auth';
 import { DelayedContactQueue } from './DelayedContactQueue';
 import type { DelayedLeadsResponse } from './actions';
+import { leadStatusLabel } from '@/lib/leads/lead-status';
+import { plainWords } from '@/lib/plain-words';
 
-export default async function OperationalDashboard() {
+export default async function OperationalDashboard({ searchParams = {} }: { searchParams?: PeriodParams }) {
   const user = await getSession();
   const isSalesHead = user?.permissions?.includes('target.read.team');
 
   let recentLeads = { data: [] };
   let kpiData: any = null;
   let pipelineData: any = null;
-  let sourcesData: any = null;
-  let teamData: any = null;
   let delayedData: DelayedLeadsResponse | null = null;
   let delayedError: string | null = null;
   let upcomingFollowUps = { data: [] };
@@ -28,11 +32,9 @@ export default async function OperationalDashboard() {
   try {
     const results = await Promise.allSettled([
       fetchApi<any>('/leads?limit=5'),
-      fetchApi<any>('/dashboard/kpi'),
+      fetchApi<any>(`/dashboard/kpi${resolvePeriodToQueryString(searchParams)}`),
       fetchApi<any>('/dashboard/pipeline'),
       fetchApi<any>('/follow-ups?view=upcoming&limit=5'),
-      fetchApi<any>('/dashboard/sources'),
-      fetchApi<any>('/dashboard/team'),
       fetchApi<DelayedLeadsResponse>('/dashboard/delayed-leads'),
     ]);
     
@@ -48,14 +50,8 @@ export default async function OperationalDashboard() {
     if (results[3].status === 'fulfilled') upcomingFollowUps = results[3].value;
     else errorDetails += `Followups error: ${results[3].reason?.message || 'Unknown'}. `;
     
-    if (results[4].status === 'fulfilled') sourcesData = results[4].value.data || results[4].value;
-    else errorDetails += `Sources error: ${results[4].reason?.message || 'Unknown'}. `;
-
-    if (results[5].status === 'fulfilled') teamData = results[5].value.data || results[5].value;
-    else errorDetails += `Team error: ${results[5].reason?.message || 'Unknown'}. `;
-
-    if (results[6].status === 'fulfilled') delayedData = results[6].value;
-    else delayedError = results[6].reason?.message || 'Delayed contacts are unavailable';
+    if (results[4].status === 'fulfilled') delayedData = results[4].value;
+    else delayedError = results[4].reason?.message || 'Delayed contacts are unavailable';
 
     if (errorDetails) {
       error = errorDetails;
@@ -64,36 +60,40 @@ export default async function OperationalDashboard() {
     error = e.message;
   }
 
+  const during = periodLabel(searchParams);
   const kpis = [
-    { title: 'Total Leads', value: kpiData?.totalLeads ?? '--', icon: Users, desc: 'All time active leads' },
-    { title: 'Contacted', value: kpiData?.contactedLeads ?? '--', icon: PhoneCall, desc: 'In progress' },
-    { title: 'Demo Booked', value: kpiData?.demoBooked ?? '--', icon: Calendar, desc: 'Demos arranged' },
-    { title: 'Enrolled', value: kpiData?.enrolled ?? '--', icon: Trophy, desc: 'Successfully converted' },
-    { title: 'Conversion Rate', value: kpiData?.conversionRate ?? '--', icon: TrendingUp, desc: 'Lead to Enrollment' },
+    { title: 'Open Leads', value: kpiData?.openLeads ?? '--', icon: Users, desc: 'Now' },
+    { title: 'New Leads', value: kpiData?.newLeads ?? '--', icon: UserPlus, desc: during },
+    { title: 'Enrolled', value: kpiData?.enrolled ?? '--', icon: Trophy, desc: during },
+    { title: 'Collected', value: kpiData ? aed(kpiData.collected) : '--', icon: Banknote, desc: `${during}, without registration fees${kpiData?.collectedInr ? `. ${inr(kpiData.collectedInr)} in rupees` : ''}` },
+    { title: 'Conversion', value: kpiData?.conversionRate ?? '--', icon: TrendingUp, desc: `${during}, of the new leads` },
+    { title: 'Demos Done', value: kpiData?.demosDone ?? '--', icon: Calendar, desc: during },
   ];
+  const allLeads = Math.max(1, (pipelineData?.pipeline ?? []).reduce((sum: number, p: { count: number }) => sum + p.count, 0));
+  const team: Array<{ id: string | null; name: string; leads: number; enrolled: number }> =
+    (kpiData?.team ?? []).filter((t: any) => t.leads || t.enrolled).sort((a: any, b: any) => b.enrolled - a.enrolled);
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Dashboard</h1>
-          <p className="text-slate-500 text-sm mt-1">Overview of sales performance and recent activity.</p>
         </div>
+        <PeriodSelector className="mt-3 sm:mt-0" currentPeriod={searchParams.period || DEFAULT_PERIOD} currentFrom={searchParams.from || ''} currentTo={searchParams.to || ''} />
       </div>
 
       {/* KPI Area */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         {kpis.map((kpi, i) => (
           <Card key={i}>
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <kpi.icon className="w-5 h-5 text-slate-400" />
-                {kpiData ? <Badge variant="success">Active</Badge> : <Badge variant="warning">Unavailable</Badge>}
+                {!kpiData && <Badge variant="warning">Unavailable</Badge>}
               </div>
               <div className="mt-4">
-                <h3 className="text-3xl font-bold text-slate-900">{kpi.value}</h3>
+                <h3 className="text-2xl font-bold tabular-nums text-slate-900">{kpi.value}</h3>
                 <p className="text-sm font-medium text-slate-500 mt-1">{kpi.title}</p>
-                <p className="text-xs text-slate-400 mt-2">{kpi.desc}</p>
               </div>
             </CardContent>
           </Card>
@@ -105,17 +105,17 @@ export default async function OperationalDashboard() {
         <div className="lg:col-span-2 space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Lead Pipeline</CardTitle>
+              <CardTitle>Lead Pipeline (now)</CardTitle>
             </CardHeader>
             <CardContent>
               {pipelineData?.pipeline?.length > 0 ? (
                 <div className="space-y-4 pt-4">
                   {pipelineData.pipeline.map((p: any) => (
                     <div key={p.status} className="flex items-center">
-                      <div className="w-32 text-sm font-medium text-slate-700">{p.status}</div>
+                      <div className="w-32 text-sm font-medium text-slate-700">{leadStatusLabel(p.status)}</div>
                       <div className="flex-1 ml-4">
                         <div className="w-full bg-slate-100 rounded-full h-2.5">
-                          <div className="bg-brand-500 h-2.5 rounded-full" style={{ width: `${Math.min(100, (p.count / (kpiData?.totalLeads || 1)) * 100)}%` }}></div>
+                          <div className="bg-brand-500 h-2.5 rounded-full" style={{ width: `${Math.min(100, (p.count / allLeads) * 100)}%` }}></div>
                         </div>
                       </div>
                       <div className="w-12 text-right text-sm font-bold text-slate-900">{p.count}</div>
@@ -133,15 +133,15 @@ export default async function OperationalDashboard() {
           <div className={`grid grid-cols-1 ${isSalesHead ? 'sm:grid-cols-2' : ''} gap-6`}>
             <Card>
               <CardHeader>
-                <CardTitle>Leads by Source</CardTitle>
+                <CardTitle>New Leads by Source</CardTitle>
               </CardHeader>
               <CardContent>
-                {sourcesData?.sources?.length > 0 ? (
+                {kpiData?.sources?.length > 0 ? (
                   <div className="space-y-4 pt-2 max-h-48 overflow-y-auto pr-2">
-                    {sourcesData.sources.map((s: any) => (
+                    {kpiData.sources.map((s: any) => (
                       <div key={s.source} className="flex items-center justify-between">
-                        <span className="text-sm font-medium text-slate-700">{s.source}</span>
-                        <span className="text-sm font-bold text-brand-600 bg-brand-50 px-2.5 py-0.5 rounded-full">{s.count}</span>
+                        <span className="text-sm font-medium text-slate-700">{sourceLabel(s.source)}</span>
+                        <span className="text-sm font-bold text-brand-600 bg-brand-50 px-2.5 py-0.5 rounded-full">{s.leads}</span>
                       </div>
                     ))}
                   </div>
@@ -158,18 +158,18 @@ export default async function OperationalDashboard() {
                   <CardTitle>Team Performance</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  {teamData?.team?.length > 0 ? (
+                  {team.length > 0 ? (
                     <div className="space-y-4 pt-2 max-h-48 overflow-y-auto pr-2">
-                      {teamData.team.map((t: any) => (
-                        <div key={t.name} className="flex flex-col">
+                      {team.map((t: any) => (
+                        <div key={t.id ?? 'others'} className="flex flex-col">
                           <div className="flex items-center justify-between mb-1">
                             <span className="text-sm font-medium text-slate-800">{t.name}</span>
                             <span className="text-xs font-semibold text-emerald-600">{t.enrolled} Enrolled</span>
                           </div>
                           <div className="w-full bg-slate-100 rounded-full h-1.5">
-                            <div className="bg-emerald-500 h-1.5 rounded-full" style={{ width: `${Math.min(100, (t.enrolled / (Math.max(t.assigned, 1))) * 100)}%` }}></div>
+                            <div className="bg-emerald-500 h-1.5 rounded-full" style={{ width: `${Math.min(100, (t.enrolled / Math.max(t.leads, 1)) * 100)}%` }}></div>
                           </div>
-                          <span className="text-[10px] text-slate-400 mt-0.5">{t.assigned} Leads Assigned</span>
+                          <span className="text-[10px] text-slate-400 mt-0.5">{t.leads} new leads</span>
                         </div>
                       ))}
                     </div>
@@ -214,9 +214,9 @@ export default async function OperationalDashboard() {
                             )}
                           </div>
                         </div>
-                        <p className="text-xs text-slate-500 mt-0.5">{lead.status.replace(/_/g, ' ')}</p>
+                        <p className="text-xs text-slate-500 mt-0.5">{familyStatusLabel(lead)}</p>
                       </div>
-                      <Badge>{lead.source}</Badge>
+                      <Badge>{plainWords(lead.source)}</Badge>
                     </div>
                   ))}
                 </div>

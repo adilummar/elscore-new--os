@@ -100,6 +100,16 @@ describe('LeadService: Demo team access to the families it works on', () => {
     expect(where.assignedToUserId).toBeUndefined();
   });
 
+  it('filters by the India day, so the 1st starts at India midnight', async () => {
+    const { service, prisma } = build(['lead.read'], false);
+
+    await service.findAll({ dateFrom: '2026-12-01', dateTo: '2026-12-05' } as any, 'sales-1', false);
+
+    const { gte, lte } = prisma.lead.findMany.mock.calls[0][0].where.createdAt;
+    expect(gte.toISOString()).toBe('2026-11-30T18:30:00.000Z');
+    expect(lte.toISOString()).toBe('2026-12-05T18:29:59.999Z');
+  });
+
   it('lists only their own leads for Sales counsellors', async () => {
     const { service, prisma } = build(['lead.read'], false);
 

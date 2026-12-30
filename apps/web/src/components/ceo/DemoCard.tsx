@@ -30,7 +30,7 @@ export function DemoCard({ data }: { data: any }) {
         </div>
         <div className="space-y-3">
           <div className="flex justify-between items-center text-sm">
-            <span className="text-slate-600">Scheduled</span>
+            <span className="text-slate-600">Not done yet</span>
             <span className="font-medium">{data.scheduled}</span>
           </div>
           <div className="flex justify-between items-center text-sm">

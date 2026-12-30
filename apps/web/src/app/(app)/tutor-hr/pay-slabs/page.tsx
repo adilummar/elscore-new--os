@@ -27,7 +27,6 @@ export default function PaySlabsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Pay Slabs"
-        subtitle="Hourly pay by grade. A slab can never be edited or deleted; to change pay, create a new slab."
         actions={canCreate ? <Link href="/tutor-hr/pay-slabs/new"><Button>Create slab</Button></Link> : undefined}
       />
       <ErrorNote message={error} />

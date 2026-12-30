@@ -34,10 +34,6 @@ export default async function FinanceTeamPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-slate-900">Finance team</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          What each Finance Manager and Executive can do. Their role sets the starting point; you can give a permission the role
-          does not have, or take away one it does. Every change needs a reason and is kept in the history below.
-        </p>
       </div>
       {error || !view ? (
         <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800">{error ?? 'Could not load the team'}</p>

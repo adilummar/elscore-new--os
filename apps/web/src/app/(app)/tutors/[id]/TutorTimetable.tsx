@@ -180,7 +180,6 @@ export function TutorTimetable({ calendar, selected, mode, simple = false, loadi
           {calendar.days.map((d) => <DayCard key={d.date} day={d} compact={mode === 'week'} simple={simple} />)}
         </div>
       )}
-      {calendar && !calendar.canSeeStudents && <p className="text-xs text-slate-500">You can see that a time is booked and for which subject. The student is shown only to people who may see that student.</p>}
 
       <ul role="list" aria-label="Key" className="flex flex-wrap gap-2 text-xs text-slate-600">
         {(simple ? SIMPLE_LEGEND : LEGEND).map(([state, text]) => (

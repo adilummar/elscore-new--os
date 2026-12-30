@@ -89,7 +89,7 @@ export function fmtDate(v?: string | Date | null): string {
   if (!v) return '—';
   const d = new Date(v);
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 /** Value for <input type="datetime-local"> from an ISO string or Date, in the browser's local zone. */

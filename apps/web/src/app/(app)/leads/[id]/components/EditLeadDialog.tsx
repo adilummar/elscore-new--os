@@ -5,7 +5,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
-import { PhoneInput } from '@/components/ui/PhoneInput';
+import { PhoneInput, phoneLengthError } from '@/components/ui/PhoneInput';
 import { useAuth, usePermissions } from '@/components/providers/AuthProvider';
 import { canChangeLeadSource, cleanPhone, emailError } from '@/lib/leads/parent-contact';
 import { updateLeadDetailsAction } from '../../actions';
@@ -70,6 +70,14 @@ export function EditLeadDialog({
       return;
     }
     
+    // A number saved earlier may stay as it is; a changed one must be complete.
+    const savedPhones = [lead?.primaryPhone, lead?.whatsappNumber, lead?.altPhone1, lead?.altPhone2];
+    const badPhone = [primaryPhone, whatsappNumber, altPhone1, altPhone2].filter(p => !savedPhones.includes(p)).map(phoneLengthError).find(Boolean);
+    if (badPhone) {
+      setError(badPhone);
+      return;
+    }
+
     const badEmail = emailError(email);
     if (badEmail) {
       setError(badEmail);

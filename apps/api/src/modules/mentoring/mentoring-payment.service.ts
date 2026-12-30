@@ -9,6 +9,7 @@ import { localMomentOf } from './mentoring-sla';
 import { MentoringSlaService } from './mentoring-sla.service';
 import { BalanceState, PaidBalance, balanceAlerts, paidBalance } from './paid-balance';
 import { PaymentFacts, PaymentSummary, QuotationPrice, collectionAsPayment, quotationPrice, rateFromQuotation, summarizePayment } from './student-payment';
+import { UNPAID_START_MINUTES, UnpaidStart, hoursText } from './unpaid-start';
 
 /** How far back a class that was held but not verified is still looked for. */
 const WAITING_LOOKBACK_DAYS = 45;
@@ -23,6 +24,18 @@ const WAITING_STATES: readonly string[] = ['AWAITING_TUTOR_UPDATE', 'AWAITING_ME
 
 /** A class that took place, or whose time has passed with nobody saying it did not. */
 export interface HeldClass { date: string; minutes: number; subjectId: string | null; verified: boolean }
+
+interface InvoiceMoney {
+  studentId: string;
+  payments: ReadonlyArray<{ amount: unknown; status: string; refunds: ReadonlyArray<{ amount: unknown; status: string }> }>;
+  collections: ReadonlyArray<Parameters<typeof collectionAsPayment>[0]>;
+}
+
+/** Money Finance verified on a bill and did not give back. */
+function keptMoney(i: InvoiceMoney): number {
+  const old = i.payments.filter((p) => p.status === 'SUCCESS').reduce((sum, p) => sum + Number(p.amount) - p.refunds.filter((r) => r.status === 'EXECUTED').reduce((n, r) => n + Number(r.amount), 0), 0);
+  return i.collections.map(collectionAsPayment).filter((p) => p.status === 'SUCCESS').reduce((sum, p) => sum + p.amount - p.refundedAmount, old);
+}
 
 interface ActivationRow { id: string; studentId: string; currentMentorUserId: string | null }
 
@@ -87,6 +100,8 @@ export class MentoringPaymentService {
       this.db.mentoringClassSession.findMany({ where: { activationId: { in: ids }, status: 'VERIFIED' }, select: { activationId: true, date: true, verifiedMinutes: true } }),
     ]);
 
+    const unpaidStart = await this.unpaidStartMinutes(rows, invoices, now);
+
     // Classes that will use paid time: held but not verified yet, then the scheduled ones ahead. The class list answers for at most 31 days at a time.
     const ahead: ClassView[] = [];
     for (let from = addDays(today, -WAITING_LOOKBACK_DAYS); from <= end; from = addDays(from, RANGE_DAYS)) {
@@ -133,9 +148,25 @@ export class MentoringPaymentService {
         horizonEnd: end,
       };
       const summary = summarizePayment(facts);
-      out.set(row.id, { facts, summary, quotation: quotationPrice(quotation), balance: paidBalance({ today, tuitionPaid: summary.tuitionPaid, paidMinutes: summary.paidMinutes, verified: held, expected }) });
+      out.set(row.id, { facts, summary, quotation: quotationPrice(quotation), balance: paidBalance({ unpaidStartMinutes: unpaidStart.get(row.id), today, tuitionPaid: summary.tuitionPaid, paidMinutes: summary.paidMinutes, verified: held, expected }) });
     }
     return out;
+  }
+
+  /**
+   * Class time held so far by the students Sales enrolled before any payment, while Finance has verified none. A verified
+   * payment of any size ends this; money taken back brings it back. Read over a long time, so a class nobody verified
+   * does not drop out of the count while classes are paused.
+   */
+  private async unpaidStartMinutes(rows: ReadonlyArray<{ id: string; studentId: string }>, invoices: ReadonlyArray<InvoiceMoney>, now: Date): Promise<Map<string, number>> {
+    const marked = await this.db.enrollmentHandover.findMany({ where: { studentId: { in: rows.map((r) => r.studentId) }, enrolledUnpaidAt: { not: null } }, select: { studentId: true } });
+    if (marked.length === 0) return new Map();
+    const unpaid = new Set(marked.map((m) => m.studentId).filter((id) => !invoices.some((i) => i.studentId === id && keptMoney(i) > 0)));
+    const ids = rows.filter((r) => unpaid.has(r.studentId)).map((r) => r.id);
+    if (ids.length === 0) return new Map();
+    const activations = await this.db.mentoringActivation.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, createdAt: true } });
+    const held = await this.heldClasses(activations, now);
+    return new Map(ids.map((id) => [id, (held.get(id) ?? []).reduce((sum, c) => sum + c.minutes, 0)]));
   }
 
   /**
@@ -179,6 +210,17 @@ export class MentoringPaymentService {
   private async openStops(ids: string[]): Promise<Map<string, Date>> {
     const stops = ids.length ? await this.db.mentoringPaymentStop.findMany({ where: { activationId: { in: ids }, endedAt: null } }) : [];
     return new Map(stops.map((s) => [s.activationId, s.startedAt]));
+  }
+
+  /**
+   * What Sales sees about a child it enrolled before payment: the class time used, and since when classes are paused.
+   * Empty for a student who has paid or was enrolled by a payment.
+   */
+  async unpaidStarts(rows: ReadonlyArray<{ id: string; studentId: string }>, now: Date = new Date()): Promise<Map<string, UnpaidStart & { stoppedSince: string | null }>> {
+    const [money, stops] = await Promise.all([this.money(rows, now), this.openStops(rows.map((r) => r.id))]);
+    const out = new Map<string, UnpaidStart & { stoppedSince: string | null }>();
+    for (const [id, m] of money) if (m.balance.unpaidStart) out.set(id, { ...m.balance.unpaidStart, stoppedSince: stops.get(id)?.toISOString() ?? null });
+    return out;
   }
 
   /** The balance as the pages show it, for one student whose record the caller already loaded. */
@@ -260,14 +302,18 @@ export class MentoringPaymentService {
       const m = money.get(a.id) as StudentMoney;
       const student = students.find((s) => s.id === a.studentId);
       const name = student ? `${student.firstName} ${student.lastName ?? ''}`.trim() : 'your student';
-      const shouldStop = enabled && m.balance.state === 'STOPPED';
+      // The 3 hours before a first payment always apply; the switch is only about the extra classes after the paid ones.
+      const shouldStop = m.balance.state === 'STOPPED' && (enabled || m.balance.unpaidStart !== null);
       try {
         if (shouldStop && !stops.has(a.id)) {
           await this.db.mentoringPaymentStop.create({ data: { activationId: a.id, openKey: a.id, paidClasses: m.balance.paidClasses, extraClasses: m.balance.extraClasses, startedAt: now } });
           result.stopped += 1;
+          if (m.balance.unpaidStart) await this.tellSalesOwner(a, name, now);
         } else if (!shouldStop && stops.has(a.id)) {
           await this.db.mentoringPaymentStop.updateMany({ where: { activationId: a.id, endedAt: null }, data: { endedAt: now, openKey: null } });
           result.resumed += 1;
+          // This balance was read while the classes ahead were still hidden by the stop. The next pass sees them.
+          continue;
         }
         if (a.currentMentorUserId) result.alerts += await this.sendAlerts(a, a.currentMentorUserId, balanceAlerts(m.balance, name, m.summary.paidMinutes, today, enabled));
       } catch (err) {
@@ -277,6 +323,24 @@ export class MentoringPaymentService {
     }
     if (result.alerts || result.stopped || result.resumed) this.logger.log(`Payment balances: ${JSON.stringify(result)}`);
     return result;
+  }
+
+  /** Sales collects the first payment, so the lead's owner hears that classes are paused for it. */
+  private async tellSalesOwner(a: ActivationRow, name: string, now: Date): Promise<void> {
+    const student = await this.db.student.findUnique({ where: { id: a.studentId }, select: { leadId: true } });
+    const lead = student && (await this.db.lead.findUnique({ where: { id: student.leadId }, select: { assignedToUserId: true } }));
+    if (!student || !lead?.assignedToUserId || lead.assignedToUserId === a.currentMentorUserId) return;
+    await this.db.notification.create({
+      data: {
+        recipientUserId: lead.assignedToUserId,
+        type: 'MENTORING_PAYMENT_PENDING',
+        entityType: ENTITY,
+        entityId: a.id,
+        action: `/leads/${student.leadId}`,
+        message: `Classes for ${name} are paused: payment pending. The ${hoursText(UNPAID_START_MINUTES)} of classes before the first payment are used. They start again when Finance verifies a payment.`,
+        dedupeKey: `payment:${a.id}:${lead.assignedToUserId}:unpaid-start:${now.toISOString()}`,
+      },
+    });
   }
 
   private async sendAlerts(a: ActivationRow, mentorUserId: string, alerts: ReturnType<typeof balanceAlerts>): Promise<number> {

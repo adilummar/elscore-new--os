@@ -2,11 +2,12 @@
 
 import { fmtIstDate } from '@/lib/time';
 import * as React from 'react';
+import { subjectOptions } from '@/lib/leads/subject-options';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
-import { PhoneInput } from '@/components/ui/PhoneInput';
+import { PhoneInput, phoneLengthError } from '@/components/ui/PhoneInput';
 import { Alert } from '@/components/ui/Alert';
 import { cleanPhone, emailError } from '@/lib/leads/parent-contact';
 import { ExtraPhones, ParentEmailField } from './ParentContactFields';
@@ -16,6 +17,8 @@ import { useRouter } from 'next/navigation';
 import { Plus, Trash, ArrowRight, ArrowLeft, Check, AlertCircle } from 'lucide-react';
 import { STUDENT_NOTE_SECTIONS, composeStudentNotes, emptyStudentNoteFields } from '@/lib/student-notes';
 import { BulletNoteField } from '@/components/ui/BulletNoteField';
+import { plainWords } from '@/lib/plain-words';
+import { leadStatusLabel } from '@/lib/leads/lead-status';
 
 interface RequirementForm {
   id: string;
@@ -169,6 +172,10 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
     if (!parent.primaryPhone || !phoneStripped) {
       errs['parent.primaryPhone'] = 'Primary phone is required';
     }
+    // The box itself says what is wrong with a part number; this keeps the form on step 1.
+    if ([parent.primaryPhone, parent.whatsappNumber, parent.altPhone1, parent.altPhone2].some(phoneLengthError)) {
+      errs['parent.phones'] = 'Complete the phone number first';
+    }
     const badEmail = emailError(parent.email);
     if (badEmail) errs['parent.email'] = badEmail;
     if (!parent.source) errs['parent.source'] = 'Source is required';
@@ -285,7 +292,10 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
             label="Primary Phone"
             required
             value={parent.primaryPhone}
-            onChange={v => setParent({ ...parent, primaryPhone: v })}
+            onChange={v => {
+              setParent({ ...parent, primaryPhone: v });
+              setValidationErrors(({ 'parent.primaryPhone': _fixed, ...rest }) => rest);
+            }}
             error={validationErrors['parent.primaryPhone']}
           />
         </div>
@@ -325,7 +335,7 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
     <div className="space-y-6 animate-in fade-in max-h-[60vh] overflow-y-auto pr-2">
       {students.length === 0 ? (
         <div className="text-center p-8 border-2 border-dashed border-gray-200 rounded-lg">
-          <p className="text-gray-500 mb-4">No students added yet. A lead can have one or more students.</p>
+          <p className="text-gray-500 mb-4">No students added yet.</p>
           <Button onClick={addStudent} variant="outline"><Plus className="w-4 h-4 mr-2" /> Add Student</Button>
         </div>
       ) : (
@@ -400,7 +410,7 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
                       <div key={rIdx} className="flex items-center gap-1 bg-white border border-gray-300 rounded px-2 py-1 relative">
                         <Select className="text-sm h-7 min-w-[120px] border-none shadow-none focus:ring-0 p-0 pr-6" value={sub} onChange={e => updateSubject(student.id, rIdx, e.target.value)}>
                           <option value="">Select...</option>
-                          {subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                          {subjectOptions(subjects, student.subjectIds, sub).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                         </Select>
                         <Button type="button" variant="ghost" size="sm" onClick={() => removeSubject(student.id, rIdx)} className="h-5 w-5 p-0 text-gray-400 hover:text-red-500">
                           <Trash className="w-3 h-3" />
@@ -457,7 +467,7 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
             </>
           )}
           <div className="text-gray-500">Source</div>
-          <div className="font-medium">{parent.source}</div>
+          <div className="font-medium">{plainWords(parent.source)}</div>
         </div>
       </div>
 
@@ -567,7 +577,7 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
                       <h4 className="font-bold text-orange-900">{lead.firstName} {lead.lastName}</h4>
                       <p className="text-xs font-mono text-orange-700">{lead.businessId}</p>
                     </div>
-                    <span className="bg-orange-200 text-orange-800 text-xs px-2 py-1 rounded font-medium">{lead.status}</span>
+                    <span className="bg-orange-200 text-orange-800 text-xs px-2 py-1 rounded font-medium">{leadStatusLabel(lead.status)}</span>
                   </div>
                   <div className="grid grid-cols-2 gap-2 text-sm text-orange-800 mt-2">
                     <div><span className="font-medium text-orange-900">Phone:</span> {lead.primaryPhone}</div>

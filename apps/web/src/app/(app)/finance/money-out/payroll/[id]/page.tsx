@@ -57,14 +57,9 @@ export default async function PayrollRunPage({ params }: { params: { id: string 
           {waiting} {waiting === 1 ? 'incentive, commission or overtime is' : 'incentives, commissions or overtime items are'} waiting for the Department Head&apos;s approval. The run cannot be finalized until each one is approved or turned down.
         </p>
       )}
-      {run.status === 'PREPARING' && (
-        <p role="status" className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
-          Being prepared. Add incentives, overtime and deductions, check advance recoveries, then send it to Finance for review.
-        </p>
-      )}
       {run.status === 'FINALIZED' && (
         <p role="status" className="rounded-md border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-slate-800">
-          Finalized. Each person&apos;s pay is now an expense. Open it from the row below to pay it, in full or in parts.
+          Finalized.
           {run.payment && run.payment.byCurrency.length > 0 && (
             <span className="mt-1 block tabular-nums">
               Paid {run.payment.byCurrency.map((c) => formatMoney(c.paid, c.currency)).join(' + ')}, still to pay {run.payment.byCurrency.map((c) => formatMoney(c.remaining, c.currency)).join(' + ')}.

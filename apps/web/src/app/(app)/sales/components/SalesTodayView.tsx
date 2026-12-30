@@ -5,7 +5,7 @@ import { Alert } from '@/components/ui/Alert';
 import { Card } from '@/components/ui/Card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
 import { fetchApi } from '@/lib/api/client';
-import { aed, type MonthFigures } from '@/lib/reports/sales-report';
+import { aed, inr, type MonthFigures } from '@/lib/reports/sales-report';
 import { fmtIstTime, fmtLongDay } from '@/lib/time';
 import { cn } from '@/lib/utils';
 
@@ -18,6 +18,8 @@ interface SalesToday {
 }
 
 const DEMO_STATUS: Record<string, string> = { SCHEDULED: 'Booked', ASSIGNED: 'Tutor assigned', IN_PROGRESS: 'Running', COMPLETED: 'Done', NO_SHOW: 'Missed', CANCELLED: 'Cancelled' };
+/** AED, and the rupees next to it when there are any. */
+const collected = (f: MonthFigures) => (f.collectedInr ? `${aed(f.collected)} + ${inr(f.collectedInr)}` : aed(f.collected));
 const number = 'text-right tabular-nums whitespace-nowrap';
 
 function Section({ title, href, link, children }: { title: string; href?: string; link?: string; children: React.ReactNode }) {
@@ -63,7 +65,7 @@ export async function SalesTodayView() {
     { label: 'Demos done', value: f.demosDone, before: y.demosDone, note: `${demos.count - f.demosCancelled} planned today` },
     { label: 'Families quoted', value: f.quoted, before: y.quoted },
     { label: 'Enrolled', value: f.enrolled, before: y.enrolled },
-    { label: 'Collected', value: aed(f.collected), before: aed(y.collected) },
+    { label: 'Collected', value: collected(f), before: collected(y) },
   ];
 
   return (
@@ -134,7 +136,7 @@ export async function SalesTodayView() {
                 <TableCell className={number}>{r.demosToday}</TableCell>
                 <TableCell className={number}>{r.quoted}</TableCell>
                 <TableCell className={number}>{r.enrolled}</TableCell>
-                <TableCell className={cn(number, 'font-semibold')}>{aed(r.collected)}</TableCell>
+                <TableCell className={cn(number, 'font-semibold')}>{collected(r)}</TableCell>
               </TableRow>
             ))}
           </TableBody>

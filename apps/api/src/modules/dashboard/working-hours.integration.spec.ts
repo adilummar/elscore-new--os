@@ -52,7 +52,7 @@ describeDb('working hours (real database)', () => {
   });
 
   it('starts at the standard 9 to 5, and the list follows a change at once', async () => {
-    const list = async (at: string) => (await new DashboardService(prisma, hours).getDelayedLeads(userId, false, ist(at))).delayedLeads.map((l) => l.overdueMinutes);
+    const list = async (at: string) => (await new DashboardService(prisma, hours, {} as any).getDelayedLeads(userId, false, ist(at))).delayedLeads.map((l) => l.overdueMinutes);
     expect(await hours.get()).toEqual(STANDARD_HOURS);
     expect(await list('2026-12-31T09:14')).toEqual([]);
     expect(await list('2026-12-31T09:30')).toEqual([15]);

@@ -25,6 +25,7 @@ import {
   Pencil,
 } from 'lucide-react';
 import { randomId } from '@/lib/random-id';
+import { leadStatusLabel } from '@/lib/leads/lead-status';
 
 interface SessionRow {
   subjectId: string;
@@ -568,7 +569,6 @@ export function BookDemoDialog({
               </span>
             ) : null}
           </p>
-          <p className="text-xs text-slate-400 mt-1">Each subject becomes its own demo. Book one child at a time.</p>
         </div>
       </div>
 
@@ -576,7 +576,7 @@ export function BookDemoDialog({
         {!canBookDemoForLead(lead) && (
           <div className="flex items-center gap-2 p-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg text-sm">
             <AlertCircle className="w-4 h-4 flex-shrink-0 text-amber-600" />
-            <span>This lead is currently in <strong>{lead?.status || 'UNKNOWN'}</strong> status. Demos can be booked when the lead is <strong>{DEMO_BOOKABLE_LEAD_STATUS_TEXT}</strong>.</span>
+            <span>This lead is currently in <strong>{leadStatusLabel(lead?.status) || 'UNKNOWN'}</strong> status. Demos can be booked when the lead is <strong>{DEMO_BOOKABLE_LEAD_STATUS_TEXT}</strong>.</span>
           </div>
         )}
         {error && (
@@ -599,7 +599,7 @@ export function BookDemoDialog({
               </span>
             </div>
             <p className="text-xs text-slate-500">
-              No registered students found for this lead. Enter student and curriculum details below to auto-provision their profile and link the demo.
+              No student on this lead yet.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <div>
@@ -768,7 +768,6 @@ export function BookDemoDialog({
             <Calendar className="w-4 h-4 text-slate-400" />
             Demo Date *
           </label>
-          <p className="text-xs text-slate-500">Used for every subject unless you give a subject its own date below.</p>
           <Input
             type="date"
             required
@@ -951,11 +950,9 @@ export function BookDemoDialog({
                 </span>
               )}
               <span className="text-slate-500"> · {teachingLanguage}</span>
-              <span className="block text-xs text-slate-400 mt-0.5">Already saved on the student.</span>
             </p>
           ) : (
           <>
-          <p className="text-xs text-slate-500 -mt-2">The regular class timing for this student. It is saved on the student record.</p>
 
           <div className="grid grid-cols-2 gap-4">
             <div>

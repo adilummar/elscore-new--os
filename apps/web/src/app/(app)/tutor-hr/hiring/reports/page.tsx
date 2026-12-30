@@ -44,7 +44,7 @@ function ReportsInner() {
   const o = data?.outcomes;
   return (
     <div className="space-y-5">
-      <PageHeader title="Recruitment report" subtitle="Counts are unique candidates unless stated. Nothing is estimated." />
+      <PageHeader title="Recruitment report" />
       <Card className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <Field label="From" htmlFor="r-from"><Input id="r-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
         <Field label="To" htmlFor="r-to"><Input id="r-to" type="date" min={from || undefined} value={to} onChange={(e) => setTo(e.target.value)} /></Field>

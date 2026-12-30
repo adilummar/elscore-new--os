@@ -249,7 +249,6 @@ function ManualLineForm({ currency, onAdd }: { currency: Currency; onAdd: (line:
 
   return (
     <div className="space-y-3 rounded-lg border border-slate-200 bg-surface p-4">
-      <p className="text-sm text-slate-600">Type each line exactly as it appears on the statement, then set the period and balances below.</p>
       <div className="grid gap-3 sm:grid-cols-6">
         <div className="sm:col-span-1"><Field label="Date">
           <input id="ml-date" type="date" value={lineDate} onChange={(e) => setLineDate(e.target.value)} className={inputClass} />

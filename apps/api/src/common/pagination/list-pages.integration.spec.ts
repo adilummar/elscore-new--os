@@ -22,7 +22,7 @@ describeDb('Numbered pages of the Sales lists (real database)', () => {
   let prisma: PrismaService;
   let owner: string;
   const run = `${Date.now().toString(36)}p`;
-  const service = <T>(cls: { prototype: T }): T => Object.assign(Object.create(cls.prototype as object), { prisma });
+  const service = <T>(cls: { prototype: T }): T => Object.assign(Object.create(cls.prototype as object), { prisma, config: { get: () => undefined } });
   const readAll = async (load: (page: number) => Promise<{ data: Array<{ id: string }>; pagination: { total?: number } }>) => {
     const pages = [];
     for (let page = 1; page <= 4; page++) pages.push(await load(page));
@@ -43,8 +43,8 @@ describeDb('Numbered pages of the Sales lists (real database)', () => {
     });
     const leads = await prisma.lead.findMany({ where: { assignedToUserId: owner }, select: { id: true } });
     await prisma.followUp.createMany({ data: leads.map((l, i) => ({ businessId: `FUP-${run}-${i}`, leadId: l.id, scheduledAt: at, createdByUserId: owner })) });
-    await prisma.leadDistributionEvent.createMany({
-      data: leads.map((l, i) => ({ leadId: l.id, newOwnerUserId: owner, assignmentMethod: 'ROUND_ROBIN' as const, source: 'GOOGLE', eventDate: at, assignedAt: at, dailyDistributionOrder: i + 1 })),
+    await prisma.leadAssignmentHistory.createMany({
+      data: leads.map((l) => ({ leadId: l.id, newOwnerUserId: owner, assignedByUserId: owner, assignmentType: 'AUTOMATIC_ROUND_ROBIN' as const, assignedAt: at })),
     });
   });
 
@@ -58,6 +58,6 @@ describeDb('Numbered pages of the Sales lists (real database)', () => {
     expect(res.pagination.total).toBe(await prisma.lead.count({ where: { assignedToUserId: owner, OR: [{ firstName: { contains: 'Parent 2' } }, { AND: [{ firstName: { contains: 'Parent' } }, { OR: [{ firstName: { contains: '2' } }, { primaryPhone: { contains: '2' } }] }] }] } }));
   });
   it('follow-ups: every follow-up once', () => readAll((page) => service(FollowUpService).findAll(owner, false, { view: 'upcoming', page, limit: 10 })));
-  it('distribution history: every event once, also with the page sent as text', () =>
-    readAll((page) => service(RoundRobinService).getDistributionHistory({ page: String(page), limit: '10' }, owner, false, false)));
+  it('distribution history: every assignment once', () =>
+    readAll((page) => service(RoundRobinService).getDistributionHistory({ page, limit: 10 }, owner, false)));
 });

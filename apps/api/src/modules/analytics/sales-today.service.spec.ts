@@ -44,7 +44,7 @@ describe('Sales today', () => {
   });
 
   it('shows money of the day, and leaves out an empty others row', async () => {
-    const { service } = setup({ money: [{ salesOwnerId: 'a', amount: '500.50', timestamp: at('2026-12-29T06:00:00Z') }, { salesOwnerId: 'a', amount: '-100', timestamp: at('2026-12-29T07:00:00Z') }] });
+    const { service } = setup({ money: [{ salesOwnerId: 'a', amount: '500.50', currency: 'AED', timestamp: at('2026-12-29T06:00:00Z') }, { salesOwnerId: 'a', amount: '-100', currency: 'AED', timestamp: at('2026-12-29T07:00:00Z') }] });
     const r = await service.getToday(NOW);
     expect(r.figures.collected).toBe(400.5);
     expect(r.rows).toHaveLength(1);

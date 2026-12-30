@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
 import { usePermissions } from '@/components/providers/AuthProvider';
 import { LeadQuotations } from './LeadQuotations';
+import { plainWords } from '@/lib/plain-words';
 
 export function FinanceTab({ lead, onUpdate }: { lead: any; onUpdate: () => void }) {
   const { hasPermission } = usePermissions();
@@ -59,7 +60,7 @@ function Invoices({ lead }: { lead: any }) {
                     invoice.status === 'PARTIALLY_PAID' ? 'warning' : 
                     invoice.status === 'VOIDED' ? 'danger' : 'default'
                   }>
-                    {invoice.status}
+                    {plainWords(invoice.status)}
                   </Badge>
                 </CardTitle>
                 <div className="text-sm text-slate-500 mt-1">
@@ -107,7 +108,7 @@ function Invoices({ lead }: { lead: any }) {
                           <TableCell className="font-medium text-slate-700">{payment.receipt?.businessId || '--'}</TableCell>
                           <TableCell className="text-sm text-slate-600">{fmtIstDate(payment.receivedAt)}</TableCell>
                           <TableCell>
-                            <Badge variant="info" className="text-xs">{payment.method}</Badge>
+                            <Badge variant="info" className="text-xs">{plainWords(payment.method)}</Badge>
                           </TableCell>
                           <TableCell className="text-right font-medium text-emerald-600">{invoice.currency ?? 'AED'} {Number(payment.amount).toFixed(2)}</TableCell>
                         </TableRow>

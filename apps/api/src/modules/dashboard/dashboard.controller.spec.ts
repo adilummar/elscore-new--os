@@ -79,40 +79,41 @@ describe('CEO God View dashboard data scope', () => {
     contactWorkingHours: { findUnique: jest.fn().mockResolvedValue(null) },
   };
 
-  const controller = new DashboardController(new DashboardService(prisma as any, new WorkingHoursService(prisma as any, {} as any)), rbac as any);
+  const sales = { getPeriod: jest.fn() };
+  const controller = new DashboardController(new DashboardService(prisma as any, new WorkingHoursService(prisma as any, {} as any), sales as any), rbac as any);
 
   beforeEach(() => {
     jest.clearAllMocks();
     prisma.lead.count.mockResolvedValue(0);
     prisma.lead.groupBy.mockResolvedValue([]);
     prisma.lead.findMany.mockResolvedValue([]);
+    sales.getPeriod.mockResolvedValue({ figures: {}, funnel: { leads: 0, enrolled: 0 }, pipeline: [], sources: [], rows: [{ id: 'x', name: 'X', leads: 1, enrolled: 1 }] });
   });
 
   function asInitiatingCeo<T>(run: () => Promise<T>): Promise<T> {
     return AuditContext.run({ realActorId: 'ceo-1', isGodView: true }, run);
   }
 
-  it('scopes KPI, pipeline, sources, and delayed leads to the counsellor target', async () => {
+  it('scopes KPI, pipeline, and delayed leads to the counsellor target', async () => {
     await asInitiatingCeo(async () => {
-      await controller.getKpi(counsellor);
+      // Only the Sales Head and the CEO get the team's rows.
+      expect((await controller.getKpi(counsellor)).team).toEqual([]);
       await controller.getPipeline(counsellor);
-      await controller.getSources(counsellor);
       await controller.getDelayedLeads(counsellor);
     });
 
     expect(rbac.getPermissionsForUser).toHaveBeenCalledWith('counsellor-a');
     expect(rbac.getPermissionsForUser).not.toHaveBeenCalledWith('ceo-1');
-    expect(prisma.lead.count.mock.calls[0][0].where.assignedToUserId).toBe('counsellor-a');
+    expect(sales.getPeriod.mock.calls[0][1]).toBe('counsellor-a');
     expect(prisma.lead.groupBy.mock.calls[0][0].where.assignedToUserId).toBe('counsellor-a');
-    expect(prisma.lead.groupBy.mock.calls[1][0].where.assignedToUserId).toBe('counsellor-a');
     expect(prisma.lead.findMany.mock.calls[0][0].where.assignedToUserId).toBe('counsellor-a');
   });
 
   it('keeps a normal CEO dashboard company-wide', async () => {
-    await controller.getKpi(initiatingCeo);
+    expect((await controller.getKpi(initiatingCeo)).team).toHaveLength(1);
 
     expect(rbac.getPermissionsForUser).toHaveBeenCalledWith('ceo-1');
-    expect(prisma.lead.count.mock.calls[0][0].where.assignedToUserId).toBeUndefined();
+    expect(sales.getPeriod.mock.calls[0][1]).toBeNull();
   });
 
   it('keeps Sales Head dashboard scope while a CEO views that Sales Head', async () => {

@@ -88,7 +88,6 @@ export function RescheduleDemoModal({ isOpen, onClose, demo, onSuccess }: Resche
         </div>
         <div>
           <h2 className="text-xl font-bold text-slate-800">Reschedule Demo</h2>
-          <p className="text-sm text-slate-500">Update demo timing for the student</p>
         </div>
       </div>
 

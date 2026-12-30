@@ -51,6 +51,14 @@ function parseStoredValue(value: string): { country: CountryOption; subscriber: 
   return { country: defaultCountry, subscriber: value };
 }
 
+/** What is wrong with a part number, or null when it is empty or complete. */
+export function phoneLengthError(value: string | null | undefined): string | null {
+  const { country, subscriber } = parseStoredValue((value ?? '').trim());
+  return subscriber.length > 0 && subscriber.length !== country.subscriberDigits
+    ? `${country.name} numbers must be exactly ${country.subscriberDigits} digits`
+    : null;
+}
+
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export interface PhoneInputProps {

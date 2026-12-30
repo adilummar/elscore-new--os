@@ -66,11 +66,6 @@ export default async function NewBillPage({ searchParams }: { searchParams: Sear
           {back.label}
         </Link>
         <h1 className="mt-1 text-2xl font-semibold text-slate-900">{extraHours ? 'Bill extra hours' : 'New bill'}</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          {extraHours
-            ? 'For hours already taught beyond what the student bought. The hours are added to what was bought, and the student account shows the bill as created.'
-            : 'Finance sees it as soon as you create it. Payments are added from the bill.'}
-        </p>
       </div>
       <CreateBillForm departments={[...access.createDepartments]} start={start} />
     </div>

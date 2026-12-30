@@ -104,9 +104,6 @@ export function MeetingLinkModal({ isOpen, onClose, demo, onSuccess }: MeetingLi
             <h3 className="text-lg font-semibold text-slate-900">
               Meeting Link & Platform
             </h3>
-            <p className="text-xs text-slate-500">
-              Record the video meeting link for internal sharing and sales parent outreach
-            </p>
           </div>
         </div>
 
@@ -125,7 +122,7 @@ export function MeetingLinkModal({ isOpen, onClose, demo, onSuccess }: MeetingLi
             {savedLinksError ? (
               <p className="text-xs text-rose-700">{savedLinksError}</p>
             ) : savedLinks.length === 0 ? (
-              <p className="text-xs text-slate-500">No saved links yet. The Demo Head adds them under Demos, Meeting links. You can still paste a link below.</p>
+              <p className="text-xs text-slate-500">No saved links yet. Paste a link below.</p>
             ) : (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {savedLinks.map((l) => {
@@ -200,9 +197,6 @@ export function MeetingLinkModal({ isOpen, onClose, demo, onSuccess }: MeetingLi
                 </a>
               )}
             </div>
-            <p className="text-xs text-slate-400 mt-1">
-              Internal meeting links are versioned in the audit history when updated.
-            </p>
           </div>
 
           <div>

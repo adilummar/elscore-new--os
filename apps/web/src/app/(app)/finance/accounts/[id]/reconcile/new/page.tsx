@@ -36,9 +36,6 @@ export default async function ImportStatementPage({ params }: { params: { id: st
           {account.name}
         </Link>
         <h1 className="mt-3 text-2xl font-semibold text-slate-900">Import a bank statement</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          We&apos;ll match it against what&apos;s recorded in {account.name}. Nothing changes until you confirm each match.
-        </p>
       </div>
       <ImportStatementForm accountId={params.id} currency={account.currency} />
     </div>

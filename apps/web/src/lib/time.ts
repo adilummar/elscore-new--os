@@ -84,19 +84,14 @@ export function fmtLongDay(ts: TimeInput): string {
   return d.toLocaleDateString('en-GB', { timeZone: BUSINESS_TIMEZONE, weekday: 'long', day: 'numeric', month: 'long' });
 }
 
-/** "29/09/2026" (UAE day) */
+/** "29 Sep 2026" (UAE day): the one date format of the app (owner decision 2026-12-30). */
 export function fmtDate(ts: TimeInput): string {
   const d = toDate(ts);
   if (!d) return '-';
-  return d.toLocaleDateString(BUSINESS_LOCALE, {
-    timeZone: BUSINESS_TIMEZONE,
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  });
+  return d.toLocaleDateString('en-GB', { timeZone: BUSINESS_TIMEZONE, day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-/** "29/09/2026, 2:04 PM UAE (3:34 PM IST)" */
+/** "29 Sep 2026, 2:04 PM UAE (3:34 PM IST)" */
 export function fmtDateTime(ts: TimeInput): string {
   const d = toDate(ts);
   if (!d) return '-';
@@ -104,12 +99,7 @@ export function fmtDateTime(ts: TimeInput): string {
 }
 
 /** "29 Sep 2026, 2:04 PM UAE (3:34 PM IST)" */
-export function fmtDateTimeMedium(ts: TimeInput): string {
-  const d = toDate(ts);
-  if (!d) return '-';
-  const day = d.toLocaleDateString('en-GB', { timeZone: BUSINESS_TIMEZONE, day: 'numeric', month: 'short', year: 'numeric' });
-  return `${day}, ${fmtTime(d)}`;
-}
+export const fmtDateTimeMedium = fmtDateTime;
 
 /** "Mon, 29 Sep, 2:04 PM UAE (3:34 PM IST)" */
 export function fmtShortDateTime(ts: TimeInput): string {

@@ -34,6 +34,7 @@ import {
   submitVacancyForApprovalAction,
   transitionVacancyStatusAction,
 } from '../actions';
+import { plainWords } from '@/lib/plain-words';
 
 export default function VacanciesPage() {
   const { hasPermission } = usePermissions();
@@ -290,9 +291,6 @@ export default function VacanciesPage() {
             <Users className="w-6 h-6 text-brand-600" />
             Workforce Planning & Vacancies
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Manage company-wide workforce demand, position requisitions, approvals, and recruitment statuses.
-          </p>
         </div>
 
         <div className="flex items-center gap-3">
@@ -397,14 +395,14 @@ export default function VacanciesPage() {
               className="w-full h-10 px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
             >
               <option value="">All Statuses</option>
-              <option value="DRAFT">DRAFT</option>
-              <option value="PENDING_APPROVAL">PENDING APPROVAL</option>
-              <option value="APPROVED">APPROVED</option>
-              <option value="OPEN">OPEN</option>
-              <option value="ON_HOLD">ON HOLD</option>
-              <option value="FILLED">FILLED</option>
-              <option value="REJECTED">REJECTED</option>
-              <option value="CANCELLED">CANCELLED</option>
+              <option value="DRAFT">Draft</option>
+              <option value="PENDING_APPROVAL">Pending approval</option>
+              <option value="APPROVED">Approved</option>
+              <option value="OPEN">Open</option>
+              <option value="ON_HOLD">On hold</option>
+              <option value="FILLED">Filled</option>
+              <option value="REJECTED">Rejected</option>
+              <option value="CANCELLED">Cancelled</option>
             </select>
           </div>
 
@@ -415,10 +413,10 @@ export default function VacanciesPage() {
               className="w-full h-10 px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
             >
               <option value="">All Priorities</option>
-              <option value="LOW">LOW</option>
-              <option value="MEDIUM">MEDIUM</option>
-              <option value="HIGH">HIGH</option>
-              <option value="URGENT">URGENT</option>
+              <option value="LOW">Low</option>
+              <option value="MEDIUM">Medium</option>
+              <option value="HIGH">High</option>
+              <option value="URGENT">Urgent</option>
             </select>
           </div>
 
@@ -490,12 +488,12 @@ export default function VacanciesPage() {
                               : 'bg-slate-100 text-slate-700'
                       }`}
                     >
-                      {v.priority}
+                      {plainWords(v.priority)}
                     </span>
                   </TableCell>
                   <TableCell className="text-xs text-slate-600">
-                    <div>{v.workMode.replace('_', ' ')}</div>
-                    <div className="text-[10px] text-slate-400">{v.employmentType.replace('_', ' ')}</div>
+                    <div>{plainWords(v.workMode)}</div>
+                    <div className="text-[10px] text-slate-400">{plainWords(v.employmentType)}</div>
                   </TableCell>
                   <TableCell className="text-sm font-medium text-slate-700">
                     <span className={v.filledHeadcount >= v.targetHeadcount ? 'text-emerald-600 font-bold' : ''}>
@@ -533,9 +531,6 @@ export default function VacanciesPage() {
               <Plus className="w-5 h-5 text-brand-600" />
               Create Workforce Vacancy
             </h2>
-            <p className="text-xs text-slate-500">
-              Initiate a workforce requisition. Initial status will be DRAFT for review.
-            </p>
           </div>
 
           <form onSubmit={handleCreateVacancy} className="space-y-4">
@@ -804,7 +799,7 @@ export default function VacanciesPage() {
                             : 'bg-slate-100 text-slate-700'
                     }`}
                   >
-                    {selectedVacancy.priority}
+                    {plainWords(selectedVacancy.priority)}
                   </span>
                 </div>
                 <h2 className="text-xl font-bold text-slate-900 mt-2">{selectedVacancy.title}</h2>
@@ -825,7 +820,7 @@ export default function VacanciesPage() {
               <div>
                 <span className="text-xs text-slate-400 block font-medium">Work Mode</span>
                 <span className="font-semibold text-slate-800">
-                  {selectedVacancy.workMode} ({selectedVacancy.location || 'HQ'})
+                  {plainWords(selectedVacancy.workMode)} ({selectedVacancy.location || 'HQ'})
                 </span>
               </div>
               <div>
@@ -908,7 +903,7 @@ export default function VacanciesPage() {
               {(selectedVacancy.status === 'DRAFT' || selectedVacancy.status === 'REJECTED') && (
                 <div className="flex items-center justify-between p-3 bg-blue-50 border border-blue-200 rounded-lg">
                   <div className="text-xs text-blue-800">
-                    This vacancy is ready for submission to management for formal approval.
+                    Not submitted yet
                   </div>
                   <Button
                     size="sm"
@@ -988,7 +983,7 @@ export default function VacanciesPage() {
               {selectedVacancy.status === 'APPROVED' && hasPermission('vacancy.manage-status') && (
                 <div className="flex items-center justify-between p-3 bg-emerald-50 border border-emerald-200 rounded-lg">
                   <div className="text-xs text-emerald-800">
-                    Vacancy is approved. Open position to begin sourcing and candidate pipeline.
+                    Approved
                   </div>
                   <div className="flex gap-2">
                     <Button
@@ -1016,7 +1011,7 @@ export default function VacanciesPage() {
               {selectedVacancy.status === 'OPEN' && hasPermission('vacancy.manage-status') && (
                 <div className="space-y-3 p-3 bg-slate-50 border border-slate-200 rounded-lg">
                   <div className="text-xs text-slate-700">
-                    Position is actively open. Manage recruitment progression:
+                    Open
                   </div>
                   <div className="flex flex-wrap gap-2 justify-end">
                     <Button
@@ -1053,7 +1048,7 @@ export default function VacanciesPage() {
               {selectedVacancy.status === 'ON_HOLD' && hasPermission('vacancy.manage-status') && (
                 <div className="flex items-center justify-between p-3 bg-amber-50 border border-amber-200 rounded-lg">
                   <div className="text-xs text-amber-800">
-                    Position is on hold. Resume recruitment or cancel.
+                    On hold
                   </div>
                   <div className="flex gap-2">
                     <Button

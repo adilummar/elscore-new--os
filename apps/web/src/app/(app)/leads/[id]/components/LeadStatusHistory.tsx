@@ -4,6 +4,7 @@ import * as React from 'react';
 import { getLeadStatusHistoryAction } from '../../actions';
 import { ArrowRight, RefreshCcw, User } from 'lucide-react';
 import { fmtIstDateTime } from '@/lib/time';
+import { leadStatusLabel } from '@/lib/leads/lead-status';
 
 function statusColor(status: string) {
   const map: Record<string, string> = {
@@ -26,7 +27,7 @@ function StatusBadge({ status }: { status?: string | null }) {
   }
   return (
     <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${statusColor(status)}`}>
-      {status.replace(/_/g, ' ')}
+      {leadStatusLabel(status)}
     </span>
   );
 }

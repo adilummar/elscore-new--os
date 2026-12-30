@@ -75,6 +75,16 @@ export class AlertsService {
     });
   }
 
+  /** Many leads given out at once: one alert for each person, with the number of leads. */
+  async leadsOwned(given: Array<{ leadId: string; userId: string }>, actorUserId: string): Promise<void> {
+    const byUser = new Map<string, string[]>();
+    for (const g of given) byUser.set(g.userId, [...(byUser.get(g.userId) ?? []), g.leadId]);
+    for (const [userId, ids] of byUser) {
+      if (ids.length === 1) await this.leadOwned(ids[0]!, actorUserId);
+      else await this.safely('many leads', () => this.deliver({ type: 'LEAD_ASSIGNED', entityType: 'Lead', entityId: ids[0]!, action: '/leads', message: `${ids.length} leads are now yours.`, to: [userId], except: actorUserId }));
+    }
+  }
+
   // ── Leave ───────────────────────────────────────────────────────────────────
 
   /** Tells the people who approve leave. The CEO is told only when nobody else can approve it. */

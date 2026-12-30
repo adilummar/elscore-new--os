@@ -45,7 +45,6 @@ export default function ClassRatesPage() {
     <div className="space-y-5">
       <PageHeader
         title="Classes without a rate"
-        subtitle="These verified classes cannot be paid yet. Fix the reason, then recalculate. If a class is on a Finance statement, Finance refreshes the statement afterwards."
         actions={canAssign && ready.length > 0 ? <Button disabled={busy} onClick={() => recalculate(ready)}>Recalculate {ready.length} ready</Button> : undefined}
       />
       <ErrorNote message={error} />

@@ -38,7 +38,7 @@ export class FollowUpOverdueProcessor extends BaseJobProcessor {
   async markOverdue(followUpId: string, now: Date = new Date()): Promise<void> {
     const fup = await this.prisma.followUp.findUnique({
       where: { id: followUpId },
-      select: { id: true, businessId: true, status: true, leadId: true, scheduledAt: true, lead: { select: { firstName: true, lastName: true, businessId: true, assignedToUserId: true } } },
+      select: { id: true, businessId: true, status: true, leadId: true, scheduledAt: true, lead: { select: { firstName: true, lastName: true, businessId: true, assignedToUserId: true, isArchived: true } } },
     });
     if (!fup) { this.logger.warn('FUP ' + followUpId + ' not found — skip'); return; }
     if (fup.status !== FollowUpStatus.SCHEDULED) return;
@@ -51,7 +51,7 @@ export class FollowUpOverdueProcessor extends BaseJobProcessor {
       await this.audit.recordInTx(tx, { entityType: 'FollowUp', entityId: followUpId, action: 'FOLLOW_UP_OVERDUE', newValue: { businessId: fup.businessId, scheduledAt: fup.scheduledAt.toISOString() } });
       return true;
     });
-    if (!moved || now.getTime() - fup.scheduledAt.getTime() > STALE_MS) return;
+    if (!moved || fup.lead.isArchived || now.getTime() - fup.scheduledAt.getTime() > STALE_MS) return;
 
     await this.alerts.safely('follow-up overdue', () => this.alerts.deliver({
       type: 'FOLLOWUP_OVERDUE', entityType: 'FollowUp', entityId: followUpId, action: `/leads/${fup.leadId}`,

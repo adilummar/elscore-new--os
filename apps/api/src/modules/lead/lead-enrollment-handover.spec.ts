@@ -34,24 +34,16 @@ describe('LeadService.updateStatus Mentoring handover', () => {
 
     await service.updateStatus('lead-1', dto('ENROLLED'), 'u-1', false);
 
-    expect(handover.ensureHandoverInTx).toHaveBeenCalledWith(tx, 'lead-1', 'u-1');
+    expect(handover.ensureHandoverInTx).toHaveBeenCalledWith(tx, 'lead-1', 'u-1', { allowUnpaid: true });
     expect(handover.assertCanLeaveEnrolled).not.toHaveBeenCalled();
   });
 
-  it('does NOT hand over when a lead reaches PAID, even without a prior ENROLLED', async () => {
-    const { service, handover } = setup('NEGOTIATION');
+  it.each(['NEGOTIATION', 'ENROLLED'])('refuses PAID from %s: it is no longer a lead stage', async (from) => {
+    const { service, tx, handover } = setup(from);
 
-    await service.updateStatus('lead-1', dto('PAID'), 'u-1', false);
+    await expect(service.updateStatus('lead-1', dto('PAID'), 'u-1', false)).rejects.toThrow('Paid is no longer a lead status');
 
-    expect(handover.ensureHandoverInTx).not.toHaveBeenCalled();
-  });
-
-  it('moving ENROLLED to PAID creates no further handover and is not blocked', async () => {
-    const { service, handover } = setup('ENROLLED');
-
-    await service.updateStatus('lead-1', dto('PAID'), 'u-1', false);
-
-    expect(handover.assertCanLeaveEnrolled).toHaveBeenCalledWith(expect.anything(), 'lead-1', 'PAID');
+    expect(tx.lead.update).not.toHaveBeenCalled();
     expect(handover.ensureHandoverInTx).not.toHaveBeenCalled();
   });
 

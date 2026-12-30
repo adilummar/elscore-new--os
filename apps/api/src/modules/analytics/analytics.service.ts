@@ -1,9 +1,29 @@
 import { Injectable } from '@nestjs/common';
+
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { BUSINESS_TIMEZONE } from '../../common/time/business-time';
+
+import { SalesOverviewService } from './sales-overview.service';
+
+type Period = { from?: string; to?: string };
+
+export const share = (part: number, whole: number): string => (whole > 0 ? `${((part / whole) * 100).toFixed(1)}%` : '0%');
+
+/** A payment date is a calendar day. The UAE days that a period covers; to is not included in it. */
+export function paymentDays(query: Period) {
+  const day = (at: Date) => new Date(new Intl.DateTimeFormat('en-CA', { timeZone: BUSINESS_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at));
+  return {
+    ...(query.from && { gte: day(new Date(query.from)) }),
+    ...(query.to && { lte: day(new Date(new Date(query.to).getTime() - 1)) }),
+  };
+}
 
 @Injectable()
 export class AnalyticsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly sales: SalesOverviewService,
+  ) {}
 
   private getDates(query: { from?: string; to?: string }) {
     const fromDate = query.from ? new Date(query.from) : undefined;
@@ -11,64 +31,33 @@ export class AnalyticsService {
     return { fromDate, toDate };
   }
 
-  async getOverview(query: { from?: string; to?: string }) {
-    const { fromDate, toDate } = this.getDates(query);
-    const dateFilter = fromDate || toDate ? {
-      ...(fromDate && { gte: fromDate }),
-      ...(toDate && { lte: toDate }),
-    } : undefined;
-
-    const [activeLeads, newLeads, enrolledHistory, collections, activeEmployees] = await Promise.all([
-      // Active Leads (Current state)
-      this.prisma.lead.count({
-        where: {
-          isArchived: false,
-          status: { notIn: ['LOST', 'JUNK', 'NOT_INTERESTED'] }
-        }
-      }),
-      // New Leads (Period)
-      this.prisma.lead.count({
-        where: {
-          isArchived: false,
-          ...(dateFilter && { createdAt: dateFilter })
-        }
-      }),
-      // Enrolled (Period)
-      this.prisma.leadStatusHistory.count({
-        where: {
-          newStatus: 'ENROLLED',
-          ...(dateFilter && { changedAt: dateFilter })
-        }
-      }),
-      // Actual Collections (Period)
-      // Verified collections only (net of reversals). AED is the dashboard's reporting currency until the
-      // Finance reports convert other currencies with a recorded exchange rate.
-      this.prisma.collection.aggregate({
-        _sum: { amount: true },
-        where: {
-          status: 'POSTED',
-          currency: 'AED',
-          ...(dateFilter && { collectedAt: dateFilter })
-        }
-      }),
-      // Active Employees (Current state)
-      this.prisma.employee.count({
-        where: { employmentStatus: 'ACTIVE' }
-      })
+  async getOverview(query: Period) {
+    const [sales, money, activeEmployees] = await Promise.all([
+      this.sales.getPeriod(query),
+      this.getCollections(query),
+      this.prisma.employee.count({ where: { employmentStatus: 'ACTIVE' } }),
     ]);
-
-    const enrolled = enrolledHistory;
-    const conversionRate = newLeads > 0 ? ((enrolled / newLeads) * 100).toFixed(1) + '%' : '0%';
-    const actualCollections = collections._sum?.amount ? Number(collections._sum.amount) : 0;
-
     return {
-      activeLeads,
-      newLeads,
-      enrolled,
-      actualCollections,
-      conversionRate,
+      openLeads: sales.pipeline.reduce((sum, p) => sum + p.count, 0),
+      newLeads: sales.figures.leads,
+      enrolled: sales.figures.enrolled,
+      collected: sales.figures.collected,
+      collectedWithFees: money.aed,
+      collectedInr: money.inr,
+      conversionRate: share(sales.funnel.enrolled, sales.funnel.leads),
       activeEmployees,
     };
+  }
+
+  /** All verified payments by the day they were paid, registration fees included. Each currency on its own. */
+  private async getCollections(query: Period) {
+    const rows = await this.prisma.collection.groupBy({
+      by: ['currency'],
+      _sum: { amount: true },
+      where: { status: 'POSTED', collectedAt: paymentDays(query) },
+    });
+    const of = (currency: 'AED' | 'INR') => Number(rows.find((r) => r.currency === currency)?._sum.amount ?? 0);
+    return { aed: of('AED'), inr: of('INR') };
   }
 
   async getMarketing(query: { from?: string; to?: string }) {
@@ -125,78 +114,25 @@ export class AnalyticsService {
     };
   }
 
-  async getSales(query: { from?: string; to?: string }) {
-    const { fromDate, toDate } = this.getDates(query);
-    const dateFilter = fromDate || toDate ? {
-      ...(fromDate && { gte: fromDate }),
-      ...(toDate && { lte: toDate }),
-    } : undefined;
-
-    // Salesperson performance (Current ownership, but period creations/stats for that owner)
-    const counsellors = await this.prisma.user.findMany({
-      where: { userRoles: { some: { role: { code: { in: ['SALES_COUNSELLOR', 'SALES_HEAD'] } } } }, status: 'ACTIVE' },
-      select: {
-        id: true,
-        email: true,
-        employee: { select: { firstName: true, lastName: true } }
-      }
-    });
-
-    const performance = await Promise.all(counsellors.map(async (c) => {
-      const baseWhere = { assignedToUserId: c.id, isArchived: false };
-      const periodWhere = { ...baseWhere, ...(dateFilter && { createdAt: dateFilter }) };
-
-      const [assigned, newLeads, contacted, enrolled, overdueFollowups] = await Promise.all([
-        this.prisma.lead.count({ where: baseWhere }),
-        this.prisma.lead.count({ where: periodWhere }),
-        this.prisma.lead.count({ where: { ...periodWhere, status: { notIn: ['NEW', 'LOST', 'JUNK'] } } }),
-        this.prisma.lead.count({ where: { ...periodWhere, status: { in: ['ENROLLED', 'PAID'] } } }),
-        this.prisma.followUp.count({ 
-          where: { 
-            lead: { assignedToUserId: c.id, isArchived: false },
-            status: 'OVERDUE'
-          }
-        })
-      ]);
-
-      return {
-        id: c.id,
-        name: c.employee ? `${c.employee.firstName} ${c.employee.lastName}` : c.email,
-        assigned,
-        newLeads,
-        contacted,
-        enrolled,
-        overdueFollowups,
-        conversionRate: newLeads > 0 ? ((enrolled / newLeads) * 100).toFixed(1) + '%' : '0%'
-      };
-    }));
-
-    // Fetch the 5 most recently overdue followups to display
-    const recentOverdueFollowups = await this.prisma.followUp.findMany({
-      where: {
-        status: 'OVERDUE',
-        lead: { isArchived: false, assignedToUserId: { not: null } }
-      },
-      include: {
-        lead: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            assignedToUser: {
-              select: {
-                email: true,
-                employee: { select: { firstName: true, lastName: true } }
-              }
-            }
-          }
-        }
-      },
-      orderBy: { scheduledAt: 'desc' },
-      take: 10
-    });
-
-    return { performance, recentOverdueFollowups };
+  async getSales(query: Period) {
+    const sales = await this.sales.getPeriod(query);
+    const names = new Map(sales.team.map((t) => [t.id, t.name]));
+    return {
+      performance: sales.rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        openLeads: r.openLeads,
+        newLeads: r.leads,
+        contacted: r.contacted,
+        enrolled: r.enrolled,
+        overdueFollowups: r.overdue,
+        conversionRate: share(r.leadsWon, r.leads),
+      })),
+      overdue: sales.attention.overdueFollowUps.leads.map((l) => ({
+        ...l,
+        ownerName: l.ownerId ? names.get(l.ownerId) ?? 'Not in Sales' : 'No owner',
+      })),
+    };
   }
 
   async getPipeline(query: { from?: string; to?: string }) {
@@ -222,53 +158,22 @@ export class AnalyticsService {
     }));
   }
 
-  async getDemos(query: { from?: string; to?: string }) {
-    const { fromDate, toDate } = this.getDates(query);
-    const dateFilter = fromDate || toDate ? {
-      ...(fromDate && { gte: fromDate }),
-      ...(toDate && { lte: toDate }),
-    } : undefined;
-
-    const baseWhere = dateFilter ? { scheduledAt: dateFilter } : {};
-
-    const [scheduled, completed, cancelled, noShow] = await Promise.all([
-      this.prisma.demo.count({ where: { ...baseWhere, status: 'SCHEDULED' } }),
-      this.prisma.demo.count({ where: { ...baseWhere, status: 'COMPLETED' } }),
-      this.prisma.demo.count({ where: { ...baseWhere, status: 'CANCELLED' } }),
-      this.prisma.demo.count({ where: { ...baseWhere, status: 'NO_SHOW' } })
-    ]);
-
-    const total = scheduled + completed + cancelled + noShow;
-
-    return {
-      scheduled, completed, cancelled, noShow, total,
-      completionRate: total > 0 ? ((completed / total) * 100).toFixed(1) + '%' : '0%'
-    };
+  async getDemos(query: Period) {
+    const { figures: f } = await this.sales.getPeriod(query);
+    const total = f.demosWaiting + f.demosDone + f.demosCancelled + f.demosMissed;
+    return { scheduled: f.demosWaiting, completed: f.demosDone, cancelled: f.demosCancelled, noShow: f.demosMissed, total, completionRate: share(f.demosDone, total) };
   }
 
-  async getFinance(query: { from?: string; to?: string }) {
-    const { fromDate, toDate } = this.getDates(query);
-    const dateFilter = fromDate || toDate ? {
-      ...(fromDate && { gte: fromDate }),
-      ...(toDate && { lte: toDate }),
-    } : undefined;
-
-    const [periodCollections, outstanding] = await Promise.all([
-      this.prisma.collection.aggregate({
-        _sum: { amount: true },
-        where: { status: 'POSTED', currency: 'AED', ...(dateFilter && { collectedAt: dateFilter }) }
-      }),
+  async getFinance(query: Period) {
+    const [money, outstanding] = await Promise.all([
+      this.getCollections(query),
       this.prisma.invoice.aggregate({
         _sum: { outstanding: true },
         // Outstanding is current state: what customers still owe on live bills.
-        where: { status: { in: ['ISSUED', 'PARTIALLY_PAID'] }, currency: 'AED' }
-      })
+        where: { status: { in: ['ISSUED', 'PARTIALLY_PAID'] }, currency: 'AED' },
+      }),
     ]);
-
-    return {
-      periodCollections: periodCollections._sum?.amount ? Number(periodCollections._sum.amount) : 0,
-      outstanding: outstanding._sum?.outstanding ? Number(outstanding._sum.outstanding) : 0
-    };
+    return { periodCollections: money.aed, periodCollectionsInr: money.inr, outstanding: Number(outstanding._sum.outstanding ?? 0) };
   }
 
   async getHr() {
@@ -298,19 +203,10 @@ export class AnalyticsService {
   }
 
   async getAttention() {
-    const now = new Date();
-    const [overdueFollowUps, overdueInstallments] = await Promise.all([
-      this.prisma.followUp.count({
-        where: { status: { in: ['SCHEDULED', 'OVERDUE'] }, scheduledAt: { lt: now } }
-      }),
-      this.prisma.installment.count({
-        where: { status: 'PENDING', dueDate: { lt: now } }
-      })
+    const [sales, overdueInstallments] = await Promise.all([
+      this.sales.getPeriod({}),
+      this.prisma.installment.count({ where: { status: 'PENDING', dueDate: { lt: new Date() } } }),
     ]);
-
-    return {
-      overdueFollowUps,
-      overdueInstallments
-    };
+    return { overdueFollowUps: sales.attention.overdueFollowUps.count, overdueInstallments };
   }
 }

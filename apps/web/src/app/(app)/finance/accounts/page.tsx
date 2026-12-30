@@ -47,7 +47,6 @@ export default async function AccountsPage({ searchParams }: { searchParams: Sea
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">Accounts</h1>
-          <p className="mt-1 text-sm text-slate-500">Bank and cash accounts. Balances are worked out from every recorded movement.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href="/finance/accounts/transfers" className="inline-flex h-10 items-center gap-1.5 rounded-md border border-slate-300 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">

@@ -7,6 +7,7 @@ import { RbacGuard } from '../../common/rbac/rbac.guard';
 import { RequirePermissions } from '../../common/rbac/require-permissions.decorator';
 import { RbacService } from '../../common/rbac/rbac.service';
 
+import { LeadDistributionHistoryQueryDto } from './dto/lead-distribution-history-query.dto';
 import { RoundRobinService } from './round-robin.service';
 
 export class UpdateStateDto {
@@ -44,21 +45,21 @@ export class RoundRobinController {
     return this.roundRobinService.setPaused(dto.isPaused, user.id);
   }
 
+  /** For the Sales Head (and CEO), not for a Sales Counsellor (owner decision 2026-12-30). */
   @Get('history')
   async getHistory(
-    @Query() query: import('./dto/lead-distribution-history-query.dto').LeadDistributionHistoryQueryDto,
+    @Query() query: LeadDistributionHistoryQueryDto,
     @CurrentUser() user: RequestUser,
   ) {
     const userPerms = await this.rbacService.getPermissionsForUser(user.id);
     const hasReadAll = userPerms.has('roundrobin.history.read.all');
     const hasReadTeam = userPerms.has('roundrobin.history.read.team');
-    const hasReadOwn = userPerms.has('roundrobin.history.read.own');
 
-    if (!hasReadAll && !hasReadTeam && !hasReadOwn) {
-      throw new ForbiddenException('You do not have permission to view round robin history');
+    if (!hasReadAll && !hasReadTeam) {
+      throw new ForbiddenException('Only the Sales Head can see the distribution history');
     }
 
-    return this.roundRobinService.getDistributionHistory(query, user.id, hasReadAll, hasReadTeam);
+    return this.roundRobinService.getDistributionHistory(query, user.id, hasReadAll);
   }
 
   @Patch('counsellors/:userId')

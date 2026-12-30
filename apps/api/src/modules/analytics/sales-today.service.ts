@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { DemoBookingStatus, FollowUpStatus, LeadStatus, Prisma } from '@prisma/client';
+import { Currency, DemoBookingStatus, FollowUpStatus, LeadStatus, Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { businessDateKey, INDIA_TIMEZONE, indiaDayRange } from '../../common/time/business-time';
@@ -46,7 +46,7 @@ export class SalesTodayService {
         where: { newStatus: LeadStatus.ENROLLED, changedAt: window, lead: live },
         select: { leadId: true, changedAt: true, lead: owner },
       }),
-      this.prisma.targetCreditLedger.findMany({ where: { timestamp: window }, select: { salesOwnerId: true, amount: true, timestamp: true } }),
+      this.prisma.targetCreditLedger.findMany({ where: { timestamp: window }, select: { salesOwnerId: true, amount: true, currency: true, timestamp: true } }),
       this.prisma.followUp.findMany({ where: { lead: live, status: FollowUpStatus.COMPLETED, completedAt: window }, select: { completedAt: true, lead: owner } }),
       this.prisma.followUp.findMany({
         where: { lead: live, status: active, scheduledAt: { gte: today.from, lt: today.to } },
@@ -57,12 +57,15 @@ export class SalesTodayService {
       this.prisma.quotation.count({ where: { headCheck: 'PENDING', sentToFinanceAt: null, lead: live } }),
     ]);
 
+    // AED and INR are counted apart and never added.
+    const credited = (currency: Currency) => money.filter((m) => m.currency === currency).map((m) => ({ amount: Number(m.amount), at: m.timestamp, ownerId: m.salesOwnerId }));
     const facts = {
       leads: leads.map((l) => ({ id: l.id, at: l.createdAt, ownerId: l.assignedToUserId })),
       demos: demos.map((d) => ({ status: d.status, at: d.scheduledDate, ownerId: d.lead.assignedToUserId })),
       quotations: quotations.map((q) => ({ leadId: q.leadId, at: q.createdAt, ownerId: q.lead.assignedToUserId })),
       enrolments: enrolments.map((e) => ({ leadId: e.leadId, at: e.changedAt, ownerId: e.lead.assignedToUserId })),
-      money: money.map((m) => ({ amount: Number(m.amount), at: m.timestamp, ownerId: m.salesOwnerId })),
+      money: credited(Currency.AED),
+      rupees: credited(Currency.INR),
     };
     const demosToday = demos.filter((d) => d.scheduledDate >= today.from);
     const figures = (period: typeof today, owns: (r: Owned) => boolean) => ({

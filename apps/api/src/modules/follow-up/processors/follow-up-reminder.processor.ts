@@ -33,9 +33,9 @@ export class FollowUpReminderProcessor extends BaseJobProcessor {
   async remind(followUpId: string, now: Date = new Date()): Promise<void> {
     const fup = await this.prisma.followUp.findUnique({
       where: { id: followUpId },
-      select: { id: true, status: true, leadId: true, scheduledAt: true, lead: { select: { firstName: true, lastName: true, businessId: true, assignedToUserId: true } } },
+      select: { id: true, status: true, leadId: true, scheduledAt: true, lead: { select: { firstName: true, lastName: true, businessId: true, assignedToUserId: true, isArchived: true } } },
     });
-    if (!fup || fup.status !== FollowUpStatus.SCHEDULED) return;
+    if (!fup || fup.status !== FollowUpStatus.SCHEDULED || fup.lead.isArchived) return;
     const minutes = (fup.scheduledAt.getTime() - now.getTime()) / 60_000;
     if (minutes <= 0 || minutes > 11) return;
 

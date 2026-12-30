@@ -164,7 +164,6 @@ export default function TutorsPage() {
           </>
         )}
       </Card>
-      <p className="text-xs text-slate-500">Availability by time slot, Students, Class History and Salary are added in later phases.</p>
     </div>
   );
 }

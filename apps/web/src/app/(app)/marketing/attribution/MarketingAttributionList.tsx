@@ -5,6 +5,7 @@ import Link from 'next/link';
 
 import { Card } from '../../../../components/ui/Card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../../../components/ui/Table';
+import { plainWords } from '@/lib/plain-words';
 
 interface MarketingAttributionListProps {
   initialData: {
@@ -54,7 +55,7 @@ export function MarketingAttributionList({ initialData }: MarketingAttributionLi
                       {lead.firstName} {lead.lastName}
                     </Link>
                   </TableCell>
-                  <TableCell>{interaction?.provider || attribution?.channel || '-'}</TableCell>
+                  <TableCell>{plainWords(interaction?.provider) || plainWords(attribution?.channel) || '-'}</TableCell>
                   <TableCell>{interaction?.externalLeadId || attribution?.externalLeadId || '-'}</TableCell>
                   <TableCell>{interaction?.campaignName || attribution?.campaign || '-'}</TableCell>
                   <TableCell>{interaction?.adsetName || '-'}</TableCell>

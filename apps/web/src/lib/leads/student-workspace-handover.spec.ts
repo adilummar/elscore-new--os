@@ -19,7 +19,9 @@ describe('the Sales student page after enrolment', () => {
 
   it('keeps every action before that', () => {
     const html = render('NOT_ENROLLED');
-    for (const there of ['Edit Student Details', 'Add Subject', '>Edit<', 'Delete', 'Actions']) expect(html).toContain(there);
+    for (const there of ['Edit Student', 'Add Subject', '>Edit<', 'Delete', 'Actions']) expect(html).toContain(there);
+    // One edit button per student; the second one in the header is gone (owner request 2026-12-31).
+    expect(html).not.toContain('Edit Student Details');
     expect(html).not.toContain('With Mentoring');
   });
 });

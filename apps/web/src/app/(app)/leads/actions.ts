@@ -3,6 +3,7 @@
 import { fetchApi } from '@/lib/api/client';
 import { revalidatePath } from 'next/cache';
 import { toActionResult } from '@/lib/api/action-result';
+import type { ImportRow } from '@/lib/leads/import/lead-rows';
 
 export async function getLeadsAction(query: string) {
   return fetchApi<any>(`/leads?${query}`);
@@ -56,6 +57,30 @@ export async function reassignLeadAction(id: string, assignedToUserId: string, r
   });
   revalidatePath(`/leads/${id}`);
   return res;
+}
+
+type AssignTo = { assign: 'PERSON' | 'ROUND_ROBIN' | 'NOBODY'; assignedToUserId?: string };
+
+/** Gives many leads to one person, or shares them by the round robin. */
+export async function bulkAssignLeadsAction(data: AssignTo & { leadIds: string[]; reason: string }) {
+  const res = await toActionResult(() => fetchApi<{ assigned: number; unchanged: number; notFound: number }>('/leads/bulk-assign', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }));
+  if (res.ok) revalidatePath('/leads');
+  return res;
+}
+
+export interface ExistingLead { phone: string; leadId: string; businessId: string }
+
+export async function checkImportPhonesAction(phones: string[]) {
+  return toActionResult(() => fetchApi<ExistingLead[]>('/leads/import-check', { method: 'POST', body: JSON.stringify({ phones }) }));
+}
+
+type ImportResult = { status: 'ADDED' } | { status: 'DUPLICATE' } | { status: 'FAILED'; message: string };
+
+export async function importLeadsAction(data: AssignTo & { rows: ImportRow[] }) {
+  return toActionResult(() => fetchApi<{ results: ImportResult[] }>('/leads/import', { method: 'POST', body: JSON.stringify(data) }));
 }
 
 export async function archiveLeadAction(id: string) {
@@ -268,12 +293,14 @@ export async function previewQuotationAction(
   quotationNotes?: string,
   subjectHours?: Array<{ subjectId: string; monthlyHours: number; hoursPeriod?: string; offerHourlyRate?: number }>,
   removeFee?: boolean,
-  currency?: 'AED' | 'INR',
+  /** Subjects left out of this quotation only. */
+  excludedSubjectIds: string[] = [],
+  currency: 'AED' | 'INR' = 'AED',
 ) {
   try {
     const res = await fetchApi<any>('/quotations/preview', {
       method: 'POST',
-      body: JSON.stringify({ studentId, offerHourlyRate, quotationNotes, subjectHours, currency, ...(removeFee ? { removeFee } : {}) }),
+      body: JSON.stringify({ studentId, currency, offerHourlyRate, quotationNotes, subjectHours, ...(removeFee ? { removeFee } : {}), ...(excludedSubjectIds.length ? { excludedSubjectIds } : {}) }),
     });
     return { data: res, error: null };
   } catch (err: any) {
@@ -288,12 +315,14 @@ export async function generateQuotationAction(
   subjectHours?: Array<{ subjectId: string; monthlyHours: number; hoursPeriod?: string; offerHourlyRate?: number }>,
   /** A second child of the family: leave the registration fee out, with the reason. */
   feeRemovedReason?: string,
-  currency?: 'AED' | 'INR',
+  /** Subjects left out of this quotation only. */
+  excludedSubjectIds: string[] = [],
+  currency: 'AED' | 'INR' = 'AED',
 ) {
   try {
     const res = await fetchApi<any>('/quotations/generate', {
       method: 'POST',
-      body: JSON.stringify({ studentId, offerHourlyRate, quotationNotes, subjectHours, currency, ...(feeRemovedReason ? { removeFee: true, feeRemovedReason } : {}) }),
+      body: JSON.stringify({ studentId, currency, offerHourlyRate, quotationNotes, subjectHours, ...(feeRemovedReason ? { removeFee: true, feeRemovedReason } : {}), ...(excludedSubjectIds.length ? { excludedSubjectIds } : {}) }),
     });
     return { data: res, error: null };
   } catch (err: any) {
@@ -309,6 +338,7 @@ type QuotationInput = {
   subjectHours?: Array<{ subjectId: string; monthlyHours: number; hoursPeriod?: string; offerHourlyRate?: number }>;
   removeFee?: boolean;
   feeRemovedReason?: string;
+  excludedSubjectIds?: string[];
 };
 
 /** `version` is the quotation's updatedAt on the screen: the API refuses when it changed since. */
@@ -345,6 +375,11 @@ export async function quotationsToVerifyAction(state: HeadCheckState): Promise<{
 /** The Sales Head lets a second child of an enrolled family join without a demo. */
 export async function skipDemoAction(studentId: string, reason: string, leadId: string): Promise<{ ok: true; data: { enrolled: boolean } } | { ok: false; error: string }> {
   return quotationStep(`/students/${encodeURIComponent(studentId)}/skip-demo`, { reason }, leadId);
+}
+
+/** Sales enrols one child before any payment: 3 hours of classes, then a pause until Finance verifies one. */
+export async function enrolBeforePaymentAction(studentId: string, leadId: string) {
+  return quotationStep(`/students/${encodeURIComponent(studentId)}/enrol-before-payment`, {}, leadId);
 }
 
 /** Student, requirements and parent for the Quotation Builder, for people who cannot open the lead (Mentors). */

@@ -6,6 +6,7 @@ import { BadRequestException, ForbiddenException } from '@nestjs/common';
 
 import { IdGeneratorService } from '../../../common/id-generator/id-generator.service';
 import { PrismaService } from '../../../common/prisma/prisma.service';
+import { leadsWithPaymentPending } from '../../follow-up/payment-pending';
 import { MentoringAccessService } from '../../mentoring/mentoring-access.service';
 import { MentoringHandoverService } from '../../mentoring/mentoring-handover.service';
 import { MentoringHistoryService } from '../../mentoring/mentoring-history.service';
@@ -517,6 +518,30 @@ describeDb('Quotation to enrolment (real database)', () => {
     expect(await told(returned.id, salesHead, 'PAYMENT_FIX_LATE')).toBe(0);
     await alerts.runTimed(new Date(now + 49 * HOUR));
     expect(await told(returned.id, salesHead, 'PAYMENT_FIX_LATE')).toBe(1);
+  });
+
+  it('enrolled before any payment: Sales still sends the first payment with the fee, then the Mentor takes over', async () => {
+    const lead = await newLead();
+    const [student, sibling] = [await newStudent(lead.id), await newStudent(lead.id)];
+    await handover.enrolBeforePayment(student.id, sales);
+    expect((await prisma.lead.findUniqueOrThrow({ where: { id: lead.id } })).status).toBe('ENROLLED');
+    expect((await prisma.enrollmentHandover.findUniqueOrThrow({ where: { studentId: student.id } })).enrolledUnpaidAt).not.toBeNull();
+    expect(await isEnrolled(sibling.id)).toBe(false);
+    expect(await handover.isPastFirstSale(prisma, student.id)).toBe(false);
+    expect(await leadsWithPaymentPending(prisma, [lead.id])).toEqual(new Set([lead.id]));
+    await expect(handover.enrolBeforePayment(student.id, sales)).rejects.toThrow(/already enrolled/);
+
+    const q = await quote(lead.id, student.id);
+    await expect(send.send(q.id, paid('560.00'), mentor)).rejects.toBeInstanceOf(ForbiddenException);
+    const { bill, result } = await sendAndVerify(q.id, paid('560.00'));
+    expect(bill).toMatchObject({ sourceDepartment: 'SALES', billType: 'NEW_SALE', status: 'PAID' });
+    expect(await handover.isPastFirstSale(prisma, student.id)).toBe(true);
+    expect((await leadsWithPaymentPending(prisma, [lead.id])).size).toBe(0);
+    // From now on it is the Mentor's, without the fee, also when that first payment is taken back.
+    await expect(send.send((await quote(lead.id, student.id)).id, paid('560.00'), sales)).rejects.toThrow(/with Mentoring now/);
+    await income.reverseCollection(result.collection.id, { reason: 'Test' }, manager);
+    expect(await handover.isPastFirstSale(prisma, student.id)).toBe(true);
+    expect((await leadsWithPaymentPending(prisma, [lead.id])).size).toBe(1);
   });
 
   it('money given back in full, or a cancelled bill, does not count as paid', async () => {

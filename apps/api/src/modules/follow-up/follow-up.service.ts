@@ -8,7 +8,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { FollowUpStatus } from '@prisma/client';
+import { FollowUpStatus, LeadStatus } from '@prisma/client';
 import { Queue } from 'bullmq';
 import { indiaDayRange } from '../../common/time/business-time';
 
@@ -23,6 +23,19 @@ import { CreateFollowUpDto } from './dto/create-follow-up.dto';
 import { FollowUpQueryDto } from './dto/follow-up-query.dto';
 import { RescheduleFollowUpDto } from './dto/reschedule-follow-up.dto';
 import { UpdateFollowUpDto } from './dto/update-follow-up.dto';
+import { leadsWithPaymentPending } from './payment-pending';
+
+/** Time allowed between choosing "now" in the form and saving it. */
+const PAST_GRACE_MS = 5 * 60_000;
+
+/** A follow-up is always for now or later (owner decision 2026-12-29). */
+function upcoming(value: string): Date {
+  const at = new Date(value);
+  if (at.getTime() < Date.now() - PAST_GRACE_MS) {
+    throw new BadRequestException('This date or time has already passed. Choose a later one.');
+  }
+  return at;
+}
 
 @Injectable()
 export class FollowUpService {
@@ -141,7 +154,7 @@ export class FollowUpService {
       throw new ConflictException('An active follow-up (' + existingActive.businessId + ') already exists for this lead.');
     }
 
-    const scheduledAt = new Date(dto.scheduledAt);
+    const scheduledAt = upcoming(dto.scheduledAt);
     const newFup = await this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const businessId = await this.idGen.nextIdInTx(tx, 'FUP');
       const fup = await tx.followUp.create({
@@ -158,13 +171,14 @@ export class FollowUpService {
 
   async complete(leadId: string, fupId: string, dto: CompleteFollowUpDto, actorUserId: string, hasReadAll: boolean) {
       const fup = await this.checkFollowUpAccess(fupId, leadId, actorUserId, hasReadAll, { requiresMutation: true });
+    const nextScheduledAt = dto.nextFollowUpAt ? upcoming(dto.nextFollowUpAt) : null;
     let nextFupForJobs: { id: string; scheduledAt: Date } | null = null;
     const completedFup = await this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const updated = await tx.followUp.update({
         where: { id: fupId },
         data: { status: FollowUpStatus.COMPLETED, completedAt: new Date(), completedByUserId: actorUserId, classification: dto.classification ?? fup.classification, completionRemarks: dto.remarks ?? fup.completionRemarks },
       });
-      const hasNextInDto = !!dto.nextFollowUpAt;
+      const hasNextInDto = !!nextScheduledAt;
       const otherActive = await tx.followUp.findFirst({
         where: { leadId, id: { not: fupId }, status: { in: [FollowUpStatus.SCHEDULED, FollowUpStatus.OVERDUE] } },
         select: { id: true },
@@ -176,8 +190,7 @@ export class FollowUpService {
       }
       await this.audit.recordInTx(tx, { entityType: 'FollowUp', entityId: fupId, action: 'FOLLOW_UP_COMPLETED', actorUserId, newValue: { status: 'COMPLETED', classification: dto.classification ?? fup.classification } });
 
-      if (dto.nextFollowUpAt) {
-        const nextScheduledAt = new Date(dto.nextFollowUpAt);
+      if (nextScheduledAt) {
         const nextBusinessId = await this.idGen.nextIdInTx(tx, 'FUP');
         const createdNext = await tx.followUp.create({
           data: { businessId: nextBusinessId, leadId, createdByUserId: actorUserId, scheduledAt: nextScheduledAt, remarks: dto.nextFollowUpRemarks, status: FollowUpStatus.SCHEDULED },
@@ -196,7 +209,7 @@ export class FollowUpService {
 
   async reschedule(leadId: string, fupId: string, dto: RescheduleFollowUpDto, actorUserId: string, hasReadAll: boolean) {
     const fup = await this.checkFollowUpAccess(fupId, leadId, actorUserId, hasReadAll, { requiresMutation: true });
-    const newScheduledAt = new Date(dto.newScheduledAt);
+    const newScheduledAt = upcoming(dto.newScheduledAt);
     const rescheduled = await this.prisma.$transaction(async (tx: PrismaTxClient) => {
       await tx.followUpRescheduleHistory.create({ data: { followUpId: fupId, previousScheduledAt: fup.scheduledAt, newScheduledAt, reason: dto.reason, rescheduledByUserId: actorUserId } });
       const updated = await tx.followUp.update({
@@ -287,14 +300,18 @@ export class FollowUpService {
     }
     const limit = query.limit ?? 20;
     const take = limit + 1;
-    const { start: todayStart, end: todayEnd } = indiaDayRange();
+    const { end: todayEnd } = indiaDayRange();
     const ownerFilter = hasReadAll
       ? (query.ownerUserId ? { lead: { assignedToUserId: query.ownerUserId } } : {})
       : { lead: { assignedToUserId: userId } };
     let viewFilter: object = {};
     switch (query.view) {
       case 'today':
-        viewFilter = { scheduledAt: { gte: todayStart, lte: todayEnd }, status: { in: [FollowUpStatus.SCHEDULED, FollowUpStatus.OVERDUE] } };
+        // Everything to do today: what is overdue and what is due today (owner decision 2026-12-31).
+        viewFilter = { scheduledAt: { lte: todayEnd }, status: { in: [FollowUpStatus.SCHEDULED, FollowUpStatus.OVERDUE] } };
+        break;
+      case 'later':
+        viewFilter = { scheduledAt: { gt: todayEnd }, status: FollowUpStatus.SCHEDULED };
         break;
       case 'upcoming':
         viewFilter = { scheduledAt: { gt: new Date() }, status: FollowUpStatus.SCHEDULED };
@@ -323,7 +340,10 @@ export class FollowUpService {
       },
     });
     const hasNextPage = items.length > limit;
-    const data = hasNextPage ? items.slice(0, limit) : items;
+    const page = hasNextPage ? items.slice(0, limit) : items;
+    const enrolled = page.filter((f) => f.lead.status === LeadStatus.ENROLLED).map((f) => f.leadId);
+    const pending = await leadsWithPaymentPending(this.prisma, [...new Set(enrolled)]);
+    const data = page.map((f) => ({ ...f, lead: { ...f.lead, paymentPending: pending.has(f.leadId) } }));
     const nextCursor = hasNextPage && data.length > 0 ? encodeCursor(data[data.length - 1].id) : null;
     return { data, pagination: { nextCursor, hasNextPage, limit, total } };
   }
@@ -337,12 +357,12 @@ export class FollowUpService {
       ? (ownerUserId ? { lead: { assignedToUserId: ownerUserId } } : {})
       : { lead: { assignedToUserId: userId } };
 
-    const [today, upcoming, overdue, completedToday] = await Promise.all([
+    const [today, later, overdue, completedToday] = await Promise.all([
       this.prisma.followUp.count({
-        where: { ...ownerFilter, scheduledAt: { gte: todayStart, lte: todayEnd }, status: { in: [FollowUpStatus.SCHEDULED, FollowUpStatus.OVERDUE] } },
+        where: { ...ownerFilter, scheduledAt: { lte: todayEnd }, status: { in: [FollowUpStatus.SCHEDULED, FollowUpStatus.OVERDUE] } },
       }),
       this.prisma.followUp.count({
-        where: { ...ownerFilter, scheduledAt: { gt: new Date() }, status: FollowUpStatus.SCHEDULED },
+        where: { ...ownerFilter, scheduledAt: { gt: todayEnd }, status: FollowUpStatus.SCHEDULED },
       }),
       this.prisma.followUp.count({
         where: {
@@ -358,7 +378,7 @@ export class FollowUpService {
       }),
     ]);
 
-    return { today, upcoming, overdue, completedToday };
+    return { today, later, overdue, completedToday };
   }
 
   /** Sales Head view: follow-up counts per counsellor (lead owner). */
@@ -375,18 +395,18 @@ export class FollowUpService {
       select: { status: true, scheduledAt: true, lead: { select: { assignedToUserId: true } } },
     });
 
-    type Row = { userId: string | null; today: number; upcoming: number; overdue: number; completedToday: number };
+    type Row = { userId: string | null; today: number; later: number; overdue: number; completedToday: number };
     const byOwner = new Map<string, Row>();
     for (const row of rows) {
       const ownerId = row.lead?.assignedToUserId ?? null;
       const key = ownerId ?? '__unassigned__';
-      const entry = byOwner.get(key) ?? { userId: ownerId, today: 0, upcoming: 0, overdue: 0, completedToday: 0 };
+      const entry = byOwner.get(key) ?? { userId: ownerId, today: 0, later: 0, overdue: 0, completedToday: 0 };
       if (row.status === FollowUpStatus.COMPLETED) {
         entry.completedToday += 1;
       } else {
         if (row.status === FollowUpStatus.OVERDUE || row.scheduledAt < now) entry.overdue += 1;
-        else entry.upcoming += 1;
-        if (row.scheduledAt >= todayStart && row.scheduledAt <= todayEnd) entry.today += 1;
+        if (row.scheduledAt > todayEnd) entry.later += 1;
+        else entry.today += 1;
       }
       byOwner.set(key, entry);
     }
@@ -410,10 +430,10 @@ export class FollowUpService {
         userId: r.userId,
         name: r.userId ? nameById.get(r.userId) ?? 'Unknown' : 'Unassigned',
         today: r.today,
-        upcoming: r.upcoming,
+        later: r.later,
         overdue: r.overdue,
         completedToday: r.completedToday,
-        totalOpen: r.upcoming + r.overdue,
+        totalOpen: r.today + r.later,
       }))
       .sort((a, b) => b.totalOpen - a.totalOpen || a.name.localeCompare(b.name));
   }

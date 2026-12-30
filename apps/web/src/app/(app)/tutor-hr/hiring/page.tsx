@@ -37,7 +37,6 @@ export default function HiringDashboardPage() {
     <div className="space-y-6">
       <PageHeader
         title="Hiring"
-        subtitle={data?.scope === 'DEPARTMENT' ? 'Department-wide recruitment overview' : 'Your demos and evaluations. Pipeline and decision counts cover all candidates.'}
         actions={
           <>
             {hasPermission('tutor_lead.create') && (

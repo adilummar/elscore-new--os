@@ -50,7 +50,7 @@ describeDb('Sales Head check of a quotation (real database)', () => {
     service = new QuotationService(
       prisma, { recordInTx: jest.fn() } as never, new IdGeneratorService(prisma),
       pricing,
-      authz as never, { isHandedOver: () => Promise.resolve(false) } as never, {} as never, new AlertsService(prisma),
+      authz as never, { isPastFirstSale: () => Promise.resolve(false) } as never, {} as never, new AlertsService(prisma),
     );
   });
 
@@ -92,11 +92,11 @@ describeDb('Sales Head check of a quotation (real database)', () => {
   it('quotes in rupees from the INR prices once they are set, and stays in the billed currency', async () => {
     const slab = { curriculumId: ref.curriculumId, gradeFrom: 9, gradeTo: 9 };
     await pricing.createPricingSlab({ ...slab, hourlyRate: 900, currency: 'INR' }, head.id);
-    await expect(pricing.createPricingSlab({ ...slab, hourlyRate: 950, currency: 'INR' }, head.id)).rejects.toThrow('active INR pricing slab');
+    await expect(pricing.createPricingSlab({ ...slab, hourlyRate: 950, currency: 'INR' }, head.id)).rejects.toThrow('active pricing slab already exists');
     // The same subject and grade can have one special rate in each currency.
     await pricing.createExceptionalRate({ subjectId: ref.subjectId, gradeId: ref.gradeId, hourlyRate: 60, currency: 'AED' }, head.id);
     await pricing.createExceptionalRate({ subjectId: ref.subjectId, gradeId: ref.gradeId, hourlyRate: 1000, currency: 'INR' }, head.id);
-    await pricing.upsertFinanceSetting({ registrationFee: 2000, accountHolderName: 'A', bankName: 'HDFC', accountNumber: '1', iban: 'hdfc0001234', currency: 'INR' }, head.id);
+    await pricing.upsertFinanceSetting({ registrationFee: 2000, accountHolderName: 'A', bankName: 'HDFC', accountNumber: '1', iban: 'HDFC0001234', currency: 'INR' }, head.id);
 
     const made = await service.generateQuotation({ studentId, currency: 'INR' }, head);
     expect(made).toMatchObject({ currency: 'INR', bankName: 'HDFC', iban: 'HDFC0001234' });
@@ -105,9 +105,10 @@ describeDb('Sales Head check of a quotation (real database)', () => {
     expect(back).toMatchObject({ currency: 'AED', bankName: 'B' });
     expect(Number(back!.totalAmountDue)).toBe(8 * 60 + 200);
 
-    await prisma.invoice.create({ data: { businessId: `INV-${run}`, studentId, createdBy: head.id, currency: 'INR', status: 'ISSUED' } });
-    await expect(service.generateQuotation({ studentId, currency: 'AED' }, head)).rejects.toThrow('billed in INR');
-    expect(await service.previewQuotation({ studentId }, head)).toMatchObject({ currency: 'INR', currencyLocked: true });
+    const bill = await prisma.invoice.create({ data: { businessId: `INV-${run}`, studentId, createdBy: head.id, currency: 'INR', status: 'ISSUED' } });
+    await expect(service.previewQuotation({ studentId }, head)).rejects.toThrow('billed in INR');
+    await prisma.invoice.update({ where: { id: bill.id }, data: { status: 'VOIDED' } });
+    expect(await service.previewQuotation({ studentId }, head)).toMatchObject({ currency: 'AED' });
   });
 
   it('two answers at once: only one is saved', async () => {

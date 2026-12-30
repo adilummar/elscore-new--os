@@ -11,6 +11,6 @@ import { SalesTodayService } from './sales-today.service';
   imports: [PrismaModule, SalesTargetModule],
   controllers: [AnalyticsController, SalesReportsController],
   providers: [AnalyticsService, SalesOverviewService, SalesTodayService],
-  exports: [AnalyticsService],
+  exports: [AnalyticsService, SalesOverviewService],
 })
 export class AnalyticsModule {}

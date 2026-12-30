@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/Select";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table";
+import { plainWords } from '@/lib/plain-words';
 
 export default function LeadsPage() {
   const [leads, setLeads] = useState<any[]>([]);
@@ -49,7 +50,6 @@ export default function LeadsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Tutor Leads</h1>
-          <p className="text-slate-500 text-sm mt-1">Manage and track your incoming tutor candidates.</p>
         </div>
         <Link href="/tutor-hr/leads/new">
           <Button className="flex items-center gap-2">
@@ -120,7 +120,7 @@ export default function LeadsPage() {
                 </TableCell>
                 <TableCell>
                   <Badge className="bg-brand-50 text-brand-700 hover:bg-brand-100 border-none">
-                    {lead.currentStage}
+                    {plainWords(lead.currentStage)}
                   </Badge>
                 </TableCell>
                 <TableCell className="text-right">

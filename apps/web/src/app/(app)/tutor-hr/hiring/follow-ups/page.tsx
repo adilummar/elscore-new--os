@@ -47,7 +47,6 @@ export default function FollowUpsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Follow-ups"
-        subtitle={scope === 'all' ? 'Follow-ups with candidates for the whole team.' : 'Your follow-ups with candidates. You get a reminder in notifications when one is due.'}
         actions={summary?.canSeeAll && (
           <div role="group" aria-label="Whose follow-ups" className="inline-flex rounded-md border border-slate-200 bg-white p-0.5">
             {(['mine', 'all'] as const).map((s) => (

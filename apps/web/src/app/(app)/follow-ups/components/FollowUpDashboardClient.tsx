@@ -10,13 +10,13 @@ import { usePermissions } from '@/components/providers/AuthProvider';
 import { FollowUpList } from './FollowUpList';
 import { CreateFollowUpModal } from './CreateFollowUpModal';
 
-type TabView = 'today' | 'upcoming' | 'overdue' | 'all';
+type TabView = 'overdue' | 'today' | 'later' | 'all';
 
 type CounsellorRow = {
   userId: string | null;
   name: string;
   today: number;
-  upcoming: number;
+  later: number;
   overdue: number;
   completedToday: number;
   totalOpen: number;
@@ -24,7 +24,7 @@ type CounsellorRow = {
 
 export function FollowUpDashboardClient() {
   const [activeTab, setActiveTab] = React.useState<TabView>('today');
-  const [summary, setSummary] = React.useState<{ today: number; upcoming: number; overdue: number; completedToday: number } | null>(null);
+  const [summary, setSummary] = React.useState<{ today: number; later: number; overdue: number; completedToday: number } | null>(null);
   const [isCreateOpen, setIsCreateOpen] = React.useState(false);
   const { hasPermission } = usePermissions();
   const canFilterByCounsellor = hasPermission('followup.read-all');
@@ -77,9 +77,9 @@ export function FollowUpDashboardClient() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { title: 'Today', value: summary?.today ?? '--', icon: PhoneCall, color: 'text-blue-500' },
-          { title: 'Upcoming', value: summary?.upcoming ?? '--', icon: Calendar, color: 'text-emerald-500' },
           { title: 'Overdue', value: summary?.overdue ?? '--', icon: AlertTriangle, color: 'text-red-500' },
+          { title: 'Today', value: summary?.today ?? '--', icon: PhoneCall, color: 'text-blue-500' },
+          { title: 'Later', value: summary?.later ?? '--', icon: Calendar, color: 'text-emerald-500' },
           { title: 'Completed Today', value: summary?.completedToday ?? '--', icon: Trophy, color: 'text-emerald-500' },
         ].map((kpi, i) => (
           <Card key={i}>
@@ -104,9 +104,9 @@ export function FollowUpDashboardClient() {
               <thead className="bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
                 <tr>
                   <th className="text-left px-4 py-2 font-medium">Counsellor</th>
-                  <th className="text-right px-4 py-2 font-medium">Today</th>
-                  <th className="text-right px-4 py-2 font-medium">Upcoming</th>
                   <th className="text-right px-4 py-2 font-medium">Overdue</th>
+                  <th className="text-right px-4 py-2 font-medium">Today</th>
+                  <th className="text-right px-4 py-2 font-medium">Later</th>
                   <th className="text-right px-4 py-2 font-medium">Completed today</th>
                 </tr>
               </thead>
@@ -121,9 +121,9 @@ export function FollowUpDashboardClient() {
                       className={`${selectable ? 'cursor-pointer hover:bg-slate-50' : ''} ${selected ? 'bg-brand-50' : ''}`}
                     >
                       <td className="px-4 py-2 font-medium text-slate-800">{c.name}</td>
-                      <td className="px-4 py-2 text-right">{c.today}</td>
-                      <td className="px-4 py-2 text-right">{c.upcoming}</td>
                       <td className={`px-4 py-2 text-right ${c.overdue > 0 ? 'text-red-600 font-semibold' : ''}`}>{c.overdue}</td>
+                      <td className="px-4 py-2 text-right">{c.today}</td>
+                      <td className="px-4 py-2 text-right">{c.later}</td>
                       <td className="px-4 py-2 text-right">{c.completedToday}</td>
                     </tr>
                   );
@@ -136,7 +136,7 @@ export function FollowUpDashboardClient() {
 
       <div className="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-sm">
         <div className="flex items-center overflow-x-auto border-b border-slate-200 hide-scrollbar">
-          {(['today', 'upcoming', 'overdue', 'all'] as TabView[]).map((tab) => (
+          {(['overdue', 'today', 'later', 'all'] as TabView[]).map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}

@@ -178,6 +178,16 @@ describe('lead and leave alerts', () => {
   });
 });
 
+describe('many leads at once', () => {
+  it('sends each person one alert with the number of leads, not one per lead', async () => {
+    const createMany = jest.fn().mockResolvedValue({ count: 1 });
+    const a = new AlertsService({ notification: { createMany } } as any);
+    await a.leadsOwned([{ leadId: '1', userId: 'asha' }, { leadId: '2', userId: 'asha' }, { leadId: '3', userId: 'head' }, { leadId: '4', userId: 'head' }], 'head');
+    expect(createMany).toHaveBeenCalledTimes(1);
+    expect(createMany.mock.calls[0][0].data).toEqual([expect.objectContaining({ recipientUserId: 'asha', message: '2 leads are now yours.', action: '/leads' })]);
+  });
+});
+
 describe('follow-up alerts', () => {
   const now = new Date('2026-12-29T08:00:00Z');
   function build(minutes: number, o: any = {}) {
@@ -204,6 +214,14 @@ describe('follow-up alerts', () => {
     await old.overdue.markOverdue('f1', now);
     expect(old.prisma.followUp.updateMany).toHaveBeenCalled();
     expect(sent(old.prisma)).toEqual([]);
+  });
+  it('says nothing about an archived lead', async () => {
+    const lead = { firstName: 'Silsiya', businessId: 'LED-1', assignedToUserId: 'c1', isArchived: true };
+    const a = build(-5, { lead });
+    await a.overdue.markOverdue('f1', now);
+    const b = build(10, { lead });
+    await b.reminder.remind('f1', now);
+    expect([...sent(a.prisma), ...sent(b.prisma)]).toEqual([]);
   });
   it('says nothing when it was completed at the same moment', async () => {
     const a = build(-5);

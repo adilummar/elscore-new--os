@@ -69,6 +69,12 @@ export interface DemoTutorView {
   tutorName: string;
 }
 
+/** The Demo Coordinator of the student's latest demo in a subject. */
+export interface DemoCoordinatorView {
+  subjectId: string;
+  coordinatorName: string;
+}
+
 export interface AssignmentView {
   id: string;
   subjectId: string;
@@ -96,6 +102,8 @@ export interface CandidateList {
   notReady: string | null;
   sessions: Array<{ key: string; label: string }>;
   tutors: TutorView[];
+  /** Why the demo tutor is not in the list. Absent from an older API. */
+  demoTutorNote?: string | null;
   current: AssignmentView | null;
   canUpdateAvailability: boolean;
 }
@@ -105,6 +113,8 @@ export interface TutorTools {
   assignments: AssignmentView[];
   /** The tutors the family met in the demos, one per subject. */
   demoTutors?: DemoTutorView[];
+  /** Who coordinates each demo. Absent from an older API. */
+  demoCoordinators?: DemoCoordinatorView[];
   /** The assigned Mentor, while the workflow runs and the meeting is open. */
   canAssign: boolean;
   /** Subjects of an Active student whose classes have started: their schedule and tutor are shown, not changed. */
