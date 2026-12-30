@@ -11,7 +11,8 @@ export async function getDistributionHistory(params: {
   assignedTo?: string;
   leadId?: string;
   source?: string;
-  cursor?: string | null;
+  page?: number;
+  limit?: number;
 }) {
   const query = new URLSearchParams();
   if (params.date) query.append('date', params.date);
@@ -22,7 +23,8 @@ export async function getDistributionHistory(params: {
   if (params.assignedTo) query.append('assignedTo', params.assignedTo);
   if (params.leadId) query.append('leadId', params.leadId);
   if (params.source) query.append('source', params.source);
-  if (params.cursor) query.append('cursor', params.cursor);
+  if (params.page) query.append('page', String(params.page));
+  if (params.limit) query.append('limit', String(params.limit));
 
   return fetchApi(`/round-robin/history?${query.toString()}`);
 }

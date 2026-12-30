@@ -2,6 +2,7 @@ import { Injectable, Logger, ConflictException } from '@nestjs/common';
 import { RoundRobinDailyState, Prisma } from '@prisma/client';
 
 import { AuditService } from '../../common/audit/audit.service';
+import { encodeCursor, pageStart } from '../../common/pagination/paginate.util';
 import { BUSINESS_TIMEZONE } from '../../common/time/business-time';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 
@@ -240,7 +241,7 @@ export class RoundRobinService {
           // If a specific targetUserId was requested, ensure it's in the team
           if (targetUserId) {
             if (!teamUserIds.includes(targetUserId)) {
-              return { data: [], pagination: { nextCursor: null, hasNextPage: false, limit: query.limit ?? 50 } };
+              return { data: [], pagination: { nextCursor: null, hasNextPage: false, limit: query.limit ?? 50, total: 0 } };
             }
           } else {
             where.newOwnerUserId = { in: teamUserIds };
@@ -256,13 +257,17 @@ export class RoundRobinService {
     const limit = query.limit ? parseInt(query.limit) : 50;
     const take = Math.min(limit + 1, 101);
 
+    // The query arrives as plain text here, so the page is turned into a number first.
+    const page = Math.max(0, Math.floor(Number(query.page) || 0)) || undefined;
+    const total = page ? await this.prisma.leadDistributionEvent.count({ where }) : undefined;
     const items = await this.prisma.leadDistributionEvent.findMany({
       where,
       take,
-      ...(query.cursor ? { cursor: { id: require('../../common/pagination/paginate.util').decodeCursor(query.cursor) }, skip: 1 } : {}),
+      ...pageStart({ page, cursor: query.cursor }, limit),
       orderBy: [
         { eventDate: 'desc' },
-        { dailyDistributionOrder: 'desc' }
+        { dailyDistributionOrder: 'desc' },
+        { id: 'desc' }
       ],
       include: {
         lead: { select: { id: true, firstName: true, lastName: true, primaryPhone: true } },
@@ -274,9 +279,9 @@ export class RoundRobinService {
 
     const hasNextPage = items.length > limit;
     const data = hasNextPage ? items.slice(0, limit) : items;
-    const nextCursor = hasNextPage && data.length > 0 ? require('../../common/pagination/paginate.util').encodeCursor(data[data.length - 1].id) : null;
+    const nextCursor = hasNextPage && data.length > 0 ? encodeCursor(data[data.length - 1].id) : null;
 
-    return { data, pagination: { nextCursor, hasNextPage, limit } };
+    return { data, pagination: { nextCursor, hasNextPage, limit, total } };
   }
 
   async getNextAssignee(tx: Prisma.TransactionClient): Promise<RoundRobinAssignmentResult> {

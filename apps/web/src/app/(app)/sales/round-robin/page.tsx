@@ -49,8 +49,7 @@ export default function RoundRobinPage() {
     <div className="space-y-6">
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-2xl font-bold">Round Robin Configuration</h1>
-          <p className="text-sm text-slate-500 mt-1">Manage lead distribution queue and pause state.</p>
+          <h1 className="text-2xl font-bold">Round Robin</h1>
         </div>
         <div className="flex items-center gap-3">
           <Link href="/sales/round-robin/history">
@@ -71,7 +70,7 @@ export default function RoundRobinPage() {
         <Card className="p-6">
           <h2 className="text-sm font-medium text-slate-500 uppercase tracking-wider mb-2">Queue Status</h2>
           <div className="text-3xl font-bold mb-4">
-            {state.isPaused ? <span className="text-rose-500">PAUSED</span> : <span className="text-emerald-500">ACTIVE</span>}
+            {state.isPaused ? <span className="text-rose-500">Paused</span> : <span className="text-emerald-500">Active</span>}
           </div>
           <div className="space-y-2 mt-6">
             <div className="flex justify-between border-b pb-2">
@@ -80,7 +79,7 @@ export default function RoundRobinPage() {
             </div>
             <div className="flex justify-between pt-2">
               <span className="text-slate-500">Next Up</span>
-              <span className="font-medium text-brand-600">{nextUser ? getUserDisplayName(nextUser.user) : 'None (Empty pool)'}</span>
+              <span className="font-medium text-brand-600">{nextUser ? getUserDisplayName(nextUser.user) : 'None'}</span>
             </div>
           </div>
         </Card>
@@ -110,7 +109,7 @@ export default function RoundRobinPage() {
               );
             })}
             {eligible.length === 0 && (
-              <div className="text-slate-500 italic text-center py-4">No eligible active counsellors in queue.</div>
+              <div className="text-slate-500 italic text-center py-4">Nobody in the queue.</div>
             )}
           </ul>
         </Card>

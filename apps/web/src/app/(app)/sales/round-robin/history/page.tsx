@@ -1,11 +1,16 @@
 'use client';
 
 import { fmtTime } from '@/lib/time';
-import { Calendar, Filter, Users, ExternalLink, Clock, Zap, RefreshCw } from 'lucide-react';
+import { Calendar, Filter, Users, ExternalLink, Clock, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+
+import { Pagination } from '@/components/ui/Pagination';
+import { usePage } from '@/lib/pagination';
 
 import { getDistributionHistory } from '@/lib/api/round-robin';
+
+const PAGE_SIZE = 20;
 
 const METHOD_STYLES: Record<string, { label: string; color: string }> = {
   ROUND_ROBIN:               { label: 'Round Robin',        color: 'bg-blue-100 text-blue-700' },
@@ -13,13 +18,14 @@ const METHOD_STYLES: Record<string, { label: string; color: string }> = {
   COUNSELLOR_SELF_ASSIGNED:  { label: 'Self Assigned',      color: 'bg-green-100 text-green-700' },
   REFERRAL_SELF_ASSIGNED:    { label: 'Referral',           color: 'bg-teal-100 text-teal-700' },
   REOPEN_OWNER_RESTORED:     { label: 'Reopen Restored',    color: 'bg-orange-100 text-orange-700' },
-  ROUND_ROBIN_PAUSED:        { label: 'RR Paused',          color: 'bg-rose-100 text-rose-700' },
+  ROUND_ROBIN_PAUSED:        { label: 'Round Robin paused',          color: 'bg-rose-100 text-rose-700' },
 };
 
 export default function RoundRobinHistoryPage() {
   const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [method, setMethod] = useState<string>('');
-  const [cursor, setCursor] = useState<string | null>(null);
+  const [page, setPage] = usePage(`${date}|${method}`);
+  const topRef = useRef<HTMLDivElement>(null);
 
   const [data, setData] = useState<any>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -29,20 +35,20 @@ export default function RoundRobinHistoryPage() {
     let active = true;
     setIsLoading(true);
     setFetchError(null);
-    getDistributionHistory({ date, method, cursor })
+    getDistributionHistory({ date, method, page, limit: PAGE_SIZE })
       .then(res => { if (active) { setData(res); setIsLoading(false); } })
       .catch(err => { if (active) { setFetchError(err?.message || 'Failed to load'); setIsLoading(false); } });
     return () => { active = false; };
-  }, [date, method, cursor]);
+  }, [date, method, page]);
 
   const events: any[] = data?.data ?? [];
+  const total: number = data?.pagination?.total ?? 0;
 
   return (
     <div className="space-y-6">
       {/* Page header */}
       <div>
         <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Lead Distribution History</h1>
-        <p className="text-slate-500 text-sm mt-1">Chronological view of all daily lead assignments</p>
       </div>
 
       {/* Filter card */}
@@ -56,7 +62,7 @@ export default function RoundRobinHistoryPage() {
             type="date"
             className="w-full h-9 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
             value={date}
-            onChange={e => { setDate(e.target.value); setCursor(null); }}
+            onChange={e => { setDate(e.target.value); }}
           />
         </div>
 
@@ -68,7 +74,7 @@ export default function RoundRobinHistoryPage() {
           <select
             className="w-full h-9 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 bg-white"
             value={method}
-            onChange={e => { setMethod(e.target.value); setCursor(null); }}
+            onChange={e => { setMethod(e.target.value); }}
           >
             <option value="">All Methods</option>
             <option value="ROUND_ROBIN">Round Robin</option>
@@ -76,7 +82,7 @@ export default function RoundRobinHistoryPage() {
             <option value="COUNSELLOR_SELF_ASSIGNED">Self Assigned</option>
             <option value="REFERRAL_SELF_ASSIGNED">Referral</option>
             <option value="REOPEN_OWNER_RESTORED">Reopen Restored</option>
-            <option value="ROUND_ROBIN_PAUSED">RR Paused</option>
+            <option value="ROUND_ROBIN_PAUSED">Round Robin paused</option>
           </select>
         </div>
       </div>
@@ -88,14 +94,14 @@ export default function RoundRobinHistoryPage() {
           <span>
             {events.length === 0
               ? 'No events found'
-              : `Showing ${events.length} event${events.length !== 1 ? 's' : ''}`}
+              : `${total} event${total !== 1 ? 's' : ''}`}
             {method && ` · ${METHOD_STYLES[method]?.label ?? method}`}
           </span>
         </div>
       )}
 
       {/* Event list */}
-      <div className="space-y-3">
+      <div ref={topRef} className="scroll-mt-4 space-y-3">
         {isLoading && (
           Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="bg-white rounded-xl border border-slate-200 p-4 animate-pulse">
@@ -123,7 +129,6 @@ export default function RoundRobinHistoryPage() {
               <Users className="w-6 h-6 text-slate-400" />
             </div>
             <p className="text-slate-500 font-medium">No distribution events found</p>
-            <p className="text-slate-400 text-sm mt-1">Try a different date or filter</p>
           </div>
         )}
 
@@ -178,17 +183,6 @@ export default function RoundRobinHistoryPage() {
                       </span>
                     )}
                   </div>
-
-                  {/* RR debug row */}
-                  {event.assignmentMethod === 'ROUND_ROBIN' && (
-                    <div className="mt-1.5 flex items-center gap-3 text-[10px] font-mono text-slate-400">
-                      <span>Seq #{event.rrSequence}</span>
-                      <span className="opacity-30">·</span>
-                      <span>Pos {event.rrPosition}</span>
-                      <span className="opacity-30">·</span>
-                      <span>{event.eligibleMemberIds?.length ?? 0} eligible</span>
-                    </div>
-                  )}
                 </div>
 
                 {/* Right: assignee + time */}
@@ -201,19 +195,10 @@ export default function RoundRobinHistoryPage() {
                     <span className="text-sm font-medium text-slate-700">{assignedToName}</span>
                   </div>
 
-                  {/* Time + latency */}
+                  {/* Time */}
                   <div className="flex items-center gap-1.5 text-xs text-slate-400">
                     <Clock className="w-3 h-3" />
                     <span>{fmtTime(event.assignedAt)}</span>
-                    {event.assignmentLatencyMs !== null && (
-                      <>
-                        <span className="opacity-30">·</span>
-                        <span className="flex items-center gap-0.5">
-                          <Zap className="w-2.5 h-2.5" />
-                          {event.assignmentLatencyMs}ms
-                        </span>
-                      </>
-                    )}
                   </div>
                 </div>
               </div>
@@ -222,17 +207,7 @@ export default function RoundRobinHistoryPage() {
         })}
       </div>
 
-      {/* Load more */}
-      {data?.pagination?.hasNextPage && (
-        <div className="flex justify-center pt-2">
-          <button
-            onClick={() => setCursor(data.pagination.nextCursor)}
-            className="px-6 py-2.5 border border-slate-300 rounded-lg text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 shadow-sm transition-colors"
-          >
-            Load More
-          </button>
-        </div>
-      )}
+      {!fetchError && <Pagination page={page} pageSize={PAGE_SIZE} total={total} onChange={setPage} noun="events" topRef={topRef} disabled={isLoading} />}
     </div>
   );
 }
