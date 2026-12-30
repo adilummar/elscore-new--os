@@ -10,6 +10,9 @@ import { AddEditStudentDialog } from './AddEditStudentDialog';
 import { NewChildDemoNote } from './NewChildDemoNote';
 import { AddEditRequirementDialog } from './AddEditRequirementDialog';
 import { DeleteStudentDialog } from './DeleteStudentDialog';
+import { subjectDemo } from '@/lib/demo/demo-coordinator';
+import { fmtIstDateTime } from '@/lib/time';
+import { familyAdmission } from '@/lib/leads/family-admission';
 import { studentsAfterDeletion } from './student-deletion';
 import { deleteRequirementAction } from '../../actions';
 import { StudentNotesView } from '@/components/StudentNotesView';
@@ -81,11 +84,8 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
       <div className="flex justify-between items-center mb-6">
         <h2 className="text-xl font-bold text-slate-900">Students & Requirements</h2>
         <div className="flex gap-2">
-          {hasPermission('student.update') && students.length > 0 && !withMentoring(students[0]) && (
-            <Button onClick={() => openEditStudent(students[0])}>Edit Student Details</Button>
-          )}
           {hasPermission('student.create') && (
-            <Button variant={students.length > 0 && !withMentoring(students[0]) ? 'outline' : 'primary'} onClick={openAddStudent}>
+            <Button variant={students.length > 0 ? 'outline' : 'primary'} onClick={openAddStudent}>
               {students.length > 0 ? '+ Add Another Student' : 'Add Student'}
             </Button>
           )}
@@ -119,6 +119,7 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
                 </div>
                 <div className="flex items-center gap-2">
                   {withMentoring(student) && <Badge variant="success">With Mentoring</Badge>}
+                  {familyAdmission(lead) && <Badge variant={withMentoring(student) ? 'success' : 'warning'}>{withMentoring(student) ? 'Enrolled' : 'Not enrolled'}</Badge>}
                   {hasPermission('student.update') && !withMentoring(student) && (
                     <Button variant="outline" size="sm" onClick={() => openEditStudent(student)}>Edit Student</Button>
                   )}
@@ -171,9 +172,12 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
                 
                 {student.requirements?.length > 0 ? (
                   <div className="space-y-3">
-                    {student.requirements.map((req: any) => (
+                    {student.requirements.map((req: any) => {
+                      const demo = subjectDemo(student, req.subjectId);
+                      return (
                       <div key={req.id} className={`flex justify-between items-center p-3 border rounded-md transition-colors ${req.removedAt ? 'border-slate-200 bg-slate-50 opacity-80' : 'border-slate-100 bg-white hover:border-brand-200'}`} data-removed={req.removedAt ? 'true' : undefined}>
-                        <div className="flex items-center gap-3">
+                        <div className="min-w-0 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-3">
                           <Badge variant="info" className="bg-brand-50 text-brand-700 hover:bg-brand-100">{req.subject?.name}</Badge>
                           <Badge variant="default">{req.curriculum?.name}</Badge>
                           <Badge variant="default">{req.grade?.name}</Badge>
@@ -188,6 +192,13 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
                               Removed by the Mentor{req.removedReason ? `: ${req.removedReason}` : ''}
                             </span>
                           )}
+                        </div>
+                        {demo && (
+                          <p className="text-sm text-slate-600" data-testid="subject-demo">
+                            Demo: {fmtIstDateTime(demo.at)}
+                            {(demo.coordinator || !demo.over) && <>. Demo coordinator: <span className={demo.coordinator ? 'font-medium text-slate-900' : 'text-amber-700'}>{demo.coordinator ?? 'Not assigned yet'}</span></>}
+                          </p>
+                        )}
                         </div>
                         <div className="flex items-center gap-1">
                           {!req.removedAt && !withMentoring(student) && hasPermission('requirement.update') && (
@@ -206,15 +217,13 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
                           )}
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 ) : (
                   <p className="text-sm text-slate-500 italic">No subjects added yet.</p>
                 )}
 
-                {hasPermission('quotation.read') && (
-                  <p className="text-xs text-slate-500">Quotations for this student are on the Finance tab.</p>
-                )}
               </CardContent>
             </Card>
           ))}
@@ -226,9 +235,6 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
               <span className="text-2xl">🎓</span>
             </div>
             <h3 className="text-lg font-medium text-slate-900 mb-1">No students found</h3>
-            <p className="text-sm text-slate-500 mb-4 text-center max-w-md">
-              Add a student to track their specific subjects, demos, and enrollments.
-            </p>
             {hasPermission('student.create') && (
               <Button onClick={openAddStudent}>Add Student</Button>
             )}

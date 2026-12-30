@@ -58,7 +58,7 @@ export function LeadStatusChangeDialog({ leadId, currentStatus, openDemos = [], 
             ))}
           </Select>
           <p className="mt-1 text-xs text-slate-500">
-            Demo Booked and Demo Completed are set automatically by the demos. Enrolled needs at least one completed demo.
+            Enrolled needs a completed demo.
           </p>
         </div>
         {closing && (

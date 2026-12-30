@@ -268,11 +268,14 @@ export async function previewQuotationAction(
   quotationNotes?: string,
   subjectHours?: Array<{ subjectId: string; monthlyHours: number; hoursPeriod?: string; offerHourlyRate?: number }>,
   removeFee?: boolean,
+  /** Subjects left out of this quotation only. */
+  excludedSubjectIds: string[] = [],
+  currency: 'AED' | 'INR' = 'AED',
 ) {
   try {
     const res = await fetchApi<any>('/quotations/preview', {
       method: 'POST',
-      body: JSON.stringify({ studentId, offerHourlyRate, quotationNotes, subjectHours, ...(removeFee ? { removeFee } : {}) }),
+      body: JSON.stringify({ studentId, currency, offerHourlyRate, quotationNotes, subjectHours, ...(removeFee ? { removeFee } : {}), ...(excludedSubjectIds.length ? { excludedSubjectIds } : {}) }),
     });
     return { data: res, error: null };
   } catch (err: any) {
@@ -287,11 +290,14 @@ export async function generateQuotationAction(
   subjectHours?: Array<{ subjectId: string; monthlyHours: number; hoursPeriod?: string; offerHourlyRate?: number }>,
   /** A second child of the family: leave the registration fee out, with the reason. */
   feeRemovedReason?: string,
+  /** Subjects left out of this quotation only. */
+  excludedSubjectIds: string[] = [],
+  currency: 'AED' | 'INR' = 'AED',
 ) {
   try {
     const res = await fetchApi<any>('/quotations/generate', {
       method: 'POST',
-      body: JSON.stringify({ studentId, offerHourlyRate, quotationNotes, subjectHours, ...(feeRemovedReason ? { removeFee: true, feeRemovedReason } : {}) }),
+      body: JSON.stringify({ studentId, currency, offerHourlyRate, quotationNotes, subjectHours, ...(feeRemovedReason ? { removeFee: true, feeRemovedReason } : {}), ...(excludedSubjectIds.length ? { excludedSubjectIds } : {}) }),
     });
     return { data: res, error: null };
   } catch (err: any) {
