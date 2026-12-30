@@ -28,7 +28,6 @@ export default async function NewUnbilledPage() {
           Receivables
         </Link>
         <h1 className="mt-3 text-2xl font-semibold text-slate-900">Add an unbilled amount</h1>
-        <p className="mt-1 text-sm text-slate-500">For money a student owes that has no bill yet. Once a bill exists, close this and follow up on the bill.</p>
       </div>
       <CreateUnbilledForm />
     </div>

@@ -84,9 +84,10 @@ export default async function ReceivableDetailPage({ params }: { params: { kind:
             </Row>
             <Row label="Bill date">{item.billDate ? formatDate(item.billDate) : '—'}</Row>
             <Row label="Billing month">{item.billingMonth ? formatMonth(item.billingMonth) : 'Not set'}</Row>
+            {item.quotationNumber && <Row label="Quotation">{item.quotationNumber}</Row>}
+            {item.waiting && <Row label="Waiting for Finance">{formatMoney(item.waiting, item.currency)}</Row>}
             <Row label="Product">{item.reason ?? 'Not set'}</Row>
           </dl>
-          <p className="text-sm text-slate-500">Payments go through the bill. Open it to see its payments or submit a new one.</p>
         </section>
       )}
 

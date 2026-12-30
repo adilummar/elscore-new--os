@@ -20,7 +20,10 @@ export class ClassStatementQueryDto {
 }
 
 export class ListReceivablesQueryDto {
-  @ApiPropertyOptional({ enum: ['BILLED', 'UNBILLED'] }) @IsOptional() @IsString() kind?: 'BILLED' | 'UNBILLED';
+  @ApiPropertyOptional({ enum: ['BILLED', 'UNBILLED', 'PART_PAID'], description: 'PART_PAID: bills the parent paid only a part of' })
+  @IsOptional()
+  @IsIn(['BILLED', 'UNBILLED', 'PART_PAID'])
+  kind?: 'BILLED' | 'UNBILLED' | 'PART_PAID';
   @ApiPropertyOptional({ enum: ['UNPAID', 'PARTIALLY_PAID', 'OVERDUE'] }) @IsOptional() @IsString() status?: 'UNPAID' | 'PARTIALLY_PAID' | 'OVERDUE';
   @ApiPropertyOptional({ enum: BillSourceDepartment }) @IsOptional() @IsEnum(BillSourceDepartment) department?: BillSourceDepartment;
   @ApiPropertyOptional({ description: "A user id, 'me' or 'unassigned'" }) @IsOptional() @IsString() assignedTo?: string;
