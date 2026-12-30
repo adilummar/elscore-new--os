@@ -63,6 +63,7 @@ export class SalesTargetController {
         return {
           ...t,
           actual: progress.actual,
+          inr: progress.inr,
           progressRatio: progress.progress,
           required: progress.required,
           numeratorCount: progress.numeratorCount,

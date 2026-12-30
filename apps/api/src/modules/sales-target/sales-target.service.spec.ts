@@ -38,6 +38,8 @@ describe('SalesTargetService', () => {
         findMany: jest.fn(),
         upsert: jest.fn(),
       },
+      user: { findUnique: jest.fn().mockResolvedValue({ employee: { departmentId: 'sales' } }) },
+      teamSalesTarget: { findUnique: jest.fn().mockResolvedValue(null), upsert: jest.fn().mockResolvedValue({ id: 'team-1' }) },
       salesTargetHistory: {
         create: jest.fn(),
       },
@@ -191,6 +193,71 @@ describe('SalesTargetService', () => {
     expect(result.actual).toBe(150000);
     expect(result.progress).toBeCloseTo(0.75); // 150000/200000
     expect(result.required).toBe(200000);
+  });
+
+  it('counts AED and INR targets apart, each from payments in its own currency', async () => {
+    prisma.salesTarget.findUnique.mockResolvedValue(makeTarget({ targetType: SalesTargetType.REVENUE_AED, targetValue: '1000.00', targetValueInr: '50000.00' }));
+    prisma.targetCreditLedger.aggregate.mockImplementation(async ({ where }: any) => ({ _sum: { amount: where.currency === 'INR' ? '20000' : '250' } }));
+    expect(await service.getProgress('counsellor-1', 9, 2026)).toMatchObject({ actual: 250, progress: 0.25, inr: { target: 50000, actual: 20000, progress: 0.4 } });
+  });
+
+  it('takes an INR target alone, but not an empty or negative one', async () => {
+    prisma.salesTarget.findUnique.mockResolvedValue(null);
+    prisma.salesTarget.upsert.mockResolvedValue(makeTarget());
+    const dto = { userId: 'counsellor-1', periodMonth: 9, periodYear: 2026, targetType: SalesTargetType.REVENUE_AED, targetValue: 0 };
+    await service.setTarget({ ...dto, targetValueInr: 50000 }, 'head-1');
+    expect(prisma.salesTarget.upsert.mock.calls[0][0].create).toMatchObject({ targetValue: 0, targetValueInr: 50000 });
+    await expect(service.setTarget(dto, 'head-1')).rejects.toThrow(/AED target, an INR target, or both/);
+    await expect(service.setTarget({ ...dto, targetValueInr: -1 }, 'head-1')).rejects.toThrow(/less than zero/);
+  });
+
+  describe('people cannot get more than the team target', () => {
+    const period = { periodMonth: 9, periodYear: 2026, targetType: SalesTargetType.REVENUE_AED };
+    const saved = (targetValue: string, targetValueInr: string | null = null, targetType: string = 'REVENUE_AED') => ({ targetType, targetValue, targetValueInr });
+    const person = (targetValue: number, targetValueInr?: number) => service.setTarget({ ...period, userId: 'counsellor-1', targetValue, targetValueInr }, 'head-1');
+    const team = (targetValue: number, allocations: any[] = []) => service.setTeamBundle({ ...period, departmentId: 'sales', targetValue, allocations }, 'head-1');
+
+    beforeEach(() => {
+      prisma.salesTarget.findUnique.mockResolvedValue(null);
+      prisma.salesTarget.upsert.mockResolvedValue(makeTarget());
+      prisma.salesTarget.create = jest.fn();
+      prisma.salesTarget.findMany.mockResolvedValue([]);
+      prisma.teamSalesTarget.findUnique.mockResolvedValue(saved('10000.00'));
+    });
+
+    it('refuses 15,000 for one person when the team has 10,000', async () => {
+      await expect(person(15000)).rejects.toThrow('The team target is AED 10,000. You can give at most AED 10,000, not AED 15,000.');
+      expect(prisma.salesTarget.upsert).not.toHaveBeenCalled();
+      await expect(person(10000)).resolves.toBeDefined();
+    });
+
+    it('counts what the others already have, without percentage targets', async () => {
+      prisma.salesTarget.findMany.mockResolvedValue([saved('6000.00'), saved('20.00', null, 'CONVERSION_PERCENTAGE')]);
+      await expect(person(4000.01)).rejects.toThrow('Others already have AED 6,000. You can give at most AED 4,000');
+      await expect(person(4000)).resolves.toBeDefined();
+      expect(prisma.salesTarget.findMany.mock.calls[0][0].where).toMatchObject({ periodMonth: 9, periodYear: 2026, userId: { notIn: ['counsellor-1'] } });
+    });
+
+    it('checks INR apart, and has no limit where the team has no target', async () => {
+      await expect(person(5000, 900000)).resolves.toBeDefined();
+      prisma.teamSalesTarget.findUnique.mockResolvedValue(saved('10000.00', '200000.00'));
+      await expect(person(5000, 900000)).rejects.toThrow('The team target is INR 200,000.');
+      prisma.teamSalesTarget.findUnique.mockResolvedValue(null);
+      await expect(person(15000)).resolves.toBeDefined();
+    });
+
+    it('checks the team form as a whole, before anything is saved', async () => {
+      const alloc = (userId: string, targetValue: number) => ({ userId, targetType: 'REVENUE_AED', targetValue });
+      await expect(team(10000, [alloc('a', 6000), alloc('b', 5000)])).rejects.toThrow('not AED 11,000');
+      expect(prisma.teamSalesTarget.upsert).not.toHaveBeenCalled();
+      await expect(team(10000, [alloc('a', 6000), alloc('b', 4000)])).resolves.toBeDefined();
+    });
+
+    it('does not let the team target drop below what people already have', async () => {
+      prisma.salesTarget.findMany.mockResolvedValue([saved('6000.00')]);
+      await expect(team(5000)).rejects.toThrow('Others already have AED 6,000. Lower their targets first.');
+      await expect(service.setTeamTarget({ ...period, departmentId: 'sales', targetValue: 5000 }, 'head-1')).rejects.toThrow('Lower their targets first');
+    });
   });
 
   // ── T6: Conversion — 40 leads, 20% target = 8 required ───────────────────

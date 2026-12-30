@@ -2420,6 +2420,8 @@ model TargetCreditLedger {
   refundId     String? @map("refund_id")
 
   amount          Decimal  @db.Decimal(10, 2)
+  /// The bill's currency. AED and INR credit are never added together.
+  currency        Currency @default(AED)
   transactionType String   @map("transaction_type") // 'PAYMENT', 'REFUND'
   timestamp       DateTime @default(now())
 
@@ -2576,6 +2578,8 @@ model SalesTarget {
   periodYear  Int             @map("period_year")
   targetType  SalesTargetType @map("target_type")
   targetValue Decimal         @map("target_value") @db.Decimal(10, 2)
+  /// Money targets only: the INR target next to the AED one in targetValue (0 when there is none).
+  targetValueInr Decimal? @map("target_value_inr") @db.Decimal(12, 2)
   setByUserId String          @map("set_by_user_id")
   createdAt   DateTime        @default(now()) @map("created_at")
   updatedAt   DateTime        @updatedAt @map("updated_at")
@@ -2600,6 +2604,8 @@ model SalesTargetHistory {
   previousValue   Decimal         @map("previous_value") @db.Decimal(10, 2)
   newType         SalesTargetType @map("new_type")
   newValue        Decimal         @map("new_value") @db.Decimal(10, 2)
+  previousValueInr Decimal? @map("previous_value_inr") @db.Decimal(12, 2)
+  newValueInr     Decimal? @map("new_value_inr") @db.Decimal(12, 2)
   changedByUserId String          @map("changed_by_user_id")
   changedAt       DateTime        @default(now()) @map("changed_at")
 
@@ -2619,6 +2625,7 @@ model TeamSalesTarget {
   periodYear   Int             @map("period_year")
   targetType   SalesTargetType @map("target_type")
   targetValue  Decimal         @map("target_value") @db.Decimal(12, 2)
+  targetValueInr Decimal? @map("target_value_inr") @db.Decimal(12, 2)
   setByUserId  String          @map("set_by_user_id")
   createdAt    DateTime        @default(now()) @map("created_at")
   updatedAt    DateTime        @updatedAt @map("updated_at")
@@ -3538,6 +3545,8 @@ model PricingSlab {
   gradeFrom    Int      @map("grade_from")
   gradeTo      Int      @map("grade_to")
   hourlyRate   Decimal  @map("hourly_rate") @db.Decimal(10, 2)
+  /// AED and INR are two separate price lists. Nothing is converted.
+  currency     Currency @default(AED)
   isActive     Boolean  @default(true) @map("is_active")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
@@ -3557,6 +3566,7 @@ model ExceptionalSubjectRate {
   // null = applies to every grade of the subject; set = that exact grade only.
   gradeId    String?  @map("grade_id")
   hourlyRate Decimal  @map("hourly_rate") @db.Decimal(10, 2)
+  currency   Currency @default(AED)
   isActive   Boolean  @default(true) @map("is_active")
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
@@ -3567,12 +3577,13 @@ model ExceptionalSubjectRate {
   grade   Grade?  @relation(fields: [gradeId], references: [id], onDelete: Restrict)
 
   // Active uniqueness is enforced by partial indexes in SQL (one all-grades rate
-  // per subject, one rate per subject and grade). Inactive history rows are allowed.
+  // per subject and currency, one rate per subject, grade and currency). Inactive history rows are allowed.
   @@index([subjectId, isActive])
   @@index([subjectId, gradeId, isActive])
   @@map("exceptional_subject_rates")
 }
 
+/// One row per quotation currency: code DEFAULT for AED, code INR for INR.
 model FinanceSetting {
   id                String   @id @default(uuid())
   code              String   @unique @default("DEFAULT")
@@ -3581,6 +3592,7 @@ model FinanceSetting {
   accountHolderName String?  @map("account_holder_name")
   bankName          String?  @map("bank_name")
   accountNumber     String?  @map("account_number")
+  /// The IBAN, or the IFSC code of an Indian account.
   iban              String?
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")

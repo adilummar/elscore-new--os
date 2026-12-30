@@ -31,10 +31,11 @@ export interface OverviewFacts {
   quotations: Array<Owned & { leadId: string; at: Date }>;
   enrolments: Array<Owned & { leadId: string; at: Date }>;
   money: Array<Owned & { amount: number; at: Date }>;
-  /** Payments made in rupees. Never added to the AED figures. */
+  /** The same money paid in rupees. Never added to the AED figures. */
   rupees: Array<Owned & { amount: number; at: Date }>;
-  targets: Array<{ ownerId: string; type: string; value: number; progress: number | null }>;
+  targets: Array<{ ownerId: string; type: string; value: number; valueInr: number | null; progress: number | null }>;
   teamTarget: number | null;
+  teamTargetInr: number | null;
   open: Array<Owned & { status: LeadStatus; count: number }>;
   lost: Array<AttentionLead & { status: LeadStatus; reason: string }>;
   attention: {
@@ -118,7 +119,8 @@ export function buildSalesOverview(facts: OverviewFacts, personId: string | null
     team,
     figures: figures(current, mine),
     before: figures(months[months.length - 2] ?? current, mine),
-    target: person ? (personTarget?.type === 'REVENUE_AED' ? personTarget.value : null) : facts.teamTarget,
+    target: person ? (personTarget?.type === 'REVENUE_AED' ? personTarget.value || null : null) : facts.teamTarget,
+    targetInr: person ? personTarget?.valueInr ?? null : facts.teamTargetInr,
     rows,
     trend: months.map((m) => ({ month: m.key, ...figures(m, mine) })),
     // Each step counts the later ones too. A lead that enrolled went through the steps before it, even when one was skipped (second child, fee paid directly).

@@ -1,5 +1,5 @@
 import { Injectable, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { DemoStatus, Prisma } from '@prisma/client';
+import { Currency, DemoStatus, Prisma } from '@prisma/client';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { RequestUser } from '../../common/auth/decorators/current-user.decorator';
@@ -11,7 +11,7 @@ import { QuotationPaymentService } from '../finance/income/quotation-payment.ser
 import { assertMentorHoursFit, HoursChange, saveMentorHours } from '../mentoring/mentor-quotation-hours';
 import { MentoringHandoverService, MONTHLY_HOURS_LOCKED_MESSAGE } from '../mentoring/mentoring-handover.service';
 import { FAMILY_EXCEPTION_PERMISSION, familyHasFeeForAnotherChild } from '../mentoring/second-child';
-import { PricingService } from '../pricing/pricing.service';
+import { financeSettingCode, PricingService } from '../pricing/pricing.service';
 
 import { GenerateQuotationDto } from './dto/quotation.dto';
 
@@ -266,11 +266,14 @@ export class QuotationService {
     return header;
   }
 
-  private async loadAuthoritativeFinanceSetting(tx: PrismaTxClient | PrismaService) {
+  private async loadAuthoritativeFinanceSetting(tx: PrismaTxClient | PrismaService, currency: Currency) {
     const financeSetting = await tx.financeSetting.findUnique({
-      where: { code: 'DEFAULT' },
+      where: { code: financeSettingCode(currency) },
     });
 
+    if (!financeSetting && currency !== Currency.AED) {
+      throw new BadRequestException(`${currency} quotations are not set up yet. Add the ${currency} registration fee and bank account in Settings, Pricing.`);
+    }
     if (!financeSetting) {
       throw new BadRequestException(MISSING_FINANCE_MESSAGE);
     }
@@ -279,8 +282,8 @@ export class QuotationService {
       throw new BadRequestException(MISSING_FINANCE_MESSAGE);
     }
 
-    if (financeSetting.currency !== 'AED') {
-      throw new BadRequestException('Quotation currency must be AED.');
+    if (financeSetting.currency !== currency) {
+      throw new BadRequestException(`Quotation currency must be ${currency}.`);
     }
 
     const accountHolderName = financeSetting.accountHolderName?.trim();
@@ -309,6 +312,7 @@ export class QuotationService {
   }
 
   private async _calculateQuotation(dto: GenerateQuotationDto, tx: PrismaTxClient | PrismaService, userId: string) {
+    const currency = dto.currency ?? Currency.AED;
     const student = await tx.student.findUnique({
       where: { id: dto.studentId },
       include: {
@@ -331,13 +335,19 @@ export class QuotationService {
       throw new BadRequestException('A quotation can be generated once this child has a completed demo, or when the lead is Demo Completed, Negotiation or Enrolled.');
     }
 
-    const financeSetting = await this.loadAuthoritativeFinanceSetting(tx);
+    const financeSetting = await this.loadAuthoritativeFinanceSetting(tx, currency);
 
     if (student.requirements.length === 0) {
       throw new BadRequestException('Student has no subjects/requirements selected.');
     }
 
-    const header = this.resolveAuthoritativeCurriculumGrade(student.requirements);
+    const excluded = new Set(dto.excludedSubjectIds ?? []);
+    const quoted = student.requirements.filter((r) => !excluded.has(r.subjectId));
+    if (quoted.length === 0) {
+      throw new BadRequestException('Keep at least one subject in the quotation.');
+    }
+
+    const header = this.resolveAuthoritativeCurriculumGrade(quoted);
     const parent = this.snapshotParent(student.lead);
 
     const lineItems = [];
@@ -349,7 +359,7 @@ export class QuotationService {
     let offeredMonthlyTotal = 0;
     let anySubjectOffer = false;
 
-    for (const req of student.requirements) {
+    for (const req of quoted) {
       const override = dto.subjectHours?.find((sh) => sh.subjectId === req.subjectId);
       const hours = override ? Number(override.monthlyHours) : (req.monthlyHours ? Number(req.monthlyHours) : 0);
 
@@ -363,6 +373,7 @@ export class QuotationService {
         req.subjectId,
         req.gradeId,
         tx,
+        currency,
       );
 
       if (normalRate < minNormalRate) {
