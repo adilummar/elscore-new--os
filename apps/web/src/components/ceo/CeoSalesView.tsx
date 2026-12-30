@@ -23,7 +23,6 @@ export async function CeoSalesView({ searchParams }: { searchParams: { from?: st
       <div className="flex items-center space-x-4 bg-slate-900 text-white p-6 rounded-xl shadow-lg">
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-white">Executive Sales Analytics</h2>
-          <p className="text-slate-400 text-sm mt-1">Sales performance and conversion metrics</p>
         </div>
       </div>
 

@@ -4,6 +4,7 @@ import { getAllPermissionsAction } from '../actions';
 import { Card } from '@/components/ui/Card';
 import { Table, TableHeader, TableHead, TableBody, TableRow, TableCell } from '@/components/ui/Table';
 import { Badge } from '@/components/ui/Badge';
+import { plainWords } from '@/lib/plain-words';
 
 export default function PermissionsPage() {
   const [permissions, setPermissions] = React.useState<any[]>([]);
@@ -29,8 +30,8 @@ export default function PermissionsPage() {
             {permissions.map(p => (
               <TableRow key={p.id}>
                 <TableCell className="font-mono text-sm">{p.code}</TableCell>
-                <TableCell>{p.resource}</TableCell>
-                <TableCell>{p.action}</TableCell>
+                <TableCell>{plainWords(p.resource)}</TableCell>
+                <TableCell>{plainWords(p.action)}</TableCell>
                 <TableCell>
                   {p.isDelegatable ? <Badge variant="success">Yes</Badge> : <Badge variant="default">No</Badge>}
                 </TableCell>

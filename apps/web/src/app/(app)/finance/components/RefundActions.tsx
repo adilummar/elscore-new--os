@@ -45,7 +45,6 @@ export function RequestRefundButton({ collectionId, label, amount, currency }: {
         >
           <div>
             <h2 className="text-lg font-semibold text-slate-900">Refund from {label}</h2>
-            <p className="mt-1 text-sm text-slate-500">A manager approves it first. Then it is paid from an account like any other payment out.</p>
           </div>
           <Field label={`Amount (${currency})`}>
             <input className={inputClass} inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} autoFocus />

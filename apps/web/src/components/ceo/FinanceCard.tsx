@@ -26,11 +26,10 @@ export function FinanceCard({ data }: { data: any }) {
             {data.periodCollectionsInr > 0 && <span className="text-sm text-emerald-800 block mt-1">{inr(data.periodCollectionsInr)} in rupees</span>}
           </div>
           <div className="flex justify-between items-center py-2 border-b border-slate-100">
-            <span className="text-slate-500">Outstanding Balance</span>
+            <span className="text-slate-500">Outstanding, with registration fees</span>
             <span className="font-semibold text-amber-600">AED {(data.outstanding || 0).toLocaleString()}</span>
           </div>
           <div className="flex justify-between items-center py-2 border-b border-slate-100">
-            <span className="text-slate-500 text-sm">Registration fees are included here, but not in Collected.</span>
           </div>
         </div>
       </CardContent>

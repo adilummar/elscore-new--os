@@ -73,7 +73,6 @@ export default function TrainingPage() {
     <div className="space-y-5">
       <PageHeader
         title="Training"
-        subtitle="Two compulsory onboarding sessions. A session is passed when the trainee attends and completes the task."
         actions={canSchedule && <Button onClick={() => setDlg({ kind: 'schedule' })}><Plus className="w-4 h-4 mr-1.5" />Schedule session</Button>}
       />
       {notice && <div role="status" className="rounded-md border border-brand-200 bg-brand-50 px-3 py-2 text-sm text-brand-800">{notice}</div>}

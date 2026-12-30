@@ -25,6 +25,7 @@ import { cn } from '@/lib/utils';
 import { formatExperienceMonths } from '../../../_components/experience';
 import { describeGrades } from '../../../_components/grade-ladder';
 import { fmtClock } from '@/lib/time';
+import { plainWords } from '@/lib/plain-words';
 
 /** One line per subject with its grades, from the saved grades per subject (empty for older records without them). */
 function subjectGradeLines(lead: any): { subject: string; grades: string }[] {
@@ -247,7 +248,7 @@ export default function CandidateProfilePage() {
                       <p className="text-xs text-slate-500">Assigned to {d.assignedTo.email} · booked by {d.bookedBy.email}</p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Badge variant={d.status === 'ATTENDED' ? 'success' : d.status === 'BOOKED' ? 'info' : 'default'}>{DEMO_STATUS_LABEL[d.status] ?? d.status}</Badge>
+                      <Badge variant={d.status === 'ATTENDED' ? 'success' : d.status === 'BOOKED' ? 'info' : 'default'}>{DEMO_STATUS_LABEL[d.status] ?? plainWords(d.status)}</Badge>
                       <SlaBadge state={d.evaluationSla?.state} />
                     </div>
                   </div>
@@ -311,7 +312,7 @@ export default function CandidateProfilePage() {
           ) : (
             <CardContent className="pt-5 space-y-4">
               <div className="flex flex-wrap items-center gap-2 text-sm">
-                <Badge variant={TRAINEE_STAGE[training.stage]?.variant ?? 'default'}>{TRAINEE_STAGE[training.stage]?.label ?? training.stage}</Badge>
+                <Badge variant={TRAINEE_STAGE[training.stage]?.variant ?? 'default'}>{TRAINEE_STAGE[training.stage]?.label ?? plainWords(training.stage)}</Badge>
                 <span className="text-slate-600">Session 1 passed: {fmtDate(training.session1PassedAt)} · Session 2 passed: {fmtDate(training.session2PassedAt)}</span>
                 <Link href="/tutor-hr/training" className="text-brand-700 hover:underline">Open Training</Link>
               </div>

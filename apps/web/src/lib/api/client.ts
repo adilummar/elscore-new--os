@@ -4,6 +4,7 @@ import { unstable_noStore as noStore } from 'next/cache';
 import { ACTIVE_ROLE_COOKIE, ACTIVE_ROLE_HEADER } from '@/lib/rbac/active-role';
 
 import { ApiUrlNotConfiguredError, resolveServerApiUrl } from './server-api-url';
+import { plainMessage } from '@/lib/plain-words';
 
 export async function fetchApi<T>(endpoint: string, options: RequestInit & { skipGodView?: boolean } = {}): Promise<T> {
   // Resolve per call. A module-level throw crashes every Server Component that imports this file.
@@ -69,7 +70,7 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit & { ski
       // In Server Actions, throwing a specific error might be caught to trigger redirect
       throw new Error('UNAUTHORIZED');
     }
-    const error = new Error(Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg);
+    const error = new Error(plainMessage(Array.isArray(errorMsg) ? errorMsg.join(', ') : String(errorMsg)));
     (error as Error & { status?: number }).status = response.status;
     if (errorCode) (error as Error & { code?: string }).code = errorCode;
     if (blockers) (error as Error & { blockers?: string[] }).blockers = blockers;

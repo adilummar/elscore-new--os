@@ -10,6 +10,7 @@ import {
   FOLLOW_UP_PRIORITIES, FOLLOW_UP_STATUS_LABELS, TUTOR_PAY_TEXT, FollowUpDraft, FollowUpInfo, UPDATE_FIELD_LABELS, VersionInfo, WorkspaceData, WorkspaceRole, emptyFollowUp, followUpProblems, payloadOfFollowUp,
 } from './workspace-view';
 import { fmtDateTime } from '@/lib/time';
+import { plainWords } from '@/lib/plain-words';
 
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-slate-50';
 /** A moment in business time, 12-hour, with India time beside it. */
@@ -106,7 +107,7 @@ function FollowUpRow({ f, role, classKey, busy, canDecide, run }: { f: FollowUpI
     <li className="rounded-md border border-slate-200 bg-white p-3 text-sm" data-testid="follow-up" data-status={f.status}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="mr-auto font-semibold text-slate-900">{f.title}</span>
-        <ToneBadge variant={f.overdue ? 'danger' : closed ? 'success' : 'default'}>{FOLLOW_UP_STATUS_LABELS[f.status] ?? f.status}{f.overdue ? ', overdue' : ''}</ToneBadge>
+        <ToneBadge variant={f.overdue ? 'danger' : closed ? 'success' : 'default'}>{FOLLOW_UP_STATUS_LABELS[f.status] ?? plainWords(f.status)}{f.overdue ? ', overdue' : ''}</ToneBadge>
       </div>
       <p className="text-xs text-slate-600">For {f.assigneeRole === 'TUTOR' ? `the tutor${f.assignee ? `, ${f.assignee}` : ''}` : 'the Mentor'}. Due {f.dueAt ? when(f.dueAt) : 'no date'}. Priority {f.priority.toLowerCase()}.</p>
       {f.description && <p className="mt-1 whitespace-pre-wrap text-slate-800">{f.description}</p>}

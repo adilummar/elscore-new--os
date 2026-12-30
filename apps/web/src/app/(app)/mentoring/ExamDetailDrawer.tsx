@@ -34,6 +34,7 @@ import { mentoringApi } from './mentoring-client';
 import { Overlay, StatusChip, chipTone } from './mentoring-ui';
 import { dayLabel, longDayLabel } from './timetable-view';
 import { fmtDateTime } from '@/lib/time';
+import { plainWords } from '@/lib/plain-words';
 
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-slate-50';
 /** A moment in business time, 12-hour, with India time beside it. */
@@ -440,7 +441,7 @@ export function ExamDetailDrawer({
                                   {i.label}
                                 </label>
                                 <StatusChip tone={isDone ? "success" : isNotApplicable ? "neutral" : "warning"}>
-                                  {ITEM_STATUS_LABELS[i.status] ?? i.status}
+                                  {ITEM_STATUS_LABELS[i.status] ?? plainWords(i.status)}
                                 </StatusChip>
                               </div>
 
@@ -723,7 +724,7 @@ export function ExamDetailDrawer({
                               {reItems.map((i) => (
                                 <li key={i.kind} className="flex items-center justify-between text-xs p-2 rounded border border-slate-200" data-testid="exam-item" data-status={i.status}>
                                   <span>{i.label}</span>
-                                  <StatusChip tone={i.status === "DONE" ? "success" : "warning"}>{ITEM_STATUS_LABELS[i.status] ?? i.status}</StatusChip>
+                                  <StatusChip tone={i.status === "DONE" ? "success" : "warning"}>{ITEM_STATUS_LABELS[i.status] ?? plainWords(i.status)}</StatusChip>
                                 </li>
                               ))}
                             </ul>

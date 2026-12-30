@@ -1,6 +1,7 @@
 "use server";
 import { fetchApi } from '@/lib/api/client';
 import { revalidatePath } from 'next/cache';
+import { toActionResult } from '@/lib/api/action-result';
 
 export async function getRoundRobinStateAction() { return fetchApi<any>('/round-robin/state'); }
 export async function updateRoundRobinStateAction(isPaused: boolean) { const res = await fetchApi<any>('/round-robin/state', { method: 'PATCH', body: JSON.stringify({ isPaused }) }); revalidatePath('/sales/round-robin'); return res; }
@@ -28,11 +29,11 @@ export async function getAllTargetsAction(month?: string, year?: string) {
   return fetchApi<any>(`/sales-targets/all?${params.toString()}`);
 }
 
-export async function setTargetAction(userId: string, periodMonth: number, periodYear: number, targetType: string, targetValue: number) {
-  const res = await fetchApi<any>('/sales-targets', {
+export async function setTargetAction(userId: string, periodMonth: number, periodYear: number, targetType: string, targetValue: number, targetValueInr?: number) {
+  const res = await toActionResult(() => fetchApi<any>('/sales-targets', {
     method: 'POST',
-    body: JSON.stringify({ userId, periodMonth, periodYear, targetType, targetValue }),
-  });
+    body: JSON.stringify({ userId, periodMonth, periodYear, targetType, targetValue, targetValueInr }),
+  }));
   revalidatePath('/sales/targets');
   return res;
 }
@@ -44,20 +45,20 @@ export async function getTeamTargetAction(departmentId: string, month?: string, 
   return fetchApi<any>(`/sales-targets/team/${departmentId}?${params.toString()}`);
 }
 
-export async function setTeamTargetAction(departmentId: string, periodMonth: number, periodYear: number, targetType: string, targetValue: number) {
+export async function setTeamTargetAction(departmentId: string, periodMonth: number, periodYear: number, targetType: string, targetValue: number, targetValueInr?: number) {
   const res = await fetchApi<any>('/sales-targets/team', {
     method: 'POST',
-    body: JSON.stringify({ departmentId, periodMonth, periodYear, targetType, targetValue }),
+    body: JSON.stringify({ departmentId, periodMonth, periodYear, targetType, targetValue, targetValueInr }),
   });
   revalidatePath('/sales/targets');
   return res;
 }
 
-export async function setTeamBundleAction(departmentId: string, periodMonth: number, periodYear: number, targetType: string, targetValue: number, allocations: any[]) {
-  const res = await fetchApi<any>('/sales-targets/team-bundle', {
+export async function setTeamBundleAction(departmentId: string, periodMonth: number, periodYear: number, targetType: string, targetValue: number, targetValueInr: number, allocations: any[]) {
+  const res = await toActionResult(() => fetchApi<any>('/sales-targets/team-bundle', {
     method: 'POST',
-    body: JSON.stringify({ departmentId, periodMonth, periodYear, targetType, targetValue, allocations }),
-  });
+    body: JSON.stringify({ departmentId, periodMonth, periodYear, targetType, targetValue, targetValueInr, allocations }),
+  }));
   revalidatePath('/sales/targets');
   return res;
 }

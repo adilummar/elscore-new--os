@@ -41,7 +41,6 @@ export default async function CounsellorPerformancePage({
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
             {counsellorData?.name || 'Counsellor Profile'}
           </h1>
-          <p className="text-slate-500 text-sm">Individual sales performance metrics</p>
         </div>
       </div>
 

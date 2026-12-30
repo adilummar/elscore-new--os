@@ -61,9 +61,6 @@ export default function TutorHrReviewsPage() {
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Pending Reviews</h1>
-        <p className="text-sm text-slate-500 mt-1">
-          Candidates who have completed training and are ready for approval as Tutors.
-        </p>
       </div>
 
       {/* Stats bar */}

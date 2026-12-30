@@ -69,9 +69,6 @@ export function ExchangeRateForm() {
           {busy ? 'Saving…' : 'Save rate'}
         </button>
       </div>
-      <p id="rate-help" className="text-xs text-slate-500">
-        A rate is never overwritten. Saving again for the same date keeps the old one in the history and uses the new one.
-      </p>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {saved && <p role="status" className="text-sm text-brand-700">{saved}</p>}
     </form>

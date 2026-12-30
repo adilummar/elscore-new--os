@@ -49,7 +49,6 @@ export default function NewPaySlabPage() {
         <Link href="/tutor-hr/pay-slabs" aria-label="Back to Pay Slabs" className="mt-1.5 text-slate-500 hover:text-slate-900"><ArrowLeft className="w-5 h-5" /></Link>
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Create pay slab</h1>
-          <p className="text-sm text-slate-500 mt-1">Set the hourly rate for every grade: KG to Grade 12, O Level, A Level and IB.</p>
         </div>
       </div>
 
@@ -93,7 +92,6 @@ export default function NewPaySlabPage() {
       <Card>
         <CardHeader>
           <CardTitle>Check the {parsed.rates.length} rates</CardTitle>
-          <p className="text-xs text-slate-500">This is exactly what will be saved. It updates as you type.</p>
         </CardHeader>
         <CardContent className="space-y-4">
           <RateGrid rates={parsed.rates} currency={SLAB_CURRENCY} label="Rates that will be saved" />

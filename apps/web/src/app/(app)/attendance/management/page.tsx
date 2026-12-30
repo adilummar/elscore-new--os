@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table";
 import { Input } from "@/components/ui/Input";
 import { DateTimeInput12 } from '@/components/ui/TimeInput12';
+import { plainWords } from '@/lib/plain-words';
 
 export default function AttendanceManagementPage() {
   const [date, setDate] = useState<string>(new Date().toLocaleDateString('en-CA', { timeZone: BUSINESS_TIMEZONE })); // UAE (business) today
@@ -83,7 +84,7 @@ export default function AttendanceManagementPage() {
                 return (
                   <TableRow key={record.id}>
                     <TableCell>{employeeName}</TableCell>
-                    <TableCell>{record.status}</TableCell>
+                    <TableCell>{plainWords(record.status)}</TableCell>
                     <TableCell className="font-mono text-sm">{fmtTime(checkInEvt?.timestamp)}</TableCell>
                     <TableCell className="font-mono text-sm">{fmtTime(checkOutEvt?.timestamp)}</TableCell>
                     <TableCell>
@@ -109,7 +110,6 @@ export default function AttendanceManagementPage() {
               <CardTitle>Correct Timestamp</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <p className="text-sm text-slate-500">Enter the correct time in <strong>UAE time</strong> (India is 1h30 ahead). The system will save it correctly regardless of your device timezone.</p>
               <div>
                 <label className="block mb-1 text-sm font-medium">New Time (UAE):</label>
                 <DateTimeInput12

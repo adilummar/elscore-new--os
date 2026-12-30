@@ -89,7 +89,6 @@ export default async function StudentsPage({ searchParams }: { searchParams: Sea
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">Students</h1>
-          <p className="mt-1 text-sm text-slate-500">Each student&apos;s bills, verified payments and hours in one place. Students who need attention come first.</p>
         </div>
         {access.canRunAlerts && <RunAlertsButton />}
       </div>

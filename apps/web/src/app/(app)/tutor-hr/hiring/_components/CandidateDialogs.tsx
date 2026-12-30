@@ -75,7 +75,7 @@ export function EnquiryDialog({ id, ...c }: Common & { id: string }) {
   const { busy, error, exec } = useAction(c.onDone, c.onClose);
   useEffect(() => { if (c.isOpen) getSources().then((r) => r.ok && setSources(r.data)); }, [c.isOpen]);
   return (
-    <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title="Add enquiry" description="Earlier enquiries and sources are kept." submitLabel="Add enquiry" busy={busy} error={error} disabled={!sourceId}
+    <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title="Add enquiry" submitLabel="Add enquiry" busy={busy} error={error} disabled={!sourceId}
       onSubmit={() => exec(addEnquiry(id, { sourceId, enquiryDate: date, notes: notes.trim() || undefined }), 'Enquiry added')}>
       <Field label="Source" required>
         <Select required value={sourceId} onChange={(e) => setSourceId(e.target.value)}>
@@ -115,7 +115,7 @@ export function LeadStatusDialog({ id, current, ...c }: Common & { id: string; c
   const needsRemarks = remarksRequired(status);
   return (
     <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title="Change lead status"
-      description={`Currently ${labelOf(LEAD_STATUSES, current)}. Every change is kept in history.`}
+      description={`Currently ${labelOf(LEAD_STATUSES, current)}.`}
       submitLabel="Save status" busy={busy} error={error} danger={status === 'REJECTED'}
       disabled={!status || (needsRemarks && !remarks.trim())}
       onSubmit={() => exec(setLeadStatus(id, status, remarks.trim() || undefined), 'Lead status saved')}>
@@ -148,7 +148,6 @@ export function DecisionDialog({ id, stage, current, ...c }: Common & { id: stri
   const needsRemarks = remarksRequired(decision);
   return (
     <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title="Set decision"
-      description="Recorded by the staff member assigned to the demo (or the Head of Tutor Management). Kept in history."
       submitLabel="Save decision" busy={busy} error={error}
       danger={decision === 'REJECTED'} disabled={!decision || (needsRemarks && !remarks.trim())}
       onSubmit={() => exec(changeDecision(id, decision, showRemarks ? remarks.trim() || undefined : undefined),
@@ -178,7 +177,7 @@ export function CvDialog({ id, current, ...c }: Common & { id: string; current?:
   const [when, setWhen] = useState(toLocalInput(current));
   const { busy, error, exec } = useAction(c.onDone, c.onClose);
   return (
-    <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title="CV received" description="Only the date and time the CV arrived is recorded." submitLabel="Save" busy={busy} error={error}
+    <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title="CV received" submitLabel="Save" busy={busy} error={error}
       onSubmit={() => exec(setCvReceived(id, fromLocalInput(when)), 'CV received time saved')}>
       <Field label="Received on" required><Input type="datetime-local" required max={toLocalInput()} value={when} onChange={(e) => setWhen(e.target.value)} /></Field>
     </ActionDialog>
@@ -279,7 +278,6 @@ export function DetailsDialog({ lead, ...c }: Common & { lead: any }) {
       <form className="space-y-5 pr-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div>
           <h2 className="text-lg font-semibold text-slate-900">Details shared</h2>
-          <p className="text-sm text-slate-500">Saving details does not change the stage. Complete the stage separately.</p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Field label="Full name" htmlFor="d-name"><Input id="d-name" maxLength={200} value={f.name ?? ''} onChange={(e) => set('name', e.target.value)} /></Field>
@@ -353,7 +351,7 @@ export function RescheduleDialog({ booking, ...c }: Common & { booking: any }) {
   const [reason, setReason] = useState('');
   const { busy, error, exec } = useAction(c.onDone, c.onClose);
   return (
-    <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title="Reschedule demo" description="The earlier booking stays in history with your reason." submitLabel="Reschedule" busy={busy} error={error} disabled={!when || reason.trim().length < 3}
+    <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title="Reschedule demo" submitLabel="Reschedule" busy={busy} error={error} disabled={!when || reason.trim().length < 3}
       onSubmit={() => exec(rescheduleDemo(booking.id, { scheduledAt: fromLocalInput(when), reason: reason.trim() }), (r) => 'Demo rescheduled.' + conflictNote(r))}>
       <Field label="New date and time" required><Input type="datetime-local" required min={toLocalInput()} value={when} onChange={(e) => setWhen(e.target.value)} /></Field>
       <Field label="Reason" required><textarea rows={2} maxLength={1000} className={textareaClass} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
@@ -368,7 +366,7 @@ export function EditDemoTimeDialog({ booking, ...c }: Common & { booking: any })
   const { busy, error, exec } = useAction(c.onDone, c.onClose);
   const unchanged = !!booking && when === toLocalInput(booking.scheduledAt);
   return (
-    <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title="Edit demo time" description="Use this to correct the time before the demo starts. To move a demo for another reason, or once its time has passed, reschedule it." submitLabel="Save time" busy={busy} error={error} disabled={!when || unchanged}
+    <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title="Edit demo time" submitLabel="Save time" busy={busy} error={error} disabled={!when || unchanged}
       onSubmit={() => exec(editDemoTime(booking.id, fromLocalInput(when)), (r) => 'Demo time updated.' + conflictNote(r))}>
       <Field label="Date and time" required><Input type="datetime-local" required min={toLocalInput()} value={when} onChange={(e) => setWhen(e.target.value)} /></Field>
     </ActionDialog>
@@ -381,7 +379,7 @@ export function ReassignDialog({ booking, ...c }: Common & { booking: any }) {
   const [reason, setReason] = useState('');
   const { busy, error, exec } = useAction(c.onDone, c.onClose);
   return (
-    <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title="Reassign demo" description="The previous assignment is kept in history." submitLabel="Reassign" busy={busy} error={error} disabled={!who || reason.trim().length < 3}
+    <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title="Reassign demo" submitLabel="Reassign" busy={busy} error={error} disabled={!who || reason.trim().length < 3}
       onSubmit={() => exec(reassignDemo(booking.id, { toUserId: who, reason: reason.trim() }), (r) => 'Demo reassigned.' + conflictNote(r))}>
       <Field label="Assign to" required>
         <Select required value={who} onChange={(e) => setWho(e.target.value)}>

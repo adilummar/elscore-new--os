@@ -22,7 +22,6 @@ export async function CeoFollowupsView({ searchParams }: { searchParams: { from?
       <div className="flex justify-between items-center bg-slate-900 text-white p-6 rounded-xl shadow-lg">
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-white">Executive Follow-up Health</h2>
-          <p className="text-slate-400 text-sm mt-1">Team responsiveness and overdue metrics</p>
         </div>
         <PeriodSelector currentPeriod={searchParams.period || DEFAULT_PERIOD} currentFrom={searchParams.from || ''} currentTo={searchParams.to || ''} />
       </div>

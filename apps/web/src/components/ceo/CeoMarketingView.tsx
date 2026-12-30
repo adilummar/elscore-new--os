@@ -23,7 +23,6 @@ export async function CeoMarketingView({ searchParams }: { searchParams: { from?
       <div className="flex items-center space-x-4 bg-slate-900 text-white p-6 rounded-xl shadow-lg">
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-white">Executive Marketing Analytics</h2>
-          <p className="text-slate-400 text-sm mt-1">Detailed attribution and campaign performance</p>
         </div>
       </div>
 

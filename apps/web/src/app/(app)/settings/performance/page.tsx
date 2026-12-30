@@ -47,6 +47,7 @@ import {
   updateSelfReviewAction,
 } from '../actions';
 import { NewCycleDialog, NewGoalDialog, NewPipDialog, NewReviewDialog, PipDialog, SalesNumbers, UpdateGoalDialog } from './PerformanceDialogs';
+import { plainWords } from '@/lib/plain-words';
 
 /** A refused save carries its reason; turn it into an error so the form shows it and stays open. */
 async function saved<T>(action: Promise<ActionResult<T>>): Promise<T> {
@@ -278,9 +279,6 @@ export default function PerformanceManagementPage() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Performance Management</h1>
-          <p className="text-sm text-slate-500">
-            Set role-based goals, execute monthly review cycles, and coordinate structured improvement plans.
-          </p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={fetchData} disabled={loading}>
@@ -487,7 +485,7 @@ export default function PerformanceManagementPage() {
                               : 'bg-slate-100 text-slate-600'
                           }`}
                         >
-                          {rev.acknowledgementStatus}
+                          {plainWords(rev.acknowledgementStatus)}
                         </span>
                       </TableCell>
                       <TableCell className="text-right space-x-2">
@@ -614,7 +612,7 @@ export default function PerformanceManagementPage() {
                     </TableCell>
                     <TableCell>
                       <div className="font-medium text-slate-900">{g.title}</div>
-                      <div className="text-xs text-slate-500">{g.category} · {g.measurementPeriod}</div>
+                      <div className="text-xs text-slate-500">{plainWords(g.category)} · {plainWords(g.measurementPeriod)}</div>
                     </TableCell>
                     <TableCell className="text-sm font-semibold text-slate-800">{g.target}</TableCell>
                     <TableCell className="text-sm text-slate-600">{g.actualResult || '—'}</TableCell>
@@ -709,7 +707,7 @@ export default function PerformanceManagementPage() {
                   <TableRow key={c.id}>
                     <TableCell className="font-mono text-xs font-semibold">{c.cycleCode}</TableCell>
                     <TableCell className="text-sm font-medium">{c.name}</TableCell>
-                    <TableCell className="text-xs text-slate-600">{c.reviewType}</TableCell>
+                    <TableCell className="text-xs text-slate-600">{plainWords(c.reviewType)}</TableCell>
                     <TableCell className="text-xs text-slate-600">
                       {c.startDate} to {c.endDate}
                     </TableCell>
@@ -932,9 +930,6 @@ export default function PerformanceManagementPage() {
           Amend Completed Review — {selectedReview?.reviewCode}
         </h2>
         <form onSubmit={handleAmend} className="space-y-4">
-          <div className="p-3 bg-amber-50 border border-amber-200 text-amber-800 rounded text-xs">
-            Amendments create an immutable audit record and preserve historical ratings.
-          </div>
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">Reason for Amendment *</label>

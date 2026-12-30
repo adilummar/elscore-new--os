@@ -34,9 +34,6 @@ export default async function NewExpensePage() {
           Money out
         </Link>
         <h1 className="mt-3 text-2xl font-semibold text-slate-900">{access.canFinanceRecordExpense ? 'Record an expense' : 'Submit an expense'}</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          {access.canFinanceRecordExpense ? 'Someone else in Finance verifies it before it can be paid.' : 'Finance checks it, then pays it.'}
-        </p>
       </div>
       <CreateExpenseForm departments={departments} submitting={!access.canFinanceRecordExpense} />
     </div>

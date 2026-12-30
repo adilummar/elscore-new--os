@@ -98,7 +98,7 @@ export function RescheduleSessionDialog({ session, ...c }: Common & { session: a
   const { busy, error, exec } = useAction(c.onDone, c.onClose);
   return (
     <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title={`Reschedule Session ${session.sessionNumber}`}
-      description={`Currently ${fmtDateTime(session.scheduledAt)}. The earlier time stays in history.`}
+      description={`Currently ${fmtDateTime(session.scheduledAt)}.`}
       submitLabel="Reschedule" busy={busy} error={error} disabled={!when || reason.trim().length < 3}
       onSubmit={() => exec(rescheduleSession(session.id, {
         scheduledAt: fromLocalInput(when), conductorUserId: who !== session.conductorUserId ? who : undefined, reason: reason.trim(),
@@ -226,7 +226,7 @@ export function CorrectAttemptDialog({ attempt, trainee, ...c }: Common & { atte
   const { busy, error, exec } = useAction(c.onDone, c.onClose);
   return (
     <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title={`Correct attendance: ${trainee}`}
-      description="The previous values are kept in the correction history." submitLabel="Save correction" busy={busy} error={error}
+ submitLabel="Save correction" busy={busy} error={error}
       disabled={!f.attendance || f.reason.trim().length < 3 || (remarksRequired(f.attendance) && !f.remarks.trim())}
       onSubmit={() => exec(correctAttempt(attempt.id, {
         attendance: f.attendance, taskCompleted: !!f.taskCompleted, remarks: f.remarks.trim() || undefined, reason: f.reason.trim(),

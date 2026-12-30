@@ -6,6 +6,7 @@ import { X, Clock, Coffee, CheckCircle, AlertCircle, Calendar, Briefcase, Unlock
 import type { StaffDetail } from '@/app/(app)/staffs/actions';
 import { unlockAttendanceLeaveAction } from '@/app/(app)/staffs/actions';
 import { usePermissions } from '@/components/providers/AuthProvider';
+import { plainWords } from '@/lib/plain-words';
 
 interface Props {
   staff: StaffDetail | null;
@@ -36,7 +37,7 @@ function StatusBadge({ status, isOnLeave }: { status: string | null; isOnLeave?:
     COMPLETED: 'bg-blue-100 text-blue-700',
   };
   const label: Record<string, string> = { ACTIVE: 'Working', ON_BREAK: 'On Break', COMPLETED: 'Checked Out' };
-  return <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${map[status] ?? 'bg-slate-100 text-slate-500'}`}>{label[status] ?? status}</span>;
+  return <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${map[status] ?? 'bg-slate-100 text-slate-500'}`}>{label[status] ?? plainWords(status)}</span>;
 }
 
 export function StaffDetailPanel({ staff, onClose, onRefresh }: Props) {
@@ -137,7 +138,7 @@ export function StaffDetailPanel({ staff, onClose, onRefresh }: Props) {
                     <Calendar className="w-3.5 h-3.5" /> On Approved Leave
                   </span>
                   <span className="text-xs font-semibold px-2 py-0.5 rounded bg-purple-100 text-purple-800">
-                    {staff.todayLeave?.leaveType ?? 'LEAVE'}
+                    {plainWords(staff.todayLeave?.leaveType) ?? 'LEAVE'}
                   </span>
                 </div>
                 <p className="text-xs text-purple-950 font-medium">
@@ -226,7 +227,7 @@ export function StaffDetailPanel({ staff, onClose, onRefresh }: Props) {
                             ev.eventType.includes('BREAK_START') ? 'bg-amber-100 text-amber-700' :
                             ev.eventType.includes('BREAK_END') ? 'bg-blue-100 text-blue-700' :
                             'bg-slate-100 text-slate-700'
-                          }`}>{ev.eventType.replace(/_/g, ' ')}</span>
+                          }`}>{plainWords(ev.eventType)}</span>
                         </div>
                       ))}
                     </div>
@@ -278,13 +279,13 @@ export function StaffDetailPanel({ staff, onClose, onRefresh }: Props) {
                 {staff.recentLeaves.map((l: any) => (
                   <div key={l.id} className="p-3 rounded-lg border border-border bg-surface-muted/30 text-xs space-y-1">
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-text-primary">{l.leaveType}</span>
+                      <span className="font-semibold text-text-primary">{plainWords(l.leaveType)}</span>
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                         l.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-700' :
                         l.status === 'PENDING' ? 'bg-amber-100 text-amber-700' :
                         l.status === 'REJECTED' ? 'bg-red-100 text-red-700' :
                         'bg-slate-100 text-slate-700'
-                      }`}>{l.status}</span>
+                      }`}>{plainWords(l.status)}</span>
                     </div>
                     <p className="text-text-muted">{l.startDate} → {l.endDate}</p>
                     {l.reason && <p className="text-text-secondary italic">&ldquo;{l.reason}&rdquo;</p>}

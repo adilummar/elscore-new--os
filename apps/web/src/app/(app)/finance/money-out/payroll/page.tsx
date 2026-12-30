@@ -32,7 +32,6 @@ export default async function PayrollPage() {
     <div className="space-y-6">
       <div className="space-y-2">
         <h1 className="text-2xl font-semibold text-slate-900">Payroll</h1>
-        <p className="text-sm text-slate-500">Monthly salaries. Finalizing a run sends each employee&apos;s pay to Expenses to be paid.</p>
         <PayrollNav current="runs" canRuns={access.canReadPayroll} canTerms={access.canSetSalaryTerms || access.canReadPayroll} canAdvances={access.canReadAdvances || access.canRequestAdvance} />
       </div>
 

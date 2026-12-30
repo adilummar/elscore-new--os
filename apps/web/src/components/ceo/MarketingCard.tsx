@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { plainWords } from '@/lib/plain-words';
 
 export function MarketingCard({ data }: { data: any }) {
   const searchParams = useSearchParams();
@@ -41,7 +42,7 @@ export function MarketingCard({ data }: { data: any }) {
             <div className="space-y-3">
               {data.sources?.map((s: any, idx: number) => (
                 <div key={idx} className="flex justify-between text-sm">
-                  <span className="text-slate-600">{s.channel}</span>
+                  <span className="text-slate-600">{plainWords(s.channel)}</span>
                   <span className="font-medium text-slate-800">{s.leads}</span>
                 </div>
               ))}
