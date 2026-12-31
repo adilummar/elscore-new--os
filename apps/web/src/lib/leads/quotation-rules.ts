@@ -54,7 +54,7 @@ export const QUOTATION_STATE_LABELS: Record<QuotationState, string> = {
   ACCEPTED: 'Accepted',
 };
 
-/** The Sales Head has not verified it, so it cannot go to Finance. */
+/** The Sales Head has not verified it, so it cannot be downloaded or go to Finance. */
 export const needsHead = (q: QuotationFlow) => q.headCheck === 'PENDING' || q.headCheck === 'REJECTED';
 
 /**
