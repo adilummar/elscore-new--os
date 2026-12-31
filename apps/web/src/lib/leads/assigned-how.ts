@@ -4,6 +4,6 @@ export const ASSIGNED_HOW: Record<string, string> = {
   MANUAL_SALES_HEAD: 'By Sales Head',
   COUNSELLOR_SELF_CREATED: 'Added by counsellor',
   REFERRAL: 'Referral',
-  REASSIGNMENT: 'Reassigned',
+  REASSIGNMENT: 'Previous counsellor',
   REOPENED: 'Lead reopened',
 };

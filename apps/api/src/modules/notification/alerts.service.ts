@@ -75,6 +75,19 @@ export class AlertsService {
     });
   }
 
+  /** The family of an existing lead sent a new enquiry: its counsellor is told, or the Sales Heads when it has none. */
+  async leadEnquiredAgain(leadId: string): Promise<void> {
+    await this.safely('lead enquired again', async () => {
+      const lead = await this.prisma.lead.findUnique({ where: { id: leadId }, select: { firstName: true, lastName: true, businessId: true, assignedToUserId: true } });
+      if (!lead) return;
+      if (!lead.assignedToUserId) return this.leadOwned(leadId, 'SYSTEM');
+      await this.deliver({
+        type: 'LEAD_ENQUIRED_AGAIN', entityType: 'Lead', entityId: leadId, action: `/leads/${leadId}`,
+        message: `${fullName(lead) || lead.businessId} enquired again. Contact the family.`, to: [lead.assignedToUserId],
+      });
+    });
+  }
+
   /** Many leads given out at once: one alert for each person, with the number of leads. */
   async leadsOwned(given: Array<{ leadId: string; userId: string }>, actorUserId: string): Promise<void> {
     const byUser = new Map<string, string[]>();

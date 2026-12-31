@@ -8,9 +8,8 @@ import { AlertsService } from '../notification/alerts.service';
 import { RoundRobinService } from '../round-robin/round-robin.service';
 
 import { BulkAssignDto, ImportLeadRowDto, ImportLeadsDto } from './dto/lead-bulk.dto';
-import { LeadService } from './lead.service';
+import { LeadService, SALES_ROLES } from './lead.service';
 
-const SALES_ROLES = ['SALES_HEAD', 'SALES_COUNSELLOR'];
 const NO_ROUND_ROBIN = 'The round robin is paused or nobody in it is available. Choose a person instead.';
 
 export type ImportRowResult =
@@ -38,7 +37,10 @@ export class LeadBulkService {
     if (!person) throw new BadRequestException('Leads can only go to someone active in the Sales team');
   }
 
-  /** Gives many leads to one person, or shares them by the round robin. All or none. */
+  /**
+   * Gives many leads to one person, or shares them by the round robin. All or none. In the round robin, a lead without
+   * an owner whose family already has a counsellor goes to that counsellor and uses no turn.
+   */
   async assign(dto: BulkAssignDto, actorUserId: string) {
     if (dto.assign === 'PERSON') await this.assertSalesPerson(dto.assignedToUserId);
 
@@ -51,7 +53,8 @@ export class LeadBulkService {
       for (const id of dto.leadIds) {
         const lead = byId.get(id);
         if (!lead) { result.notFound++; continue; }
-        const next = dto.assign === 'PERSON' ? dto.assignedToUserId! : (await this.roundRobin.getNextAssignee(tx)).userId;
+        const previous = dto.assign === 'ROUND_ROBIN' && !lead.assignedToUserId ? await this.leads.previousCounsellor(tx, lead.primaryPhone, id) : null;
+        const next = previous?.userId ?? (dto.assign === 'PERSON' ? dto.assignedToUserId! : (await this.roundRobin.getNextAssignee(tx)).userId);
         if (!next) throw new ConflictException(NO_ROUND_ROBIN);
         if (next === lead.assignedToUserId) { result.unchanged++; continue; }
 
@@ -61,8 +64,8 @@ export class LeadBulkService {
             leadId: id,
             oldOwnerUserId: lead.assignedToUserId,
             newOwnerUserId: next,
-            reason: dto.reason?.trim() || null,
-            assignmentType: dto.assign === 'PERSON' ? 'MANUAL_SALES_HEAD' : 'AUTOMATIC_ROUND_ROBIN',
+            reason: dto.reason?.trim() || (previous ? `Enquired again, already with this counsellor on ${previous.businessId}` : null),
+            assignmentType: previous ? 'REASSIGNMENT' : dto.assign === 'PERSON' ? 'MANUAL_SALES_HEAD' : 'AUTOMATIC_ROUND_ROBIN',
             assignedByUserId: actorUserId,
           },
         });

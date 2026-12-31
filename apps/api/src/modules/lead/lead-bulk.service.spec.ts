@@ -16,6 +16,7 @@ function setup(o: { leads?: object[]; person?: object | null; turns?: (string | 
     user: { findFirst: jest.fn().mockResolvedValue(o.person === undefined ? { id: 'asha' } : o.person) },
     lead: {
       findMany: jest.fn().mockResolvedValue(o.leads ?? []),
+      findFirst: jest.fn().mockResolvedValue({ businessId: 'LED-OLD', assignedToUserId: 'caro', assignedToUser: { email: 'c@x', employee: null } }),
       update: jest.fn(({ where, data }) => Promise.resolve({ id: where.id, ...data })),
       create: jest.fn(({ data }) => Promise.resolve({ id: `new-${++n}`, ...data })),
     },
@@ -45,14 +46,21 @@ describe('bulk assign', () => {
   });
 
   it('shares them by the round robin', async () => {
-    const { prisma, service } = setup({ leads: [{ id: A, assignedToUserId: null }, { id: B, assignedToUserId: null }], turns: ['asha', 'binu'] });
+    const { prisma, service } = setup({ leads: [{ id: A, primaryPhone: '1', assignedToUserId: null }, { id: B, primaryPhone: '2', assignedToUserId: null }], turns: ['asha', 'binu'] });
     await service.assign({ leadIds: [A, B], assign: 'ROUND_ROBIN' }, 'head');
     expect(history(prisma).map((h: any) => [h.leadId, h.newOwnerUserId, h.assignmentType])).toEqual([[A, 'asha', 'AUTOMATIC_ROUND_ROBIN'], [B, 'binu', 'AUTOMATIC_ROUND_ROBIN']]);
   });
 
+  it('gives a family that enquired before back to its counsellor, without using a turn', async () => {
+    const { prisma, service, roundRobin } = setup({ duplicate: '971500000001', leads: [{ id: A, primaryPhone: '+971 50 000 0001', assignedToUserId: null }, { id: B, primaryPhone: '2', assignedToUserId: null }], turns: ['asha'] });
+    await service.assign({ leadIds: [A, B], assign: 'ROUND_ROBIN' }, 'head');
+    expect(history(prisma).map((h: any) => [h.leadId, h.newOwnerUserId, h.assignmentType])).toEqual([[A, 'caro', 'REASSIGNMENT'], [B, 'asha', 'AUTOMATIC_ROUND_ROBIN']]);
+    expect(roundRobin.getNextAssignee).toHaveBeenCalledTimes(1);
+  });
+
   it('refuses someone outside Sales, and a paused round robin', async () => {
     await expect(setup({ person: null }).service.assign({ leadIds: [A], assign: 'PERSON', assignedToUserId: 'tutor' }, 'head')).rejects.toBeInstanceOf(BadRequestException);
-    await expect(setup({ leads: [{ id: A }] }).service.assign({ leadIds: [A], assign: 'ROUND_ROBIN' }, 'head')).rejects.toBeInstanceOf(ConflictException);
+    await expect(setup({ leads: [{ id: A, primaryPhone: '1', assignedToUserId: null }] }).service.assign({ leadIds: [A], assign: 'ROUND_ROBIN' }, 'head')).rejects.toBeInstanceOf(ConflictException);
   });
 });
 

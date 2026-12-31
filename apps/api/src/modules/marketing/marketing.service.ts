@@ -61,7 +61,7 @@ export class MarketingService {
       const duplicateQuery = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM "leads"
         WHERE REGEXP_REPLACE(primary_phone, '[^0-9]', '', 'g') = ${normalizedIncomingPhone}
-        ORDER BY created_at ASC
+        ORDER BY is_archived ASC, created_at DESC
         LIMIT 1
       `;
       
@@ -97,6 +97,8 @@ export class MarketingService {
             },
           },
         });
+
+        await this.leadService.keepOwnerOnRepeat(tx, duplicateLead.id, 'SYSTEM');
 
         this.logger.log(`Duplicate found for phone ${normalizedIncomingPhone}. Interaction attached to Lead ${duplicateLead.id}.`);
         return { status: 'DUPLICATE_RECORDED', isDuplicate: true, leadId: duplicateLead.id };
@@ -145,6 +147,7 @@ export class MarketingService {
       return { status: 'CREATED', isDuplicate: false, leadId: newLead.id };
     });
     if (result.status === 'CREATED') await this.leadService.tellOwner(result.leadId, 'SYSTEM');
+    if (result.status === 'DUPLICATE_RECORDED') await this.leadService.tellEnquiredAgain(result.leadId);
     return result;
   }
 

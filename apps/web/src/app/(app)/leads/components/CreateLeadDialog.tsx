@@ -264,6 +264,7 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
         setWarning(res.warnings[0]);
       }
       
+      setDuplicateWarningData(null);
       setSuccessData(res.lead || res.data?.lead || res.data);
       setStep(4);
       onSuccess();
@@ -545,8 +546,8 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
             <span className="text-gray-500">Subjects</span>
             <span className="font-medium">{students.reduce((acc, s) => acc + s.subjectIds.length, 0)}</span>
             
-            <span className="text-gray-500">Owner ID</span>
-            <span className="font-medium">{successData.assignedToUserId || 'Unassigned'}</span>
+            <span className="text-gray-500">{warning?.goesTo ? 'Owner' : 'Owner ID'}</span>
+            <span className="font-medium">{warning?.goesTo || successData.assignedToUserId || 'Unassigned'}</span>
           </div>
         </div>
 
@@ -597,7 +598,9 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
           ))}
         </div>
         <p className="text-sm text-gray-600 mt-4 font-medium">
-          This may be an existing client. Are you sure you want to create a new lead?
+          {duplicateWarningData.goesTo
+            ? `The new lead will go to ${duplicateWarningData.goesTo}, who already has this family.`
+            : 'This may be an existing client. Are you sure you want to create a new lead?'}
         </p>
       </div>
     );

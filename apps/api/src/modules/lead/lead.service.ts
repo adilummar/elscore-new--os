@@ -28,6 +28,9 @@ export const SYSTEM_ONLY_LEAD_STATUSES: LeadStatus[] = [LeadStatus.DEMO_BOOKED, 
 /** A closed lead: no demo is booked for it, and its open demos can be cancelled with it. */
 export const CLOSED_LEAD_STATUSES: LeadStatus[] = [LeadStatus.NOT_INTERESTED, LeadStatus.LOST, LeadStatus.JUNK];
 
+/** People who can own a lead. */
+export const SALES_ROLES = ['SALES_HEAD', 'SALES_COUNSELLOR'];
+
 @Injectable()
 export class LeadService {
   constructor(
@@ -63,6 +66,57 @@ export class LeadService {
     return 'SALES';
   }
 
+  /**
+   * The counsellor who already has this phone number, from its newest lead: a family that enquires again goes back to
+   * them, not to the next person in the round robin (owner decision 2026-12-31). Someone away today still counts.
+   * Null when nobody had it, or they have left Sales.
+   */
+  async previousCounsellor(db: Prisma.TransactionClient, phone: string, exceptLeadId?: string): Promise<{ userId: string; name: string; businessId: string } | null> {
+    const digits = phone.replace(/\D/g, '');
+    // Some old leads have letters for a number: without digits they would all look like one family.
+    if (!digits) return null;
+    const rows = await db.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "leads"
+      WHERE REGEXP_REPLACE(primary_phone, '[^0-9]', '', 'g') = ${digits}
+    `;
+    const ids = rows.map((r) => r.id).filter((id) => id !== exceptLeadId);
+    if (ids.length === 0) return null;
+    const lead = await db.lead.findFirst({
+      where: { id: { in: ids }, assignedToUser: { status: 'ACTIVE', userRoles: { some: { role: { code: { in: SALES_ROLES } } } } } },
+      orderBy: { createdAt: 'desc' },
+      select: { businessId: true, assignedToUserId: true, assignedToUser: { select: { email: true, employee: { select: { firstName: true, lastName: true } } } } },
+    });
+    if (!lead?.assignedToUserId) return null;
+    const person = lead.assignedToUser?.employee;
+    return { userId: lead.assignedToUserId, name: person ? `${person.firstName} ${person.lastName}`.trim() : lead.assignedToUser?.email ?? '', businessId: lead.businessId };
+  }
+
+  /**
+   * A new enquiry from the website or an advert for a lead we already have. It stays with its counsellor. With no
+   * counsellor who can take it, the family's previous one gets it, then the round robin.
+   */
+  async keepOwnerOnRepeat(tx: Prisma.TransactionClient, leadId: string, actorUserId: string): Promise<void> {
+    const lead = await tx.lead.findUniqueOrThrow({ where: { id: leadId }, include: { assignedToUser: { select: { status: true, userRoles: { select: { role: { select: { code: true } } } } } } } });
+    const owner = lead.assignedToUser;
+    if (owner?.status === 'ACTIVE' && owner.userRoles.some((r) => SALES_ROLES.includes(r.role.code))) return;
+
+    const previous = await this.previousCounsellor(tx, lead.primaryPhone, leadId);
+    const next = previous?.userId ?? (await this.roundRobin.getNextAssignee(tx)).userId;
+    if (!next) return;
+    await tx.lead.update({ where: { id: leadId }, data: { assignedToUserId: next } });
+    await tx.leadAssignmentHistory.create({
+      data: {
+        leadId,
+        oldOwnerUserId: lead.assignedToUserId,
+        newOwnerUserId: next,
+        reason: 'Enquired again',
+        assignmentType: previous ? 'REASSIGNMENT' : 'AUTOMATIC_ROUND_ROBIN',
+        assignedByUserId: actorUserId,
+      },
+    });
+    await this.audit.recordInTx(tx, { entityType: 'Lead', entityId: leadId, action: 'REASSIGN', actorUserId, oldValue: { assignedToUserId: lead.assignedToUserId }, newValue: { assignedToUserId: next } });
+  }
+
   /** `owner` replaces the usual choice of owner (round robin, or the counsellor who adds the lead): used by the file import. */
   async create(
     dto: CreateLeadDto,
@@ -82,6 +136,10 @@ export class LeadService {
     const duplicateIds = duplicateQuery.map(d => d.id);
 
     const warnings: any[] = [];
+    // Only a lead the system hands out goes back to the previous counsellor: not one a counsellor adds, a referral, or a file import.
+    const previous = duplicateIds.length > 0 && hasReadAll && dto.source !== 'REFERRAL' && !owner
+      ? await this.previousCounsellor((providedTx || this.prisma) as Prisma.TransactionClient, dto.primaryPhone)
+      : null;
     if (duplicateIds.length > 0) {
       const existingLeads = await (providedTx || this.prisma).lead.findMany({
         where: { id: { in: duplicateIds } },
@@ -104,6 +162,7 @@ export class LeadService {
 
       warnings.push({
         type: 'DUPLICATE_PHONE',
+        goesTo: previous?.name ?? null,
         message: existingLeads.length === 1 
           ? 'A lead with this primary phone already exists.' 
           : `${existingLeads.length} leads with this primary phone already exist.`,
@@ -150,6 +209,9 @@ export class LeadService {
         const picked = await owner.pick();
         assignedTo = picked?.userId ?? null;
         assignmentType = picked?.assignmentType ?? 'MANUAL_SALES_HEAD';
+      } else if (shouldEnterRR && previous) {
+        assignedTo = previous.userId;
+        assignmentType = 'REASSIGNMENT';
       } else if (shouldEnterRR) {
         const nextUser = await this.roundRobin.getNextAssignee(tx);
         if (nextUser.userId) {
@@ -243,7 +305,7 @@ export class LeadService {
           data: {
             leadId: newLead.id,
             newOwnerUserId: assignedTo,
-            reason: owner?.reason ?? 'Auto-assigned on creation',
+            reason: owner?.reason ?? (assignmentType === 'REASSIGNMENT' ? `Enquired again, already with this counsellor on ${previous!.businessId}` : 'Auto-assigned on creation'),
             assignmentType: assignmentType as any,
             assignedByUserId: actorUserId,
           },
@@ -269,6 +331,10 @@ export class LeadService {
   /** For a lead created inside another service's transaction, once that is saved. */
   async tellOwner(leadId: string, actorUserId: string): Promise<void> {
     await this.alerts?.leadOwned(leadId, actorUserId);
+  }
+
+  async tellEnquiredAgain(leadId: string): Promise<void> {
+    await this.alerts?.leadEnquiredAgain(leadId);
   }
 
   async findAll(query: LeadQueryDto, userId: string, hasReadAll: boolean) {

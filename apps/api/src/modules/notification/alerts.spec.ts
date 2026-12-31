@@ -151,6 +151,11 @@ describe('lead and leave alerts', () => {
     await alertsWith(q).leadOwned('l1', 'head');
     expect(sent(q)[0].type).toBe('LEAD_ASSIGNED');
   });
+  it('tells the counsellor when the family enquires again', async () => {
+    const p = lead({ status: 'NEGOTIATION' });
+    await alertsWith(p).leadEnquiredAgain('l1');
+    expect(sent(p)).toEqual([expect.objectContaining({ type: 'LEAD_ENQUIRED_AGAIN', recipientUserId: 'c1', message: 'Silsiya enquired again. Contact the family.' })]);
+  });
   it('a failed alert never fails the work', async () => {
     const p = lead({});
     const a = alertsWith(p);
