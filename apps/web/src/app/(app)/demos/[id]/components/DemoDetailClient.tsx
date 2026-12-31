@@ -5,7 +5,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { getDemoById, recordWhatsAppOutreach } from '../../actions';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
-import { canRunDemoOperations, hasDemoStarted, isDemoCompanyWide, isDemoTeamFor, isSalesHeadDemoViewer, isSalesOnlyDemoViewer } from '@/lib/demo/demo-access';
+import { canRunDemoOperations, canUpdateParentStatus, hasDemoStarted, isDemoCompanyWide, isDemoTeamFor, isSalesOnlyDemoViewer } from '@/lib/demo/demo-access';
 
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -29,7 +29,7 @@ import { EditDemoModal } from '../../components/EditDemoModal';
 import { PreparationModal } from '../../components/PreparationModal';
 import { MeetingLinkModal } from '../../components/MeetingLinkModal';
 import { ParentStatusModal } from '../../components/ParentStatusModal';
-import { parentReplyText } from '@/lib/demo/parent-reply';
+import { PARENT_STATUS_BUTTON, parentReplyText } from '@/lib/demo/parent-reply';
 import { ReassignCoordinatorModal } from '../../components/ReassignCoordinatorModal';
 import { WhatsAppPreviewModal } from '../../components/WhatsAppPreviewModal';
 import { EditDemoReportModal } from '../../components/EditDemoReportModal';
@@ -263,8 +263,10 @@ export function DemoDetailClient({
   const canOperate = canRunDemoOperations(isDemoCompanyWide(hasPermission, effectiveUser?.roles), demo.coordinatorId || demo.booking?.coordinatorId, currentUserId);
   // Sales Counsellors and the Sales Head only follow the demo: stage and subject status, no actions (owner decisions 2026-12-14, 2026-12-28).
   const salesView = isSalesOnlyDemoViewer(hasPermission, effectiveUser?.roles, demo.coordinatorId || demo.booking?.coordinatorId, currentUserId);
-  // The one thing a Sales Counsellor updates here: what the parent said (owner request 2026-12-29). Not the Sales Head.
-  const canUpdateParent = canSalesOutreach && !isTerminal && !isNoShow && !isSalesHeadDemoViewer(effectiveUser?.roles);
+  // The one thing a Sales Counsellor updates here: what the parent said (owner request 2026-12-29). Not the Sales Head or the Demo team.
+  const canUpdateParent = !isTerminal && !isNoShow && canUpdateParentStatus(hasPermission, effectiveUser?.roles, { ownerId: leadOwnerId, bookedById: bookerId }, currentUserId);
+  // The class can run without the parent's answer, so the result opens at the start time once the link is there.
+  const resultDue = (currentStage === 'LINK_SHARED' || currentStage === 'PARENT_CONFIRMATION') && !isTerminal && !isNoShow;
   const parentReply = isTerminal || isNoShow ? null : parentReplyText(demo);
   const canEditReport =
     !salesView &&
@@ -321,7 +323,7 @@ export function DemoDetailClient({
           {salesView ? canUpdateParent ? (
             <Button onClick={() => setModalState('parentConfirm')} className="gap-1.5 self-start">
               <CheckCircle className="h-4 w-4" aria-hidden="true" />
-              Update parent
+              {PARENT_STATUS_BUTTON}
             </Button>
           ) : (
             <span className="self-start lg:self-auto text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-full px-3 py-1">
@@ -361,19 +363,21 @@ export function DemoDetailClient({
                       <Share2 className="w-4 h-4" />
                       <span>Share on WhatsApp</span>
                     </Button>
-                    <Button onClick={() => setModalState('parentConfirm')} variant="outline" className="text-teal-700 border-teal-300 hover:bg-teal-50 gap-1.5">
-                      <CheckCircle className="w-4 h-4" />
-                      <span>Update parent</span>
-                    </Button>
+                    {canUpdateParent && (
+                      <Button onClick={() => setModalState('parentConfirm')} variant="outline" className="text-teal-700 border-teal-300 hover:bg-teal-50 gap-1.5">
+                        <CheckCircle className="w-4 h-4" />
+                        <span>{PARENT_STATUS_BUTTON}</span>
+                      </Button>
+                    )}
                   </>
                 )}
               </>
             )}
 
-            {currentStage === 'PARENT_CONFIRMATION' && !hasDemoStarted(demo.scheduledAt) && (canComplete || canMarkExceptions) && (
+            {resultDue && !hasDemoStarted(demo.scheduledAt) && (canComplete || canMarkExceptions) && (
               <span className="text-xs text-slate-500">Complete or No-Show opens when the demo starts.</span>
             )}
-            {currentStage === 'PARENT_CONFIRMATION' && hasDemoStarted(demo.scheduledAt) && (
+            {resultDue && hasDemoStarted(demo.scheduledAt) && (
               <>
                 {canComplete && (
                   <Button onClick={() => setModalState('complete')} className="bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">
@@ -686,7 +690,7 @@ export function DemoDetailClient({
                     onClick={() => setModalState('parentConfirm')}
                     className="text-xs"
                   >
-                    Update parent
+                    {PARENT_STATUS_BUTTON}
                   </Button>
                 </div>
               )}

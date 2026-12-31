@@ -1283,7 +1283,7 @@ describe('Demo Operations Workflow Specification & Stage Lifecycle Tests', () =>
       ).rejects.toThrow(ForbiddenException);
     });
 
-    describe('Demo team shares with and confirms the parent (owner decision 2026-12-28)', () => {
+    describe('Demo team shares on WhatsApp, and only Sales confirms the parent (owner decision 2026-12-31)', () => {
       const act = async (roles: string[], coordinatorId: string | null, userId: string) => {
         mockPrisma.demoBooking.findFirst.mockResolvedValue({
           id: 'booking-1',
@@ -1300,19 +1300,16 @@ describe('Demo Operations Workflow Specification & Stage Lifecycle Tests', () =>
         const user: ValidatedUser = { id: userId, email: 'demo@elscore.com', mustChangePassword: false };
         await demoService.getWhatsAppPreview('booking-1', user);
         await demoService.recordWhatsAppOutreach('booking-1', user);
-        await demoService.confirmParentMeeting('booking-1', { confirmationChannel: 'WHATSAPP_CHAT' }, user);
+        return user;
       };
 
       it.each([
         ['Demo Head', ['DEMO_HEAD'], null],
         ['Demo Admin', ['DEMO_ADMIN'], null],
         ["the demo's coordinator", ['DEMO_COORDINATOR'], 'demo-user'],
-      ])('allows %s and records them as the person who confirmed', async (_name, roles, coordinatorId) => {
-        await act(roles, coordinatorId, 'demo-user');
-        expect(mockPrisma.demoBooking.update).toHaveBeenCalledWith({
-          where: { id: 'booking-1' },
-          data: expect.objectContaining({ parentConfirmedByUserId: 'demo-user', operationalStage: DemoOperationalStage.PARENT_CONFIRMATION }),
-        });
+      ])('lets %s share, and refuses them the confirmation', async (_name, roles, coordinatorId) => {
+        const user = await act(roles, coordinatorId, 'demo-user');
+        await expect(demoService.confirmParentMeeting('booking-1', { confirmationChannel: 'WHATSAPP_CHAT' }, user)).rejects.toThrow("Only the lead's Sales Counsellor");
       });
 
       it('still refuses the Sales Head', async () => {

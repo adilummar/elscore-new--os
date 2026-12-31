@@ -44,10 +44,16 @@ describe('parent reply', () => {
     await expect(setup({ booking: { status } }).service.recordParentReply('d-1', { reply: 'NOT_COMING' }, sales)).rejects.toThrow('already completed, missed or cancelled');
   });
 
-  it('is refused to another counsellor and to the Sales Head, and allowed to the coordinator', async () => {
+  it('is refused to another counsellor , to the Sales Head and to the Demo team, and allowed to the CEO', async () => {
     await expect(setup({ owner: 'other' }).service.recordParentReply('d-1', { reply: 'NOT_COMING' }, sales)).rejects.toThrow("Only the lead's Sales Counsellor");
     await expect(setup({ role: 'SALES_HEAD' }).service.recordParentReply('d-1', { reply: 'NOT_COMING' }, sales)).rejects.toThrow('Sales Head can view');
-    await setup({ role: 'DEMO_COORDINATOR' }).service.recordParentReply('d-1', { reply: 'NOT_COMING' }, { id: 'coord-1' } as any);
+    for (const role of ['DEMO_COORDINATOR', 'DEMO_ADMIN', 'DEMO_HEAD']) {
+      const team = setup({ role });
+      await expect(team.service.recordParentReply('d-1', { reply: 'NOT_COMING' }, { id: 'coord-1' } as any)).rejects.toThrow("Only the lead's Sales Counsellor");
+      await expect(team.service.confirmParentMeeting('d-1', { confirmationChannel: 'PHONE_CALL' } as any, { id: 'coord-1' } as any)).rejects.toThrow("Only the lead's Sales Counsellor");
+      expect(team.tx.demoBooking.update).not.toHaveBeenCalled();
+    }
+    await setup({ role: 'CEO' }).service.recordParentReply('d-1', { reply: 'NOT_COMING' }, { id: 'ceo-1' } as any);
   });
 });
 
@@ -58,6 +64,12 @@ describe('no-show by Sales', () => {
     expect(tx.demo.update).toHaveBeenCalledWith({ where: { id: 'd-1' }, data: { status: 'NO_SHOW' } });
     expect(tx.lead.update.mock.calls[0][0].data.status).toBe('INTERESTED');
     expect(jobs(queue)).toEqual(['DEMO_NO_SHOW', 'DEMO_NO_SHOW_BY_SALES']);
+  });
+
+  it('the coordinator still marks it', async () => {
+    const { service, tx } = setup({ role: 'DEMO_COORDINATOR' });
+    await service.markNoShow('d-1', { reason: 'Student did not join' }, { id: 'coord-1' } as any);
+    expect(tx.demo.update).toHaveBeenCalledWith({ where: { id: 'd-1' }, data: { status: 'NO_SHOW' } });
   });
 
   it('another counsellor cannot', async () => {

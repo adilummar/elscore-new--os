@@ -767,8 +767,8 @@ export class DemoService {
   }
 
   /**
-   * The Demo team shares the demo on WhatsApp and confirms the parent as well as Sales (owner decision 2026-12-28):
-   * the Demo Head and Demo Admin on any demo, a coordinator on the demos they coordinate.
+   * The Demo team shares the demo on WhatsApp as well as Sales (owner decision 2026-12-28): the Demo Head and Demo
+   * Admin on any demo, a coordinator on the demos they coordinate. What the parent said is saved by Sales only.
    */
   private isDemoTeamFor(
     actor: Awaited<ReturnType<typeof this.getDemoActorContext>>,
@@ -776,6 +776,22 @@ export class DemoService {
     userId: string,
   ): boolean {
     return actor.roles.has('DEMO_HEAD') || actor.isDemoAdmin || Boolean(booking?.coordinatorId && booking.coordinatorId === userId);
+  }
+
+  /**
+   * Only Sales saves what the parent said (owner decision 2026-12-31): the lead's counsellor, or whoever booked it while
+   * the lead has no owner. The CEO may too. The Demo team keeps Complete and No-Show.
+   */
+  private assertUpdatesParent(
+    actor: Awaited<ReturnType<typeof this.getDemoActorContext>>,
+    leadOwnerId: string | null | undefined,
+    bookedByUserId: string | null | undefined,
+    userId: string,
+  ): void {
+    const isSales = leadOwnerId ? leadOwnerId === userId : Boolean(bookedByUserId && bookedByUserId === userId);
+    if (!isSales && !actor.isCeo && !actor.perms.has('lead.manage_all')) {
+      throw new ForbiddenException("Only the lead's Sales Counsellor can update the parent status.");
+    }
   }
 
   /** A tutor never sees the coordinator's review of the tutor (internal; owner decision 2026-12-11). */
@@ -3443,19 +3459,7 @@ export class DemoService {
       if (!booking && !demo) throw new NotFoundException('Demo booking not found');
 
       const lead = booking?.lead || demo?.student?.lead;
-      const leadOwnerId = lead?.assignedToUserId;
-      const isLeadOwner = Boolean(leadOwnerId && leadOwnerId === user.id);
-      const isBooker = Boolean(
-        !leadOwnerId && (
-          (booking?.bookedByUserId && booking.bookedByUserId === user.id) ||
-          (demo?.bookedByUserId && demo.bookedByUserId === user.id)
-        )
-      );
-      const canManageSales = Boolean(actor.isCeo || actor.isSalesHead || actor.perms?.has('lead.manage_all'));
-
-      if (!isLeadOwner && !isBooker && !canManageSales && !this.isDemoTeamFor(actor, booking, user.id)) {
-        throw new ForbiddenException("Only the lead's Sales Counsellor, the Demo team or the CEO can confirm the parent");
-      }
+      this.assertUpdatesParent(actor, lead?.assignedToUserId, booking?.bookedByUserId ?? demo?.bookedByUserId, user.id);
 
       const currentStatus = booking?.status || demo?.status;
       if (currentStatus === DemoBookingStatus.CANCELLED || currentStatus === DemoBookingStatus.COMPLETED) {
@@ -3552,10 +3556,7 @@ export class DemoService {
       if (!booking) throw new NotFoundException('Demo booking not found');
 
       const owner = booking.lead?.assignedToUserId;
-      const isSales = owner ? owner === user.id : booking.bookedByUserId === user.id;
-      if (!isSales && !actor.isCeo && !actor.perms.has('lead.manage_all') && !this.isDemoTeamFor(actor, booking, user.id)) {
-        throw new ForbiddenException("Only the lead's Sales Counsellor, the Demo team or the CEO can update the parent");
-      }
+      this.assertUpdatesParent(actor, owner, booking.bookedByUserId, user.id);
       if (!OPEN_BOOKING_STATUSES.includes(booking.status)) {
         throw new BadRequestException('This demo is already completed, missed or cancelled');
       }

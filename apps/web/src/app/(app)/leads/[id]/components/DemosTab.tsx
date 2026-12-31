@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Stars } from '@/components/ui/StarRating';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
-import { isDemoTeamFor, isSalesHeadDemoViewer } from '@/lib/demo/demo-access';
+import { canUpdateParentStatus, isDemoTeamFor, isSalesHeadDemoViewer } from '@/lib/demo/demo-access';
 import { canBookDemoForLead, DEMO_BOOKABLE_LEAD_STATUS_TEXT } from '@/lib/demo/booking-rules';
 import { Calendar, Video, Plus, Share2, CheckCircle, AlertCircle, ExternalLink } from 'lucide-react';
 
@@ -17,7 +17,7 @@ import { CancelDemoModal } from '../../../demos/components/CancelDemoModal';
 import { EditDemoModal } from '../../../demos/components/EditDemoModal';
 import { WhatsAppPreviewModal } from '../../../demos/components/WhatsAppPreviewModal';
 import { ParentStatusModal } from '../../../demos/components/ParentStatusModal';
-import { parentReplyText } from '@/lib/demo/parent-reply';
+import { PARENT_STATUS_BUTTON, parentReplyText } from '@/lib/demo/parent-reply';
 import { OperationalStageBadge } from '../../../demos/components/DemoList';
 import { plainWords } from '@/lib/plain-words';
 
@@ -236,6 +236,7 @@ export function DemosTab({
           const isLeadOwner = Boolean(currentUserId && leadOwnerId && currentUserId === leadOwnerId);
           const isBooker = Boolean(!leadOwnerId && currentUserId && demo.bookedByUserId && currentUserId === demo.bookedByUserId);
           const canSalesOutreach = Boolean(isLeadOwner || isBooker || canManageSales || isDemoTeamFor(effectiveUser?.roles, demo.coordinatorId, currentUserId));
+          const canUpdateParent = canUpdateParentStatus(hasPermission, effectiveUser?.roles, { ownerId: leadOwnerId, bookedById: demo.bookedByUserId }, currentUserId);
           const stage = demo.stage || 'VALID_DEMO';
 
           return (
@@ -400,7 +401,7 @@ export function DemosTab({
                       </Button>
                     </>
                   )}
-                  {!viewOnly && demo.isBooking && canSalesOutreach && (
+                  {demo.isBooking && canUpdateParent && (
                     <Button
                       size="sm"
                       variant="outline"
@@ -408,7 +409,7 @@ export function DemosTab({
                       className="text-teal-700 border-teal-300 hover:bg-teal-50 flex items-center gap-1.5"
                     >
                       <CheckCircle className="w-3.5 h-3.5" />
-                      <span>Update parent</span>
+                      <span>{PARENT_STATUS_BUTTON}</span>
                     </Button>
                   )}
 

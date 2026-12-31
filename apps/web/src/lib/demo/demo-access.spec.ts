@@ -1,4 +1,4 @@
-import { canRunDemoOperations, hasDemoStarted, isDemoCompanyWide, isDemoTeamFor, isSalesOnlyDemoViewer, personName } from './demo-access';
+import { canRunDemoOperations, canUpdateParentStatus, hasDemoStarted, isDemoCompanyWide, isDemoTeamFor, isSalesOnlyDemoViewer, personName } from './demo-access';
 
 const perms = (...codes: string[]) => (code: string) => codes.includes(code);
 
@@ -65,6 +65,22 @@ describe('isSalesOnlyDemoViewer', () => {
   it('is not demo staff or the CEO', () => {
     expect(isSalesOnlyDemoViewer(perms(), ['DEMO_COORDINATOR'], 'coord-1', 'x')).toBe(false);
     expect(isSalesOnlyDemoViewer(perms(), ['CEO', 'SALES_HEAD'], 'coord-1', 'x')).toBe(false);
+  });
+});
+
+describe('canUpdateParentStatus', () => {
+  const none = () => false;
+  it('is for the counsellor of the lead, and the booker only while nobody owns it', () => {
+    expect(canUpdateParentStatus(none, ['SALES_COUNSELLOR'], { ownerId: 's1', bookedById: 'x' }, 's1')).toBe(true);
+    expect(canUpdateParentStatus(none, ['SALES_COUNSELLOR'], { ownerId: 's2', bookedById: 's1' }, 's1')).toBe(false);
+    expect(canUpdateParentStatus(none, ['SALES_COUNSELLOR'], { bookedById: 's1' }, 's1')).toBe(true);
+    expect(canUpdateParentStatus(none, ['SALES_COUNSELLOR'], {}, undefined)).toBe(false);
+  });
+  it('is not for the Demo team, whatever demo rights they hold, or the Sales Head', () => {
+    const demoRights = (c: string) => c.startsWith('demo.');
+    for (const role of ['DEMO_COORDINATOR', 'DEMO_ADMIN', 'DEMO_HEAD']) expect(canUpdateParentStatus(demoRights, [role], { ownerId: 's1' }, 'd1')).toBe(false);
+    expect(canUpdateParentStatus(demoRights, ['SALES_HEAD'], { ownerId: 'h1' }, 'h1')).toBe(false);
+    expect(canUpdateParentStatus(none, ['CEO'], { ownerId: 's1' }, 'c1')).toBe(true);
   });
 });
 

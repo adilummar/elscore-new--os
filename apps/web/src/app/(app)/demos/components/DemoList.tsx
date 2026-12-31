@@ -5,8 +5,8 @@ import * as React from 'react';
 import Link from 'next/link';
 import { getDemos, recordWhatsAppOutreach } from '../actions';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
-import { canRunDemoOperations, hasDemoStarted, isDemoCompanyWide, isSalesHeadDemoViewer, personName } from '@/lib/demo/demo-access';
-import { parentReplyText } from '@/lib/demo/parent-reply';
+import { canRunDemoOperations, canUpdateParentStatus, hasDemoStarted, isDemoCompanyWide, isSalesHeadDemoViewer, personName } from '@/lib/demo/demo-access';
+import { PARENT_STATUS_BUTTON, parentReplyText } from '@/lib/demo/parent-reply';
 import { applyDemoFilters, NO_DEMO_FILTERS } from '@/lib/demo/demo-list-filter';
 import { DemoListFilterBar } from './DemoListFilterBar';
 import { Pagination } from '@/components/ui/Pagination';
@@ -71,10 +71,10 @@ export function nextStepFor(
     case 'TUTOR_ASSIGNED':
       return before('Add the meeting link', 'todo');
     case 'LINK_SHARED':
-      return before('Waiting for the parent to be confirmed', 'waiting');
     case 'PARENT_CONFIRMATION':
-      return started
-        ? { text: 'Class time passed: complete or mark no-show', tone: 'alert', overdue: false }
+      if (started) return { text: 'Class time passed: complete or mark no-show', tone: 'alert', overdue: false };
+      return stage === 'LINK_SHARED'
+        ? before('Waiting for the parent to be confirmed', 'waiting')
         : { text: 'Ready: class at the booked time', tone: 'ready', overdue: false };
     default:
       return before('Open the demo', 'todo');
@@ -340,6 +340,13 @@ export function DemoList({ view = 'all', linkStage = '' }: DemoListProps) {
                     {!demo.parentConfirmedAt && parentReplyText(demo) && !isTerminal && !isNoShow && (
                       <div className="mt-1 text-xs text-amber-700" title={demo.parentReplyNote || undefined}>
                         Parent: {parentReplyText(demo)}
+                      </div>
+                    )}
+                    {!isTerminal && !isNoShow && canUpdateParentStatus(hasPermission, effectiveUser?.roles, { ownerId: (demo.student?.lead || demo.booking?.lead)?.assignedToUserId, bookedById: demo.bookedByUserId || demo.booking?.bookedByUserId }, currentUserId) && (
+                      <div className="mt-1.5">
+                        <button type="button" onClick={() => { setActiveDemo(demo); setModalState('parentConfirm'); }} aria-label={`${PARENT_STATUS_BUTTON} for ${studentName}`} className={ROW_BUTTON}>
+                          {PARENT_STATUS_BUTTON}
+                        </button>
                       </div>
                     )}
                   </TableCell>

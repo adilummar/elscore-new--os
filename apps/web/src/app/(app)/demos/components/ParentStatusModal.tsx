@@ -65,7 +65,7 @@ export function ParentStatusModal({ isOpen, onClose, demo, onSuccess }: { isOpen
   return (
     <Modal isOpen={isOpen} onClose={onClose} size="md">
       <form onSubmit={save} className="space-y-4">
-        <h2 className="text-lg font-semibold text-slate-900">Update parent</h2>
+        <h2 className="text-lg font-semibold text-slate-900">Parent status</h2>
         <p className="text-sm text-slate-600">{[student, scheduledAt && fmtIstDateTime(scheduledAt)].filter(Boolean).join(', ')}</p>
 
         <fieldset className="space-y-2">

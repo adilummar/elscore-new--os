@@ -1,5 +1,8 @@
 import { hasDemoStarted } from './demo-access';
 
+/** The button that opens the choices, the same words everywhere. */
+export const PARENT_STATUS_BUTTON = 'Parent status / No-show';
+
 export type ParentStatus = 'CONFIRMED' | 'NO_ANSWER' | 'NEW_TIME' | 'NOT_COMING' | 'NO_SHOW';
 
 const LABEL: Record<ParentStatus, string> = {

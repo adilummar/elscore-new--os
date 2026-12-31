@@ -17,11 +17,26 @@ export function canRunDemoOperations(companyWide: boolean, coordinatorId: string
 }
 
 /**
- * The Demo team shares the demo on WhatsApp and confirms the parent as well as Sales (owner decision 2026-12-28).
+ * The Demo team shares the demo on WhatsApp as well as Sales (owner decision 2026-12-28).
  * Mirrors isDemoTeamFor on the API: Demo Head and Demo Admin on any demo, a coordinator on their own.
  */
 export function isDemoTeamFor(roles: readonly string[] | null | undefined, coordinatorId: string | null | undefined, userId: string | null | undefined): boolean {
   return (roles ?? []).some((r) => r === 'DEMO_HEAD' || r === 'DEMO_ADMIN') || Boolean(userId && coordinatorId && coordinatorId === userId);
+}
+
+/**
+ * Who saves what the parent said, no-show included (owner decision 2026-12-31): the lead's counsellor, or whoever booked
+ * it while the lead has no owner, and the CEO. Not the Demo team. Mirrors assertUpdatesParent on the API.
+ */
+export function canUpdateParentStatus(
+  hasPermission: (code: string) => boolean,
+  roles: readonly string[] | null | undefined,
+  demo: { ownerId?: string | null; bookedById?: string | null },
+  userId: string | null | undefined,
+): boolean {
+  if (isSalesHeadDemoViewer(roles)) return false;
+  if ((roles ?? []).includes('CEO') || hasPermission('lead.manage_all')) return true;
+  return Boolean(userId && (demo.ownerId || demo.bookedById) === userId);
 }
 
 /** Roles that run demos. Kept in step with DEMO_STAFF_ROLES in the API's demo.service.ts. */
