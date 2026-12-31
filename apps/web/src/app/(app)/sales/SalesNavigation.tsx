@@ -5,14 +5,14 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 
-export function SalesNavigation({ isSalesHead, canManageRR, canVerify }: { isSalesHead: boolean, canManageRR: boolean, canVerify: boolean }) {
+export function SalesNavigation({ isSalesHead, canManageRR, canQuote }: { isSalesHead: boolean, canManageRR: boolean, canQuote: boolean }) {
   const pathname = usePathname();
 
   const links = [
     { name: 'Overview', href: '/sales' }
   ];
 
-  if (canVerify) links.push({ name: 'Quotations', href: '/sales/quotations' });
+  if (canQuote) links.push({ name: 'Quotations', href: '/sales/quotations' });
 
   if (isSalesHead || canManageRR) {
     links.push({ name: 'Sales Team', href: '/sales/team' });

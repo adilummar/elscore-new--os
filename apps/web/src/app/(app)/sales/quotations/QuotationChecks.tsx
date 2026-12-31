@@ -10,6 +10,7 @@ import { HeadCheckActions } from '@/app/(app)/leads/[id]/components/HeadCheckAct
 import { QuotationStateChip } from '@/components/quotations/QuotationStateChip';
 import { Button } from '@/components/ui/Button';
 import { Pagination } from '@/components/ui/Pagination';
+import { plainError } from '@/lib/errors/plain-error';
 import { lastPage, usePage } from '@/lib/pagination';
 import { needsHead, amountDueLabel, quotationState, senderName } from '@/lib/leads/quotation-rules';
 import { fmtIstDate } from '@/lib/time';
@@ -17,15 +18,24 @@ import { cn } from '@/lib/utils';
 
 const money = (currency: string, value: unknown) => `${currency} ${Number(value ?? 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
 const PAGE_SIZE = 20;
-const TABS: Array<{ key: HeadCheckState; label: string; empty: string }> = [
+type Tab = HeadCheckState | 'ALL';
+const TABS: Array<{ key: Tab; label: string; empty: string }> = [
   { key: 'PENDING', label: 'Unverified', empty: 'No quotation is waiting for you.' },
   { key: 'REJECTED', label: 'Rejected', empty: 'No rejected quotation is waiting for a correction.' },
   { key: 'APPROVED', label: 'Verified', empty: 'No verified quotations yet.' },
 ];
+/** A counsellor waits for the answer instead of giving it. */
+const OWN_TABS: typeof TABS = [
+  { key: 'ALL', label: 'All', empty: 'No quotations yet.' },
+  { key: 'PENDING', label: 'Unverified', empty: 'None is waiting for the Sales Head.' },
+  { key: 'REJECTED', label: 'Rejected', empty: 'None was rejected.' },
+  { key: 'APPROVED', label: 'Verified', empty: 'No verified quotations yet.' },
+];
 
-/** The Sales Head's list: every quotation Sales made, checked here before it can go to Finance. */
-export function QuotationChecks() {
-  const [state, setState] = React.useState<HeadCheckState>('PENDING');
+/** The Sales Head's list: every quotation Sales made, checked here before it can be used. With own, a counsellor's quotations and the answers. */
+export function QuotationChecks({ own = false }: { own?: boolean }) {
+  const tabs = own ? OWN_TABS : TABS;
+  const [state, setState] = React.useState<Tab>(own ? 'ALL' : 'PENDING');
   const [rows, setRows] = React.useState<any[] | null>(null);
   const [waiting, setWaiting] = React.useState(0);
   const [error, setError] = React.useState<string | null>(null);
@@ -35,14 +45,14 @@ export function QuotationChecks() {
   const page = Math.min(chosenPage, lastPage(rows?.length ?? 0, PAGE_SIZE));
   const topRef = React.useRef<HTMLUListElement>(null);
 
-  const load = React.useCallback(async (s: HeadCheckState) => {
+  const load = React.useCallback(async (s: Tab) => {
     const ticket = ++latest.current;
-    const res = await quotationsToVerifyAction(s);
+    const res = await quotationsToVerifyAction(s === 'ALL' ? undefined : s, own).catch((e) => ({ ok: false as const, error: plainError(e, 'Could not load quotations.') }));
     if (ticket !== latest.current) return; // another tab was opened meanwhile
     setError(res.ok ? null : res.error);
     setRows(res.ok ? res.data.rows : []);
     if (res.ok) setWaiting(res.data.waiting);
-  }, []);
+  }, [own]);
 
   React.useEffect(() => {
     setRows(null);
@@ -62,7 +72,7 @@ export function QuotationChecks() {
   return (
     <div className="space-y-4">
       <div role="group" aria-label="Which quotations" className="flex flex-wrap gap-2">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t.key}
             type="button"
@@ -82,7 +92,7 @@ export function QuotationChecks() {
       {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
       {rows === null && <div className="h-24 animate-pulse rounded-lg bg-slate-100" aria-busy="true" aria-label="Loading quotations" />}
       {rows?.length === 0 && !error && (
-        <p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-600">{TABS.find((t) => t.key === state)?.empty}</p>
+        <p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-600">{tabs.find((t) => t.key === state)?.empty}</p>
       )}
 
       {rows && rows.length > 0 && (
