@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { getSession } from '@/lib/api/auth';
 import { CeoSalesView } from '@/components/ceo/CeoSalesView';
+import { MyWorkToday } from './components/MyWorkToday';
 import { SalesTodayView } from './components/SalesTodayView';
 import { SalesHeadWorkspace } from './components/SalesHeadWorkspace';
 import { SalesCounsellorWorkspace } from './components/SalesCounsellorWorkspace';
@@ -29,6 +30,7 @@ export default async function SalesOverviewPage({ searchParams }: { searchParams
         <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Sales Workspace</h1>
       </div>
 
+      {!isSalesHead && permissions.includes('target.read.own') && <MyWorkToday />}
       {isSalesHead ? <SalesHeadWorkspace /> : <SalesCounsellorWorkspace />}
     </div>
   );

@@ -39,11 +39,12 @@ const subjects = (sessions: Array<{ subject: { name: string } | null }>) => [...
 export class SalesWorkService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getWork(now = new Date()) {
+  /** With an owner: only the work on that person's own leads, and only what that person can do. */
+  async getWork(ownerId?: string, now = new Date()) {
     const date = businessDateKey(now, INDIA_TIMEZONE);
     const from = indiaDayRange(date).start;
     const today = { gte: from, lt: new Date(from.getTime() + DAY_MS) };
-    const live = { isArchived: false } satisfies Prisma.LeadWhereInput;
+    const live = { isArchived: false, ...(ownerId ? { assignedToUserId: ownerId } : {}) } satisfies Prisma.LeadWhereInput;
     const open = { ...live, status: { in: OPEN_STATUSES } } satisfies Prisma.LeadWhereInput;
 
     const [team, followUps, followUpsDone, demos, missed, waitingLeads, toQuote, toVerify, rejected, returned, quoted, moves] = await Promise.all([
@@ -72,7 +73,7 @@ export class SalesWorkService {
         },
       }),
       this.prisma.lead.findMany({
-        where: { ...live, OR: [{ status: LeadStatus.NEW }, { assignedToUserId: null, status: { in: OPEN_STATUSES } }] },
+        where: { ...live, OR: [{ status: LeadStatus.NEW }, ...(ownerId ? [] : [{ assignedToUserId: null, status: { in: OPEN_STATUSES } }])] },
         select: { ...LEAD, createdAt: true },
       }),
       // The same rule as "Demo done, no quotation" in the Sales report.
@@ -80,7 +81,8 @@ export class SalesWorkService {
         where: { ...live, status: LeadStatus.DEMO_COMPLETED, Quotation: { none: {} } },
         select: { ...LEAD, updatedAt: true, demoBookings: { where: { status: DemoBookingStatus.COMPLETED }, orderBy: { scheduledDate: 'desc' }, take: 1, select: { scheduledDate: true } } },
       }),
-      this.prisma.quotation.findMany({
+      // Only the Sales Head verifies.
+      ownerId ? [] : this.prisma.quotation.findMany({
         where: { headCheck: 'PENDING', sentToFinanceAt: null, lead: live },
         select: { id: true, quotationNumber: true, studentName: true, createdAt: true, lead: { select: LEAD } },
       }),

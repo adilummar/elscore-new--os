@@ -17,7 +17,7 @@ function work(over: Record<string, unknown[]> = {}) {
     paymentSubmission: { findMany: jest.fn(() => pick('returned')) },
     leadStatusHistory: { findMany: jest.fn(() => pick('moves')) },
   };
-  return { prisma, run: () => new SalesWorkService(prisma as any).getWork(NOW) };
+  return { prisma, run: (ownerId?: string) => new SalesWorkService(prisma as any).getWork(ownerId, NOW) };
 }
 const brief = (items: Array<{ task: string; name: string; state: string }>) => items.map((i) => [i.task, i.name, i.state]);
 
@@ -68,6 +68,16 @@ describe('Sales work of the day', () => {
       ['quotation', 'Make the quotation', '', 'today'],
       ['quotation', 'Correct the rejected quotation', 'Q-2', 'today'],
     ]);
+  });
+
+  it('gives a counsellor only their own leads, and no quotations to verify', async () => {
+    const { run, prisma } = work({ toVerify: [{ id: '1', quotationNumber: 'Q-1', studentName: 'Jini', createdAt: NOW, lead: lead('Omar') }] });
+    expect((await run('a')).items).toEqual([]);
+    const { followUp, demoBooking, quotation, leadStatusHistory, paymentSubmission } = prisma;
+    for (const [{ where }] of [followUp, demoBooking, quotation, leadStatusHistory].flatMap((m) => m.findMany.mock.calls as any[])) expect(where.lead.assignedToUserId).toBe('a');
+    for (const [{ where }] of prisma.lead.findMany.mock.calls as any[]) expect(where.assignedToUserId).toBe('a');
+    expect((paymentSubmission.findMany.mock.calls as any[])[0][0].where.invoice.student.lead.assignedToUserId).toBe('a');
+    expect((prisma.lead.findMany.mock.calls as any[])[0][0].where.OR).toEqual([{ status: 'NEW' }]);
   });
 
   it('keeps what was finished today, the newest first', async () => {

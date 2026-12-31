@@ -1,6 +1,7 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
+import { CurrentUser, RequestUser } from '../../common/auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/auth/guards/jwt-auth.guard';
 import { RbacGuard } from '../../common/rbac/rbac.guard';
 import { RequirePermissions } from '../../common/rbac/require-permissions.decorator';
@@ -31,6 +32,13 @@ export class SalesReportsController {
   @ApiOperation({ summary: 'All Sales work of today (India day): planned, late and done' })
   async getWork() {
     return { data: await this.work.getWork(), timestamp: new Date().toISOString() };
+  }
+
+  @Get('today/my-work')
+  @RequirePermissions('lead.read', 'target.read.own')
+  @ApiOperation({ summary: 'The Sales work of today on the user\'s own leads' })
+  async getMyWork(@CurrentUser() user: RequestUser) {
+    return { data: await this.work.getWork(user.id), timestamp: new Date().toISOString() };
   }
 
   @Get('overview')
