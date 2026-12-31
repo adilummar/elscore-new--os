@@ -6,10 +6,10 @@ import { RequirePermissions } from '../../common/rbac/require-permissions.decora
 import { CurrentUser } from '../../common/auth/decorators/current-user.decorator';
 import { SendQuotationPaymentDto } from '../finance/income/dto/income.dto';
 import { EditQuotationDto, FinanceQuotationListQueryDto, GenerateQuotationDto, HeadCheckListQueryDto, RejectQuotationDto, VerifyQuotationDto, WithdrawQuotationDto } from './dto/quotation.dto';
-import { VERIFY_QUOTATION_PERMISSION } from '../../common/quotation-check';
+import { needsHead, VERIFY_QUOTATION_PERMISSION } from '../../common/quotation-check';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuthorizationService } from '../../common/rbac/authorization.service';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 
 @Controller('quotations')
 export class QuotationController {
@@ -112,6 +112,9 @@ export class QuotationController {
         throw new NotFoundException('Quotation not found');
       }
     }
+
+    // No copy leaves the system before the Sales Head approves it (owner decision 2026-12-31).
+    if (needsHead(quotation)) throw new ConflictException('The Sales Head must verify this quotation before it can be downloaded.');
 
     const buffer = await this.pdfService.generateQuotationPdf(quotation);
     

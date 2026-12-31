@@ -91,6 +91,16 @@ describe('QuotationController - PDF Download', () => {
     expect(mockRes.end).toHaveBeenCalled();
   });
 
+  it.each([['PENDING', false], ['REJECTED', false], ['APPROVED', true], [null, true]])('Sales Head check %s: download allowed %s', async (headCheck, allowed) => {
+    mockPrisma.quotation.findUnique.mockResolvedValue({ id: 'q1', quotationNumber: 'QT-1', headCheck, lead: { assignedToUserId: 'user-1' }, lineItems: [] });
+    perms(['quotation.read']);
+    mockPdfService.generateQuotationPdf.mockResolvedValue(Buffer.from('pdf'));
+    const download = controller.downloadPdf('q1', { id: 'user-1' }, mockRes as Response);
+    if (allowed) await expect(download).resolves.toBeUndefined();
+    else await expect(download).rejects.toThrow('The Sales Head must verify this quotation');
+    expect(mockPdfService.generateQuotationPdf).toHaveBeenCalledTimes(allowed ? 1 : 0);
+  });
+
   it('should block unauthorized download (IDOR prevention)', async () => {
     mockPrisma.quotation.findUnique.mockResolvedValue({
       id: 'q1',

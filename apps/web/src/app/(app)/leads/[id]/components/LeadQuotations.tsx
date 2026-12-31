@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { usePermissions } from '@/components/providers/AuthProvider';
 import { fmtIstDate } from '@/lib/time';
 import { QuotationStateChip } from '@/components/quotations/QuotationStateChip';
-import { amountDueLabel, canGenerateQuotation, canSendToFinance, quotationState, senderName } from '@/lib/leads/quotation-rules';
+import { needsHead, amountDueLabel, canGenerateQuotation, canSendToFinance, quotationState, senderName } from '@/lib/leads/quotation-rules';
 import Link from 'next/link';
 import { Download, FileText, Send } from 'lucide-react';
 import { getStudentQuotationsAction } from '../../actions';
@@ -239,6 +239,7 @@ export function StudentQuotationList({
                   variant="ghost"
                   className="gap-1"
                   aria-label={`Download ${q.quotationNumber} as PDF`}
+                  blockedReason={needsHead(q) && 'Sales Head must verify first.'}
                   onClick={() => window.open(`/api/v1/quotations/${q.id}/pdf`, '_blank')}
                 >
                   <Download className="h-4 w-4" aria-hidden="true" /> PDF

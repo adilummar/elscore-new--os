@@ -11,7 +11,7 @@ import { QuotationStateChip } from '@/components/quotations/QuotationStateChip';
 import { Button } from '@/components/ui/Button';
 import { Pagination } from '@/components/ui/Pagination';
 import { lastPage, usePage } from '@/lib/pagination';
-import { amountDueLabel, quotationState, senderName } from '@/lib/leads/quotation-rules';
+import { needsHead, amountDueLabel, quotationState, senderName } from '@/lib/leads/quotation-rules';
 import { fmtIstDate } from '@/lib/time';
 import { cn } from '@/lib/utils';
 
@@ -119,9 +119,11 @@ export function QuotationChecks() {
                 </div>
                 <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
                   <HeadCheckActions quotation={q} leadId={q.leadId} onEdit={edit} onDone={() => load(state)} />
-                  <Button size="sm" variant="ghost" className="gap-1" aria-label={`Download ${q.quotationNumber} as PDF`} onClick={() => window.open(`/api/v1/quotations/${q.id}/pdf`, '_blank')}>
-                    <Download className="h-4 w-4" aria-hidden="true" /> PDF
-                  </Button>
+                  {!needsHead(q) && (
+                    <Button size="sm" variant="ghost" className="gap-1" aria-label={`Download ${q.quotationNumber} as PDF`} onClick={() => window.open(`/api/v1/quotations/${q.id}/pdf`, '_blank')}>
+                      <Download className="h-4 w-4" aria-hidden="true" /> PDF
+                    </Button>
+                  )}
                 </div>
               </li>
             );
