@@ -79,14 +79,14 @@ export class FollowUpService {
     if (!fup) throw new NotFoundException('Follow-up not found');
     if (opts.requiresMutation) {
       if (fup.status === FollowUpStatus.COMPLETED) {
-        throw new ForbiddenException('Follow-up is already completed and cannot be modified');
+        throw new ForbiddenException('This follow-up is already completed, so it cannot be changed.');
       }
       const lead = await this.prisma.lead.findUnique({
         where: { id: leadId },
         select: { assignedToUserId: true },
       });
       if (!hasReadAll && lead?.assignedToUserId !== userId) {
-        throw new ForbiddenException('You are not the current owner of this lead');
+        throw new ForbiddenException('This lead belongs to someone else now.');
       }
     }
     return fup;
@@ -144,7 +144,7 @@ export class FollowUpService {
 
   async create(leadId: string, dto: CreateFollowUpDto, actorUserId: string, hasReadAll: boolean) {
     const lead = await this.checkLeadAccess(leadId, actorUserId, hasReadAll);
-    if (lead.isArchived) throw new BadRequestException('Cannot create a follow-up for an archived lead');
+    if (lead.isArchived) throw new BadRequestException('This lead is archived. Unarchive it first, then add the follow-up.');
 
     const existingActive = await this.prisma.followUp.findFirst({
       where: { leadId, status: { in: [FollowUpStatus.SCHEDULED, FollowUpStatus.OVERDUE] } },
@@ -152,9 +152,9 @@ export class FollowUpService {
     });
     if (existingActive) {
       if (existingActive.status === FollowUpStatus.OVERDUE) {
-        throw new ConflictException('An overdue follow-up (' + existingActive.businessId + ') exists. Complete or reschedule it first.');
+        throw new ConflictException('This lead has an overdue follow-up. Complete it or move it first.');
       }
-      throw new ConflictException('An active follow-up (' + existingActive.businessId + ') already exists for this lead.');
+      throw new ConflictException('This lead already has a follow-up planned. Complete it or move it first.');
     }
 
     const scheduledAt = upcoming(dto.scheduledAt);
@@ -296,7 +296,7 @@ export class FollowUpService {
 
   async findAll(userId: string, hasReadAll: boolean, query: FollowUpQueryDto) {
     if (query.ownerUserId && query.ownerUserId !== userId && !hasReadAll) {
-      throw new ForbiddenException('Only Sales Head can filter by ownerUserId');
+      throw new ForbiddenException('Only the Sales Head can see the follow-ups of other people.');
     }
     if (query.leadId) {
       await this.checkLeadAccess(query.leadId, userId, hasReadAll);
@@ -351,7 +351,7 @@ export class FollowUpService {
 
   async getSummary(userId: string, hasReadAll: boolean, ownerUserId?: string) {
     if (ownerUserId && ownerUserId !== userId && !hasReadAll) {
-      throw new ForbiddenException('Only Sales Head can filter by ownerUserId');
+      throw new ForbiddenException('Only the Sales Head can see the follow-ups of other people.');
     }
     const { start: todayStart, end: todayEnd } = indiaDayRange();
     const ownerFilter = liveLeads(hasReadAll ? ownerUserId : userId);

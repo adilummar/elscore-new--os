@@ -181,7 +181,7 @@ export function GenerateQuotationDialog({
         onSuccess(res.data.id);
       }
     } catch (err: any) {
-      setError(plainError(err, 'Could not generate quotation.'));
+      setError(plainError(err, 'Could not make the quotation.'));
     } finally {
       setLoading(false);
     }
@@ -394,7 +394,7 @@ export function GenerateQuotationDialog({
                     onChange={e => setOfferRateInput(e.target.value)}
                     placeholder="e.g. 50"
                   />
-                  <p className="text-xs text-slate-500">Cannot be above the lowest normal rate.</p>
+                  <p className="text-xs text-slate-500">It cannot be more than the lowest normal rate.</p>
                 </div>
               )}
             </div>

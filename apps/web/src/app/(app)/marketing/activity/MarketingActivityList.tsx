@@ -1,5 +1,6 @@
 'use client';
 
+import { plainWords } from '@/lib/plain-words';
 import { fmtIstDateTime } from '@/lib/time';
 import Link from 'next/link';
 
@@ -29,23 +30,23 @@ export function MarketingActivityList({ initialData }: MarketingActivityListProp
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Timestamp</TableHead>
-              <TableHead>Provider</TableHead>
-              <TableHead>Event Type</TableHead>
-              <TableHead>External Lead ID</TableHead>
-              <TableHead>Related Lead</TableHead>
+              <TableHead>Received</TableHead>
+              <TableHead>Came from</TableHead>
+              <TableHead>New or repeated</TableHead>
+              <TableHead>Ad platform lead number</TableHead>
+              <TableHead>Lead</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {items.map((log: any, idx: number) => (
               <TableRow key={log.id || idx}>
                 <TableCell>{fmtIstDateTime(log.receivedAt)}</TableCell>
-                <TableCell>{log.provider}</TableCell>
+                <TableCell>{plainWords(log.provider)}</TableCell>
                 <TableCell>
                   {log.isOriginal ? (
                     <span className="inline-flex items-center rounded-md bg-green-50 px-2 py-1 text-xs font-medium text-green-700 ring-1 ring-inset ring-green-600/20">New Lead</span>
                   ) : (
-                    <span className="inline-flex items-center rounded-md bg-yellow-50 px-2 py-1 text-xs font-medium text-yellow-800 ring-1 ring-inset ring-yellow-600/20">Duplicate Event</span>
+                    <span className="inline-flex items-center rounded-md bg-yellow-50 px-2 py-1 text-xs font-medium text-yellow-800 ring-1 ring-inset ring-yellow-600/20">Received again</span>
                   )}
                 </TableCell>
                 <TableCell>{log.externalLeadId}</TableCell>
@@ -70,7 +71,7 @@ export function MarketingActivityList({ initialData }: MarketingActivityListProp
             href={`/marketing/activity?cursor=${initialData.pagination.nextCursor}`}
             className="rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
           >
-            Load Next Page
+            Next page
           </Link>
         </div>
       )}

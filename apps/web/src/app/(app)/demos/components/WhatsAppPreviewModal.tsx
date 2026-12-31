@@ -103,7 +103,7 @@ export function WhatsAppPreviewModal({
       if (onSuccess) onSuccess();
       onClose();
     } catch (err: any) {
-      setError(plainError(err, 'Could not record WhatsApp outreach activity.'));
+      setError(plainError(err, 'Could not open WhatsApp.'));
     } finally {
       setIsSending(false);
     }
@@ -189,7 +189,7 @@ export function WhatsAppPreviewModal({
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded">
-                      <AlertCircle className="w-3 h-3" /> Invalid
+                      <AlertCircle className="w-3 h-3" /> Not complete
                     </span>
                   )}
                 </div>
@@ -198,7 +198,7 @@ export function WhatsAppPreviewModal({
                 </div>
                 {!previewData.isValidPhone && (
                   <p className="text-[11px] text-rose-600 font-medium">
-                    {previewData.phoneError || 'Minimum 10 digits required for WhatsApp outreach.'}
+                    {previewData.phoneError || 'The phone number is not complete.'}
                   </p>
                 )}
               </div>

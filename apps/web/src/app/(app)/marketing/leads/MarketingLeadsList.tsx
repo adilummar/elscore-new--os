@@ -39,7 +39,7 @@ export function MarketingLeadsList({ initialData, searchParams }: MarketingLeads
               <TableHead>Lead Name</TableHead>
               <TableHead>Phone</TableHead>
               <TableHead>Status</TableHead>
-              <TableHead>Provider</TableHead>
+              <TableHead>Came from</TableHead>
               <TableHead>Campaign</TableHead>
               <TableHead>Ad Set</TableHead>
               <TableHead>Ad</TableHead>
@@ -78,7 +78,7 @@ export function MarketingLeadsList({ initialData, searchParams }: MarketingLeads
             href={`/marketing/leads?cursor=${initialData.pagination.nextCursor}`}
             className="rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
           >
-            Load Next Page
+            Next page
           </Link>
         </div>
       )}

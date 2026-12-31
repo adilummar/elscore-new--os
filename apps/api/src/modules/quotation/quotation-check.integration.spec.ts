@@ -92,7 +92,7 @@ describeDb('Sales Head check of a quotation (real database)', () => {
   it('quotes in rupees from the INR prices once they are set, and stays in the billed currency', async () => {
     const slab = { curriculumId: ref.curriculumId, gradeFrom: 9, gradeTo: 9 };
     await pricing.createPricingSlab({ ...slab, hourlyRate: 900, currency: 'INR' }, head.id);
-    await expect(pricing.createPricingSlab({ ...slab, hourlyRate: 950, currency: 'INR' }, head.id)).rejects.toThrow('active pricing slab already exists');
+    await expect(pricing.createPricingSlab({ ...slab, hourlyRate: 950, currency: 'INR' }, head.id)).rejects.toThrow('There is already a price');
     // The same subject and grade can have one special rate in each currency.
     await pricing.createExceptionalRate({ subjectId: ref.subjectId, gradeId: ref.gradeId, hourlyRate: 60, currency: 'AED' }, head.id);
     await pricing.createExceptionalRate({ subjectId: ref.subjectId, gradeId: ref.gradeId, hourlyRate: 1000, currency: 'INR' }, head.id);

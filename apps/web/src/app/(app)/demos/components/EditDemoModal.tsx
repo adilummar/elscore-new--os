@@ -61,7 +61,7 @@ export function EditDemoModal({ isOpen, onClose, demo, onSuccess, lead }: EditDe
       if (result.ok) onSuccess();
       else setError(result.message);
     } catch {
-      setError('The demo could not be saved. Please try again.');
+      setError('The demo could not be saved. Try again.');
     } finally {
       setIsLoading(false);
     }

@@ -7,19 +7,11 @@ import { Button } from '@/components/ui/Button';
 import { Pagination } from '@/components/ui/Pagination';
 import { getDistributionHistory, type DistributionEvent } from '@/lib/api/round-robin';
 import { usePage } from '@/lib/pagination';
+import { ASSIGNED_HOW as METHODS } from '@/lib/leads/assigned-how';
 import { fmtIstDateTime } from '@/lib/time';
 import { plainError } from '@/lib/errors/plain-error';
 
 const PAGE_SIZE = 20;
-
-const METHODS: Record<string, string> = {
-  AUTOMATIC_ROUND_ROBIN: 'Round robin',
-  MANUAL_SALES_HEAD: 'By Sales Head',
-  COUNSELLOR_SELF_CREATED: 'Added by counsellor',
-  REFERRAL: 'Referral',
-  REASSIGNMENT: 'Reassigned',
-  REOPENED: 'Lead reopened',
-};
 
 const FIELD = 'h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500';
 

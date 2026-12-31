@@ -77,7 +77,7 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
     e.preventDefault();
     setError(null);
     if (!remarks.trim()) {
-      setError("Notes are mandatory for the new follow-up.");
+      setError("Write what to do in this follow-up.");
       return;
     }
     // Entered in India time, whatever the computer's own timezone.
@@ -102,22 +102,22 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
     setError(null);
 
     if (!remarks.trim()) {
-      setError("Completion Notes are mandatory. Please provide details about what happened during this interaction.");
+      setError("Write what happened in this follow-up.");
       return;
     }
 
     if (isFollowUpRequired() && !scheduleNext) {
-      setError("An active sales process requires a next follow-up. Please schedule the next one or change the classification/status.");
+      setError("Set the next follow-up. If the family is not interested, change the lead status first.");
       return;
     }
 
     if (scheduleNext) {
       if (!nextDate || !nextTime) {
-        setError("Next scheduled date & time is required.");
+        setError("Choose the date and time of the next follow-up.");
         return;
       }
       if (!nextRemarks.trim()) {
-        setError("Next Action Notes are mandatory. Please provide notes for the next follow-up.");
+        setError("Write what to do in the next follow-up.");
         return;
       }
       // Checked before anything is saved: completing and scheduling the next one are two steps here.
@@ -153,7 +153,7 @@ export function FollowUpManager({ lead, onUpdate }: { lead: any, onUpdate?: () =
   const handleReschedule = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!remarks.trim()) {
-      setError("Reschedule reason is REQUIRED.");
+      setError("Say why the follow-up is moved.");
       return;
     }
     const at = indiaLocalInputToIso(scheduledAt);

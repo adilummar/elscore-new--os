@@ -31,7 +31,7 @@ export function PreparationModal({ isOpen, onClose, demo, onSuccess }: Preparati
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isValid) {
-      setError('Preparation notes must be at least 15 characters long.');
+      setError('Write at least 15 letters about how to take the class.');
       return;
     }
 
@@ -43,7 +43,7 @@ export function PreparationModal({ isOpen, onClose, demo, onSuccess }: Preparati
     setIsLoading(false);
 
     if (!res.success) {
-      setError(res.error || 'Could not save preparation guidelines.');
+      setError(res.error || 'Could not save the class guidelines.');
     } else {
       onSuccess();
     }

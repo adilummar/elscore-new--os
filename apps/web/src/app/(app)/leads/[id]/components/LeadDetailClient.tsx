@@ -65,7 +65,7 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
       const res = await getLeadAction(leadId);
       setLead(res);
     } catch (e: any) {
-      setError(plainError(e, 'Could not load lead details.'));
+      setError(plainError(e, 'Could not load this lead.'));
     } finally {
       setLoading(false);
     }
@@ -116,7 +116,7 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
           <div className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center text-red-600 mb-4">
             <AlertCircle className="w-6 h-6" />
           </div>
-          <h2 className="text-lg font-semibold text-slate-900 mb-2">Unable to Load Lead Details</h2>
+          <h2 className="text-lg font-semibold text-slate-900 mb-2">This lead did not open</h2>
           <p className="text-sm text-red-600 max-w-md mb-6">{error}</p>
           <div className="flex items-center gap-3">
             <Button variant="primary" onClick={() => loadLead()} className="gap-2">
@@ -251,7 +251,7 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
           )}
           {hasPermission('lead.archive') && canArchiveLead(lead) && (
             <Button disabled={archiveBusy} onClick={() => {
-              if (confirm('Are you sure you want to archive this lead?')) void setArchived(archiveLeadAction);
+              if (confirm('Archive this lead?')) void setArchived(archiveLeadAction);
             }} variant="outline" className="text-red-500 border-red-200 hover:bg-red-50 hover:text-red-600">Archive</Button>
           )}
           {hasPermission('lead.archive') && lead.isArchived && (
@@ -259,7 +259,7 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
           )}
           {hasPermission('lead.reopen') && (lead.status === 'LOST' || lead.status === 'NOT_INTERESTED') && (
              <Button onClick={async () => {
-               if (confirm('Are you sure you want to reopen this lead?')) {
+               if (confirm('Reopen this lead?')) {
                  try {
                    await reopenLeadAction(leadId);
                    loadLead();

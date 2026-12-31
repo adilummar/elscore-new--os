@@ -22,7 +22,7 @@ export function LeadStatusChangeDialog({ leadId, currentStatus, openDemos = [], 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reason.trim()) {
-      setError('A reason is required for status changes.');
+      setError('Say why the status is changed.');
       return;
     }
     
@@ -37,7 +37,7 @@ export function LeadStatusChangeDialog({ leadId, currentStatus, openDemos = [], 
       onSuccess();
       onClose();
     } catch (e: any) {
-      setError(plainError(e, 'Could not update status.'));
+      setError(plainError(e, 'Could not change the status.'));
     } finally {
       setLoading(false);
     }

@@ -100,6 +100,6 @@ describe('DemoService.updateReport', () => {
     await expect(build({ status: DemoBookingStatus.SCHEDULED }).service.updateReport('bk-1', { comments: 'x' } as any, { id: 'sales-1' } as any)).rejects.toBeInstanceOf(BadRequestException);
     await expect(build().service.updateReport('bk-1', { comments: '   ' } as any, { id: 'sales-1' } as any)).rejects.toThrow('The comments cannot be empty.');
     await expect(build().service.updateReport('bk-1', { rating: null } as any, { id: 'sales-1' } as any)).rejects.toThrow('The rating cannot be empty.');
-    await expect(build().service.updateReport('bk-1', { learningGoal: '' } as any, { id: 'sales-1' } as any)).rejects.toThrow('learningGoal cannot be empty.');
+    await expect(build().service.updateReport('bk-1', { learningGoal: '' } as any, { id: 'sales-1' } as any)).rejects.toThrow('Fill in every part of the report before saving.');
   });
 });

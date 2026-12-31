@@ -70,12 +70,12 @@ export function RescheduleDemoModal({ isOpen, onClose, demo, onSuccess }: Resche
         reason
       });
       if (res && res.success === false) {
-        showProblem(res.error || 'Could not reschedule demo.');
+        showProblem(res.error || 'Could not move the demo.');
         return;
       }
       onSuccess();
     } catch (err: any) {
-      showError(err, 'Could not reschedule demo.');
+      showError(err, 'Could not move the demo.');
     } finally {
       setIsLoading(false);
     }

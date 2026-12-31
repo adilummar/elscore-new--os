@@ -126,7 +126,7 @@ export class DemoService {
       const dStart = new Date(d.scheduledAt).getTime();
       const dEnd = dStart + d.durationMinutes * 60000;
       if (start.getTime() < dEnd && end.getTime() > dStart) {
-        throw new BadRequestException('Student already has an overlapping demo');
+        throw new BadRequestException('This student already has a demo at this time. Choose another time.');
       }
     }
 
@@ -152,7 +152,7 @@ export class DemoService {
         const sStart = new Date(s.scheduledStart).getTime();
         const sEnd = new Date(s.scheduledEnd).getTime();
         if (start.getTime() < sEnd && end.getTime() > sStart) {
-          throw new BadRequestException('Student already has an overlapping demo session');
+          throw new BadRequestException('This student already has a demo at this time. Choose another time.');
         }
       }
     }
@@ -169,7 +169,7 @@ export class DemoService {
         const dStart = new Date(d.scheduledAt).getTime();
         const dEnd = dStart + d.durationMinutes * 60000;
         if (start.getTime() < dEnd && end.getTime() > dStart) {
-          throw new BadRequestException('Tutor already has an overlapping demo');
+          throw new BadRequestException('This tutor already has a demo at this time. Choose another tutor or time.');
         }
       }
 
@@ -199,7 +199,7 @@ export class DemoService {
           const sStart = new Date(a.session.scheduledStart).getTime();
           const sEnd = new Date(a.session.scheduledEnd).getTime();
           if (start.getTime() < sEnd && end.getTime() > sStart) {
-            throw new BadRequestException('Tutor already has an overlapping demo session');
+            throw new BadRequestException('This tutor already has a demo at this time. Choose another tutor or time.');
           }
         }
       }
@@ -209,11 +209,11 @@ export class DemoService {
   async bookDemo(dto: CreateDemoDto, user: ValidatedUser) {
     // Class schedule is agreed at booking time and saved on the student.
     if (dto.classStartTime && dto.classEndTime && dto.classStartTime >= dto.classEndTime) {
-      throw new BadRequestException('Class end time must be after the class start time');
+      throw new BadRequestException('The class must end after it starts.');
     }
     const teachingLanguage = dto.teachingLanguage?.trim();
     if (dto.teachingLanguage !== undefined && !teachingLanguage) {
-      throw new BadRequestException('Language is required');
+      throw new BadRequestException('Enter the teaching language.');
     }
 
     const hasHeadAccess = await this.rbac.hasPermissions(user.id, ['demo.manage_team']);
@@ -299,7 +299,7 @@ export class DemoService {
         throw new NotFoundException('Student not found');
       }
       if (!student.lead) {
-        throw new NotFoundException('Student lead not found');
+        throw new NotFoundException('The family of this student could not be found. Refresh the page and try again.');
       }
 
       const lead = student.lead;
@@ -323,7 +323,7 @@ export class DemoService {
       }
       if (!BOOKABLE_LEAD_STATUSES.includes(lead.status) && !newChild && !forEnrolledStudent) {
         throw new BadRequestException(
-          `Cannot book demo for a lead with status ${lead.status || 'UNKNOWN'}. Reopen a Lost, Not Interested or Junk lead first. In an enrolled family, only a child who is not enrolled yet, or a subject added after the enrolment, can get one.`,
+          lead.status === 'ENROLLED' ? 'In an enrolled family, a demo is only for a child who is not enrolled yet or a newly added subject.' : 'This lead is closed. Reopen it first, then book the demo.',
         );
       }
 
@@ -355,7 +355,7 @@ export class DemoService {
         });
       } else {
         throw new BadRequestException(
-          'Either sessions array or requirementId, scheduledAt, and durationMinutes must be provided',
+          'Choose the subject, date and time of the demo.',
         );
       }
 
@@ -368,7 +368,7 @@ export class DemoService {
         const req = reqMap.get(item.requirementId);
         if (!req) {
           throw new BadRequestException(
-            `Requirement ${item.requirementId} not found or does not belong to student ${dto.studentId}`,
+            'This subject is no longer on the student. Refresh the page and choose again.',
           );
         }
 
@@ -376,7 +376,7 @@ export class DemoService {
         const end = new Date(start.getTime() + item.durationMinutes * 60000);
 
         if (start < new Date() && !hasHeadAccess) {
-          throw new BadRequestException(`Cannot book demo session in the past (session ${i + 1})`);
+          throw new BadRequestException(`${rawSessions.length > 1 ? `The time of demo ${i + 1}` : 'This date or time'} has already passed. Choose a later one.`);
         }
 
         multiSessionInputs.push({
@@ -1606,7 +1606,7 @@ export class DemoService {
 
       const terminalStates: DemoStatus[] = [DemoStatus.COMPLETED, DemoStatus.CANCELLED];
       if (terminalStates.includes(demo.status)) {
-        throw new BadRequestException('Cannot reschedule a terminal demo');
+        throw new BadRequestException('This demo is finished or cancelled, so it cannot be moved.');
       }
 
       const isAssignedCoordinator = Boolean(booking?.coordinatorId && booking.coordinatorId === user.id);
@@ -1616,11 +1616,11 @@ export class DemoService {
       );
 
       if (demo.status === DemoStatus.ASSIGNED && !actor.isCompanyWide && !actor.isSalesHead && !isAssignedCoordinator) {
-        throw new ForbiddenException('Only Coordinator, Demo Admin, or Sales Head can reschedule an assigned demo');
+        throw new ForbiddenException('Only the demo team can move this demo now.');
       }
 
       if ((demo.status === DemoStatus.SCHEDULED || demo.status === DemoStatus.NO_SHOW) && !actor.isCompanyWide && !actor.isSalesHead && !isAssignedCoordinator && !isLeadOwnerOrBooker) {
-        throw new ForbiddenException('Cannot reschedule another users demo');
+        throw new ForbiddenException('You can only move demos you booked.');
       }
 
       const effectiveBookingId = booking?.id || demo.id;
@@ -1825,11 +1825,11 @@ export class DemoService {
       }
 
       if (demo.status === DemoStatus.ASSIGNED && !actor.isCompanyWide && !actor.isSalesHead && !isAssignedCoordinator) {
-        throw new ForbiddenException('Only Coordinator or Sales Head can edit an assigned demo');
+        throw new ForbiddenException('Only the demo team can change this demo now.');
       }
 
       if (!actor.isCompanyWide && !actor.isSalesHead && !isAssignedCoordinator && demo.bookedByUserId !== user.id) {
-        throw new ForbiddenException('You can only edit your own booked demos');
+        throw new ForbiddenException('You can only change demos you booked.');
       }
 
       const studentId = dto.studentId || demo.studentId;
@@ -1933,20 +1933,20 @@ export class DemoService {
 
       const terminalStates: DemoStatus[] = [DemoStatus.COMPLETED, DemoStatus.NO_SHOW, DemoStatus.CANCELLED];
       if (terminalStates.includes(demo.status)) {
-        throw new BadRequestException('Cannot assign tutor to terminal demo');
+        throw new BadRequestException('This demo is finished or cancelled, so it does not need a tutor.');
       }
 
       // Preparation Prerequisite Gate:
       // Preparation instructions ("How to take the class", min 15 chars) must be completed before assigning tutor
       if (!booking?.preparationNotes || booking.preparationNotes.trim().length < 15) {
         throw new BadRequestException(
-          'Preparation instructions ("How to take the class", minimum 15 characters) must be completed before assigning a tutor'
+          'Write the class guidelines first (at least 15 letters), then choose the tutor.'
         );
       }
 
       const isAssignedCoordinator = Boolean(booking?.coordinatorId && booking.coordinatorId === user.id);
       if (!actor.isCompanyWide && !isAssignedCoordinator) {
-        throw new ForbiddenException('Only Demo Admin, Demo Head, or the assigned Coordinator can assign tutors');
+        throw new ForbiddenException('Only the Demo Head, Demo Admin or this demo\'s coordinator can choose the tutor.');
       }
 
       const end = new Date(new Date(demo.scheduledAt).getTime() + demo.durationMinutes * 60000);
@@ -2108,7 +2108,7 @@ export class DemoService {
       const targetBookingId = booking ? booking.id : id;
 
       if (demo.status !== DemoStatus.ASSIGNED && demo.status !== DemoStatus.COMPLETED) {
-        throw new BadRequestException('Only ASSIGNED demos can be completed');
+        throw new BadRequestException('Choose a tutor first. Only a demo with a tutor can be completed.');
       }
 
       const isAssignedCoordinator = Boolean(booking?.coordinatorId && booking.coordinatorId === user.id);
@@ -2118,7 +2118,7 @@ export class DemoService {
         throw new ForbiddenException('You do not have permission to complete demos');
       }
       if (demo.tutorId !== user.id && !actor.isCompanyWide && !isAssignedCoordinator) {
-        throw new ForbiddenException('Cannot complete another tutors demo');
+        throw new ForbiddenException('You can only complete your own demos.');
       }
       // A demo can only be completed once it has started (a 14 Dec demo was completed on 12 Dec in staging testing).
       if (demo.status !== DemoStatus.COMPLETED) assertDemoStarted(demo.scheduledAt, 'completed');
@@ -2317,7 +2317,7 @@ export class DemoService {
           if (oldStage !== DemoOperationalStage.COMPLETED) {
             const gateResult = this.multiSessionService.verifyBookingCompletionGate(fullBooking);
             if (!gateResult.canComplete) {
-              throw new BadRequestException('Completion gate requirement not satisfied: ' + gateResult.pendingReasons.join('; '));
+              throw new BadRequestException('Before completing this demo: ' + gateResult.pendingReasons.join('; ') + '.');
             }
 
             await tx.demoBooking.update({
@@ -2478,10 +2478,10 @@ export class DemoService {
       if ('comments' in feedback.data && !feedback.data.comments) throw new BadRequestException('The comments cannot be empty.');
       if ('rating' in feedback.data && feedback.data.rating === null) throw new BadRequestException('The rating cannot be empty.');
       for (const key of ['recommendationPlan', 'recommendedFrequency', 'preferredTiming'] as const) {
-        if (key in roadmap.data && roadmap.data[key] === null) throw new BadRequestException(`${key} cannot be empty.`);
+        if (key in roadmap.data && roadmap.data[key] === null) throw new BadRequestException('Fill in every part of the report before saving.');
       }
       for (const key of ['learningGoal', 'targetChapters', 'studyApproach'] as const) {
-        if (key in plan.data && plan.data[key] === null) throw new BadRequestException(`${key} cannot be empty.`);
+        if (key in plan.data && plan.data[key] === null) throw new BadRequestException('Fill in every part of the report before saving.');
       }
 
       const changed = Object.keys(feedback.data).length + Object.keys(roadmap.data).length + Object.keys(plan.data).length;
@@ -2526,7 +2526,7 @@ export class DemoService {
 
       const terminalStates: DemoStatus[] = [DemoStatus.COMPLETED, DemoStatus.NO_SHOW, DemoStatus.CANCELLED];
       if (terminalStates.includes(demo.status)) {
-        throw new BadRequestException('Cannot cancel terminal demo');
+        throw new BadRequestException('This demo is already finished or cancelled.');
       }
 
       const isAssignedCoordinator = Boolean(booking?.coordinatorId && booking.coordinatorId === user.id);
@@ -2536,11 +2536,11 @@ export class DemoService {
       );
 
       if (demo.status === DemoStatus.ASSIGNED && !actor.isCompanyWide && !actor.isSalesHead && !isAssignedCoordinator) {
-        throw new ForbiddenException('Only Coordinator, Demo Admin, or Sales Head can cancel an assigned demo');
+        throw new ForbiddenException('Only the demo team can cancel this demo now.');
       }
 
       if (demo.status === DemoStatus.SCHEDULED && !actor.isCompanyWide && !actor.isSalesHead && !isAssignedCoordinator && !isLeadOwnerOrBooker) {
-        throw new ForbiddenException('Cannot cancel another users demo');
+        throw new ForbiddenException('You can only cancel demos you booked.');
       }
 
       const updated = await this.writeCancellation(tx, demo, booking as { id: string; operationalStage?: DemoOperationalStage | null } | null, user.id, dto.reason);
@@ -2670,7 +2670,7 @@ export class DemoService {
       }
 
       if (demo.status !== DemoStatus.ASSIGNED && demo.status !== DemoStatus.SCHEDULED) {
-        throw new BadRequestException('Only SCHEDULED or ASSIGNED demos can be marked No-Show');
+        throw new BadRequestException('This demo is already finished, missed or cancelled.');
       }
 
       const isAssignedCoordinator = Boolean(booking?.coordinatorId && booking.coordinatorId === user.id);
@@ -2683,7 +2683,7 @@ export class DemoService {
         throw new ForbiddenException('You do not have permission to mark demos as No-Show');
       }
       if (demo.tutorId && demo.tutorId !== user.id && !actor.isCompanyWide && !isAssignedCoordinator && !isSalesOwner) {
-        throw new ForbiddenException('Cannot mark another tutors demo as No-Show');
+        throw new ForbiddenException('You can only mark your own demos as missed.');
       }
       // Nobody can be a no-show before the demo starts; a single subject session is judged by its own start.
       let noShowStart: Date | string | null = demo.scheduledAt;
@@ -2852,12 +2852,12 @@ export class DemoService {
       if (!booking) throw new NotFoundException('Demo booking not found');
 
       if (booking.status === DemoBookingStatus.CANCELLED || booking.status === DemoBookingStatus.COMPLETED) {
-        throw new BadRequestException('Cannot add preparation instructions to completed or cancelled demo');
+        throw new BadRequestException('This demo is finished or cancelled, so its guidelines cannot be changed.');
       }
 
       const isAssignedCoordinator = Boolean(booking.coordinatorId && booking.coordinatorId === user.id);
       if (!actor.isCompanyWide && !isAssignedCoordinator) {
-        throw new ForbiddenException('Only Demo Admin, Demo Head, or the assigned Coordinator can manage preparation');
+        throw new ForbiddenException('Only the Demo Head, Demo Admin or this demo\'s coordinator can write the guidelines.');
       }
 
       const oldStage = booking.operationalStage;
@@ -2917,12 +2917,12 @@ export class DemoService {
       if (!booking) throw new NotFoundException('Demo booking not found');
 
       if (booking.status === DemoBookingStatus.CANCELLED || booking.status === DemoBookingStatus.COMPLETED) {
-        throw new BadRequestException('Cannot record meeting link for completed or cancelled demo');
+        throw new BadRequestException('This demo is finished or cancelled, so it does not need a meeting link.');
       }
 
       const isAssignedCoordinator = Boolean(booking.coordinatorId && booking.coordinatorId === user.id);
       if (!actor.isCompanyWide && !isAssignedCoordinator) {
-        throw new ForbiddenException('Only Demo Admin, Demo Head, or assigned Coordinator can record meeting link');
+        throw new ForbiddenException('Only the Demo Head, Demo Admin or this demo\'s coordinator can add the meeting link.');
       }
 
       let platform = dto.meetingPlatform || 'GOOGLE_MEET';
@@ -3169,7 +3169,7 @@ export class DemoService {
 
     const currentStatus = booking?.status || demo?.status;
     if (currentStatus === DemoBookingStatus.CANCELLED || currentStatus === DemoBookingStatus.COMPLETED) {
-      throw new BadRequestException('Cannot initiate parent outreach for completed or cancelled demo');
+      throw new BadRequestException('This demo is finished or cancelled, so there is no message to send.');
     }
 
     const stage = booking?.operationalStage || (
@@ -3180,12 +3180,12 @@ export class DemoService {
         : DemoOperationalStage.VALID_DEMO
     );
     if (stage !== DemoOperationalStage.LINK_SHARED && stage !== DemoOperationalStage.PARENT_CONFIRMATION) {
-      throw new BadRequestException('Demo is not ready for parent outreach. Meeting link and internal handoff (LINK_SHARED) must be completed first.');
+      throw new BadRequestException('The demo team must add the meeting link first.');
     }
 
     const meetingLink = booking?.meetingLink || demo?.meetingLink;
     if (!meetingLink) {
-      throw new BadRequestException('Meeting link must be recorded before parent outreach can be initiated');
+      throw new BadRequestException('The demo team must add the meeting link first.');
     }
 
     const parentName = (lead?.parentName || [lead?.firstName, lead?.lastName].filter(Boolean).join(' ')).trim() || null;
@@ -3314,7 +3314,7 @@ export class DemoService {
 
       const currentStatus = booking?.status || demo?.status;
       if (currentStatus === DemoBookingStatus.CANCELLED || currentStatus === DemoBookingStatus.COMPLETED) {
-        throw new BadRequestException('Cannot initiate parent outreach for completed or cancelled demo');
+        throw new BadRequestException('This demo is finished or cancelled, so there is no message to send.');
       }
 
       const stage = booking?.operationalStage || (
@@ -3325,12 +3325,12 @@ export class DemoService {
           : DemoOperationalStage.VALID_DEMO
       );
       if (stage !== DemoOperationalStage.LINK_SHARED && stage !== DemoOperationalStage.PARENT_CONFIRMATION) {
-        throw new BadRequestException('Demo is not ready for parent outreach. Meeting link and internal handoff (LINK_SHARED) must be completed first.');
+        throw new BadRequestException('The demo team must add the meeting link first.');
       }
 
       const meetingLink = booking?.meetingLink || demo?.meetingLink;
       if (!meetingLink) {
-        throw new BadRequestException('Meeting link must be recorded before parent outreach can be initiated');
+        throw new BadRequestException('The demo team must add the meeting link first.');
       }
 
       const parentName = (lead?.parentName || [lead?.firstName, lead?.lastName].filter(Boolean).join(' ')).trim() || null;
@@ -3459,7 +3459,7 @@ export class DemoService {
 
       const currentStatus = booking?.status || demo?.status;
       if (currentStatus === DemoBookingStatus.CANCELLED || currentStatus === DemoBookingStatus.COMPLETED) {
-        throw new BadRequestException('Cannot confirm a completed or cancelled demo');
+        throw new BadRequestException('This demo is already finished or cancelled.');
       }
 
       const currentStage = booking?.operationalStage || (
@@ -3470,12 +3470,12 @@ export class DemoService {
           : DemoOperationalStage.VALID_DEMO
       );
       if (currentStage !== DemoOperationalStage.LINK_SHARED && currentStage !== DemoOperationalStage.PARENT_CONFIRMATION) {
-        throw new BadRequestException('Demo is not ready for parent confirmation. Meeting link and internal handoff (LINK_SHARED) must be completed first.');
+        throw new BadRequestException('The demo team must add the meeting link first.');
       }
 
       const meetingLink = booking?.meetingLink || demo?.meetingLink;
       if (!meetingLink) {
-        throw new BadRequestException('Meeting link must be recorded before parent confirmation can be submitted');
+        throw new BadRequestException('The demo team must add the meeting link first.');
       }
 
       const oldStage = booking?.operationalStage || DemoOperationalStage.LINK_SHARED;
@@ -3601,7 +3601,7 @@ export class DemoService {
     this.refuseViewOnly(actor);
 
     if (!actor.isCompanyWide && !actor.isSalesHead && !actor.isCoordinator) {
-      throw new ForbiddenException('Only Demo Coordinator, Demo Head, or Admin can reassign coordinator');
+      throw new ForbiddenException('Only the Demo Head, Demo Admin or this demo\'s coordinator can change the coordinator.');
     }
 
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
@@ -3620,7 +3620,7 @@ export class DemoService {
         include: { employee: true },
       });
       if (!newCoordinator || newCoordinator.status !== UserStatus.ACTIVE) {
-        throw new BadRequestException('Selected coordinator is not an active user');
+        throw new BadRequestException('This coordinator no longer works here. Choose another.');
       }
 
       const updated = await tx.demoBooking.update({

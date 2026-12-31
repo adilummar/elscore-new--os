@@ -1383,7 +1383,7 @@ describe('Demo Module — Lead-to-Demo Booking Workflow', () => {
 
       await expect(
         demoService.assignTutor(demoId, { tutorId: 'tutor-1' }, { id: 'coord-1' } as any)
-      ).rejects.toThrow('Student already has an overlapping demo session');
+      ).rejects.toThrow('This student already has a demo at this time. Choose another time.');
     });
   });
 });

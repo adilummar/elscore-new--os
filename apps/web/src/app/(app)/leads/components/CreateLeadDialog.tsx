@@ -90,7 +90,7 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
   const handleClose = () => {
     // UX Safety Check
     if (!successData && (parent.primaryPhone || students.length > 0)) {
-      if (!window.confirm("You have unsaved changes. Are you sure you want to close?")) {
+      if (!window.confirm("Close without saving? What you typed will be lost.")) {
         return;
       }
     }
@@ -126,7 +126,7 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
   };
 
   const removeStudent = (id: string) => {
-    if (window.confirm("Are you sure you want to remove this student?")) {
+    if (window.confirm("Remove this student from the form?")) {
       setStudents(students.filter(s => s.id !== id));
     }
   };
@@ -172,7 +172,7 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
     const errs: Record<string, string> = {};
     const phoneStripped = parent.primaryPhone.replace(/^\+\d{1,4}$/, '');
     if (!parent.primaryPhone || !phoneStripped) {
-      errs['parent.primaryPhone'] = 'Primary phone is required';
+      errs['parent.primaryPhone'] = 'Enter the phone number.';
     }
     // The box itself says what is wrong with a part number; this keeps the form on step 1.
     if ([parent.primaryPhone, parent.whatsappNumber, parent.altPhone1, parent.altPhone2].some(phoneLengthError)) {
@@ -180,7 +180,7 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
     }
     const badEmail = emailError(parent.email);
     if (badEmail) errs['parent.email'] = badEmail;
-    if (!parent.source) errs['parent.source'] = 'Source is required';
+    if (!parent.source) errs['parent.source'] = 'Choose where the lead came from.';
     
     setValidationErrors(errs);
     return Object.keys(errs).length === 0;
@@ -189,17 +189,17 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
   const validateStep2 = () => {
     const errs: Record<string, string> = {};
     students.forEach((student, sIdx) => {
-      if (!student.firstName) errs[`student.${student.id}.firstName`] = 'First name is required';
+      if (!student.firstName) errs[`student.${student.id}.firstName`] = 'Enter the first name.';
       
       // Ensure if they select subjects, they MUST provide curriculum and grade.
       // If no subjects, they are optional, but we can enforce it if they intend to add requirements.
       if (student.subjectIds.length > 0) {
-        if (!student.curriculumId) errs[`student.${student.id}.curriculumId`] = 'Curriculum is required for subjects';
-        if (!student.gradeId) errs[`student.${student.id}.gradeId`] = 'Grade is required for subjects';
+        if (!student.curriculumId) errs[`student.${student.id}.curriculumId`] = 'Choose the curriculum.';
+        if (!student.gradeId) errs[`student.${student.id}.gradeId`] = 'Choose the grade.';
       }
 
       student.subjectIds.forEach((sub, rIdx) => {
-        if (!sub) errs[`student.${student.id}.subject.${rIdx}`] = 'Subject is required';
+        if (!sub) errs[`student.${student.id}.subject.${rIdx}`] = 'Choose a subject.';
       });
     });
     setValidationErrors(errs);
@@ -214,7 +214,7 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
   // Submission
   const handleSubmit = async (continueAnyway: boolean = false) => {
     if (!validateStep1() || !validateStep2()) {
-      setError("Please fix validation errors before submitting.");
+      setError("Some details are missing or wrong. Check the fields marked in red.");
       return;
     }
 

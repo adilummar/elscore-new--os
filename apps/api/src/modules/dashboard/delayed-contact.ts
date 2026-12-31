@@ -3,7 +3,9 @@ export const INITIAL_CONTACT_SLA_MINUTES = 15;
 
 /** Counted by the server, in working minutes. */
 export function overdueLabel(minutes: number): string {
-  return `${minutes} min overdue`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60 || !hours ? ` ${minutes % 60} min` : '';
+  return `${hours ? `${hours} h` : ''}${rest} overdue`.trim();
 }
 
 export function assigneeLabel(

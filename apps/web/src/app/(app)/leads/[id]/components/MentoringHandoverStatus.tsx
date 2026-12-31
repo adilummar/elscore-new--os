@@ -41,7 +41,7 @@ export function MentoringHandoverStatus({ leadId }: { leadId: string }) {
   }, [leadId]);
 
   if (loading) return <div className="text-sm text-gray-500">Loading Mentoring handover…</div>;
-  if (error) return <div className="text-sm text-red-600">Could not load Mentoring handover: {error}</div>;
+  if (error) return <div className="text-sm text-red-600">{error}</div>;
   if (rows.length === 0) return null;
 
   return (

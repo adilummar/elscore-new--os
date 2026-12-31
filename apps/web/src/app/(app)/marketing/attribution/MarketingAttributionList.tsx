@@ -34,12 +34,12 @@ export function MarketingAttributionList({ initialData }: MarketingAttributionLi
           <TableHeader>
             <TableRow>
               <TableHead>Lead Name</TableHead>
-              <TableHead>Provider</TableHead>
-              <TableHead>External Lead ID</TableHead>
+              <TableHead>Came from</TableHead>
+              <TableHead>Ad platform lead number</TableHead>
               <TableHead>Campaign</TableHead>
               <TableHead>Ad Set</TableHead>
               <TableHead>Ad</TableHead>
-              <TableHead>Received At</TableHead>
+              <TableHead>Received</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -74,7 +74,7 @@ export function MarketingAttributionList({ initialData }: MarketingAttributionLi
             href={`/marketing/attribution?cursor=${initialData.pagination.nextCursor}`}
             className="rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
           >
-            Load Next Page
+            Next page
           </Link>
         </div>
       )}

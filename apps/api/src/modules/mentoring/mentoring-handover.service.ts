@@ -54,7 +54,7 @@ interface MissingField {
 
 /** Enrolled means paid (owner decision 2026-12-22). */
 export const NOT_PAID_MESSAGE =
-  'A lead can be enrolled only after Finance has verified a payment. Send the agreed quotation to Finance with the payment details; the student is enrolled automatically when it is verified.';
+  'The family is enrolled by itself once Finance verifies the payment. Press Parent paid on the quotation to send it to Finance.';
 
 export const CHOOSE_CHILD_MESSAGE =
   'More than one child has a completed demo and no payment yet. Open the Students tab and press Enrol before payment on the child who is starting.';
@@ -109,7 +109,7 @@ export class MentoringHandoverService {
     });
     if (open > 0) {
       throw new ConflictException(
-        'This lead has an open Mentoring activation. Cancel the activation before changing the lead out of ENROLLED/PAID.',
+        'A Mentor is already starting this student. Ask Mentoring to cancel that first, then change the lead status.',
       );
     }
   }

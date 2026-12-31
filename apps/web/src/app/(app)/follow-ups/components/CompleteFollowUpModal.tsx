@@ -46,22 +46,22 @@ export function CompleteFollowUpModal({ isOpen, onClose, followUp, onSuccess }: 
     setError(null);
 
     if (!remarks.trim()) {
-      setError('Completion Notes are mandatory. Please detail the outcome.');
+      setError('Write what happened in this follow-up.');
       return;
     }
 
     if (nextRequired && !scheduleNext) {
-      setError('An active sales process requires a next follow-up. Schedule the next one, or set the outcome to Junk / close the lead first.');
+      setError('Set the next follow-up. If the family is not interested, change the lead status first.');
       return;
     }
 
     if (scheduleNext) {
       if (!nextDate || !nextTime) {
-        setError('Next Date and Time are required.');
+        setError('Choose the date and time of the next follow-up.');
         return;
       }
       if (!nextRemarks.trim()) {
-        setError('Next Action Notes are mandatory.');
+        setError('Write what to do in the next follow-up.');
         return;
       }
       if (isPastFollowUp(indiaLocalInputToIso(`${nextDate}T${nextTime}`))) {
@@ -89,7 +89,7 @@ export function CompleteFollowUpModal({ isOpen, onClose, followUp, onSuccess }: 
       
       onSuccess();
     } catch (err: any) {
-      setError(plainError(err, 'Could not complete follow-up.'));
+      setError(plainError(err, 'Could not complete the follow-up.'));
     } finally {
       setIsLoading(false);
     }

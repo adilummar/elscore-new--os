@@ -2,6 +2,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { ArrowLeft, User, PhoneCall, Trophy, Target } from 'lucide-react';
 import { fetchApi } from '@/lib/api/client';
+import { plainError } from '@/lib/errors/plain-error';
 import { resolvePeriodToQueryString } from '@/components/ceo/utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 
@@ -25,10 +26,10 @@ export default async function CounsellorPerformancePage({
     }
     
     if (!counsellorData) {
-      error = "Counsellor not found or has no activity in this period.";
+      error = 'This person has no Sales work in this period.';
     }
   } catch (e: any) {
-    error = e.message;
+    error = plainError(e, 'Could not load this counsellor.');
   }
 
   return (

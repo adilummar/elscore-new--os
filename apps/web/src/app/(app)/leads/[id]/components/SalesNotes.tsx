@@ -32,7 +32,7 @@ export function SalesNotes({ leadId, initialNotes }: { leadId: string, initialNo
   };
 
   const handleDelete = async (noteId: string) => {
-    if (!window.confirm("Are you sure you want to delete this note?")) return;
+    if (!window.confirm("Delete this note?")) return;
     try {
       await deleteNoteAction(leadId, noteId);
       setNotes(notes.filter(n => n.id !== noteId));

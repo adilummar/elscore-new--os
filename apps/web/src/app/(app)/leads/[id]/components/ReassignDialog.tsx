@@ -28,7 +28,7 @@ export function ReassignDialog({ leadId, isOpen, onClose, onSuccess }: { leadId:
         );
         setUsers(validUsers);
       } catch (err: any) {
-        setError("Failed to load staff.");
+        setError("Could not load the Sales team. Close this and try again.");
       } finally {
         setFetchingUsers(false);
       }
@@ -46,7 +46,7 @@ export function ReassignDialog({ leadId, isOpen, onClose, onSuccess }: { leadId:
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!assignedToUserId) {
-      setError('You must select a new owner.');
+      setError('Choose the new owner.');
       return;
     }
     
@@ -57,7 +57,7 @@ export function ReassignDialog({ leadId, isOpen, onClose, onSuccess }: { leadId:
       onSuccess();
       onClose();
     } catch (e: any) {
-      setError(plainError(e, 'Could not reassign.'));
+      setError(plainError(e, 'Could not change the owner.'));
     } finally {
       setLoading(false);
     }

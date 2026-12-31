@@ -76,15 +76,15 @@ export function AddEditStudentDialog({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firstName.trim()) {
-      setError('First name is required');
+      setError('Enter the first name.');
       return;
     }
     if (!curriculumId) {
-      setError('Curriculum is required');
+      setError('Choose the curriculum.');
       return;
     }
     if (!gradeId) {
-      setError('Target Grade is required');
+      setError('Choose the grade.');
       return;
     }
     
@@ -113,7 +113,7 @@ export function AddEditStudentDialog({
       onSuccess();
       onClose();
     } catch (err: any) {
-      setError(plainError(err, 'Could not save student.'));
+      setError(plainError(err, 'Could not save the student.'));
     } finally {
       setLoading(false);
     }

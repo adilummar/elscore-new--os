@@ -256,7 +256,7 @@ describe('Demo RBAC Verification (20 Business Scenarios)', () => {
 
     await expect(
       service.reviewSessionException('exc-1', { decision: DemoExceptionStatus.APPROVED }, { id: 'admin-1', email: 'admin@test.com' } as any)
-    ).rejects.toThrow('Only Academic Head or Operations Manager can approve or reject session exceptions');
+    ).rejects.toThrow('Only the Academic Head or Operations Manager can approve or reject this.');
   });
 
   // ── Scenario 4: Coordinator can open a booking within their assigned scope ────────
@@ -480,7 +480,7 @@ describe('Demo RBAC Verification (20 Business Scenarios)', () => {
     txAdmin.demoSessionException.findUnique.mockResolvedValueOnce({ id: 'exc-1' });
     await expect(
       demoAdminService.reviewSessionException('exc-1', { decision: DemoExceptionStatus.APPROVED }, { id: 'admin-1', email: 'admin@test.com' } as any)
-    ).rejects.toThrow('Only Academic Head or Operations Manager can approve or reject session exceptions');
+    ).rejects.toThrow('Only the Academic Head or Operations Manager can approve or reject this.');
 
     const { service: ceoService, tx: txCeo } = createDemoServiceMock({
       roles: ['CEO'],
@@ -488,7 +488,7 @@ describe('Demo RBAC Verification (20 Business Scenarios)', () => {
     txCeo.demoSessionException.findUnique.mockResolvedValueOnce({ id: 'exc-1' });
     await expect(
       ceoService.reviewSessionException('exc-1', { decision: DemoExceptionStatus.APPROVED }, { id: 'ceo-1', email: 'ceo@test.com' } as any)
-    ).rejects.toThrow('Only Academic Head or Operations Manager can approve or reject session exceptions');
+    ).rejects.toThrow('Only the Academic Head or Operations Manager can approve or reject this.');
 
     const { service: acadHeadService, tx: txAcad } = createDemoServiceMock({
       roles: ['ACADEMIC_HEAD'],

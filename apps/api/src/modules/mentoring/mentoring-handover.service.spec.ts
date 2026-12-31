@@ -85,7 +85,7 @@ describe('MentoringHandoverService', () => {
   describe('ensureHandoverInTx', () => {
     it('refuses to enrol a family before Finance has verified a payment', async () => {
       const tx = makeTx(makeLead([makeStudent()]), []);
-      await expect(service.ensureHandoverInTx(tx as any, 'lead-1', 'user-1')).rejects.toThrow(/verified a payment/);
+      await expect(service.ensureHandoverInTx(tx as any, 'lead-1', 'user-1')).rejects.toThrow(/verifies the payment/);
       expect(tx.enrollmentHandover.create).not.toHaveBeenCalled();
     });
 

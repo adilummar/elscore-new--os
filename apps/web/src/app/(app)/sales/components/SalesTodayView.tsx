@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Alert } from '@/components/ui/Alert';
 import { Card } from '@/components/ui/Card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
+import { plainError } from '@/lib/errors/plain-error';
 import { fetchApi } from '@/lib/api/client';
 import { aed, inr, type MonthFigures } from '@/lib/reports/sales-report';
 import { fmtLongDay } from '@/lib/time';
@@ -45,7 +46,7 @@ export async function SalesTodayView() {
       fetchApi<{ data: { items: WorkItem[] } }>('/analytics/sales-reports/today/work').then((r) => r.data).catch(() => null),
     ]);
   } catch (e) {
-    return <Alert variant="error">Today&apos;s overview did not load. {e instanceof Error ? e.message : ''}</Alert>;
+    return <Alert variant="error">{plainError(e, 'Could not load today\'s overview.')}</Alert>;
   }
 
   const { figures: f, yesterday: y } = day;

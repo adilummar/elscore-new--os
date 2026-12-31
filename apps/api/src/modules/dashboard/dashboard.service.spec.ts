@@ -121,6 +121,8 @@ describe('DashboardService delayed contact SLA', () => {
     expect(result.delayedCount).toBe(1);
     expect(result.delayedLeads).toEqual([{ ...row, overdueMinutes: 12 }]);
     expect(overdueLabel(result.delayedLeads[0].overdueMinutes)).toBe('12 min overdue');
+    expect(overdueLabel(1583)).toBe('26 h 23 min overdue');
+    expect(overdueLabel(120)).toBe('2 h overdue');
     expect(assigneeLabel(row.assignedToUser)).toBe('Mary Joseph');
   });
 

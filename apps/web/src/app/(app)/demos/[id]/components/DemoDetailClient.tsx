@@ -153,7 +153,7 @@ export function DemoDetailClient({
       const res = await getDemoById(id);
       setDemo(res.data || res);
     } catch (err: any) {
-      setError(plainError(err, 'Could not load demo detail.'));
+      setError(plainError(err, 'Could not load this demo.'));
     } finally {
       setIsLoading(false);
     }
@@ -202,7 +202,7 @@ export function DemoDetailClient({
   if (error && !demo) {
     return (
       <div className="max-w-xl mx-auto my-12">
-        <ErrorState title="Unable to Load Demo" description={error} />
+        <ErrorState title="This demo did not open" description={error} />
         <div className="mt-6 flex justify-center gap-3">
           <Button variant="outline" onClick={() => loadDemo()}>
             Try Again
@@ -872,7 +872,7 @@ export function DemoDetailClient({
             <StudentNotesView notes={demo.student?.notes} emptyText="Sales has not recorded any notes for this student." />
             {demo.student?.classStartTime && (
               <p className="mt-4 text-sm text-slate-600">
-                {demo.student.classStartTime && demo.student.classEndTime && <span>Class time: {fmtClock(demo.student.classStartTime)} – {fmtClock(demo.student.classEndTime)} IST</span>}
+                {demo.student.classStartTime && demo.student.classEndTime && <span>Regular class time: {fmtClock(demo.student.classStartTime)} – {fmtClock(demo.student.classEndTime)} IST</span>}
                 {demo.student.classDays?.length > 0 && <span> | {demo.student.classDays.join(', ')}</span>}
               </p>
             )}

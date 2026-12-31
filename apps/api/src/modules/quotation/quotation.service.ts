@@ -20,7 +20,7 @@ import { EditQuotationDto, GenerateQuotationDto } from './dto/quotation.dto';
 
 
 const MIXED_CURRICULUM_GRADE_MESSAGE =
-  'A quotation cannot include Requirements with different Curriculum and Grade combinations. Correct the Requirements so they share one Curriculum and Grade, then try again.';
+  'All subjects in a quotation must have the same curriculum and grade. Correct them, then try again.';
 
 const missingFinance = (currency: Currency) =>
   `The ${currency} registration fee is not set. Add it in Pricing Settings before making a quotation in ${currency}.`;
@@ -229,7 +229,7 @@ export class QuotationService {
     await lockStudent(tx, found.studentId);
     const q = await tx.quotation.findUniqueOrThrow({ where, include: { lineItems: true, lead: { select: { id: true, assignedToUserId: true } } } });
     if (q.sentToFinanceAt) throw new ConflictException('This quotation is already with Finance.');
-    if (q.updatedAt.getTime() !== new Date(version).getTime()) throw new ConflictException('This quotation changed while you had it open. Reload the page and check it again.');
+    if (q.updatedAt.getTime() !== new Date(version).getTime()) throw new ConflictException('This quotation changed while you had it open. Refresh the page and check it again.');
     return q;
   }
 
@@ -434,7 +434,7 @@ export class QuotationService {
     for (const req of requirements) {
       if (!req.curriculumId || !req.gradeId || !req.curriculum || !req.grade) {
         throw new BadRequestException(
-          `Subject ${req.subject?.name ?? req.subjectId} is missing a Curriculum or Grade. Correct the Requirement before generating a quotation.`,
+          `Add the curriculum and grade for ${req.subject?.name ?? 'this subject'} first, then make the quotation.`,
         );
       }
 
@@ -470,7 +470,7 @@ export class QuotationService {
     }
 
     if (financeSetting.currency !== currency) {
-      throw new BadRequestException(`Quotation currency must be ${currency}.`);
+      throw new BadRequestException(`The price list is in ${currency}, so the quotation must be too.`);
     }
 
     const accountHolderName = financeSetting.accountHolderName?.trim();
@@ -521,21 +521,21 @@ export class QuotationService {
     });
 
     if (!student) throw new NotFoundException('Student not found');
-    if (!student.lead) throw new BadRequestException('Student must be attached to a Lead');
+    if (!student.lead) throw new BadRequestException('This student has no family record, so a quotation cannot be made.');
 
     // After handover the student is already enrolled and the registration fee is paid: Mentoring quotes
     // the monthly fee from the 2nd month on, whatever the lead stage, and never charges the fee again.
     // A student enrolled before any payment has not paid it yet, so that quotation is still the first sale.
     const handedOver = await this.mentoringHandover.isPastFirstSale(tx, student.id);
     if (!handedOver && !this.canGenerateQuotation(student.lead, (student.demos?.length ?? 0) > 0)) {
-      throw new BadRequestException('A quotation can be generated once this child has a completed demo, or when the lead is Demo Completed, Negotiation or Enrolled.');
+      throw new BadRequestException('Complete a demo for this child first, then make the quotation.');
     }
 
     await this.assertBilledCurrency(tx, student.id, currency);
     const financeSetting = await this.loadAuthoritativeFinanceSetting(tx, currency);
 
     if (student.requirements.length === 0) {
-      throw new BadRequestException('Student has no subjects/requirements selected.');
+      throw new BadRequestException('Add a subject to this student first.');
     }
 
     const excluded = new Set(dto.excludedSubjectIds ?? []);
@@ -561,7 +561,7 @@ export class QuotationService {
       const hours = override ? Number(override.monthlyHours) : (req.monthlyHours ? Number(req.monthlyHours) : 0);
 
       if (!hours || hours <= 0) {
-        throw new BadRequestException(`Monthly hours missing or invalid for subject ${req.subject.name}.`);
+        throw new BadRequestException(`Enter the agreed hours for ${req.subject.name}.`);
       }
 
       const { rate: normalRate, source: pricingSource } = await this.pricingService.resolveHourlyRate(
@@ -580,7 +580,7 @@ export class QuotationService {
       const subjectOffer = globalOffer ? null : (override?.offerHourlyRate || null);
       if (subjectOffer !== null && subjectOffer > normalRate) {
         throw new BadRequestException(
-          `Offer rate for ${req.subject.name} (${subjectOffer}) cannot exceed its normal rate (${normalRate}).`,
+          `The offer rate for ${req.subject.name} (${subjectOffer}) cannot be more than its normal rate (${normalRate}).`,
         );
       }
       const appliedOfferRate = globalOffer || subjectOffer;
@@ -609,11 +609,11 @@ export class QuotationService {
 
     if (dto.offerHourlyRate !== undefined && dto.offerHourlyRate !== null) {
       if (dto.offerHourlyRate <= 0) {
-        throw new BadRequestException(`Offer hourly rate must be greater than 0.`);
+        throw new BadRequestException('The offer rate must be more than 0.');
       }
       if (dto.offerHourlyRate > minNormalRate) {
         throw new BadRequestException(
-          `Offer hourly rate (${dto.offerHourlyRate}) cannot exceed the lowest applicable normal rate (${minNormalRate}).`,
+          `The offer rate (${dto.offerHourlyRate}) cannot be more than the lowest normal rate (${minNormalRate}).`,
         );
       }
     }

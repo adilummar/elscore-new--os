@@ -110,7 +110,7 @@ describe('RoundRobinService', () => {
 
       await expect(
         service.updateCounsellor('user-1', { dailyState: RoundRobinDailyState.INACTIVE_FULL_DAY }, 'actor-1')
-      ).rejects.toThrow('Cannot set Full Day inactivity. Counsellor has already worked a Lead today.');
+      ).rejects.toThrow('This person already worked on a lead today. Choose Inactive from now instead.');
     });
 
     it('allows setting INACTIVE_FULL_DAY if NO leads worked today', async () => {

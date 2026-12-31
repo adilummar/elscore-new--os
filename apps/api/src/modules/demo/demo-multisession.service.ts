@@ -43,7 +43,7 @@ export class DemoMultiSessionService {
     orderedSessions: Array<MultiSessionInput & { sessionOrder: number }>;
   } {
     if (!sessions || sessions.length === 0) {
-      throw new BadRequestException('A demo booking must contain at least one session');
+      throw new BadRequestException('Add at least one subject to this demo.');
     }
 
     // Sort by scheduledStart ascending
@@ -60,14 +60,14 @@ export class DemoMultiSessionService {
 
       if (startMs >= endMs) {
         throw new BadRequestException(
-          `Session ${i + 1} has invalid times: scheduledStart must be before scheduledEnd`,
+          `Subject ${i + 1} must end after it starts.`,
         );
       }
 
       const calculatedDuration = Math.round((endMs - startMs) / 60000);
       if (current.durationMinutes !== calculatedDuration) {
         throw new BadRequestException(
-          `Session ${i + 1} duration mismatch: stated ${current.durationMinutes}m but calculated ${calculatedDuration}m`,
+          `Check the start and end time of subject ${i + 1}.`,
         );
       }
 
@@ -79,7 +79,7 @@ export class DemoMultiSessionService {
         const nextStartMs = new Date(next.scheduledStart).getTime();
         if (endMs > nextStartMs) {
           throw new BadRequestException(
-            `Session overlap detected: Session ${i + 1} ends at ${new Date(current.scheduledEnd).toISOString()} after Session ${i + 2} starts at ${new Date(next.scheduledStart).toISOString()}`,
+            `Subjects ${i + 1} and ${i + 2} are at the same time. Change one.`,
           );
         }
       }
@@ -114,7 +114,7 @@ export class DemoMultiSessionService {
     });
 
     if (!session) {
-      throw new NotFoundException(`Demo session ${sessionId} not found`);
+      throw new NotFoundException('This demo subject could not be found. Refresh the page and try again.');
     }
 
     const activeAssignment = session.tutorAssignments.find(
@@ -191,7 +191,7 @@ export class DemoMultiSessionService {
       // PARENT or COORDINATOR: booking level
       if (dto.sessionId || dto.assignmentId) {
         throw new BadRequestException(
-          'Parent and Coordinator attendance must be recorded at booking level without sessionId or assignmentId',
+          'Mark the parent and the coordinator once for the whole demo, not for each subject.',
         );
       }
     }
@@ -223,7 +223,7 @@ export class DemoMultiSessionService {
     },
   ) {
     if (!dto.correctionReason || dto.correctionReason.trim().length === 0) {
-      throw new BadRequestException('A reason is mandatory when correcting attendance');
+      throw new BadRequestException('Say why the attendance is corrected.');
     }
 
     const existing = await tx.demoAttendance.findUnique({
@@ -231,7 +231,7 @@ export class DemoMultiSessionService {
     });
 
     if (!existing) {
-      throw new NotFoundException(`Attendance record ${attendanceId} not found`);
+      throw new NotFoundException('This attendance could not be found. Refresh the page and try again.');
     }
 
     return tx.demoAttendance.update({
@@ -264,7 +264,7 @@ export class DemoMultiSessionService {
     });
 
     if (!session) {
-      throw new NotFoundException(`Session ${dto.sessionId} not found`);
+      throw new NotFoundException('This demo subject could not be found. Refresh the page and try again.');
     }
 
     return tx.demoSessionException.create({
@@ -296,7 +296,7 @@ export class DemoMultiSessionService {
 
     if (!isAuthorized) {
       throw new ForbiddenException(
-        'Only Academic Head or Operations Manager can approve or reject session exceptions',
+        'Only the Academic Head or Operations Manager can approve or reject this.',
       );
     }
 
@@ -305,7 +305,7 @@ export class DemoMultiSessionService {
     });
 
     if (!exception) {
-      throw new NotFoundException(`Session exception ${exceptionId} not found`);
+      throw new NotFoundException('This request could not be found. Refresh the page and try again.');
     }
 
     return tx.demoSessionException.update({
@@ -355,7 +355,7 @@ export class DemoMultiSessionService {
       (a) => a.participantType === DemoParticipantType.PARENT,
     );
     if (!hasParentAttendance) {
-      pendingReasons.push('Parent booking-level attendance is required');
+      pendingReasons.push('mark whether the parent joined');
     }
 
     // 2. Coordinator Attendance
@@ -363,12 +363,12 @@ export class DemoMultiSessionService {
       (a) => a.participantType === DemoParticipantType.COORDINATOR,
     );
     if (!hasCoordinatorAttendance) {
-      pendingReasons.push('Coordinator booking-level attendance is required');
+      pendingReasons.push('mark whether the coordinator joined');
     }
 
     // 3. Session Resolution & Safeguards
     if (!booking.sessions || booking.sessions.length === 0) {
-      pendingReasons.push('Booking contains no sessions');
+      pendingReasons.push('add a subject to the demo');
     } else {
       for (const session of booking.sessions) {
         const approvedExceptions = (session.exceptions || []).filter(
@@ -394,7 +394,7 @@ export class DemoMultiSessionService {
           );
           if (!hasTutorAttended) {
             pendingReasons.push(
-              `Session ${session.sessionOrder} is marked completed but lacks tutor attendance`,
+              `mark whether the tutor joined for subject ${session.sessionOrder}`,
             );
           }
         } else if (hasWaiverOrDeclined) {
@@ -403,11 +403,11 @@ export class DemoMultiSessionService {
         } else if (hasReplacementScheduled) {
           // CRITICAL REQUIREMENT: Replacement session scheduled does NOT satisfy completion!
           pendingReasons.push(
-            `Session ${session.sessionOrder} has a replacement scheduled; pending execution of replacement session`,
+            `hold the replacement class for subject ${session.sessionOrder}`,
           );
         } else {
           pendingReasons.push(
-            `Session ${session.sessionOrder} is not completed and has no approved waiver or parent-declined exception`,
+            `complete subject ${session.sessionOrder}, or get approval to skip it`,
           );
         }
       }
@@ -415,17 +415,17 @@ export class DemoMultiSessionService {
 
     // 4. Feedback Record
     if (!booking.feedbackRecord) {
-      pendingReasons.push('Detailed demo feedback record is required');
+      pendingReasons.push('write the demo feedback');
     }
 
     // 5. Academic Roadmap
     if (!booking.roadmap) {
-      pendingReasons.push('Post-demo academic roadmap is required');
+      pendingReasons.push('write the learning roadmap');
     }
 
     // 6. Academic Plan
     if (!booking.academicPlan) {
-      pendingReasons.push('Post-demo academic plan is required');
+      pendingReasons.push('write the study plan');
     }
 
     return {

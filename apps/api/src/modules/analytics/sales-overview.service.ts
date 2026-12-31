@@ -34,7 +34,7 @@ export class SalesOverviewService {
   ) {}
 
   async getOverview(query: { month?: string; person?: string }, now = new Date()): Promise<SalesOverview> {
-    if (query.month && !/^20\d{2}-(0[1-9]|1[0-2])$/.test(query.month)) throw new BadRequestException('Month must look like 2026-12.');
+    if (query.month && !/^20\d{2}-(0[1-9]|1[0-2])$/.test(query.month)) throw new BadRequestException('Choose a month from the list.');
     const [year, month] = (query.month ?? businessMonthNow(now, INDIA_TIMEZONE)).split('-').map(Number) as [number, number];
     const months: MonthWindow[] = Array.from({ length: TREND_MONTHS }, (_, i) => {
       const first = new Date(Date.UTC(year, month - TREND_MONTHS + i, 1));
@@ -51,7 +51,7 @@ export class SalesOverviewService {
   async getPeriod(query: { from?: string; to?: string }, ownerId: string | null = null, now = new Date()): Promise<SalesOverview> {
     const to = query.to ? new Date(query.to) : now;
     const from = query.from ? new Date(query.from) : new Date(to.getTime() - 30 * DAY_MS);
-    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from >= to) throw new BadRequestException('The period is not valid.');
+    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from >= to) throw new BadRequestException('The end date must be after the start date.');
     return this.load([{ key: 'period', from, to }], ownerId, now, null, ownerId !== null);
   }
 

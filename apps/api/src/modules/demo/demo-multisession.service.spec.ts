@@ -372,7 +372,7 @@ describe('DemoMultiSessionService', () => {
 
       const result = service.verifyBookingCompletionGate(bookingNoParent);
       expect(result.canComplete).toBe(false);
-      expect(result.pendingReasons).toContain('Parent booking-level attendance is required');
+      expect(result.pendingReasons).toContain('mark whether the parent joined');
     });
 
     it('allows completion when uncompleted session has an approved WAIVER or PARENT_DECLINED_SUBJECT', () => {
@@ -431,7 +431,7 @@ describe('DemoMultiSessionService', () => {
       const result = service.verifyBookingCompletionGate(bookingWithReplacement);
       expect(result.canComplete).toBe(false);
       expect(result.pendingReasons).toContain(
-        'Session 2 has a replacement scheduled; pending execution of replacement session',
+        'hold the replacement class for subject 2',
       );
     });
 
@@ -451,7 +451,7 @@ describe('DemoMultiSessionService', () => {
 
       const result = service.verifyBookingCompletionGate(bookingMissingPlan);
       expect(result.canComplete).toBe(false);
-      expect(result.pendingReasons).toContain('Post-demo academic plan is required');
+      expect(result.pendingReasons).toContain('write the study plan');
     });
   });
 });

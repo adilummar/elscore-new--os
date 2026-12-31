@@ -62,12 +62,12 @@ export function EditLeadDialog({
     e.preventDefault();
     
     if (!firstName.trim()) {
-      setError('First name is required');
+      setError('Enter the first name.');
       return;
     }
 
     if (!hasSubscriberDigits(primaryPhone)) {
-      setError('Primary phone number is required — please enter the subscriber digits.');
+      setError('Enter the phone number.');
       return;
     }
     
@@ -109,7 +109,7 @@ export function EditLeadDialog({
       onSuccess();
       onClose();
     } catch (err: any) {
-      setError(plainError(err, 'Could not update lead.'));
+      setError(plainError(err, 'Could not save the lead.'));
     } finally {
       setLoading(false);
     }

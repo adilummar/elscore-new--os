@@ -353,68 +353,68 @@ export function BookDemoDialog({
     setError(null);
 
     if (!canBookDemoForLead(lead)) {
-      setError(`Cannot book demo for a lead with status ${lead?.status || 'UNKNOWN'}. The lead must be ${DEMO_BOOKABLE_LEAD_STATUS_TEXT}.`);
+      setError(`A demo cannot be booked while this lead is ${leadStatusLabel(lead?.status) || 'closed'}. The lead must be ${DEMO_BOOKABLE_LEAD_STATUS_TEXT}.`);
       return;
     }
 
     if (!enrolledChild && (!classStartTime || !classEndTime)) {
-      setError('Please enter the class start and end time.');
+      setError('Enter the class start and end time.');
       return;
     }
     if (!enrolledChild && classTimeInvalid) {
-      setError('Class end time must be after the class start time.');
+      setError('The class must end after it starts.');
       return;
     }
     if (!enrolledChild && !teachingLanguage.trim()) {
-      setError('Please enter the teaching language.');
+      setError('Enter the teaching language.');
       return;
     }
 
     // Validate student
     if (!hasExistingStudents) {
       if (!newStudentFirstName.trim()) {
-        setError('Please enter student first name.');
+        setError('Enter the student\'s first name.');
         return;
       }
       if (!newCurriculumId) {
-        setError('Please select a curriculum.');
+        setError('Choose a curriculum.');
         return;
       }
       if (!newGradeId) {
-        setError('Please select a grade.');
+        setError('Choose a grade.');
         return;
       }
     } else {
       if (!studentId) {
-        setError('Please select a student.');
+        setError('Choose a student.');
         return;
       }
       if (!effectiveCurriculumId) {
-        setError(`No curriculum is on file for ${selectedStudent?.firstName || 'this student'}. Please pick one.`);
+        setError(`Choose a curriculum for ${selectedStudent?.firstName || 'this student'}.`);
         return;
       }
       if (!effectiveGradeId) {
-        setError(`No grade is on file for ${selectedStudent?.firstName || 'this student'}. Please pick one.`);
+        setError(`Choose a grade for ${selectedStudent?.firstName || 'this student'}.`);
         return;
       }
     }
 
     if (!date) {
-      setError('Please select a demo date.');
+      setError('Choose a demo date.');
       return;
     }
 
     for (let i = 0; i < sessionRows.length; i++) {
       if (!sessionRows[i].subjectId) {
-        setError(`Please select a subject for Session ${i + 1}.`);
+        setError(`Choose a subject for demo ${i + 1}.`);
         return;
       }
       if (sessionDurations[i] < 15) {
-        setError(`Session ${i + 1} duration must be at least 15 minutes.`);
+        setError(`Demo ${i + 1} must be at least 15 minutes long.`);
         return;
       }
       if (sessionDurations[i] > 180) {
-        setError(`Session ${i + 1} duration cannot exceed 180 minutes.`);
+        setError(`Demo ${i + 1} can be at most 3 hours long.`);
         return;
       }
     }
@@ -422,19 +422,19 @@ export function BookDemoDialog({
     const selectedSubjects = sessionRows.map(r => r.subjectId).filter(Boolean);
     const uniqueSubjects = new Set(selectedSubjects);
     if (uniqueSubjects.size < selectedSubjects.length) {
-      setError('Each subject can be listed once. Every subject gets its own demo.');
+      setError('The same subject is chosen twice. Remove one.');
       return;
     }
 
     if (hasOverlap) {
-      setError('Two subject demos on the same day overlap. The child cannot be in both at once.');
+      setError('Two of these demos are at the same time. Change one.');
       return;
     }
 
     if (!mayBookPast) {
       const past = firstPastStart(sessionRows.map((r, i) => (rowDate(r) ? sessionSlots[i]?.start ?? null : null)));
       if (past >= 0) {
-        setError(`Session ${past + 1} starts at ${sessionRows[past].startTime} on ${rowDate(sessionRows[past])}, which has already passed. Choose a later time.`);
+        setError(`Demo ${past + 1} starts at ${sessionRows[past].startTime} on ${rowDate(sessionRows[past])}, which has already passed. Choose a later time.`);
         return;
       }
     }
@@ -465,7 +465,7 @@ export function BookDemoDialog({
 
         const createdStudent = bundleRes.data?.data || bundleRes.data;
         if (!createdStudent?.id) {
-          throw new Error('Failed to auto-provision student profile for demo');
+          throw new Error('The student could not be saved, so the demo was not booked. Try again.');
         }
         targetStudentId = createdStudent.id;
         setStudentId(createdStudent.id);
@@ -548,7 +548,7 @@ export function BookDemoDialog({
       onSuccess();
       onClose();
     } catch (err: any) {
-      setError(plainError(err, 'Could not book demo.'));
+      setError(plainError(err, 'Could not book the demo.'));
     } finally {
       setLoading(false);
     }
@@ -578,7 +578,7 @@ export function BookDemoDialog({
         {!canBookDemoForLead(lead) && (
           <div className="flex items-center gap-2 p-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg text-sm">
             <AlertCircle className="w-4 h-4 flex-shrink-0 text-amber-600" />
-            <span>This lead is currently in <strong>{leadStatusLabel(lead?.status) || 'UNKNOWN'}</strong> status. Demos can be booked when the lead is <strong>{DEMO_BOOKABLE_LEAD_STATUS_TEXT}</strong>.</span>
+            <span>This lead is <strong>{leadStatusLabel(lead?.status) || 'closed'}</strong>. Demos can be booked when the lead is <strong>{DEMO_BOOKABLE_LEAD_STATUS_TEXT}</strong>.</span>
           </div>
         )}
         {error && (
@@ -893,7 +893,7 @@ export function BookDemoDialog({
                     </div>
                   )}
                   {dur <= 0 && row.startTime && row.endTime && (
-                    <div className="text-xs text-red-500">End time must be after start time</div>
+                    <div className="text-xs text-red-500">The end time must be after the start time</div>
                   )}
                 </div>
               );

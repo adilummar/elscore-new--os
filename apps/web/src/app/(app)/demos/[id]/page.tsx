@@ -16,7 +16,7 @@ export default async function DemoDetailPage({ params }: { params: { id: string 
     initialDemo = res?.data || res;
   } catch (err: any) {
     console.error(`[SSR] Failed to prefetch demo ${params.id}:`, err?.message || err);
-    initialError = plainError(err, 'Could not load demo detail.');
+    initialError = plainError(err, 'Could not load this demo.');
   }
 
   return (

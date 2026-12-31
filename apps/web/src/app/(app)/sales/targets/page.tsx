@@ -111,7 +111,7 @@ export default function TargetsPage() {
   };
 
   const handleDeleteTeam = async () => {
-    if (!confirm('Are you sure you want to delete the overall team target? This will NOT delete individual targets.')) return;
+    if (!confirm('Delete the team target? Each person\'s own target stays.')) return;
     try {
        await deleteTeamTargetAction(teamTargetData.teamTarget.departmentId, month, year);
        load();
@@ -128,7 +128,7 @@ export default function TargetsPage() {
   };
 
   const handleDeleteIndividual = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this target?')) return;
+    if (!confirm('Delete this target?')) return;
     try {
       await deleteTargetAction(id);
       load();

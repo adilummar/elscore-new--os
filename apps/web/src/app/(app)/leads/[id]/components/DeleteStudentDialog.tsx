@@ -43,7 +43,7 @@ export function DeleteStudentDialog({
     if (loading) return;
     const trimmed = reason.trim();
     if (!trimmed) {
-      setErrorMessage('A deletion reason is required.');
+      setErrorMessage('Say why this student is deleted.');
       setBlockers([]);
       return;
     }

@@ -106,7 +106,7 @@ export async function rescheduleDemo(id: string, data: any) {
     demoStatusChanged(id);
     return { success: true, data: result };
   } catch (err: any) {
-    return { success: false, error: plainError(err, 'Could not reschedule demo.') };
+    return { success: false, error: plainError(err, 'Could not move the demo.') };
   }
 }
 
@@ -166,7 +166,7 @@ export async function assignTutor(id: string, tutorId: string, reason?: string, 
     revalidatePath(`/demos/${id}`);
     return { success: true, data: result };
   } catch (err: any) {
-    return { success: false, error: plainError(err, 'Could not assign tutor.') };
+    return { success: false, error: plainError(err, 'Could not assign the tutor.') };
   }
 }
 
@@ -197,7 +197,7 @@ export async function savePreparation(id: string, data: { preparationNotes: stri
     revalidatePath(`/demos/${id}`);
     return { success: true, data: result };
   } catch (err: any) {
-    return { success: false, error: plainError(err, 'Could not save preparation instructions.') };
+    return { success: false, error: plainError(err, 'Could not save the class guidelines.') };
   }
 }
 
@@ -211,7 +211,7 @@ export async function recordMeetingLink(id: string, data: { meetingLink: string;
     revalidatePath(`/demos/${id}`);
     return { success: true, data: result };
   } catch (err: any) {
-    return { success: false, error: plainError(err, 'Could not record meeting link.') };
+    return { success: false, error: plainError(err, 'Could not save the meeting link.') };
   }
 }
 
@@ -256,7 +256,7 @@ export async function confirmParentMeeting(id: string, data: { confirmationChann
     demoStatusChanged(id);
     return { success: true, data: result };
   } catch (err: any) {
-    return { success: false, error: plainError(err, 'Could not record parent confirmation.') };
+    return { success: false, error: plainError(err, 'Could not save what the parent said.') };
   }
 }
 
@@ -270,7 +270,7 @@ export async function reassignCoordinator(id: string, data: { coordinatorId: str
     revalidatePath(`/demos/${id}`);
     return { success: true, data: result };
   } catch (err: any) {
-    return { success: false, error: plainError(err, 'Could not reassign coordinator.') };
+    return { success: false, error: plainError(err, 'Could not change the coordinator.') };
   }
 }
 

@@ -36,7 +36,7 @@ export function ReassignCoordinatorModal({ isOpen, onClose, demo, onSuccess }: R
             setSelectedCoordId(candidate.id);
           }
         } catch (e: any) {
-          setError('Failed to load coordinators list');
+          setError('Could not load the coordinators. Close this and try again.');
         }
       }
       loadCoordinators();
@@ -46,11 +46,11 @@ export function ReassignCoordinatorModal({ isOpen, onClose, demo, onSuccess }: R
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCoordId) {
-      setError('Please select a coordinator');
+      setError('Choose a coordinator.');
       return;
     }
     if (!reason.trim()) {
-      setError('Please provide a reason for reassignment');
+      setError('Say why the coordinator is changed.');
       return;
     }
 
@@ -65,7 +65,7 @@ export function ReassignCoordinatorModal({ isOpen, onClose, demo, onSuccess }: R
     setIsLoading(false);
 
     if (!res.success) {
-      setError(res.error || 'Could not reassign coordinator.');
+      setError(res.error || 'Could not change the coordinator.');
     } else {
       onSuccess();
     }

@@ -99,7 +99,7 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
       
       onSuccess();
     } catch (err: any) {
-      showError(err, 'Could not book demo.');
+      showError(err, 'Could not book the demo.');
     } finally {
       setIsLoading(false);
     }
@@ -212,7 +212,7 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
 
         {selectedLead && !canBookDemoForLead(selectedLead) && (
           <div className="p-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg text-sm">
-            This lead is currently in <strong>{leadStatusLabel(selectedLead.status) || 'UNKNOWN'}</strong> status. Demos can be booked when the lead is <strong>{DEMO_BOOKABLE_LEAD_STATUS_TEXT}</strong>.
+            This lead is <strong>{leadStatusLabel(selectedLead.status) || 'closed'}</strong>. Demos can be booked when the lead is <strong>{DEMO_BOOKABLE_LEAD_STATUS_TEXT}</strong>.
           </div>
         )}
 

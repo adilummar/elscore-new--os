@@ -80,12 +80,12 @@ export class CreateDemoDto {
 
   /** Regular class start time, HH:mm (24h). Required by validation (typed optional so internal callers compile); saved on the student. */
   @ValidateIf((o: CreateDemoDto) => o.enrolledStudent !== true)
-  @Matches(HH_MM, { message: 'classStartTime must be in HH:mm format' })
+  @Matches(HH_MM, { message: 'Choose a valid class start time.' })
   classStartTime?: string;
 
   /** Regular class end time, HH:mm (24h). Required; must be after classStartTime. */
   @ValidateIf((o: CreateDemoDto) => o.enrolledStudent !== true)
-  @Matches(HH_MM, { message: 'classEndTime must be in HH:mm format' })
+  @Matches(HH_MM, { message: 'Choose a valid class end time.' })
   classEndTime?: string;
 
   /** Optional class weekdays. */
@@ -106,14 +106,14 @@ export class CreateDemoDto {
 export class SavePreparationDto {
   @IsString()
   @IsNotEmpty()
-  @MinLength(15, { message: 'Preparation notes ("How to take the class") must be at least 15 characters' })
+  @MinLength(15, { message: 'Write at least 15 letters about how to take the class.' })
   preparationNotes: string;
 }
 
 export class RecordMeetingLinkDto {
   @IsString()
   @IsNotEmpty()
-  @IsUrl({}, { message: 'Meeting link must be a valid URL' })
+  @IsUrl({}, { message: 'Enter the full meeting link, starting with https://' })
   meetingLink: string;
 
   @IsString()

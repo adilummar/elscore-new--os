@@ -316,7 +316,7 @@ export async function previewQuotationAction(
     });
     return { data: res, error: null };
   } catch (err: any) {
-    return { data: null, error: plainError(err, 'Could not preview quotation.') };
+    return { data: null, error: plainError(err, 'Could not calculate the price.') };
   }
 }
 
@@ -338,7 +338,7 @@ export async function generateQuotationAction(
     });
     return { data: res, error: null };
   } catch (err: any) {
-    return { data: null, error: plainError(err, 'Could not generate quotation.') };
+    return { data: null, error: plainError(err, 'Could not make the quotation.') };
   }
 }
 

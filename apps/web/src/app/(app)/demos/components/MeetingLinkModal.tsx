@@ -64,14 +64,14 @@ export function MeetingLinkModal({ isOpen, onClose, demo, onSuccess }: MeetingLi
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!meetingLink.trim()) {
-      setError('Meeting link is required');
+      setError('Enter the meeting link.');
       return;
     }
 
     try {
       new URL(meetingLink.trim());
     } catch {
-      setError('Please enter a valid URL (e.g. https://meet.google.com/abc-defg-hij)');
+      setError('Enter the full meeting link, starting with https://');
       return;
     }
 
@@ -87,7 +87,7 @@ export function MeetingLinkModal({ isOpen, onClose, demo, onSuccess }: MeetingLi
     setIsLoading(false);
 
     if (!res.success) {
-      setError(res.error || 'Could not record meeting link.');
+      setError(res.error || 'Could not save the meeting link.');
     } else {
       onSuccess();
     }

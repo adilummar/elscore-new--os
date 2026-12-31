@@ -23,13 +23,13 @@ export function deletionErrorView(error: StudentDeletionError): {
 } {
   if (error.code === 'STUDENT_IN_USE') {
     return {
-      message: error.message || 'This Student cannot be deleted. Historical business records must be preserved.',
+      message: error.message || 'This student has records that must be kept, so they cannot be deleted.',
       blockers: blockerLabels(error.blockers),
     };
   }
 
   return {
-    message: error.message || 'Failed to delete student',
+    message: error.message || 'Could not delete the student. Try again.',
     blockers: [],
   };
 }

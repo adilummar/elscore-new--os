@@ -74,7 +74,7 @@ export function AddEditRequirementDialog({
       setCurriculums(curRes.data || []);
       setGrades(gradRes.data || []);
     } catch (err: any) {
-      setError('Failed to load reference data. ' + plainError(err));
+      setError(plainError(err, 'Could not load the subject, grade and curriculum lists.'));
     } finally {
       setFetchingRefs(false);
     }
@@ -83,7 +83,7 @@ export function AddEditRequirementDialog({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!subjectId || !curriculumId || !gradeId) {
-      setError('Subject, Curriculum, and Grade are required');
+      setError('Choose the subject, curriculum and grade.');
       return;
     }
     if (enrolled && !(Number(hours) > 0)) {
@@ -115,7 +115,7 @@ export function AddEditRequirementDialog({
       onSuccess();
       onClose();
     } catch (err: any) {
-      setError(plainError(err, 'Could not save subject.'));
+      setError(plainError(err, 'Could not save the subject.'));
     } finally {
       setLoading(false);
     }

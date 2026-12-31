@@ -41,7 +41,7 @@ export class PricingService {
       });
 
       if (existing) {
-        throw new BadRequestException('An active pricing slab already exists for this curriculum and overlapping grade range.');
+        throw new BadRequestException('There is already a price for this curriculum and some of these grades. Change that one instead.');
       }
 
       const slab = await tx.pricingSlab.create({
@@ -72,7 +72,7 @@ export class PricingService {
     this.assertOrderedGradeRange(dto.gradeFrom, dto.gradeTo);
     return this.prisma.$transaction(async (tx) => {
       const current = await tx.pricingSlab.findUnique({ where: { id } });
-      if (!current) throw new NotFoundException('Pricing slab not found');
+      if (!current) throw new NotFoundException('This price could not be found. Refresh the page and try again.');
 
       if (current.isActive) {
         const existing = await tx.pricingSlab.findFirst({
@@ -87,7 +87,7 @@ export class PricingService {
           },
         });
         if (existing) {
-          throw new BadRequestException('An active pricing slab already exists for this curriculum and overlapping grade range.');
+          throw new BadRequestException('There is already a price for this curriculum and some of these grades. Change that one instead.');
         }
       }
 
@@ -179,7 +179,7 @@ export class PricingService {
     return this.prisma.$transaction(async (tx) => {
       if (dto.isActive) {
         const current = await tx.exceptionalSubjectRate.findUnique({ where: { id } });
-        if (!current) throw new NotFoundException('Exceptional subject rate not found');
+        if (!current) throw new NotFoundException('This special rate could not be found. Refresh the page and try again.');
         await this.assertNoActiveConflict(tx, current.subjectId, current.gradeId, current.currency, id);
       }
 
@@ -241,9 +241,7 @@ export class PricingService {
 
     if (!slab) {
       throw new NotFoundException(
-        currency === Currency.AED
-          ? 'No applicable pricing slab found for this curriculum and grade.'
-          : `There is no ${currency} price for this curriculum and grade yet. Add it in Settings, Pricing.`,
+        `There is no ${currency} price for this curriculum and grade yet. Add it in Settings, Pricing.`,
       );
     }
 
@@ -252,7 +250,7 @@ export class PricingService {
 
   private assertOrderedGradeRange(gradeFrom: number, gradeTo: number) {
     if (gradeFrom > gradeTo) {
-      throw new BadRequestException('Grade From must be the same as or before Grade To.');
+      throw new BadRequestException('The first grade must be the same as or lower than the last grade.');
     }
   }
 
@@ -269,8 +267,8 @@ export class PricingService {
     if (existing) {
       throw new BadRequestException(
         gradeId
-          ? 'An active exceptional rate already exists for this subject and grade.'
-          : 'An active all-grades exceptional rate already exists for this subject.',
+          ? 'There is already a special rate for this subject and grade.'
+          : 'There is already a special rate for this subject in all grades.',
       );
     }
   }
@@ -292,7 +290,7 @@ export class PricingService {
 
     if (!accountHolderName || !bankName || !accountNumber || !iban) {
       throw new BadRequestException(
-        `Account Holder Name, Bank Name, Account Number, and ${currency === Currency.INR ? 'IFSC code' : 'IBAN'} are required.`,
+        `Enter the account holder, bank, account number and ${currency === Currency.INR ? 'IFSC code' : 'IBAN'}.`,
       );
     }
 

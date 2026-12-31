@@ -221,7 +221,7 @@ describe('QuotationService', () => {
       expect.objectContaining({ include: expect.objectContaining({ demos: expect.objectContaining({ where: { status: 'COMPLETED' } }) }) }),
     );
     for (const status of ['PAID', 'LOST', 'NOT_INTERESTED', 'JUNK']) {
-      await expect(withDemo(status)).rejects.toThrow(/completed demo/);
+      await expect(withDemo(status)).rejects.toThrow(/Complete a demo/);
     }
   });
 
@@ -368,10 +368,10 @@ describe('QuotationService', () => {
     });
 
     await expect(service.previewQuotation({ studentId: 's1' }, testUser('u1'))).rejects.toThrow(
-      /different Curriculum and Grade/,
+      /same curriculum and grade/,
     );
     await expect(service.generateQuotation({ studentId: 's1' }, testUser('u1'))).rejects.toThrow(
-      /different Curriculum and Grade/,
+      /same curriculum and grade/,
     );
   });
 
@@ -524,7 +524,7 @@ describe('QuotationService', () => {
 
     await expect(
       service.previewQuotation({ studentId: 's1' }, testUser('u1')),
-    ).rejects.toThrow('Monthly hours missing or invalid for subject Physics.');
+    ).rejects.toThrow('Enter the agreed hours for Physics.');
   });
 
   it('should preview and generate successfully when dto.subjectHours provides hours for a requirement without hours', async () => {
@@ -910,7 +910,7 @@ describe('QuotationService', () => {
 
     it("before handover the stage gate and registration fee stay", async () => {
       setupMockStudent("LOST");
-      await expect(service.previewQuotation({ studentId: "s1" }, testUser("u1"))).rejects.toThrow(/Demo Completed/);
+      await expect(service.previewQuotation({ studentId: "s1" }, testUser("u1"))).rejects.toThrow(/Complete a demo/);
     });
   });
 

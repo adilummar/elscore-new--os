@@ -24,7 +24,7 @@ export function CancelDemoModal({ isOpen, onClose, demo, onSuccess }: CancelDemo
       await cancelDemo(demo.id, { reason });
       onSuccess();
     } catch (err: any) {
-      showError(err, 'Could not cancel demo.');
+      showError(err, 'Could not cancel the demo.');
     } finally {
       setIsLoading(false);
     }
@@ -39,7 +39,7 @@ export function CancelDemoModal({ isOpen, onClose, demo, onSuccess }: CancelDemo
           <p className="font-medium">
             Are you sure you want to cancel the demo for {demo?.student?.firstName}?
           </p>
-          <p className="mt-1 opacity-90">This action cannot be undone, but the history will be preserved.</p>
+          <p className="mt-1 opacity-90">A cancelled demo cannot be brought back.</p>
         </div>
 
         <div>

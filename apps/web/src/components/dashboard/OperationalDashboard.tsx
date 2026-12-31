@@ -19,6 +19,7 @@ import { plainWords } from '@/lib/plain-words';
 
 export default async function OperationalDashboard({ searchParams = {} }: { searchParams?: PeriodParams }) {
   const user = await getSession();
+  const can = (permission: string) => Boolean(user?.permissions?.includes(permission));
   const isSalesHead = user?.permissions?.includes('target.read.team');
 
   let recentLeads = { data: [] };
@@ -32,10 +33,11 @@ export default async function OperationalDashboard({ searchParams = {} }: { sear
   
   try {
     const results = await Promise.allSettled([
-      fetchApi<any>('/leads?limit=5'),
+      // Someone without the right gets an empty list, not a refusal that reads as a failure.
+      can('lead.read') ? fetchApi<any>('/leads?limit=5') : { data: [] },
       fetchApi<any>(`/dashboard/kpi${resolvePeriodToQueryString(searchParams)}`),
       fetchApi<any>('/dashboard/pipeline'),
-      fetchApi<any>('/follow-ups?view=upcoming&limit=5'),
+      can('followup.read') ? fetchApi<any>('/follow-ups?view=upcoming&limit=5') : { data: [] },
       fetchApi<DelayedLeadsResponse>('/dashboard/delayed-leads'),
     ]);
     

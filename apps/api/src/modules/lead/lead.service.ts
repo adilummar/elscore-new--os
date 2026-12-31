@@ -273,7 +273,7 @@ export class LeadService {
 
   async findAll(query: LeadQueryDto, userId: string, hasReadAll: boolean) {
     if (!hasReadAll && !userId) {
-      throw new ForbiddenException('User identity not found');
+      throw new ForbiddenException('Sign in again to continue.');
     }
 
     const where: Prisma.LeadWhereInput = {
@@ -738,7 +738,7 @@ export class LeadService {
       const oldLead = await tx.lead.findUniqueOrThrow({ where: { id } });
       
       if (oldLead.status !== 'LOST' && oldLead.status !== 'NOT_INTERESTED' && !oldLead.isArchived) {
-        throw new ForbiddenException('Lead is not in a reopenable state');
+        throw new ForbiddenException('This lead is not closed, so it does not need to be reopened.');
       }
 
       let newOwnerId = oldLead.assignedToUserId;
@@ -827,7 +827,7 @@ export class LeadService {
     const note = await this.prisma.salesNote.findUnique({ where: { id: noteId, leadId } });
     if (!note) throw new NotFoundException('Note not found');
     if (note.createdByUserId !== userId && !hasReadAll) {
-      throw new ForbiddenException("Cannot edit someone else's note");
+      throw new ForbiddenException('You can only change your own notes.');
     }
 
     return this.prisma.salesNote.update({
@@ -842,7 +842,7 @@ export class LeadService {
     const note = await this.prisma.salesNote.findUnique({ where: { id: noteId, leadId } });
     if (!note) throw new NotFoundException('Note not found');
     if (note.createdByUserId !== userId && !hasReadAll) {
-      throw new ForbiddenException("Cannot delete someone else's note");
+      throw new ForbiddenException('You can only delete your own notes.');
     }
 
     await this.prisma.salesNote.delete({ where: { id: noteId } });

@@ -28,13 +28,13 @@ describeDb('AED and INR price lists (real database)', () => {
     const slab = { curriculumId, gradeFrom: 1, gradeTo: 5 };
     await pricing.createPricingSlab({ ...slab, hourlyRate: 11 }, 'u');
     await pricing.createPricingSlab({ ...slab, hourlyRate: 250, currency: 'INR' }, 'u');
-    await expect(pricing.createPricingSlab({ ...slab, hourlyRate: 260, currency: 'INR' }, 'u')).rejects.toThrow(/already exists/);
+    await expect(pricing.createPricingSlab({ ...slab, hourlyRate: 260, currency: 'INR' }, 'u')).rejects.toThrow(/already a price/);
     const rate = (currency?: 'INR') => pricing.resolveHourlyRate(curriculumId, 3, subjectId, null, undefined, currency);
     expect([(await rate()).rate, (await rate('INR')).rate]).toEqual([11, 250]);
 
     await pricing.createExceptionalRate({ subjectId, hourlyRate: 14 }, 'u');
     await pricing.createExceptionalRate({ subjectId, hourlyRate: 300, currency: 'INR' }, 'u');
-    await expect(pricing.createExceptionalRate({ subjectId, hourlyRate: 310, currency: 'INR' }, 'u')).rejects.toThrow(/already exists/);
+    await expect(pricing.createExceptionalRate({ subjectId, hourlyRate: 310, currency: 'INR' }, 'u')).rejects.toThrow(/already a special rate/);
     expect([(await rate()).rate, (await rate('INR')).rate]).toEqual([14, 300]);
   });
 

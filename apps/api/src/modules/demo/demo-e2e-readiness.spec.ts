@@ -789,7 +789,7 @@ describe('Demo Module Test Environment and Tutor Metadata Readiness (20 E2E Scen
 
       const gate = multiSessionService.verifyBookingCompletionGate(bookingWithReplacement);
       expect(gate.canComplete).toBe(false);
-      expect(gate.pendingReasons.some((r) => r.includes('pending execution of replacement session'))).toBe(true);
+      expect(gate.pendingReasons.some((r) => r.includes('hold the replacement class'))).toBe(true);
     });
   });
 

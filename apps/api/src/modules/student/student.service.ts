@@ -212,7 +212,7 @@ export class StudentService {
 
   async updateRequirement(id: string, dto: UpdateRequirementDto, userId: string, hasReadAll: boolean) {
     const req = await this.prisma.requirement.findUnique({ where: { id }, include: { student: true } });
-    if (!req) throw new NotFoundException('Requirement not found');
+    if (!req) throw new NotFoundException('This subject could not be found. Refresh the page and try again.');
     await this.checkLeadOwnership(req.student.leadId, userId, hasReadAll);
 
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
@@ -239,7 +239,7 @@ export class StudentService {
 
   async deleteRequirement(id: string, userId: string, hasReadAll: boolean): Promise<void> {
     const req = await this.prisma.requirement.findUnique({ where: { id }, include: { student: true } });
-    if (!req) throw new NotFoundException('Requirement not found');
+    if (!req) throw new NotFoundException('This subject could not be found. Refresh the page and try again.');
     await this.checkLeadOwnership(req.student.leadId, userId, hasReadAll);
 
     await this.prisma.$transaction(async (tx: PrismaTxClient) => {
@@ -248,7 +248,7 @@ export class StudentService {
       const demoCount = await tx.demo.count({ where: { requirementId: id } });
       if (demoCount > 0) {
         throw new ConflictException(
-          'This requirement has ' + demoCount + ' demo(s) booked against it and cannot be deleted.',
+          'This subject has ' + (demoCount === 1 ? 'a demo' : demoCount + ' demos') + ' booked, so it cannot be deleted.',
         );
       }
       try {
@@ -258,7 +258,7 @@ export class StudentService {
           error instanceof Prisma.PrismaClientKnownRequestError
           && (error.code === 'P2003' || error.code === 'P2014')
         ) {
-          throw new ConflictException('This requirement is in use and cannot be deleted.');
+          throw new ConflictException('This subject is in use, so it cannot be deleted.');
         }
         throw error;
       }
@@ -285,7 +285,7 @@ export class StudentService {
         const existing = await tx.student.findUnique({ where: { id: studentId } });
         if (!existing) throw new NotFoundException('Student not found');
         if (existing.leadId !== leadId) {
-          throw new ForbiddenException('Student does not belong to this lead');
+          throw new ForbiddenException('This student is in another family. Refresh the page and try again.');
         }
         student = await tx.student.update({ where: { id: studentId }, data: studentData });
       } else {

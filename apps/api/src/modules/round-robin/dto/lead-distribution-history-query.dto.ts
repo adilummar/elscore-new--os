@@ -4,7 +4,7 @@ import { IsEnum, IsInt, IsOptional, IsString, Matches, Max, Min } from 'class-va
 
 export class LeadDistributionHistoryQueryDto {
   /** One India day, YYYY-MM-DD. Left out: every day, newest first. */
-  @Matches(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, { message: 'date must be YYYY-MM-DD' })
+  @Matches(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, { message: 'Choose a valid date.' })
   @IsOptional()
   date?: string;
 

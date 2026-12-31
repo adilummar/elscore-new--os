@@ -48,7 +48,7 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
       await deleteRequirementAction(req.id, lead.id);
       onUpdate();
     } catch (e: any) {
-      setNotice(plainError(e, 'Could not delete requirement.'));
+      setNotice(plainError(e, 'Could not delete the subject.'));
     } finally {
       setDeletingRequirementId(null);
     }

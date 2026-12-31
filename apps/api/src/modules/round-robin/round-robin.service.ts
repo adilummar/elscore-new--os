@@ -120,7 +120,7 @@ export class RoundRobinService {
           },
         });
         if (contactedLead) {
-          throw new ConflictException('Cannot set Full Day inactivity. Counsellor has already worked a Lead today.');
+          throw new ConflictException('This person already worked on a lead today. Choose Inactive from now instead.');
         }
       }
 

@@ -102,12 +102,12 @@ export function AssignTutorModal({ isOpen, onClose, demo, onSuccess, session }: 
     try {
       const res = await assignTutor(demo.id, tutorId, isChange ? reason.trim() || undefined : undefined, session?.id);
       if (res && res.success === false) {
-        setError(res.error || (isChange ? 'The tutor could not be changed' : 'Failed to assign tutor'));
+        setError(res.error || (isChange ? 'Could not change the tutor. Try again.' : 'Could not assign the tutor. Try again.'));
         return;
       }
       onSuccess();
     } catch (err: any) {
-      setError(plainError(err, (isChange ? 'The tutor could not be changed' : 'Failed to assign tutor')));
+      setError(plainError(err, (isChange ? 'Could not change the tutor. Try again.' : 'Could not assign the tutor. Try again.')));
     } finally {
       setIsLoading(false);
     }

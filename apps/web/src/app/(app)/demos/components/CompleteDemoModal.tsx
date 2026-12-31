@@ -233,7 +233,7 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
         })
         .catch((err) => {
           if (activeFetchIdRef.current === demoId) {
-            setEvaluationLoadError(plainError(err, 'Could not load evaluation details.'));
+            setEvaluationLoadError(plainError(err, 'Could not load the demo report.'));
           }
         })
         .finally(() => {
@@ -249,13 +249,13 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
     setSaveError(null);
 
     if (!comments.trim()) {
-      setSaveError('Please enter overall demo comments / student performance.');
+      setSaveError('Write how the student did in the demo.');
       setActiveTab('feedback');
       return;
     }
 
     if (!rating || !parseInt(rating, 10)) {
-      setSaveError('Please select an overall rating (1 to 5 stars).');
+      setSaveError('Choose a rating from 1 to 5 stars.');
       setActiveTab('feedback');
       return;
     }
@@ -295,7 +295,7 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
       onSuccess();
     } catch (err: any) {
       // Retain unsaved user input and surface actionable error banner
-      setSaveError(plainError(err, 'Could not save demo evaluation.'));
+      setSaveError(plainError(err, 'Could not save the demo report.'));
     } finally {
       setIsLoading(false);
     }

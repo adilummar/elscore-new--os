@@ -10,7 +10,7 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
   try {
     initialLead = await getLeadAction(params.id);
   } catch (err: any) {
-    initialError = plainError(err, 'Could not load lead details.');
+    initialError = plainError(err, 'Could not load this lead.');
   }
 
   return (

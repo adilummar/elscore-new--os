@@ -108,7 +108,7 @@ export function EditDemoReportModal({
     for (const f of ALL_FIELDS) {
       const next = values[f.key].trim();
       if (next === original[f.key].trim()) continue;
-      if (f.required && !next) return setError(`${f.label} cannot be empty.`);
+      if (f.required && !next) return setError(`Fill in ${f.label}.`);
       if ((f.kind === 'rating' || f.kind === 'number') && next !== '') {
         const n = Number(next);
         if (!Number.isInteger(n) || n < (f.kind === 'rating' ? 1 : 0) || (f.kind === 'rating' && n > 5)) {
