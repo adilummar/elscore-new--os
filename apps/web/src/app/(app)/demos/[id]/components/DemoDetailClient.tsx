@@ -872,7 +872,7 @@ export function DemoDetailClient({
             <StudentNotesView notes={demo.student?.notes} emptyText="Sales has not recorded any notes for this student." />
             {demo.student?.classStartTime && (
               <p className="mt-4 text-sm text-slate-600">
-                {demo.student.classStartTime && demo.student.classEndTime && <span>Class time: {fmtClock(demo.student.classStartTime)} – {fmtClock(demo.student.classEndTime)}</span>}
+                {demo.student.classStartTime && demo.student.classEndTime && <span>Class time: {fmtClock(demo.student.classStartTime)} – {fmtClock(demo.student.classEndTime)} IST</span>}
                 {demo.student.classDays?.length > 0 && <span> | {demo.student.classDays.join(', ')}</span>}
               </p>
             )}

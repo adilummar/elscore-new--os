@@ -5,9 +5,9 @@ const row = (over: Partial<TeamRow> = {}): TeamRow => ({
 });
 
 describe('Sales report', () => {
-  it('offers twelve months by the UAE day, newest first, and keeps an older one that is open', () => {
-    // 31 December 21:00 UTC is already January in the UAE.
-    const months = monthOptions(undefined, new Date('2026-12-31T21:00:00Z'));
+  it('offers twelve months by the India day, newest first, and keeps an older one that is open', () => {
+    // 31 December 19:00 UTC is already January in India.
+    const months = monthOptions(undefined, new Date('2026-12-31T19:00:00Z'));
     expect(months).toHaveLength(12);
     expect([months[0], months[1], months[11]]).toEqual(['2027-01', '2026-12', '2026-02']);
     expect(monthOptions('2025-03', new Date('2026-12-10T00:00:00Z')).at(-1)).toBe('2025-03');

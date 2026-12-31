@@ -12,7 +12,7 @@ import { UnpaidStartNote } from './UnpaidStartNote';
 import { AddEditRequirementDialog } from './AddEditRequirementDialog';
 import { DeleteStudentDialog } from './DeleteStudentDialog';
 import { subjectDemo } from '@/lib/demo/demo-coordinator';
-import { fmtIstDateTime } from '@/lib/time';
+import { fmtClock, fmtIstDateTime } from '@/lib/time';
 import { familyAdmission } from '@/lib/leads/family-admission';
 import { studentsAfterDeletion } from './student-deletion';
 import { deleteRequirementAction } from '../../actions';
@@ -111,7 +111,7 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
                   {(student.classStartTime || student.teachingLanguage) && (
                     <p className="text-sm text-slate-500 mt-1">
                       {student.classStartTime && student.classEndTime && (
-                        <span>Class: {student.classStartTime} - {student.classEndTime}</span>
+                        <span>Class: {fmtClock(student.classStartTime)} – {fmtClock(student.classEndTime)} IST</span>
                       )}
                       {student.classDays?.length > 0 && <span> | {student.classDays.join(', ')}</span>}
                       {student.teachingLanguage && <span> | Language: {student.teachingLanguage}</span>}

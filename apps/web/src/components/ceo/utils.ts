@@ -1,4 +1,4 @@
-import { BUSINESS_TIMEZONE } from '@/lib/time';
+import { indiaTodayIso } from '@/lib/time';
 
 export type PeriodParams = { from?: string; to?: string; period?: string };
 
@@ -11,20 +11,19 @@ const DAY_MS = 86_400_000;
 export const periodLabel = (params: PeriodParams): string =>
   params.from ? 'Selected period' : LABELS[params.period ?? DEFAULT_PERIOD] ?? LABELS[DEFAULT_PERIOD]!;
 
-/** Whole UAE days. from is included and to is not; the last 7 or 30 days include today. */
+/** Whole India days. from is included and to is not; the last 7 or 30 days include today. */
 export function resolvePeriod(params: PeriodParams, now = new Date()): { from: string; to: string } {
   if (params.from) return { from: params.from, to: params.to || now.toISOString() };
-  const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: BUSINESS_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
-    .format(now).split('-').map(Number) as [number, number, number];
-  // The UAE is always four hours ahead of UTC.
-  const uae = (month: number, day: number) => new Date(Date.UTC(y, month - 1, day, -4));
-  const tomorrow = uae(m, d + 1);
+  const [y, m, d] = indiaTodayIso(now).split('-').map(Number) as [number, number, number];
+  // India is always five and a half hours ahead of UTC.
+  const india = (month: number, day: number) => new Date(Date.UTC(y, month - 1, day, -5, -30));
+  const tomorrow = india(m, d + 1);
   const range = (from: Date, to: Date) => ({ from: from.toISOString(), to: to.toISOString() });
   switch (params.period) {
-    case 'today': return range(uae(m, d), tomorrow);
+    case 'today': return range(india(m, d), tomorrow);
     case '7d': return range(new Date(tomorrow.getTime() - 7 * DAY_MS), tomorrow);
     case '30d': return range(new Date(tomorrow.getTime() - 30 * DAY_MS), tomorrow);
-    default: return range(uae(m, 1), uae(m + 1, 1));
+    default: return range(india(m, 1), india(m + 1, 1));
   }
 }
 

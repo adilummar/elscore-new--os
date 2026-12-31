@@ -1,4 +1,4 @@
-import { businessMonthRange } from '../../common/time/business-time';
+import { businessMonthRange, INDIA_TIMEZONE } from '../../common/time/business-time';
 
 import { AnalyticsService, paymentDays } from './analytics.service';
 
@@ -34,9 +34,9 @@ describe('CEO figures', () => {
     expect(await service.getAttention()).toMatchObject({ overdueFollowUps: 25 });
   });
 
-  it('reads payment dates as days on the business calendar', () => {
-    // UAE December starts at 20:00 UTC on 30 November.
-    const { from, to } = businessMonthRange(2026, 12);
+  it('reads payment dates as days on the India calendar', () => {
+    // India December starts at 18:30 UTC on 30 November.
+    const { from, to } = businessMonthRange(2026, 12, INDIA_TIMEZONE);
     expect(paymentDays({ from: from.toISOString(), to: to.toISOString() })).toEqual({ gte: new Date('2026-12-01'), lte: new Date('2026-12-31') });
   });
 });

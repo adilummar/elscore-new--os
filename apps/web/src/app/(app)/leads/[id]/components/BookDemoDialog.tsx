@@ -944,7 +944,7 @@ export function BookDemoDialog({
           </div>
           {!showScheduleForm ? (
             <p className="text-sm text-slate-700">
-              {fmtClock(classStartTime)} – {fmtClock(classEndTime)}
+              {fmtClock(classStartTime)} – {fmtClock(classEndTime)} IST
               {classDays.length > 0 && (
                 <span className="text-slate-500">
                   {' · '}
@@ -958,11 +958,11 @@ export function BookDemoDialog({
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label htmlFor="demo-class-from" className="text-sm font-medium text-slate-700 mb-1.5 block">Class From *</label>
+              <label htmlFor="demo-class-from" className="text-sm font-medium text-slate-700 mb-1.5 block">Class From (India) *</label>
               <Input id="demo-class-from" type="time" required value={classStartTime} onChange={e => setClassStartTime(e.target.value)} />
             </div>
             <div>
-              <label htmlFor="demo-class-to" className="text-sm font-medium text-slate-700 mb-1.5 block">Class To *</label>
+              <label htmlFor="demo-class-to" className="text-sm font-medium text-slate-700 mb-1.5 block">Class To (India) *</label>
               <Input id="demo-class-to" type="time" required value={classEndTime} onChange={e => setClassEndTime(e.target.value)} />
             </div>
           </div>

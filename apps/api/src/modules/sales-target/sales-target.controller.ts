@@ -13,8 +13,15 @@ import { SalesTargetService } from './sales-target.service';
 import { SetSalesTargetDto } from './dto/set-target.dto';
 import { RequirePermissions } from '../../common/rbac/require-permissions.decorator';
 import { CurrentUser, RequestUser } from '../../common/auth/decorators/current-user.decorator';
+import { businessMonthNow, INDIA_TIMEZONE } from '../../common/time/business-time';
 import { RbacGuard } from '../../common/rbac/rbac.guard';
 import { RbacService } from '../../common/rbac/rbac.service';
+
+/** The month it is now in India: Sales works on India time. */
+const indiaMonth = () => {
+  const [year, month] = businessMonthNow(new Date(), INDIA_TIMEZONE).split('-').map(Number) as [number, number];
+  return { year, month };
+};
 
 @UseGuards(RbacGuard)
 @Controller('sales-targets')
@@ -36,8 +43,8 @@ export class SalesTargetController {
     @Query('month') month: string,
     @Query('year') year: string,
   ) {
-    const m = month ? parseInt(month) : new Date().getMonth() + 1;
-    const y = year ? parseInt(year) : new Date().getFullYear();
+    const m = month ? parseInt(month) : indiaMonth().month;
+    const y = year ? parseInt(year) : indiaMonth().year;
     return this.service.getProgress(user.id, m, y);
   }
 
@@ -52,8 +59,8 @@ export class SalesTargetController {
     @Query('month') month: string,
     @Query('year') year: string,
   ) {
-    const m = month ? parseInt(month) : new Date().getMonth() + 1;
-    const y = year ? parseInt(year) : new Date().getFullYear();
+    const m = month ? parseInt(month) : indiaMonth().month;
+    const y = year ? parseInt(year) : indiaMonth().year;
     const targets = await this.service.getAllTargets(y, m);
 
     // Enrich each target with live progress calculation
@@ -85,7 +92,7 @@ export class SalesTargetController {
     @Param('userId') targetUserId: string,
     @Query('year') year: string,
   ) {
-    const y = year ? parseInt(year) : new Date().getFullYear();
+    const y = year ? parseInt(year) : indiaMonth().year;
     return this.service.getTargetsForUser(targetUserId, y);
   }
 
@@ -131,9 +138,8 @@ export class SalesTargetController {
     @Query('month') month?: string,
     @Query('year') year?: string,
   ) {
-    const d = new Date();
-    const m = month ? parseInt(month) : d.getMonth() + 1;
-    const y = year ? parseInt(year) : d.getFullYear();
+    const m = month ? parseInt(month) : indiaMonth().month;
+    const y = year ? parseInt(year) : indiaMonth().year;
     return this.service.getTeamTarget(departmentId, y, m);
   }
 

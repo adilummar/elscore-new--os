@@ -3,7 +3,7 @@ import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Queue } from 'bullmq';
 
 import { JOBS, QUEUES } from './queue.constants';
-import { BUSINESS_TIMEZONE } from '../time/business-time';
+import { BUSINESS_TIMEZONE, INDIA_TIMEZONE } from '../time/business-time';
 
 /**
  * HousekeepingScheduler — registers recurring maintenance jobs at startup.
@@ -59,10 +59,10 @@ export class HousekeepingScheduler implements OnApplicationBootstrap {
         },
       );
 
-      // Round robin reset at midnight in the business timezone (00:00 UAE = 01:30 IST)
+      // Round robin reset at midnight in India: Sales works on India time
       await this.housekeepingQueue.upsertJobScheduler(
         'round-robin-daily-reset',
-        { pattern: '0 0 * * *', tz: BUSINESS_TIMEZONE },
+        { pattern: '0 0 * * *', tz: INDIA_TIMEZONE },
         {
           name: JOBS.ROUND_ROBIN_DAILY_RESET,
           data: {
@@ -107,7 +107,7 @@ export class HousekeepingScheduler implements OnApplicationBootstrap {
         },
       );
 
-      this.logger.log('Housekeeping schedules registered: [daily-token-cleanup @ 02:00 UTC, round-robin-daily-reset @ 18:30 UTC, attendance-auto-checkout @ 18:35 UTC, round-robin-history-cleanup @ 02:30 UTC]');
+      this.logger.log('Housekeeping schedules registered: [daily-token-cleanup @ 02:00 UTC, round-robin-daily-reset @ 18:30 UTC, attendance-auto-checkout @ 20:05 UTC, round-robin-history-cleanup @ 02:30 UTC]');
     } catch (err) {
       // Scheduling failure should not crash the application.
       // Log prominently; the job will be re-scheduled on next startup.

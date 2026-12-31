@@ -2,7 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { Currency, FollowUpStatus, LeadStatus, Prisma, SalesTargetType, VerificationStatus } from '@prisma/client';
 
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { businessMonthRange, businessMonthNow } from '../../common/time/business-time';
+import { businessMonthRange, businessMonthNow, INDIA_TIMEZONE } from '../../common/time/business-time';
 import { SalesTargetService } from '../sales-target/sales-target.service';
 
 import { AttentionLead, buildSalesOverview, CLOSED_STATUSES, FOLLOW_UP_STATUSES, MonthWindow, OPEN_STATUSES, SalesOverview } from './sales-overview';
@@ -35,11 +35,11 @@ export class SalesOverviewService {
 
   async getOverview(query: { month?: string; person?: string }, now = new Date()): Promise<SalesOverview> {
     if (query.month && !/^20\d{2}-(0[1-9]|1[0-2])$/.test(query.month)) throw new BadRequestException('Month must look like 2026-12.');
-    const [year, month] = (query.month ?? businessMonthNow(now)).split('-').map(Number) as [number, number];
+    const [year, month] = (query.month ?? businessMonthNow(now, INDIA_TIMEZONE)).split('-').map(Number) as [number, number];
     const months: MonthWindow[] = Array.from({ length: TREND_MONTHS }, (_, i) => {
       const first = new Date(Date.UTC(year, month - TREND_MONTHS + i, 1));
       const [y, m] = [first.getUTCFullYear(), first.getUTCMonth() + 1];
-      return { key: `${y}-${String(m).padStart(2, '0')}`, ...businessMonthRange(y, m) };
+      return { key: `${y}-${String(m).padStart(2, '0')}`, ...businessMonthRange(y, m, INDIA_TIMEZONE) };
     });
     return this.load(months, query.person || null, now, { year, month });
   }

@@ -1,5 +1,6 @@
 "use client";
 import * as React from 'react';
+import { indiaTodayIso } from '@/lib/time';
 import { getMyTargetProgressAction, getAllTargetsAction, setTargetAction, getTeamTargetAction, setTeamBundleAction, deleteTargetAction, deleteTeamTargetAction } from '../actions';
 import { getEmployeesAction } from '@/app/(app)/leads/actions';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
@@ -25,9 +26,9 @@ export default function TargetsPage() {
 
   const isTeamView = canReadTeam;
 
-  const now = new Date();
-  const [month, setMonth] = React.useState(now.getMonth() + 1);
-  const [year, setYear] = React.useState(now.getFullYear());
+  const [thisYear, thisMonth] = indiaTodayIso().split('-').map(Number) as [number, number, number];
+  const [month, setMonth] = React.useState(thisMonth);
+  const [year, setYear] = React.useState(thisYear);
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = React.useState(false);
@@ -202,7 +203,7 @@ export default function TargetsPage() {
             ))}
           </Select>
           <Select value={year} onChange={(e) => setYear(parseInt(e.target.value))}>
-            {[now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1].map(y => (
+            {[thisYear - 1, thisYear, thisYear + 1].map(y => (
               <option key={y} value={y}>{y}</option>
             ))}
           </Select>

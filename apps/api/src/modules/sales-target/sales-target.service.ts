@@ -2,7 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { Currency, Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuditService } from '../../common/audit/audit.service';
-import { businessMonthRange } from '../../common/time/business-time';
+import { businessMonthRange, INDIA_TIMEZONE } from '../../common/time/business-time';
 import { SetSalesTargetDto } from './dto/set-target.dto';
 
 /** The INR part of a money target. A percentage target has none. */
@@ -194,7 +194,7 @@ export class SalesTargetService {
 
     if (!target) return { target: null, progress: 0, actual: 0, required: 0, denominatorCount: 0, inr: null };
 
-    const { from: start, to: end } = businessMonthRange(year, month);
+    const { from: start, to: end } = businessMonthRange(year, month, INDIA_TIMEZONE);
 
     if (target.targetType === 'REVENUE_AED') {
       const credit = { salesOwnerId: userId, timestamp: { gte: start, lt: end } };
@@ -339,7 +339,7 @@ export class SalesTargetService {
     const targetValue = teamTarget ? Number(teamTarget.targetValue) : 0;
     const unallocated = Math.max(0, targetValue - totalAllocated);
 
-    const { from: start, to: end } = businessMonthRange(year, month);
+    const { from: start, to: end } = businessMonthRange(year, month, INDIA_TIMEZONE);
 
     const credit = { salesOwner: { employee: { departmentId } }, timestamp: { gte: start, lt: end } };
     const teamActual = await this.credited(credit, Currency.AED);
