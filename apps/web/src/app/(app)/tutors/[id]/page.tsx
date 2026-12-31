@@ -7,6 +7,7 @@ import { TutorComplaints } from '@/components/tutor/TutorComplaints';
 import { TutorRecord } from '@/components/tutor/TutorRecord';
 import { getTutorCalendar } from '../../mentoring/mentoring-client';
 import { TutorCalendar, TutorTimetable, addDays, mondayOf, todayIso } from './TutorTimetable';
+import { plainError } from '@/lib/errors/plain-error';
 
 /**
  * A tutor's profile timetable: choose a date and see which classes are booked, what is free, the breaks, and any leave or
@@ -36,7 +37,7 @@ export default function TutorTimetablePage() {
         setCalendar(c);
         setError(null);
       })
-      .catch((e: unknown) => !cancelled && setError(e instanceof Error && e.message ? e.message : 'The timetable could not be loaded.'))
+      .catch((e: unknown) => !cancelled && setError(plainError(e, 'The timetable could not be loaded.')))
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;

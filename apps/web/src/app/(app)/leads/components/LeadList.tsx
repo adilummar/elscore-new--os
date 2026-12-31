@@ -2,7 +2,7 @@
 
 import { fmtIstDate } from '@/lib/time';
 import * as React from 'react';
-import { getLeadsAction, getEmployeesAction } from '../actions';
+import { getLeadsAction, getEmployeesAction, unarchiveLeadAction } from '../actions';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
@@ -18,6 +18,8 @@ import { familyStatusLabel } from '@/lib/leads/family-admission';
 import { LEAD_DATE_FILTERS } from '@/lib/leads/lead-date-ranges';
 import { AssignLeadsDialog } from './AssignLeadsDialog';
 import { CreateLeadDialog } from './CreateLeadDialog';
+import { plainError } from '@/lib/errors/plain-error';
+import { showLoadError } from '@/lib/errors/notify';
 import { FamilyChildren } from './FamilyChildren';
 import { ImportLeadsDialog } from './ImportLeadsDialog';
 
@@ -31,6 +33,7 @@ let cachedState: {
   classification: string;
   ownerId: string;
   followUpState: string;
+  archived: boolean;
   limit: number;
   dateFrom: string;
   dateTo: string;
@@ -65,6 +68,7 @@ export function LeadList() {
   const [classification, setClassification] = React.useState(viewerCache?.classification || '');
   const [ownerId, setOwnerId] = React.useState(viewerCache?.ownerId || '');
   const [followUpState, setFollowUpState] = React.useState(viewerCache?.followUpState || '');
+  const [archived, setArchived] = React.useState(viewerCache?.archived || false);
   const [limit, setLimit] = React.useState(viewerCache?.limit || 20);
 
   // Date filters
@@ -74,18 +78,21 @@ export function LeadList() {
 
   const [employees, setEmployees] = React.useState<any[]>([]);
   const [isCreateOpen, setIsCreateOpen] = React.useState(false);
+  const [unarchivingId, setUnarchivingId] = React.useState<string | null>(null);
+  const [unarchiveError, setUnarchiveError] = React.useState<string | null>(null);
 
   const { hasPermission } = usePermissions();
   const router = useRouter();
   const [total, setTotal] = React.useState(viewerCache?.total || 0);
   const canReadAllLeads = hasPermission('lead.read-all');
-  const filterKey = [debouncedSearch, status, source, classification, ownerId, followUpState, dateFrom, dateTo, limit].join('|');
+  const canArchive = hasPermission('lead.archive');
+  const filterKey = [debouncedSearch, status, source, classification, ownerId, followUpState, archived, dateFrom, dateTo, limit].join('|');
   const [page, setPage] = usePage(filterKey, viewerCache?.pageAt);
   const latest = React.useRef(0);
   const topRef = React.useRef<HTMLDivElement>(null);
 
   // Many leads at once: for the people who may reassign one.
-  const canAssign = canReadAllLeads && hasPermission('lead.reassign');
+  const canAssign = !archived && canReadAllLeads && hasPermission('lead.reassign');
   const [selected, setSelected] = React.useState<ReadonlySet<string>>(new Set());
   const [isAssignOpen, setIsAssignOpen] = React.useState(false);
   const [isImportOpen, setIsImportOpen] = React.useState(false);
@@ -115,11 +122,11 @@ export function LeadList() {
   React.useEffect(() => {
     cachedState = {
       userId: viewerId,
-      leads, search, status, source, classification, ownerId, followUpState, limit,
+      leads, search, status, source, classification, ownerId, followUpState, archived, limit,
       dateFrom, dateTo, activeQuick, total, pageAt: { key: filterKey, page },
       scrollY: cachedState?.userId === viewerId ? cachedState.scrollY : window.scrollY,
     };
-  }, [viewerId, leads, search, status, source, classification, ownerId, followUpState, limit, dateFrom, dateTo, activeQuick, total, filterKey, page]);
+  }, [viewerId, leads, search, status, source, classification, ownerId, followUpState, archived, limit, dateFrom, dateTo, activeQuick, total, filterKey, page]);
 
 
   // ── Load employees ──────────────────────────────────────────────────────────
@@ -136,7 +143,7 @@ export function LeadList() {
         });
         setEmployees(activeEmployees);
       } catch (err) {
-        console.error("Failed to load employees", err);
+        showLoadError(err, 'Could not load the sales team list.');
       }
     }
     loadEmployees();
@@ -187,6 +194,7 @@ export function LeadList() {
       if (followUpState) params.append('followUpState', followUpState);
       if (dateFrom) params.append('dateFrom', dateFrom);
       if (dateTo) params.append('dateTo', dateTo);
+      if (canArchive && archived) params.append('isArchived', 'true');
       params.append('limit', String(limit));
       params.append('page', String(page));
 
@@ -198,16 +206,39 @@ export function LeadList() {
       setTotal(count);
     } catch (e: any) {
       if (ticket !== latest.current) return;
-      setError(e.message);
+      setError(plainError(e, 'Could not load the leads.'));
     } finally {
       if (ticket === latest.current) setLoading(false);
     }
-  }, [debouncedSearch, status, source, classification, ownerId, followUpState, dateFrom, dateTo, limit, page, setPage, canReadAllLeads]);
+  }, [debouncedSearch, status, source, classification, ownerId, followUpState, archived, dateFrom, dateTo, limit, page, setPage, canReadAllLeads, canArchive]);
 
 
   React.useEffect(() => {
     loadLeads();
   }, [loadLeads]);
+
+  async function unarchive(id: string) {
+    setUnarchivingId(id);
+    setUnarchiveError(null);
+    try {
+      const res = await unarchiveLeadAction(id);
+      if (res.ok) await loadLeads();
+      else setUnarchiveError(res.message);
+    } catch (e) {
+      setUnarchiveError(plainError(e, 'Could not unarchive this lead.'));
+    } finally {
+      setUnarchivingId(null);
+    }
+  }
+
+  function unarchiveButton(lead: any) {
+    if (!canArchive || !lead.isArchived) return null;
+    return (
+      <Button variant="outline" size="sm" disabled={unarchivingId !== null} isLoading={unarchivingId === lead.id} onClick={(e) => { e.stopPropagation(); void unarchive(lead.id); }}>
+        Unarchive
+      </Button>
+    );
+  }
 
   // ── Helpers ─────────────────────────────────────────────────────────────────
   function ownerName(lead: any) {
@@ -297,7 +328,7 @@ export function LeadList() {
         </div>
 
         {/* Row 2: Classification + Owner + Follow-up */}
-        <div className="flex flex-col md:flex-row gap-3">
+        <div className="flex flex-col md:flex-row md:flex-wrap gap-3">
           <div className="w-full md:w-48 md:shrink-0">
           <Select value={classification} onChange={(e) => setClassification(e.target.value)}>
             <option value="">All Classifications</option>
@@ -326,6 +357,14 @@ export function LeadList() {
             <option value="NONE">None</option>
           </Select>
           </div>
+          {canArchive && (
+            <div className="w-full md:w-48 md:shrink-0">
+            <Select aria-label="Current or archived" value={archived ? 'ARCHIVED' : ''} onChange={(e) => setArchived(e.target.value === 'ARCHIVED')}>
+              <option value="">Current leads</option>
+              <option value="ARCHIVED">Archived leads</option>
+            </Select>
+            </div>
+          )}
         </div>
 
         {/* Row 3: Date Filters */}
@@ -396,6 +435,8 @@ export function LeadList() {
         </div>
       </Card>
 
+      {unarchiveError && <p role="alert" className="text-sm text-red-600">{unarchiveError}</p>}
+
       {notice && (
         <div role="status" className="flex items-center justify-between rounded-md bg-green-50 px-4 py-2 text-sm text-green-800">
           {notice}
@@ -445,7 +486,7 @@ export function LeadList() {
           <div className="text-center py-8 text-slate-500">No leads match your filters.</div>
         ) : (
           leads.map((lead) => {
-            const isOverdue = lead.nextFollowUpAt && new Date(lead.nextFollowUpAt) < new Date();
+            const isOverdue = !lead.isArchived && lead.nextFollowUpAt && new Date(lead.nextFollowUpAt) < new Date();
             return (
               <Card
                 key={lead.id}
@@ -480,7 +521,8 @@ export function LeadList() {
                     Created {fmtIstDate(lead.createdAt)}
                   </span>
                 </div>
-                <div className="flex justify-end border-t border-slate-100 pt-2">
+                <div className="flex justify-end gap-2 border-t border-slate-100 pt-2">
+                  {unarchiveButton(lead)}
                   <Button variant="ghost" size="sm" className="flex items-center gap-1 text-blue-600 hover:text-blue-700">
                     View <ChevronRight className="w-4 h-4" />
                   </Button>
@@ -541,7 +583,7 @@ export function LeadList() {
               </TableRow>
             ) : (
               leads.map((lead) => {
-                const isOverdue = lead.nextFollowUpAt && new Date(lead.nextFollowUpAt) < new Date();
+                const isOverdue = !lead.isArchived && lead.nextFollowUpAt && new Date(lead.nextFollowUpAt) < new Date();
                 return (
                   <TableRow
                     key={lead.id}
@@ -605,7 +647,7 @@ export function LeadList() {
                       </span>
                     </TableCell>
                     <TableCell>
-                      <ChevronRight className="w-4 h-4 text-slate-400" />
+                      {unarchiveButton(lead) ?? <ChevronRight className="w-4 h-4 text-slate-400" />}
                     </TableCell>
                   </TableRow>
                 );

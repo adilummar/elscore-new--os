@@ -56,6 +56,8 @@ import {
   CalendarClock,
   Circle,
 } from 'lucide-react';
+import { showError, showProblem } from '@/lib/errors/notify';
+import { plainError } from '@/lib/errors/plain-error';
 import { plainWords } from '@/lib/plain-words';
 
 function formatDate(dateStr: string) {
@@ -151,7 +153,7 @@ export function DemoDetailClient({
       const res = await getDemoById(id);
       setDemo(res.data || res);
     } catch (err: any) {
-      setError(err.message || 'Failed to load demo detail');
+      setError(plainError(err, 'Could not load demo detail.'));
     } finally {
       setIsLoading(false);
     }
@@ -179,10 +181,10 @@ export function DemoDetailClient({
         window.open(res.data.whatsappUrl, '_blank');
         loadDemo();
       } else {
-        alert(res.error || 'Failed to generate WhatsApp outreach link');
+        showProblem(res.error || 'Could not make the WhatsApp message.');
       }
     } catch (err: any) {
-      alert(err.message || 'Error triggering WhatsApp outreach');
+      showError(err, 'Could not open WhatsApp.');
     } finally {
       setIsWhatsAppLoading(false);
     }
@@ -640,11 +642,12 @@ export function DemoDetailClient({
                     <span className="text-emerald-700 font-medium flex items-center gap-1">
                       <CheckCircle className="w-3 h-3" /> Shared ({formatDate(demo.whatsappOpenedAt)})
                     </span>
+                  ) : canSalesOutreach && !demo.meetingLink ? (
+                    <span className="text-slate-600">Add the meeting link first.</span>
                   ) : canSalesOutreach ? (
                     <button
-                      disabled={!demo.meetingLink}
                       onClick={() => setModalState('whatsappPreview')}
-                      className="text-blue-600 hover:text-blue-800 font-medium hover:underline disabled:text-slate-400"
+                      className="text-blue-600 hover:text-blue-800 font-medium hover:underline"
                     >
                       Preview & Share WhatsApp
                     </button>
@@ -869,7 +872,7 @@ export function DemoDetailClient({
             <StudentNotesView notes={demo.student?.notes} emptyText="Sales has not recorded any notes for this student." />
             {demo.student?.classStartTime && (
               <p className="mt-4 text-sm text-slate-600">
-                {demo.student.classStartTime && demo.student.classEndTime && <span>Class time: {fmtClock(demo.student.classStartTime)} – {fmtClock(demo.student.classEndTime)}</span>}
+                {demo.student.classStartTime && demo.student.classEndTime && <span>Class time: {fmtClock(demo.student.classStartTime)} – {fmtClock(demo.student.classEndTime)} IST</span>}
                 {demo.student.classDays?.length > 0 && <span> | {demo.student.classDays.join(', ')}</span>}
               </p>
             )}

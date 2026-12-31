@@ -1,19 +1,19 @@
 import * as React from 'react';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 
 import { financeApi } from '@/lib/finance/api';
 import { formatMoney, formatPeriod } from '@/lib/finance/format';
 
 import { PrintButton } from '../../../../components/PrintButton';
+import { missingPage } from '@/lib/errors/refused';
 
 export default async function PayslipPage({ params }: { params: { entryId: string } }) {
   let slip;
   try {
     slip = await financeApi.payslip(params.entryId);
-  } catch {
-    notFound();
+  } catch (e) {
+    missingPage(e);
   }
   const draft = slip.status !== 'FINALIZED';
 

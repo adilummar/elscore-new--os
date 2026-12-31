@@ -47,6 +47,8 @@ import {
   updateSelfReviewAction,
 } from '../actions';
 import { NewCycleDialog, NewGoalDialog, NewPipDialog, NewReviewDialog, PipDialog, SalesNumbers, UpdateGoalDialog } from './PerformanceDialogs';
+import { plainError } from '@/lib/errors/plain-error';
+import { emptyIfRefused } from '@/lib/errors/refused';
 import { plainWords } from '@/lib/plain-words';
 
 /** A refused save carries its reason; turn it into an error so the form shows it and stays open. */
@@ -125,11 +127,11 @@ export default function PerformanceManagementPage() {
       setError(null);
 
       const [dashRes, revRes, goalRes, pipRes, cycRes] = await Promise.all([
-        getPerformanceDashboardAction().catch(() => null),
-        getPerformanceReviewsAction().catch(() => ({ data: [] })),
-        getPerformanceGoalsAction().catch(() => []),
-        getPerformancePipsAction().catch(() => []),
-        getPerformanceCyclesAction().catch(() => []),
+        getPerformanceDashboardAction().catch((e) => emptyIfRefused(e, null)),
+        getPerformanceReviewsAction().catch((e) => emptyIfRefused(e, { data: [] })),
+        getPerformanceGoalsAction().catch((e) => emptyIfRefused(e, [])),
+        getPerformancePipsAction().catch((e) => emptyIfRefused(e, [])),
+        getPerformanceCyclesAction().catch((e) => emptyIfRefused(e, [])),
       ]);
 
       if (dashRes) setDashboard(dashRes);
@@ -138,7 +140,7 @@ export default function PerformanceManagementPage() {
       if (Array.isArray(pipRes)) setPips(pipRes);
       if (Array.isArray(cycRes)) setCycles(cycRes);
     } catch (err: any) {
-      setError(err?.message || 'Failed to load performance management data');
+      setError(plainError(err, 'Could not load performance management data.'));
     } finally {
       setLoading(false);
     }
@@ -207,7 +209,7 @@ export default function PerformanceManagementPage() {
       setSelectedReview(null);
       fetchData();
     } catch (err: any) {
-      setError(err?.message || 'Failed to update review evaluation');
+      setError(plainError(err, 'Could not update review evaluation.'));
     } finally {
       setActionLoading(false);
     }
@@ -225,7 +227,7 @@ export default function PerformanceManagementPage() {
       setSelectedReview(null);
       fetchData();
     } catch (err: any) {
-      setError(err?.message || 'Failed to submit self-review');
+      setError(plainError(err, 'Could not submit self-review.'));
     } finally {
       setActionLoading(false);
     }
@@ -243,7 +245,7 @@ export default function PerformanceManagementPage() {
       setSelectedReview(null);
       fetchData();
     } catch (err: any) {
-      setError(err?.message || 'Failed to acknowledge review');
+      setError(plainError(err, 'Could not acknowledge review.'));
     } finally {
       setActionLoading(false);
     }
@@ -267,7 +269,7 @@ export default function PerformanceManagementPage() {
       setSelectedReview(null);
       fetchData();
     } catch (err: any) {
-      setError(err?.message || 'Failed to amend review');
+      setError(plainError(err, 'Could not amend review.'));
     } finally {
       setActionLoading(false);
     }

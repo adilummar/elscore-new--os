@@ -12,6 +12,7 @@ import { getStaff, getWorkload } from '../actions';
 import { DEMO_STATUS_LABEL, todayLocal } from '../constants';
 import { Empty, ErrorNote, PageHeader, SkeletonRows, SlaBadge } from '../_components/kit';
 import { cn } from '@/lib/utils';
+import { showProblem } from '@/lib/errors/notify';
 import { plainWords } from '@/lib/plain-words';
 
 type View = 'day' | 'week' | 'month';
@@ -47,7 +48,7 @@ export default function DemoCalendarPage() {
   const [error, setError] = useState<string | null>(null);
   const r = useMemo(() => range(anchor, view), [anchor, view]);
 
-  useEffect(() => { getStaff().then((x) => x.ok && setStaff(x.data)); }, []);
+  useEffect(() => { getStaff().then((x) => (x.ok ? setStaff(x.data) : showProblem(x.message))); }, []);
   const load = useCallback(async () => {
     setLoading(true);
     const p = new URLSearchParams({ from: r.from, to: r.to });

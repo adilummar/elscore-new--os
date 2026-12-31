@@ -234,7 +234,7 @@ function PayDialog({ expense, accounts, onClose }: { expense: ExpenseDetail; acc
         <FormError message={error} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button type="submit" isLoading={busy} disabled={accounts.length === 0}>Record payment</Button>
+          <Button type="submit" isLoading={busy} blockedReason={accounts.length === 0 && `Add a ${expense.currency} account first.`}>Record payment</Button>
         </div>
       </form>
     </Modal>

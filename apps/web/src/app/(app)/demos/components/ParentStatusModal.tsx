@@ -8,6 +8,7 @@ import { parentChoices, ParentStatus } from '@/lib/demo/parent-reply';
 import { fmtIstDateTime } from '@/lib/time';
 
 import { confirmParentMeeting, markNoShowDemo, recordParentReply } from '../actions';
+import { plainError } from '@/lib/errors/plain-error';
 
 const CHANNELS = [
   { id: 'WHATSAPP_CHAT', label: 'WhatsApp' },
@@ -49,12 +50,13 @@ export function ParentStatusModal({ isOpen, onClose, demo, onSuccess }: { isOpen
     setSaving(true);
     setError(null);
     const text = note.trim();
-    const res =
+    const res = await (
       status === 'CONFIRMED'
-        ? await confirmParentMeeting(demo.booking?.id || demo.id, { confirmationChannel: channel, confirmationNotes: text || undefined })
+        ? confirmParentMeeting(demo.booking?.id || demo.id, { confirmationChannel: channel, confirmationNotes: text || undefined })
         : status === 'NO_SHOW'
-          ? await markNoShowDemo(booking.legacyDemoId || demo.id, { reason: text || 'Student did not join' })
-          : await recordParentReply(demo.booking?.id || demo.id, { reply: status, note: text || undefined });
+          ? markNoShowDemo(booking.legacyDemoId || demo.id, { reason: text || 'Student did not join' })
+          : recordParentReply(demo.booking?.id || demo.id, { reply: status, note: text || undefined })
+    ).catch((err) => ({ success: false, error: plainError(err, 'Not saved. Try again.') }));
     setSaving(false);
     if (res.success) onSuccess();
     else setError(res.error || 'Not saved. Try again.');

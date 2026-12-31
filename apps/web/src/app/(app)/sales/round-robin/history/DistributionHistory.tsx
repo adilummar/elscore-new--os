@@ -8,6 +8,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import { getDistributionHistory, type DistributionEvent } from '@/lib/api/round-robin';
 import { usePage } from '@/lib/pagination';
 import { fmtIstDateTime } from '@/lib/time';
+import { plainError } from '@/lib/errors/plain-error';
 
 const PAGE_SIZE = 20;
 
@@ -42,7 +43,7 @@ export function DistributionHistory() {
         setEvents(res.data);
         setTotal(res.pagination.total ?? 0);
       })
-      .catch((e) => { if (active) setError(e instanceof Error ? e.message : 'Could not load the history'); })
+      .catch((e) => { if (active) setError(plainError(e, 'Could not load the history.')); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [date, method, page]);

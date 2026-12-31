@@ -12,6 +12,8 @@ import { usePermissions } from '@/components/providers/AuthProvider';
 import { filterRolesForDepartment } from '@/lib/rbac/department-roles';
 import { validateCreateUserForm } from '@/lib/forms/create-user';
 import { GENERIC_ACTION_ERROR } from '@/lib/api/action-result';
+import { showError } from '@/lib/errors/notify';
+import { plainError } from '@/lib/errors/plain-error';
 
 export default function UsersPage() {
   const [users, setUsers] = React.useState<any[]>([]);
@@ -32,7 +34,9 @@ export default function UsersPage() {
     setRoles(roleList);
   };
 
-  React.useEffect(() => { loadData(); }, []);
+  const reload = () => loadData().catch((e) => showError(e, 'Could not load the users.'));
+
+  React.useEffect(() => { reload(); }, []);
 
   const EMPTY_FORM = { email: '', password: '', firstName: '', lastName: '', departmentId: '', roleId: '' };
 
@@ -57,18 +61,18 @@ export default function UsersPage() {
       }
       setFormData(EMPTY_FORM);
       setIsOpen(false);
-      loadData();
+      reload();
     } catch (e: any) {
-      setFormError(e?.message || GENERIC_ACTION_ERROR);
+      setFormError(plainError(e, GENERIC_ACTION_ERROR));
     }
   };
 
   const handleStatus = async (id: string, status: string) => {
     try {
       await updateUserStatusAction(id, status);
-      loadData();
+      reload();
     } catch (e: any) {
-      alert(e.message);
+      showError(e, 'Could not change this account.');
     }
   };
 

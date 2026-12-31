@@ -74,7 +74,7 @@ describe('Vacancies Department & Role Data Loading Actions', () => {
     expect(departments[0].code).toBe('ACADEMICS');
   });
 
-  it('returns empty array on API failure without throwing error', async () => {
+  it('reports an API failure instead of showing an empty list, but stays empty for a role that may not read it', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
     jest.spyOn(global, 'fetch').mockResolvedValueOnce({
       ok: false,
@@ -82,10 +82,10 @@ describe('Vacancies Department & Role Data Loading Actions', () => {
       json: async () => ({ message: 'Internal Server Error' }),
     } as Response);
 
-    const departments = await getDepartmentsAction();
+    await expect(getDepartmentsAction()).rejects.toMatchObject({ status: 500 });
 
-    expect(Array.isArray(departments)).toBe(true);
-    expect(departments).toEqual([]);
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({ message: 'Forbidden' }) } as Response);
+    await expect(getDepartmentsAction()).resolves.toEqual([]);
   });
 
   it('unwraps NestJS paginated roles response into clean array', async () => {

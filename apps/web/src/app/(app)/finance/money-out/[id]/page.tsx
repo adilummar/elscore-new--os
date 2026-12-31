@@ -1,6 +1,5 @@
 import * as React from 'react';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 
 import { getSession } from '@/lib/api/auth';
@@ -10,6 +9,7 @@ import { EXPENSE_CATEGORY_LABELS, EXPENSE_DEPARTMENT_LABELS, expenseSourceText, 
 
 import { ExpenseActions, ReversePaymentButton } from '../../components/ExpenseActions';
 import { ExpenseStatusChip } from '../../components/ExpenseBits';
+import { emptyIfRefused, missingPage } from '@/lib/errors/refused';
 import { plainWords } from '@/lib/plain-words';
 
 export default async function ExpensePage({ params }: { params: { id: string } }) {
@@ -19,11 +19,11 @@ export default async function ExpensePage({ params }: { params: { id: string } }
   let expense;
   try {
     expense = await financeApi.expense(params.id);
-  } catch {
-    notFound();
+  } catch (e) {
+    missingPage(e);
   }
 
-  const accounts = access.canPayExpense && expense.verification === 'VERIFIED' ? await financeApi.accounts({ status: 'ACTIVE' }).catch(() => []) : [];
+  const accounts = access.canPayExpense && expense.verification === 'VERIFIED' ? await financeApi.accounts({ status: 'ACTIVE' }).catch((e) => emptyIfRefused(e, [])) : [];
   const proof = safeUrl(expense.evidenceUrl);
   const mine = expense.createdBy === user?.id;
 

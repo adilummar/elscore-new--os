@@ -136,6 +136,7 @@ export function ListFilters({
             >
               Apply dates
             </button>
+            {(!customFrom || !customTo || customFrom > customTo) && <span className="self-center text-xs text-slate-600">{customFrom && customTo ? 'The end date is before the start date.' : 'Choose both dates.'}</span>}
           </>
         )}
 

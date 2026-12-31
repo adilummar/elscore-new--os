@@ -4,6 +4,8 @@ import { cookies } from 'next/headers';
 import { authCookieOptions } from '@/lib/auth/auth-cookie-options';
 import { ACTIVE_ROLE_COOKIE, ACTIVE_ROLE_MAX_AGE, defaultActiveRole } from '@/lib/rbac/active-role';
 
+import { signInProblem, UNREACHABLE_MESSAGE } from '@/lib/errors/plain-error';
+
 import { fetchApi } from './client';
 import { ApiUrlNotConfiguredError, resolveServerApiUrl } from './server-api-url';
 
@@ -28,21 +30,20 @@ export async function login(credentials: { email: string; password: string }): P
     });
   } catch (fetchErr: any) {
     console.error('Fetch to NestJS completely failed:', fetchErr);
-    return { error: 'Could not connect to server. Please try again.' };
+    return { error: UNREACHABLE_MESSAGE };
   }
 
   if (!res.ok) {
     const errJson = await res.json().catch(() => ({}));
     console.error('API returned non-ok status:', res.status, errJson);
-    const errData = errJson.message || errJson.data?.message || 'Invalid credentials. Please try again.';
-    return { error: errData };
+    return { error: signInProblem(res.status, errJson.message ?? errJson.data?.message) };
   }
 
   let json;
   try {
     json = await res.json();
   } catch {
-    return { error: 'Unexpected server response. Please try again.' };
+    return { error: UNREACHABLE_MESSAGE };
   }
 
   // NestJS TransformInterceptor wraps all responses: { data: {...}, timestamp: "..." }
@@ -98,10 +99,7 @@ export async function logout() {
 export async function getSession() {
   try {
     return await fetchApi<any>('/auth/me');
-  } catch (error: any) {
-    if (error.message === 'UNAUTHORIZED') {
-      return null;
-    }
+  } catch {
     return null;
   }
 }

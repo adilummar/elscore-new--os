@@ -3,7 +3,7 @@ import { RoundRobinDailyState, Prisma } from '@prisma/client';
 
 import { AuditService } from '../../common/audit/audit.service';
 import { encodeCursor, pageStart } from '../../common/pagination/paginate.util';
-import { BUSINESS_TIMEZONE } from '../../common/time/business-time';
+import { INDIA_TIMEZONE } from '../../common/time/business-time';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 
 import { LeadDistributionHistoryQueryDto } from './dto/lead-distribution-history-query.dto';
@@ -47,7 +47,7 @@ export class RoundRobinService {
   async performHistoryCleanup() {
     const { subMonths } = require('date-fns');
     const { toZonedTime, fromZonedTime } = require('date-fns-tz');
-    const tz = BUSINESS_TIMEZONE;
+    const tz = INDIA_TIMEZONE;
 
     const now = new Date();
     const tzNow = toZonedTime(now, tz);
@@ -108,7 +108,7 @@ export class RoundRobinService {
       if (data.dailyState === RoundRobinDailyState.INACTIVE_FULL_DAY) {
         const { startOfDay } = require('date-fns');
         const { toZonedTime, fromZonedTime } = require('date-fns-tz');
-        const tz = BUSINESS_TIMEZONE;
+        const tz = INDIA_TIMEZONE;
         const nowInTz = toZonedTime(new Date(), tz);
         const startOfToday = fromZonedTime(startOfDay(nowInTz), tz);
         

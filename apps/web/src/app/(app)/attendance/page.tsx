@@ -37,6 +37,8 @@ import {
   X,
   FileSpreadsheet,
 } from "lucide-react";
+import { showProblem, showLoadError } from '@/lib/errors/notify';
+import { plainError } from '@/lib/errors/plain-error';
 import { plainWords } from '@/lib/plain-words';
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────
@@ -275,7 +277,7 @@ export default function AttendancePage() {
       }
     } catch (err: any) {
       console.error('Failed to load daily attendance:', err);
-      setDailyError(err.message || 'Failed to load daily attendance summary');
+      setDailyError(plainError(err, 'Could not load daily attendance summary.'));
     } finally {
       setIsLoadingDaily(false);
     }
@@ -385,7 +387,7 @@ export default function AttendancePage() {
       }
     } catch (err: any) {
       console.error('Failed to load attendance report:', err);
-      setReportError(err.message || 'Failed to generate attendance report');
+      setReportError(plainError(err, 'Could not generate attendance report.'));
     } finally {
       setIsLoadingReport(false);
     }
@@ -422,7 +424,7 @@ export default function AttendancePage() {
   // CSV Export
   const handleExportCsv = () => {
     if (filteredReportEmployees.length === 0) {
-      alert('No staff attendance data to export.');
+      showProblem('No staff attendance data to export.');
       return;
     }
 
@@ -538,7 +540,7 @@ export default function AttendancePage() {
         setMyStatus(null);
       }
     } catch (e) {
-      console.error(e);
+      showLoadError(e, 'Could not load your attendance for today.');
     }
   };
 
@@ -564,7 +566,7 @@ export default function AttendancePage() {
         );
       }
     } catch (e) {
-      console.error(e);
+      showLoadError(e, 'Could not load your attendance history.');
     }
   };
 
@@ -577,10 +579,10 @@ export default function AttendancePage() {
     try {
       const res = await performAttendanceAction(action, action === 'CHECK_IN' ? myNote : undefined);
       if (!res.success) {
-        showToast(res.error, 'warning');
+        showToast(res.error ?? 'Could not save your attendance. Try again.', 'warning');
         return;
       }
-      showToast('Action successful', 'success');
+      showToast('Your attendance is saved.', 'success');
       if (action === 'CHECK_IN') {
         setMyNote('');
         setIsCheckInModalOpen(false);
@@ -594,8 +596,7 @@ export default function AttendancePage() {
         loadDailyData();
       }
     } catch (e) {
-      console.error(e);
-      showToast('An unexpected error occurred', 'warning');
+      showToast(plainError(e, 'Could not save your attendance.'), 'warning');
     }
   };
 
@@ -607,7 +608,7 @@ export default function AttendancePage() {
         res || { pendingFollowUps: [], completedFollowUps: [], pendingDemos: [], completedDemos: [] },
       );
     } catch (e) {
-      console.error('Failed to load summary', e);
+      showLoadError(e, 'Could not load your summary for today.');
     } finally {
       setIsLoadingSummary(false);
     }
@@ -1162,7 +1163,8 @@ export default function AttendancePage() {
                 <Button
                   size="sm"
                   onClick={handleExportCsv}
-                  disabled={isLoadingReport || filteredReportEmployees.length === 0}
+                  disabled={isLoadingReport}
+                  blockedReason={!isLoadingReport && filteredReportEmployees.length === 0 && 'There is nothing to export.'}
                   className="h-8 px-3 text-xs bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm font-medium"
                   title="Download CSV"
                 >

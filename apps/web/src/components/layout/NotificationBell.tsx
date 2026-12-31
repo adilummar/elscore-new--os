@@ -8,6 +8,7 @@ import { AlertPopups } from '@/components/alerts/AlertPopups';
 import { useAuth, usePermissions } from '@/components/providers/AuthProvider';
 import { ALERTS_CHANGED, arrivedSince, isUnread, newestTime, POLL_MS, type Alert, type Inbox } from '@/lib/alerts/alerts';
 import { listOverdueEvaluationContext, loadInbox, markAllNotificationsRead, markNotificationRead } from '@/lib/api/notifications';
+import { showError } from '@/lib/errors/notify';
 
 const EMPTY: Inbox = { todo: [], updates: [], more: false, unread: 0 };
 
@@ -81,7 +82,7 @@ export function NotificationBell() {
     const r = await markNotificationRead(a.id).catch(() => undefined);
     if (!r?.ok) load();
   };
-  const readAll = async () => { await markAllNotificationsRead().catch(() => undefined); load(); window.dispatchEvent(new Event(ALERTS_CHANGED)); };
+  const readAll = async () => { await markAllNotificationsRead().catch((e) => showError(e, 'Could not mark them as read.')); load(); window.dispatchEvent(new Event(ALERTS_CHANGED)); };
 
   const { unread } = inbox;
   const shown = inbox[tab];

@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
 import { CheckCircle2, UserCheck, BookOpen, MapPin, Award, AlertCircle, RefreshCw } from 'lucide-react';
 import { completeDemo, getDemoById } from '../actions';
+import { plainError } from '@/lib/errors/plain-error';
 
 interface CompleteDemoModalProps {
   isOpen: boolean;
@@ -232,7 +233,7 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
         })
         .catch((err) => {
           if (activeFetchIdRef.current === demoId) {
-            setEvaluationLoadError(err.message || 'Failed to load evaluation details');
+            setEvaluationLoadError(plainError(err, 'Could not load evaluation details.'));
           }
         })
         .finally(() => {
@@ -294,7 +295,7 @@ export function CompleteDemoModal({ isOpen, onClose, demo, onSuccess }: Complete
       onSuccess();
     } catch (err: any) {
       // Retain unsaved user input and surface actionable error banner
-      setSaveError(err.message || 'Failed to save demo evaluation');
+      setSaveError(plainError(err, 'Could not save demo evaluation.'));
     } finally {
       setIsLoading(false);
     }

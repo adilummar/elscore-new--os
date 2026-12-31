@@ -12,6 +12,7 @@ import { usePermissions } from '@/components/providers/AuthProvider';
 import { getSources, listCandidates } from '../actions';
 import { DECISIONS, LEAD_STATUSES, STAGES, fmtDate } from '../constants';
 import { DecisionBadge, Empty, ErrorNote, LeadStatusBadge, PageHeader, SkeletonRows, StageBadge } from '../_components/kit';
+import { showProblem } from '@/lib/errors/notify';
 
 const PAGE_SIZE = 25;
 
@@ -37,7 +38,7 @@ export default function CandidatesPage() {
     const t = setTimeout(() => { setQ(search); setPage(1); }, 300);
     return () => clearTimeout(t);
   }, [search]);
-  useEffect(() => { getSources().then((r) => r.ok && setSources(r.data)); }, []);
+  useEffect(() => { getSources().then((r) => (r.ok ? setSources(r.data) : showProblem(r.message))); }, []);
 
   const load = useCallback(async () => {
     setLoading(true);

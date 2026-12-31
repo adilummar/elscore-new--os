@@ -10,6 +10,7 @@ import { Modal } from '@/components/ui/Modal';
 import { headCheckActions } from '@/lib/leads/quotation-rules';
 
 import { rejectQuotationAction, verifyQuotationAction } from '../../actions';
+import { plainError } from '@/lib/errors/plain-error';
 
 /** Verify, Reject and Edit on one quotation. Used on the lead's Finance tab and on the Sales Head's list. */
 export function HeadCheckActions({ quotation, leadId, onEdit, onDone }: {
@@ -29,7 +30,7 @@ export function HeadCheckActions({ quotation, leadId, onEdit, onDone }: {
   const verify = async () => {
     setBusy(true);
     setError(null);
-    const result = await verifyQuotationAction(quotation.id, quotation.updatedAt, leadId);
+    const result = await verifyQuotationAction(quotation.id, quotation.updatedAt, leadId).catch((e) => ({ ok: false as const, error: plainError(e, 'Could not verify the quotation.') }));
     setBusy(false);
     if (!result.ok) return setError(result.error);
     onDone(result.data);
@@ -68,7 +69,7 @@ function RejectDialog({ quotation, leadId, onClose, onDone }: { quotation: any; 
     if (!reason.trim()) return setError('Say what must change');
     setBusy(true);
     setError(null);
-    const result = await rejectQuotationAction(quotation.id, quotation.updatedAt, reason.trim(), leadId);
+    const result = await rejectQuotationAction(quotation.id, quotation.updatedAt, reason.trim(), leadId).catch((e) => ({ ok: false as const, error: plainError(e, 'Could not reject the quotation.') }));
     setBusy(false);
     if (!result.ok) return setError(result.error);
     onClose();

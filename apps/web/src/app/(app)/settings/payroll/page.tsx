@@ -37,6 +37,7 @@ import {
   recordTutorPayablePaymentAction,
 } from '../actions';
 import { fmtMoney, fmtTotals } from '../../tutor-hr/payables/constants';
+import { plainError } from '@/lib/errors/plain-error';
 import { plainWords } from '@/lib/plain-words';
 
 export default function PayrollManagementPage() {
@@ -77,7 +78,7 @@ export default function PayrollManagementPage() {
         const res = await getPayrollRunsAction();
         if (res && typeof res === 'object' && 'success' in res) {
           if (!res.success) {
-            setError(res.error || 'Failed to load employee payroll runs');
+            setError(res.error || 'Could not load employee payroll runs.');
             setPayrollRuns([]);
           } else {
             setPayrollRuns(Array.isArray(res.data) ? res.data : []);
@@ -91,7 +92,7 @@ export default function PayrollManagementPage() {
         const res = await getTutorPayableRunsAction();
         if (res && typeof res === 'object' && 'success' in res) {
           if (!res.success) {
-            setError(res.error || 'Failed to load tutor payable runs');
+            setError(res.error || 'Could not load tutor payable runs.');
             setTutorRuns([]);
           } else {
             setTutorRuns(Array.isArray(res.data) ? res.data : []);
@@ -103,7 +104,7 @@ export default function PayrollManagementPage() {
         }
       }
     } catch (err: any) {
-      setError(err?.message || 'Failed to load runs');
+      setError(plainError(err, 'Could not load runs.'));
     } finally {
       setLoading(false);
     }
@@ -122,7 +123,7 @@ export default function PayrollManagementPage() {
         const res = await getPayrollRunDetailsAction(runId);
         if (res && typeof res === 'object' && 'success' in res) {
           if (!res.success) {
-            setError(res.error || 'Failed to load run details');
+            setError(res.error || 'Could not load run details.');
             setSelectedRun(null);
           } else {
             setSelectedRun(res.data);
@@ -134,7 +135,7 @@ export default function PayrollManagementPage() {
         const res = await getTutorPayableRunDetailsAction(runId);
         if (res && typeof res === 'object' && 'success' in res) {
           if (!res.success) {
-            setError(res.error || 'Failed to load run details');
+            setError(res.error || 'Could not load run details.');
             setSelectedRun(null);
           } else {
             setSelectedRun(res.data);
@@ -144,7 +145,7 @@ export default function PayrollManagementPage() {
         }
       }
     } catch (err: any) {
-      setError(err?.message || 'Failed to load run details');
+      setError(plainError(err, 'Could not load run details.'));
     } finally {
       setDetailsLoading(false);
     }
@@ -174,8 +175,8 @@ export default function PayrollManagementPage() {
       if (activeTab === 'payroll') {
         const res = await createPayrollRunAction(createForm);
         if (res && typeof res === 'object' && 'success' in res && !res.success) {
-          setModalError(res.error || 'Failed to generate payroll cycle');
-          setError(res.error || 'Failed to generate payroll cycle');
+          setModalError(res.error || 'Could not generate payroll.');
+          setError(res.error || 'Could not generate payroll.');
           setActionLoading(false);
           return;
         }
@@ -183,8 +184,8 @@ export default function PayrollManagementPage() {
       } else {
         const res = await createTutorPayableRunAction(createForm);
         if (res && typeof res === 'object' && 'success' in res && !res.success) {
-          setModalError(res.error || 'Failed to generate tutor payable batch');
-          setError(res.error || 'Failed to generate tutor payable batch');
+          setModalError(res.error || 'Could not generate tutor payable batch.');
+          setError(res.error || 'Could not generate tutor payable batch.');
           setActionLoading(false);
           return;
         }
@@ -194,7 +195,7 @@ export default function PayrollManagementPage() {
       setCreateForm({ periodStart: '', periodEnd: '', notes: '' });
       loadData();
     } catch (err: any) {
-      const msg = err?.message || 'Failed to create run';
+      const msg = plainError(err, 'Could not create run.');
       setModalError(msg);
       setError(msg);
     } finally {
@@ -212,14 +213,14 @@ export default function PayrollManagementPage() {
       if (activeTab === 'payroll') {
         const res = await finalizePayrollRunAction(id);
         if (res && typeof res === 'object' && 'success' in res && !res.success) {
-          setError(res.error || 'Failed to finalize run');
+          setError(res.error || 'Could not finalize run.');
           setActionLoading(false);
           return;
         }
       } else {
         const res = await finalizeTutorPayableRunAction(id);
         if (res && typeof res === 'object' && 'success' in res && !res.success) {
-          setError(res.error || 'Failed to finalize run');
+          setError(res.error || 'Could not finalize run.');
           setActionLoading(false);
           return;
         }
@@ -228,7 +229,7 @@ export default function PayrollManagementPage() {
       handleSelectRun(id);
       loadData();
     } catch (err: any) {
-      setError(err?.message || 'Failed to finalize run');
+      setError(plainError(err, 'Could not finalize run.'));
     } finally {
       setActionLoading(false);
     }
@@ -242,14 +243,14 @@ export default function PayrollManagementPage() {
       if (activeTab === 'payroll') {
         const res = await cancelPayrollRunAction(id);
         if (res && typeof res === 'object' && 'success' in res && !res.success) {
-          setError(res.error || 'Failed to cancel run');
+          setError(res.error || 'Could not cancel run.');
           setActionLoading(false);
           return;
         }
       } else {
         const res = await cancelTutorPayableRunAction(id);
         if (res && typeof res === 'object' && 'success' in res && !res.success) {
-          setError(res.error || 'Failed to cancel run');
+          setError(res.error || 'Could not cancel run.');
           setActionLoading(false);
           return;
         }
@@ -258,7 +259,7 @@ export default function PayrollManagementPage() {
       setSelectedRun(null);
       loadData();
     } catch (err: any) {
-      setError(err?.message || 'Failed to cancel run');
+      setError(plainError(err, 'Could not cancel run.'));
     } finally {
       setActionLoading(false);
     }
@@ -274,14 +275,14 @@ export default function PayrollManagementPage() {
       if (paymentTargetItem.type === 'payroll') {
         const res = await recordPayrollPaymentAction(paymentTargetItem.id, paymentForm);
         if (res && typeof res === 'object' && 'success' in res && !res.success) {
-          setModalError(res.error || 'Failed to record payment');
+          setModalError(res.error || 'Could not record payment.');
           setActionLoading(false);
           return;
         }
       } else {
         const res = await recordTutorPayablePaymentAction(paymentTargetItem.id, paymentForm);
         if (res && typeof res === 'object' && 'success' in res && !res.success) {
-          setModalError(res.error || 'Failed to record payment');
+          setModalError(res.error || 'Could not record payment.');
           setActionLoading(false);
           return;
         }
@@ -293,7 +294,7 @@ export default function PayrollManagementPage() {
         handleSelectRun(selectedRun.id);
       }
     } catch (err: any) {
-      const msg = err?.message || 'Failed to record payment';
+      const msg = plainError(err, 'Could not record payment.');
       setModalError(msg);
       setError(msg);
     } finally {

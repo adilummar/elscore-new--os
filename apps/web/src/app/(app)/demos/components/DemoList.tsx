@@ -26,6 +26,8 @@ import { MeetingLinkModal } from './MeetingLinkModal';
 import { ParentStatusModal } from './ParentStatusModal';
 import { ReassignCoordinatorModal } from './ReassignCoordinatorModal';
 import { WhatsAppPreviewModal } from './WhatsAppPreviewModal';
+import { showError, showProblem } from '@/lib/errors/notify';
+import { plainError } from '@/lib/errors/plain-error';
 
 
 function formatDate(dateStr: string) {
@@ -204,7 +206,7 @@ export function DemoList({ view = 'all', linkStage = '' }: DemoListProps) {
       const res = await getDemos({ view: view === 'all' ? undefined : view });
       setData(res.data || res || []);
     } catch (err: any) {
-      setError(err.message || 'Failed to load demos');
+      setError(plainError(err, 'Could not load demos.'));
     } finally {
       setIsLoading(false);
     }
@@ -229,10 +231,10 @@ export function DemoList({ view = 'all', linkStage = '' }: DemoListProps) {
         window.open(res.data.whatsappUrl, '_blank');
         loadDemos();
       } else {
-        alert(res.error || 'Failed to generate WhatsApp outreach link');
+        showProblem(res.error || 'Could not make the WhatsApp message.');
       }
     } catch (err: any) {
-      alert(err.message || 'Error triggering WhatsApp outreach');
+      showError(err, 'Could not open WhatsApp.');
     } finally {
       setActionLoadingId(null);
     }

@@ -1,6 +1,5 @@
 import * as React from 'react';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 
 import { Card } from '@/components/ui/Card';
@@ -12,6 +11,7 @@ import type { SalaryHistory } from '@/lib/finance/payroll';
 
 import { RunChip, RunPaymentChip } from '../../../../components/PayrollStatus';
 import { businessTodayIso } from '@/lib/time';
+import { missingPage } from '@/lib/errors/refused';
 import { plainWords } from '@/lib/plain-words';
 
 const ADVANCE_LABELS: Record<SalaryHistory['advances'][number]['status'], string> = {
@@ -36,8 +36,8 @@ export default async function SalaryHistoryPage({ params }: { params: { id: stri
   let h: SalaryHistory;
   try {
     h = await financeApi.salaryHistory(params.id);
-  } catch {
-    notFound();
+  } catch (e) {
+    missingPage(e);
   }
 
   const today = businessTodayIso();

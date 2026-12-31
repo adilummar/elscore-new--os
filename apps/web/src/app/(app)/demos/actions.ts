@@ -3,6 +3,7 @@
 import { fetchApi } from '@/lib/api/client';
 import { revalidatePath } from 'next/cache';
 import { toActionResult } from '@/lib/api/action-result';
+import { plainError } from '@/lib/errors/plain-error';
 
 export async function getDemos(params: {
   view?: string;
@@ -53,7 +54,7 @@ export async function listMeetingLinks(includeInactive = false): Promise<LinkRes
   try {
     return { success: true, data: await fetchApi<DemoMeetingLink[]>(`/demo-meeting-links${includeInactive ? '?includeInactive=true' : ''}`) };
   } catch (err: any) {
-    return { success: false, error: err.message || 'The saved meeting links could not be loaded' };
+    return { success: false, error: plainError(err, 'The saved meeting links could not be loaded.') };
   }
 }
 
@@ -69,7 +70,7 @@ export async function saveMeetingLink(
     revalidatePath('/demos/meeting-links');
     return { success: true, data: result };
   } catch (err: any) {
-    return { success: false, error: err.message || 'The meeting link could not be saved' };
+    return { success: false, error: plainError(err, 'The meeting link could not be saved.') };
   }
 }
 
@@ -84,7 +85,7 @@ export async function updateDemoReport(id: string, data: Record<string, unknown>
     revalidatePath('/leads');
     return { success: true as const, data: result };
   } catch (err: any) {
-    return { success: false as const, error: err.message || 'Failed to save the report' };
+    return { success: false as const, error: plainError(err, 'Could not save the report.') };
   }
 }
 
@@ -105,7 +106,7 @@ export async function rescheduleDemo(id: string, data: any) {
     demoStatusChanged(id);
     return { success: true, data: result };
   } catch (err: any) {
-    return { success: false, error: err.message || 'Failed to reschedule demo' };
+    return { success: false, error: plainError(err, 'Could not reschedule demo.') };
   }
 }
 
@@ -119,7 +120,7 @@ export async function updateStudentLanguage(studentId: string, teachingLanguage:
     if (demoId) revalidatePath(`/demos/${demoId}`);
     return { success: true, data: result };
   } catch (err: any) {
-    return { success: false, error: err.message || 'Could not save the language.' };
+    return { success: false, error: plainError(err, 'Could not save the language.') };
   }
 }
 
@@ -150,7 +151,7 @@ export async function markNoShowDemo(id: string, data: { reason: string }): Prom
     demoStatusChanged(id);
     return { success: true };
   } catch (err: any) {
-    return { success: false, error: err.message || 'Failed to mark as no-show' };
+    return { success: false, error: plainError(err, 'Could not mark as no-show.') };
   }
 }
 
@@ -165,7 +166,7 @@ export async function assignTutor(id: string, tutorId: string, reason?: string, 
     revalidatePath(`/demos/${id}`);
     return { success: true, data: result };
   } catch (err: any) {
-    return { success: false, error: err.message || 'Failed to assign tutor' };
+    return { success: false, error: plainError(err, 'Could not assign tutor.') };
   }
 }
 
@@ -196,7 +197,7 @@ export async function savePreparation(id: string, data: { preparationNotes: stri
     revalidatePath(`/demos/${id}`);
     return { success: true, data: result };
   } catch (err: any) {
-    return { success: false, error: err.message || 'Failed to save preparation instructions' };
+    return { success: false, error: plainError(err, 'Could not save preparation instructions.') };
   }
 }
 
@@ -210,7 +211,7 @@ export async function recordMeetingLink(id: string, data: { meetingLink: string;
     revalidatePath(`/demos/${id}`);
     return { success: true, data: result };
   } catch (err: any) {
-    return { success: false, error: err.message || 'Failed to record meeting link' };
+    return { success: false, error: plainError(err, 'Could not record meeting link.') };
   }
 }
 
@@ -219,7 +220,7 @@ export async function getWhatsAppPreview(id: string) {
     const result = await fetchApi<any>(`/demos/${id}/whatsapp-preview`);
     return { success: true, data: result };
   } catch (err: any) {
-    return { success: false, error: err.message || 'Failed to fetch WhatsApp preview' };
+    return { success: false, error: plainError(err, 'Could not load the WhatsApp message.') };
   }
 }
 
@@ -232,7 +233,7 @@ export async function recordWhatsAppOutreach(id: string) {
     revalidatePath(`/demos/${id}`);
     return { success: true, data: result };
   } catch (err: any) {
-    return { success: false, error: err.message || 'Failed to initiate WhatsApp share' };
+    return { success: false, error: plainError(err, 'Could not open WhatsApp.') };
   }
 }
 
@@ -242,7 +243,7 @@ export async function recordParentReply(id: string, data: { reply: string; note?
     demoStatusChanged(id);
     return { success: true, data: result };
   } catch (err: any) {
-    return { success: false, error: err.message || 'Failed to save what the parent said' };
+    return { success: false, error: plainError(err, 'Could not save what the parent said.') };
   }
 }
 
@@ -255,7 +256,7 @@ export async function confirmParentMeeting(id: string, data: { confirmationChann
     demoStatusChanged(id);
     return { success: true, data: result };
   } catch (err: any) {
-    return { success: false, error: err.message || 'Failed to record parent confirmation' };
+    return { success: false, error: plainError(err, 'Could not record parent confirmation.') };
   }
 }
 
@@ -269,7 +270,7 @@ export async function reassignCoordinator(id: string, data: { coordinatorId: str
     revalidatePath(`/demos/${id}`);
     return { success: true, data: result };
   } catch (err: any) {
-    return { success: false, error: err.message || 'Failed to reassign coordinator' };
+    return { success: false, error: plainError(err, 'Could not reassign coordinator.') };
   }
 }
 

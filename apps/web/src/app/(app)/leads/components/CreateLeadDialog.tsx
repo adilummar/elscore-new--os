@@ -17,6 +17,8 @@ import { useRouter } from 'next/navigation';
 import { Plus, Trash, ArrowRight, ArrowLeft, Check, AlertCircle } from 'lucide-react';
 import { STUDENT_NOTE_SECTIONS, composeStudentNotes, emptyStudentNoteFields } from '@/lib/student-notes';
 import { BulletNoteField } from '@/components/ui/BulletNoteField';
+import { plainError } from '@/lib/errors/plain-error';
+import { showLoadError } from '@/lib/errors/notify';
 import { plainWords } from '@/lib/plain-words';
 import { leadStatusLabel } from '@/lib/leads/lead-status';
 
@@ -65,9 +67,9 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
 
   React.useEffect(() => {
     if (isOpen) {
-      getSubjectsAction().then(res => setSubjects(res.data || [])).catch(() => {});
-      getGradesAction().then(res => setGrades(res.data || [])).catch(() => {});
-      getCurriculaAction().then(res => setCurricula(res.data || [])).catch(() => {});
+      getSubjectsAction().then(res => setSubjects(res.data || [])).catch((e) => showLoadError(e, 'Could not load the subject, grade and curriculum lists.'));
+      getGradesAction().then(res => setGrades(res.data || [])).catch((e) => showLoadError(e, 'Could not load the subject, grade and curriculum lists.'));
+      getCurriculaAction().then(res => setCurricula(res.data || [])).catch((e) => showLoadError(e, 'Could not load the subject, grade and curriculum lists.'));
     }
   }, [isOpen]);
 
@@ -249,7 +251,7 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
       const res = await createLeadAction(payload);
       
       if (res.error) {
-        throw new Error(res.message || 'Validation failed on server');
+        throw new Error(res.message || 'Check the details and try again.');
       }
 
       if (res.duplicateFound) {
@@ -266,7 +268,7 @@ export function CreateLeadDialog({ isOpen, onClose, onSuccess }: { isOpen: boole
       setStep(4);
       onSuccess();
     } catch (err: any) {
-      setError(err.message || 'An unexpected error occurred. Please try again.');
+      setError(plainError(err, 'Could not save the lead.'));
     } finally {
       setLoading(false);
     }

@@ -12,11 +12,12 @@ import { UnpaidStartNote } from './UnpaidStartNote';
 import { AddEditRequirementDialog } from './AddEditRequirementDialog';
 import { DeleteStudentDialog } from './DeleteStudentDialog';
 import { subjectDemo } from '@/lib/demo/demo-coordinator';
-import { fmtIstDateTime } from '@/lib/time';
+import { fmtClock, fmtIstDateTime } from '@/lib/time';
 import { familyAdmission } from '@/lib/leads/family-admission';
 import { studentsAfterDeletion } from './student-deletion';
 import { deleteRequirementAction } from '../../actions';
 import { StudentNotesView } from '@/components/StudentNotesView';
+import { plainError } from '@/lib/errors/plain-error';
 
 /** Once a child is with Mentoring the API refuses Sales edits, so only adding a subject or another child is offered. */
 export const withMentoring = (student: { enrollmentState?: string | null }) => student.enrollmentState === 'ENROLLED';
@@ -47,8 +48,7 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
       await deleteRequirementAction(req.id, lead.id);
       onUpdate();
     } catch (e: any) {
-      if (e instanceof Error && e.message === 'UNAUTHORIZED') throw e;
-      setNotice(e?.message || 'Failed to delete requirement');
+      setNotice(plainError(e, 'Could not delete requirement.'));
     } finally {
       setDeletingRequirementId(null);
     }
@@ -111,7 +111,7 @@ export function StudentWorkspace({ lead, onUpdate }: { lead: any, onUpdate: () =
                   {(student.classStartTime || student.teachingLanguage) && (
                     <p className="text-sm text-slate-500 mt-1">
                       {student.classStartTime && student.classEndTime && (
-                        <span>Class: {student.classStartTime} - {student.classEndTime}</span>
+                        <span>Class: {fmtClock(student.classStartTime)} – {fmtClock(student.classEndTime)} IST</span>
                       )}
                       {student.classDays?.length > 0 && <span> | {student.classDays.join(', ')}</span>}
                       {student.teachingLanguage && <span> | Language: {student.teachingLanguage}</span>}

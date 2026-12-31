@@ -9,14 +9,15 @@ import { RECEIVED_INTO_LABELS } from '@/lib/finance/money-in';
 
 import { PrintButton } from '../../../../../components/PrintButton';
 import { ReceiptDownloadLink, ReceiptStatusChip } from '../../../../../components/ReceiptBits';
+import { missingPage } from '@/lib/errors/refused';
 import { plainWords } from '@/lib/plain-words';
 
 export default async function ReceiptPage({ params }: { params: { id: string; receiptId: string } }) {
   let receipt;
   try {
     receipt = await financeApi.receipt(params.receiptId);
-  } catch {
-    notFound();
+  } catch (e) {
+    missingPage(e);
   }
   // The address names the bill too; a receipt reached through another bill's address does not exist.
   if (receipt.bill.id !== params.id) notFound();

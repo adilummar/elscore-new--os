@@ -6,6 +6,8 @@ import { performanceTeam, type TeamPerson } from '@/lib/employees/performance-te
 import type { SalesReport, TeamRow } from '@/lib/reports/sales-report';
 import { revalidatePath } from 'next/cache';
 import { API_PAGE_LIMIT, collectPages } from './collect-pages';
+import { emptyIfRefused } from '@/lib/errors/refused';
+import { plainError } from '@/lib/errors/plain-error';
 
 export async function getUsersAction(query: string) { return fetchApi<any>('/users?' + query); }
 export async function createUserAction(data: any) {
@@ -42,8 +44,7 @@ export async function getDepartmentsAction(): Promise<any[]> {
     if (Array.isArray(res?.items)) return res.items;
     return [];
   } catch (error) {
-    console.error('[getDepartmentsAction] Failed to fetch departments:', error);
-    return [];
+    return emptyIfRefused(error, []);
   }
 }
 
@@ -56,8 +57,7 @@ export async function getRolesAction(query: string = ''): Promise<any[]> {
     if (Array.isArray(res?.items)) return res.items;
     return [];
   } catch (error) {
-    console.error('[getRolesAction] Failed to fetch roles:', error);
-    return [];
+    return emptyIfRefused(error, []);
   }
 }
 export async function createCustomRoleAction(data: any) { const res = await fetchApi<any>('/roles', { method: 'POST', body: JSON.stringify(data) }); revalidatePath('/settings/roles'); return res; }
@@ -178,7 +178,7 @@ export async function getPayrollRunsAction(status?: string) {
     const res = await fetchApi<any>(`/payroll/runs${query}`);
     return { success: true, data: Array.isArray(res) ? res : [] };
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Failed to load payroll runs', data: [] };
+    return { success: false, error: plainError(err, 'Could not load payroll runs.'), data: [] };
   }
 }
 
@@ -187,7 +187,7 @@ export async function getPayrollRunDetailsAction(id: string) {
     const res = await fetchApi<any>(`/payroll/runs/${id}`);
     return { success: true, data: res };
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Failed to load payroll run details', data: null };
+    return { success: false, error: plainError(err, 'Could not load payroll run details.'), data: null };
   }
 }
 
@@ -197,7 +197,7 @@ export async function createPayrollRunAction(data: { periodStart: string; period
     revalidatePath('/settings/payroll');
     return { success: true, data: res };
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Failed to generate employee payroll cycle' };
+    return { success: false, error: plainError(err, 'Could not generate payroll.') };
   }
 }
 
@@ -207,7 +207,7 @@ export async function finalizePayrollRunAction(id: string) {
     revalidatePath('/settings/payroll');
     return { success: true, data: res };
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Failed to finalize payroll run' };
+    return { success: false, error: plainError(err, 'Could not finalize payroll run.') };
   }
 }
 
@@ -217,7 +217,7 @@ export async function cancelPayrollRunAction(id: string) {
     revalidatePath('/settings/payroll');
     return { success: true, data: res };
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Failed to cancel payroll run' };
+    return { success: false, error: plainError(err, 'Could not cancel payroll run.') };
   }
 }
 
@@ -233,7 +233,7 @@ export async function recordPayrollPaymentAction(
     revalidatePath('/settings/payroll');
     return { success: true, data: res };
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Failed to record payroll payment' };
+    return { success: false, error: plainError(err, 'Could not record payroll payment.') };
   }
 }
 
@@ -243,7 +243,7 @@ export async function getTutorPayableRunsAction(status?: string) {
     const res = await fetchApi<any>(`/tutor-payables/runs${query}`);
     return { success: true, data: Array.isArray(res) ? res : [] };
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Failed to load tutor payable runs', data: [] };
+    return { success: false, error: plainError(err, 'Could not load tutor payable runs.'), data: [] };
   }
 }
 
@@ -252,7 +252,7 @@ export async function getTutorPayableRunDetailsAction(id: string) {
     const res = await fetchApi<any>(`/tutor-payables/runs/${id}`);
     return { success: true, data: res };
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Failed to load tutor payable run details', data: null };
+    return { success: false, error: plainError(err, 'Could not load tutor payable run details.'), data: null };
   }
 }
 
@@ -262,7 +262,7 @@ export async function createTutorPayableRunAction(data: { periodStart: string; p
     revalidatePath('/settings/payroll');
     return { success: true, data: res };
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Failed to generate tutor payable batch' };
+    return { success: false, error: plainError(err, 'Could not generate tutor payable batch.') };
   }
 }
 
@@ -272,7 +272,7 @@ export async function finalizeTutorPayableRunAction(id: string) {
     revalidatePath('/settings/payroll');
     return { success: true, data: res };
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Failed to finalize tutor payable run' };
+    return { success: false, error: plainError(err, 'Could not finalize tutor payable run.') };
   }
 }
 
@@ -282,7 +282,7 @@ export async function cancelTutorPayableRunAction(id: string) {
     revalidatePath('/settings/payroll');
     return { success: true, data: res };
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Failed to cancel tutor payable run' };
+    return { success: false, error: plainError(err, 'Could not cancel tutor payable run.') };
   }
 }
 
@@ -298,7 +298,7 @@ export async function recordTutorPayablePaymentAction(
     revalidatePath('/settings/payroll');
     return { success: true, data: res };
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Failed to record tutor payable payment' };
+    return { success: false, error: plainError(err, 'Could not record tutor payable payment.') };
   }
 }
 
@@ -369,8 +369,7 @@ export async function getCandidatesAction(query: string = '') {
     const res = await fetchApi<any>('/candidates?' + query);
     return res;
   } catch (err: any) {
-    console.error('[getCandidatesAction] Failed:', err);
-    return { items: [], total: 0 };
+    return emptyIfRefused(err, { items: [], total: 0 });
   }
 }
 
@@ -379,8 +378,7 @@ export async function getCandidateAction(id: string) {
     const res = await fetchApi<any>(`/candidates/${id}`);
     return res;
   } catch (err: any) {
-    console.error('[getCandidateAction] Failed:', err);
-    return null;
+    return emptyIfRefused(err, null);
   }
 }
 
@@ -394,7 +392,7 @@ export async function createCandidateAction(data: any) {
     return { success: true, data: res };
   } catch (err: any) {
     console.error('[createCandidateAction] Failed:', err);
-    return { success: false, error: err?.message || 'Failed to create candidate profile' };
+    return { success: false, error: plainError(err, 'Could not add the candidate.') };
   }
 }
 
@@ -403,8 +401,7 @@ export async function getApplicationsAction(query: string = '') {
     const res = await fetchApi<any>('/applications?' + query);
     return res;
   } catch (err: any) {
-    console.error('[getApplicationsAction] Failed:', err);
-    return { items: [], total: 0 };
+    return emptyIfRefused(err, { items: [], total: 0 });
   }
 }
 
@@ -413,8 +410,7 @@ export async function getApplicationAction(id: string) {
     const res = await fetchApi<any>(`/applications/${id}`);
     return res;
   } catch (err: any) {
-    console.error('[getApplicationAction] Failed:', err);
-    return null;
+    return emptyIfRefused(err, null);
   }
 }
 
@@ -429,7 +425,7 @@ export async function createApplicationAction(vacancyId: string, data: any) {
     return { success: true, data: res };
   } catch (err: any) {
     console.error('[createApplicationAction] Failed:', err);
-    return { success: false, error: err?.message || 'Failed to submit application' };
+    return { success: false, error: plainError(err, 'Could not submit application.') };
   }
 }
 
@@ -443,7 +439,7 @@ export async function transitionApplicationStageAction(id: string, data: any) {
     return { success: true, data: res };
   } catch (err: any) {
     console.error('[transitionApplicationStageAction] Failed:', err);
-    return { success: false, error: err?.message || 'Failed to transition application stage' };
+    return { success: false, error: plainError(err, 'Could not change the stage.') };
   }
 }
 
@@ -457,7 +453,7 @@ export async function scheduleInterviewAction(applicationId: string, data: any) 
     return { success: true, data: res };
   } catch (err: any) {
     console.error('[scheduleInterviewAction] Failed:', err);
-    return { success: false, error: err?.message || 'Failed to schedule interview' };
+    return { success: false, error: plainError(err, 'Could not schedule interview.') };
   }
 }
 
@@ -471,7 +467,7 @@ export async function recordInterviewFeedbackAction(interviewId: string, data: a
     return { success: true, data: res };
   } catch (err: any) {
     console.error('[recordInterviewFeedbackAction] Failed:', err);
-    return { success: false, error: err?.message || 'Failed to record interview feedback' };
+    return { success: false, error: plainError(err, 'Could not record interview feedback.') };
   }
 }
 
@@ -480,8 +476,7 @@ export async function getOffersAction(query: string = '') {
     const res = await fetchApi<any>('/offers?' + query);
     return res;
   } catch (err: any) {
-    console.error('[getOffersAction] Failed:', err);
-    return { items: [], total: 0 };
+    return emptyIfRefused(err, { items: [], total: 0 });
   }
 }
 
@@ -490,8 +485,7 @@ export async function getOfferAction(id: string) {
     const res = await fetchApi<any>(`/offers/${id}`);
     return res;
   } catch (err: any) {
-    console.error('[getOfferAction] Failed:', err);
-    return null;
+    return emptyIfRefused(err, null);
   }
 }
 
@@ -505,7 +499,7 @@ export async function createOfferAction(applicationId: string, data: any) {
     return { success: true, data: res };
   } catch (err: any) {
     console.error('[createOfferAction] Failed:', err);
-    return { success: false, error: err?.message || 'Failed to prepare offer' };
+    return { success: false, error: plainError(err, 'Could not prepare offer.') };
   }
 }
 
@@ -519,7 +513,7 @@ export async function updateOfferAction(id: string, data: any) {
     return { success: true, data: res };
   } catch (err: any) {
     console.error('[updateOfferAction] Failed:', err);
-    return { success: false, error: err?.message || 'Failed to update offer' };
+    return { success: false, error: plainError(err, 'Could not update offer.') };
   }
 }
 
@@ -533,7 +527,7 @@ export async function reviseOfferAction(id: string, data: any) {
     return { success: true, data: res };
   } catch (err: any) {
     console.error('[reviseOfferAction] Failed:', err);
-    return { success: false, error: err?.message || 'Failed to revise offer' };
+    return { success: false, error: plainError(err, 'Could not revise offer.') };
   }
 }
 
@@ -546,7 +540,7 @@ export async function submitOfferAction(id: string) {
     return { success: true, data: res };
   } catch (err: any) {
     console.error('[submitOfferAction] Failed:', err);
-    return { success: false, error: err?.message || 'Failed to submit offer for approval' };
+    return { success: false, error: plainError(err, 'Could not submit offer for approval.') };
   }
 }
 
@@ -560,7 +554,7 @@ export async function reviewOfferAction(id: string, data: { action: 'APPROVE' | 
     return { success: true, data: res };
   } catch (err: any) {
     console.error('[reviewOfferAction] Failed:', err);
-    return { success: false, error: err?.message || 'Failed to review offer' };
+    return { success: false, error: plainError(err, 'Could not review offer.') };
   }
 }
 
@@ -573,7 +567,7 @@ export async function sendOfferAction(id: string) {
     return { success: true, data: res };
   } catch (err: any) {
     console.error('[sendOfferAction] Failed:', err);
-    return { success: false, error: err?.message || 'Failed to send offer' };
+    return { success: false, error: plainError(err, 'Could not send offer.') };
   }
 }
 
@@ -590,7 +584,7 @@ export async function recordOfferResponseAction(
     return { success: true, data: res };
   } catch (err: any) {
     console.error('[recordOfferResponseAction] Failed:', err);
-    return { success: false, error: err?.message || 'Failed to record candidate response' };
+    return { success: false, error: plainError(err, 'Could not record candidate response.') };
   }
 }
 
@@ -604,7 +598,7 @@ export async function withdrawOfferAction(id: string, data: { withdrawalReason: 
     return { success: true, data: res };
   } catch (err: any) {
     console.error('[withdrawOfferAction] Failed:', err);
-    return { success: false, error: err?.message || 'Failed to withdraw offer' };
+    return { success: false, error: plainError(err, 'Could not withdraw offer.') };
   }
 }
 
@@ -617,7 +611,7 @@ export async function expireOfferAction(id: string) {
     return { success: true, data: res };
   } catch (err: any) {
     console.error('[expireOfferAction] Failed:', err);
-    return { success: false, error: err?.message || 'Failed to mark offer as expired' };
+    return { success: false, error: plainError(err, 'Could not mark offer as expired.') };
   }
 }
 
@@ -627,8 +621,7 @@ export async function getOnboardingReadyQueueAction() {
   try {
     return await fetchApi<any[]>('/onboarding/ready');
   } catch (err: any) {
-    console.error('[getOnboardingReadyQueueAction] Failed:', err);
-    return [];
+    return emptyIfRefused(err, []);
   }
 }
 
@@ -648,8 +641,7 @@ export async function getOnboardingCasesAction(params?: {
     const qs = query.toString();
     return await fetchApi<any>(`/onboarding/cases${qs ? `?${qs}` : ''}`);
   } catch (err: any) {
-    console.error('[getOnboardingCasesAction] Failed:', err);
-    return { items: [], total: 0 };
+    return emptyIfRefused(err, { items: [], total: 0 });
   }
 }
 
@@ -657,8 +649,7 @@ export async function getOnboardingCaseDetailAction(id: string) {
   try {
     return await fetchApi<any>(`/onboarding/cases/${id}`);
   } catch (err: any) {
-    console.error('[getOnboardingCaseDetailAction] Failed:', err);
-    return null;
+    return emptyIfRefused(err, null);
   }
 }
 
@@ -678,7 +669,7 @@ export async function createOnboardingCaseAction(data: {
     return { success: true, data: res };
   } catch (err: any) {
     console.error('[createOnboardingCaseAction] Failed:', err);
-    return { success: false, error: err?.message || 'Failed to create onboarding case' };
+    return { success: false, error: plainError(err, 'Could not create onboarding case.') };
   }
 }
 
@@ -700,7 +691,7 @@ export async function updateOnboardingCaseAction(
     return { success: true, data: res };
   } catch (err: any) {
     console.error('[updateOnboardingCaseAction] Failed:', err);
-    return { success: false, error: err?.message || 'Failed to update onboarding case' };
+    return { success: false, error: plainError(err, 'Could not update onboarding case.') };
   }
 }
 
@@ -717,7 +708,7 @@ export async function uploadOnboardingDocumentAction(
     return { success: true, data: res };
   } catch (err: any) {
     console.error('[uploadOnboardingDocumentAction] Failed:', err);
-    return { success: false, error: err?.message || 'Failed to upload document' };
+    return { success: false, error: plainError(err, 'Could not upload document.') };
   }
 }
 
@@ -738,7 +729,7 @@ export async function verifyOnboardingDocumentAction(
     return { success: true, data: res };
   } catch (err: any) {
     console.error('[verifyOnboardingDocumentAction] Failed:', err);
-    return { success: false, error: err?.message || 'Failed to verify document' };
+    return { success: false, error: plainError(err, 'Could not verify document.') };
   }
 }
 
@@ -761,7 +752,7 @@ export async function createOnboardingTaskAction(
     return { success: true, data: res };
   } catch (err: any) {
     console.error('[createOnboardingTaskAction] Failed:', err);
-    return { success: false, error: err?.message || 'Failed to create task' };
+    return { success: false, error: plainError(err, 'Could not create task.') };
   }
 }
 
@@ -786,7 +777,7 @@ export async function updateOnboardingTaskAction(
     return { success: true, data: res };
   } catch (err: any) {
     console.error('[updateOnboardingTaskAction] Failed:', err);
-    return { success: false, error: err?.message || 'Failed to update task' };
+    return { success: false, error: plainError(err, 'Could not update task.') };
   }
 }
 
@@ -807,7 +798,7 @@ export async function cancelOnboardingCaseAction(
     return { success: true, data: res };
   } catch (err: any) {
     console.error('[cancelOnboardingCaseAction] Failed:', err);
-    return { success: false, error: err?.message || 'Failed to cancel onboarding case' };
+    return { success: false, error: plainError(err, 'Could not cancel onboarding case.') };
   }
 }
 
@@ -841,7 +832,7 @@ export async function finalizeOnboardingCaseAction(
     console.error('[finalizeOnboardingCaseAction] Failed:', err);
     return {
       success: false,
-      error: err?.message || 'Failed to finalize onboarding',
+      error: plainError(err, 'Could not finalize onboarding.'),
       blockers: (err as any)?.blockers || [],
     };
   }
@@ -866,7 +857,7 @@ export async function recordProbationReviewAction(
     return { success: true, data: res };
   } catch (err: any) {
     console.error('[recordProbationReviewAction] Failed:', err);
-    return { success: false, error: err?.message || 'Failed to record probation review' };
+    return { success: false, error: plainError(err, 'Could not record probation review.') };
   }
 }
 
@@ -874,8 +865,7 @@ export async function getProbationReviewsAction(employeeId: string) {
   try {
     return await fetchApi<any>(`/onboarding/employees/${employeeId}/probation/reviews`);
   } catch (err: any) {
-    console.error('[getProbationReviewsAction] Failed:', err);
-    return null;
+    return emptyIfRefused(err, null);
   }
 }
 

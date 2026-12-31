@@ -14,6 +14,7 @@ import { fmtDate } from '../hiring/constants';
 import { Empty, ErrorNote, Field, NoAccess, PageHeader, SkeletonRows, StatCard } from '../hiring/_components/kit';
 import { getTutorSummary, searchTutors } from './actions';
 import { STATUS_VARIANT, TUTOR_STATUSES } from './constants';
+import { showProblem } from '@/lib/errors/notify';
 
 const statusLabel = (s: string) => TUTOR_STATUSES.find((x) => x.value === s)?.label ?? s;
 
@@ -32,7 +33,7 @@ export default function TutorsPage() {
   const set = (k: keyof typeof f, v: string) => setF((p) => ({ ...p, [k]: v }));
 
   useEffect(() => { const t = setTimeout(() => setF((p) => ({ ...p, q: search.trim() })), 300); return () => clearTimeout(t); }, [search]);
-  useEffect(() => { if (canRead) getReferenceLists().then((r) => r.ok && setRefs(r.data)); }, [canRead]);
+  useEffect(() => { if (canRead) getReferenceLists().then((r) => (r.ok ? setRefs(r.data) : showProblem(r.message))); }, [canRead]);
 
   const load = useCallback(async () => {
     if (!canRead) return;

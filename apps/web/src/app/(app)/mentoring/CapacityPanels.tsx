@@ -136,7 +136,7 @@ function LimitEditor({ mentor, onSaved, onError }: { mentor: TeamMentor; onSaved
       <label className="text-xs"><span className="sr-only">{`Reason for changing the limit of ${mentor.name}`}</span>
         <div className="w-44"><Input aria-label={`Reason for changing the limit of ${mentor.name}`} placeholder="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} /></div>
       </label>
-      <Button type="submit" size="sm" variant="outline" disabled={!changed} isLoading={busy}>Save limit</Button>
+      <Button type="submit" size="sm" variant="outline" blockedReason={!changed && (parsed === null ? 'Enter a valid number of hours.' : 'Nothing is changed yet.')} isLoading={busy}>Save limit</Button>
       {done && <p role="status" className="basis-full text-xs text-emerald-800">{done}</p>}
     </form>
   );

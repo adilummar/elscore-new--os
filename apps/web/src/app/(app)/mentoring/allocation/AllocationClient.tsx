@@ -28,6 +28,7 @@ import {
   THEAD,
   TR,
 } from '../mentoring-ui';
+import { plainError } from '@/lib/errors/plain-error';
 
 interface OverCapacityTarget {
   activationId: string;
@@ -150,7 +151,7 @@ export function AllocationClient() {
       setReason('');
       await refresh();
     } catch (err: any) {
-      setDialogError(err.message || 'Failed to allocate student.');
+      setDialogError(plainError(err, 'Could not allocate student.'));
     } finally {
       setDialogBusy(false);
     }
@@ -216,7 +217,7 @@ export function AllocationClient() {
                   <option value="">Choose a Mentor</option>
                   {mentors.map((m: any) => <option key={m.userId} value={m.userId}>{m.name}, {m.allocatedHours} of {m.monthlyHourLimit} hours{q.monthlyHours ? ` (this student adds ${q.monthlyHours})` : ''}</option>)}
                 </Select>
-                <Button size="sm" disabled={!pick[q.activationId]} isLoading={busy} onClick={() => handleAllocateClick(q)}>
+                <Button size="sm" blockedReason={!pick[q.activationId] && 'Choose a Mentor first.'} isLoading={busy} onClick={() => handleAllocateClick(q)}>
                   Allocate
                 </Button>
                 {(() => {

@@ -40,7 +40,7 @@ export function ClassStepper({ steps, selected, onSelect }: { steps: StepView[];
             <li key={s.id} className="relative flex flex-1 flex-col items-center" data-step={s.id} data-state={s.state}>
               {i > 0 && <span aria-hidden="true" className={`absolute right-1/2 top-[1.15rem] h-0.5 w-full ${steps[i - 1].state === 'COMPLETE' ? 'bg-emerald-500' : 'bg-slate-200'}`} />}
               <button ref={(el) => { refs.current[s.id] = el; }} type="button" disabled={!s.reachable} aria-current={on ? 'step' : undefined} aria-label={stepSummary(s)}
-                onClick={() => onSelect(s.id)} onKeyDown={(e) => onKey(e, i)} title={s.reachable ? undefined : 'Finish the earlier step first'}
+                onClick={() => onSelect(s.id)} onKeyDown={(e) => onKey(e, i)} 
                 className={`group relative z-10 flex min-h-11 w-full flex-col items-center gap-1 rounded-md px-1 py-1 text-center disabled:cursor-not-allowed ${FOCUS}`}>
                 <span className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold ${BADGE[s.state]} ${s.reachable ? '' : 'opacity-60'}`}>
                   {s.state === 'COMPLETE' ? <Check className="h-4 w-4" aria-hidden="true" /> : s.state === 'ATTENTION' ? <AlertTriangle className="h-4 w-4" aria-hidden="true" /> : !s.reachable ? <Lock className="h-3.5 w-3.5" aria-hidden="true" /> : s.number}
@@ -52,6 +52,7 @@ export function ClassStepper({ steps, selected, onSelect }: { steps: StepView[];
           );
         })}
       </ol>
+      {steps.some((s) => !s.reachable) && <p className="mt-1 text-xs text-slate-600" data-testid="locked-steps">Finish the earlier step to open a locked one.</p>}
     </nav>
   );
 }

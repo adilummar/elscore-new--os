@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { bulkAssignLeadsAction } from '../actions';
 import { AssignTo, type AssignChoice, type SalesPerson } from './AssignTo';
+import { plainError } from '@/lib/errors/plain-error';
 
 const leadsText = (n: number) => `${n} lead${n === 1 ? '' : 's'}`;
 
@@ -21,7 +22,7 @@ export function AssignLeadsDialog({ leadIds, people, onClose, onDone }: { leadId
     if (!choice) return;
     setSaving(true);
     setError(null);
-    const res = await bulkAssignLeadsAction({ leadIds, ...choice, reason });
+    const res = await bulkAssignLeadsAction({ leadIds, ...choice, reason }).catch((e) => ({ ok: false as const, message: plainError(e, 'Could not assign the leads.') }));
     setSaving(false);
     if (!res.ok) return setError(res.message);
     const { assigned, unchanged, notFound } = res.data;
@@ -44,7 +45,7 @@ export function AssignLeadsDialog({ leadIds, people, onClose, onDone }: { leadId
         </label>
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button type="submit" isLoading={saving} disabled={!choice}>Assign</Button>
+          <Button type="submit" isLoading={saving} blockedReason={!choice && 'Choose who gets the leads.'}>Assign</Button>
         </div>
       </form>
     </Modal>

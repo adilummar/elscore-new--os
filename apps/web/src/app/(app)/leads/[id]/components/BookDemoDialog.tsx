@@ -25,6 +25,8 @@ import {
   Pencil,
 } from 'lucide-react';
 import { randomId } from '@/lib/random-id';
+import { plainError } from '@/lib/errors/plain-error';
+import { showLoadError } from '@/lib/errors/notify';
 import { leadStatusLabel } from '@/lib/leads/lead-status';
 
 interface SessionRow {
@@ -156,13 +158,13 @@ export function BookDemoDialog({
     if (isOpen) {
       getSubjectsAction()
         .then(res => setSubjectsRef(res?.data || []))
-        .catch(() => {});
+        .catch((e) => showLoadError(e, 'Could not load the subject, grade and curriculum lists.'));
       getGradesAction()
         .then(res => setGradesRef(res?.data || []))
-        .catch(() => {});
+        .catch((e) => showLoadError(e, 'Could not load the subject, grade and curriculum lists.'));
       getCurriculaAction()
         .then(res => setCurriculaRef(res?.data || []))
-        .catch(() => {});
+        .catch((e) => showLoadError(e, 'Could not load the subject, grade and curriculum lists.'));
 
       const effectiveStudentId = studentId || (students.length === 1 ? students[0].id : '');
       if (!studentId && students.length === 1) {
@@ -546,7 +548,7 @@ export function BookDemoDialog({
       onSuccess();
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Failed to book demo.');
+      setError(plainError(err, 'Could not book demo.'));
     } finally {
       setLoading(false);
     }
@@ -942,7 +944,7 @@ export function BookDemoDialog({
           </div>
           {!showScheduleForm ? (
             <p className="text-sm text-slate-700">
-              {fmtClock(classStartTime)} – {fmtClock(classEndTime)}
+              {fmtClock(classStartTime)} – {fmtClock(classEndTime)} IST
               {classDays.length > 0 && (
                 <span className="text-slate-500">
                   {' · '}
@@ -956,11 +958,11 @@ export function BookDemoDialog({
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label htmlFor="demo-class-from" className="text-sm font-medium text-slate-700 mb-1.5 block">Class From *</label>
+              <label htmlFor="demo-class-from" className="text-sm font-medium text-slate-700 mb-1.5 block">Class From (India) *</label>
               <Input id="demo-class-from" type="time" required value={classStartTime} onChange={e => setClassStartTime(e.target.value)} />
             </div>
             <div>
-              <label htmlFor="demo-class-to" className="text-sm font-medium text-slate-700 mb-1.5 block">Class To *</label>
+              <label htmlFor="demo-class-to" className="text-sm font-medium text-slate-700 mb-1.5 block">Class To (India) *</label>
               <Input id="demo-class-to" type="time" required value={classEndTime} onChange={e => setClassEndTime(e.target.value)} />
             </div>
           </div>
@@ -1015,7 +1017,15 @@ export function BookDemoDialog({
           </Button>
           <Button
             type="submit"
-            disabled={loading || (hasExistingStudents && !studentId) || !date || totalDuration <= 0 || hasOverlap || hasInvalidDuration || (!enrolledChild && classTimeInvalid) || !canBookDemoForLead(lead)}
+            disabled={loading}
+            blockedReason={
+              !canBookDemoForLead(lead) ? 'This lead is closed, so a demo cannot be booked.'
+                : hasExistingStudents && !studentId ? 'Choose the student first.'
+                  : !date ? 'Choose the demo date.'
+                    : hasInvalidDuration || totalDuration <= 0 ? 'Check the start and end times.'
+                      : hasOverlap ? 'Two demos are at the same time. Change one.'
+                        : !enrolledChild && classTimeInvalid && 'The class end time must be after the start time.'
+            }
             className="min-w-36"
           >
             {loading

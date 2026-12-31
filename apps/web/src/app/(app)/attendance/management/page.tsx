@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table";
 import { Input } from "@/components/ui/Input";
 import { DateTimeInput12 } from '@/components/ui/TimeInput12';
+import { showError, showSuccess } from '@/lib/errors/notify';
 import { plainWords } from '@/lib/plain-words';
 
 export default function AttendanceManagementPage() {
@@ -23,7 +24,7 @@ export default function AttendanceManagementPage() {
       const data = await getTeamAttendanceAction(date);
       setTeamData(data);
     } catch (e) {
-      console.error(e);
+      showError(e, 'Could not load the attendance.');
     }
   };
 
@@ -43,8 +44,9 @@ export default function AttendanceManagementPage() {
       setSelectedSessionId(null);
       setReason("");
       fetchTeamAttendance();
+      showSuccess('The time is corrected.');
     } catch (e) {
-      console.error(e);
+      showError(e, 'Could not correct the time.');
     }
   };
 

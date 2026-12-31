@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/Select";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table";
+import { showError } from '@/lib/errors/notify';
 import { plainWords } from '@/lib/plain-words';
 
 export default function LeadsPage() {
@@ -35,7 +36,7 @@ export default function LeadsPage() {
       const res = await getTutorLeadsAction(params.toString());
       setLeads(res?.data || []);
     } catch (err) {
-      console.error(err);
+      showError(err, 'Could not load the tutor leads.');
     } finally {
       setLoading(false);
     }

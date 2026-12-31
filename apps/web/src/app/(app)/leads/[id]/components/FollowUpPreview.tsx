@@ -10,6 +10,7 @@ import { usePermissions } from '@/components/providers/AuthProvider';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { showError, showLoadError } from '@/lib/errors/notify';
 
 export function FollowUpPreview({ leadId, onAction }: { leadId: string, onAction?: () => void }) {
   const [followUps, setFollowUps] = React.useState<any[]>([]);
@@ -37,7 +38,7 @@ export function FollowUpPreview({ leadId, onAction }: { leadId: string, onAction
       const res = await getFollowUpsAction(leadId);
       setFollowUps(res);
     } catch (e) {
-      console.error(e);
+      showLoadError(e, 'Could not load the follow-ups.');
     } finally {
       setLoading(false);
     }
@@ -57,7 +58,7 @@ export function FollowUpPreview({ leadId, onAction }: { leadId: string, onAction
       setIsCreateOpen(false);
       loadFollowUps();
       if (onAction) onAction();
-    } catch (e: any) { alert(e.message); }
+    } catch (e: any) { showError(e, 'Could not create the follow-up.'); }
     finally { setActionLoading(false); }
   };
 
@@ -80,7 +81,7 @@ export function FollowUpPreview({ leadId, onAction }: { leadId: string, onAction
 
       loadFollowUps();
       if (onAction) onAction();
-    } catch (e: any) { alert(e.message); }
+    } catch (e: any) { showError(e, 'Could not complete the follow-up.'); }
     finally { setActionLoading(false); }
   };
 
@@ -92,7 +93,7 @@ export function FollowUpPreview({ leadId, onAction }: { leadId: string, onAction
       setIsRescheduleOpen(false);
       loadFollowUps();
       if (onAction) onAction();
-    } catch (e: any) { alert(e.message); }
+    } catch (e: any) { showError(e, 'Could not reschedule the follow-up.'); }
     finally { setActionLoading(false); }
   };
 

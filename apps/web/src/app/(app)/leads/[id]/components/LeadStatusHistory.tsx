@@ -4,6 +4,7 @@ import * as React from 'react';
 import { getLeadStatusHistoryAction } from '../../actions';
 import { ArrowRight, RefreshCcw, User } from 'lucide-react';
 import { fmtIstDateTime } from '@/lib/time';
+import { plainError } from '@/lib/errors/plain-error';
 import { leadStatusLabel } from '@/lib/leads/lead-status';
 
 function statusColor(status: string) {
@@ -45,7 +46,7 @@ export function LeadStatusHistory({ leadId }: { leadId: string }) {
         const data = Array.isArray(res) ? res : (res?.data ?? res ?? []);
         setHistory(data);
       } catch (e: any) {
-        setError(e.message);
+        setError(plainError(e));
       } finally {
         setLoading(false);
       }

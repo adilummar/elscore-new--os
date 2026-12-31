@@ -67,7 +67,7 @@ export function ScheduleForm({ busy = false, error = null, onSubmit }: { busy?: 
         <label className="block text-sm"><span className="mb-1 block text-slate-700">Start time</span><Input type="time" value={v.start} onChange={(e) => setV({ ...v, start: e.target.value })} /></label>
       </div>
       <p className="mt-1 text-xs text-slate-600">The current learning plans end on this date.</p>
-      <div className="mt-2"><Button type="button" size="sm" isLoading={busy} disabled={busy || !v.date || !v.start} onClick={() => onSubmit(v)}>Schedule the meeting</Button></div>
+      <div className="mt-2"><Button type="button" size="sm" isLoading={busy} disabled={busy} blockedReason={(!v.date || !v.start) && 'Choose the date and time.'} onClick={() => onSubmit(v)}>Schedule the meeting</Button></div>
       {error && <p role="alert" className="mt-2 text-xs font-medium text-red-600">{error}</p>}
     </section>
   );
@@ -88,7 +88,7 @@ export function ReviewMoveForm({ d, busy = false, error = null, onSubmit, onCanc
       <label className="mt-2 block text-sm"><span className="mb-1 block text-slate-700">Reason <span className="text-red-600">required</span></span><textarea className={AREA} rows={2} value={v.reason} onChange={(e) => setV({ ...v, reason: e.target.value })} /></label>
       <p className="mt-1 text-xs text-slate-600">The learning plan end date moves too. The tutors are told in the app; you tell the parent.</p>
       <div className="mt-2 flex gap-2">
-        <Button type="button" size="sm" isLoading={busy} disabled={busy || same || !v.newStart || !v.reason.trim()} onClick={() => onSubmit(v)}>Move the meeting</Button>
+        <Button type="button" size="sm" isLoading={busy} disabled={busy} blockedReason={same || !v.newStart ? 'Choose a new time.' : !v.reason.trim() && 'Write a reason first.'} onClick={() => onSubmit(v)}>Move the meeting</Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
       {error && <p role="alert" className="mt-2 text-xs font-medium text-red-600">{error}</p>}
@@ -110,7 +110,7 @@ export function MeetingRecord({ d, busy, call }: { d: ReviewData; busy: boolean;
           <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">If the meeting was not held, why</span><textarea className={AREA} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" disabled={busy} onClick={() => call('conducted', `${base}/conducted`, 'POST', { conducted: true }, 'Recorded that the meeting was held.')}>The meeting was held</Button>
-            <Button type="button" size="sm" variant="outline" disabled={busy || !reason.trim()} onClick={() => call('conducted', `${base}/conducted`, 'POST', { conducted: false, reason }, 'Recorded that the meeting was not held.')}>The meeting was not held</Button>
+            <Button type="button" size="sm" variant="outline" disabled={busy} blockedReason={!reason.trim() && 'Write a reason first.'} onClick={() => call('conducted', `${base}/conducted`, 'POST', { conducted: false, reason }, 'Recorded that the meeting was not held.')}>The meeting was not held</Button>
           </div>
         </div>
       )}
@@ -203,7 +203,7 @@ export function GoalCard({ g, canWork, busy, onSave, onRemove }: { g: ReviewGoal
           <label className="block text-xs"><span className="mb-1 block text-slate-700">Improvement areas</span><textarea className={AREA} rows={2} value={draft.improvementAreas} onChange={(e) => set('improvementAreas', e.target.value)} /></label>
           <label className="block text-xs"><span className="mb-1 block text-slate-700">Remaining gaps</span><textarea className={AREA} rows={2} value={draft.remainingGaps} onChange={(e) => set('remainingGaps', e.target.value)} /></label>
           <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-            <Button type="button" size="sm" variant="outline" disabled={busy || !draft.goal.trim()} onClick={() => onSave(draft)}>Save this goal</Button>
+            <Button type="button" size="sm" variant="outline" disabled={busy} blockedReason={!draft.goal.trim() && 'Write the goal first.'} onClick={() => onSave(draft)}>Save this goal</Button>
             <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onRemove}>Remove this goal</Button>
             {problems.length > 0 && <p className="text-xs text-slate-500" data-testid="goal-missing">Still needed: {problems.join(', ')}.</p>}
           </div>
@@ -241,7 +241,7 @@ export function GoalEvaluation({ d, busy, call }: { d: ReviewData; busy: boolean
               <label className="block text-sm"><span className="mb-1 block text-slate-700">Planned goal</span><Input value={adding.draft.goal} onChange={(e) => setAdding({ ...adding, draft: { ...adding.draft, goal: e.target.value } })} /></label>
               <label className="block text-sm"><span className="mb-1 block text-slate-700">Expected learning outcome</span><Input value={adding.draft.expectedOutcome} onChange={(e) => setAdding({ ...adding, draft: { ...adding.draft, expectedOutcome: e.target.value } })} /></label>
               <div className="flex gap-2">
-                <Button type="button" size="sm" variant="outline" disabled={busy || !adding.draft.goal.trim()} onClick={() => call('goal', `/mentoring/reviews/${m.id}/subjects/${s.subjectId}/goals`, 'POST', payloadOfGoal(adding.draft), 'The goal was added.', () => setAdding(null))}>Add the goal</Button>
+                <Button type="button" size="sm" variant="outline" disabled={busy} blockedReason={!adding.draft.goal.trim() && 'Write the goal first.'} onClick={() => call('goal', `/mentoring/reviews/${m.id}/subjects/${s.subjectId}/goals`, 'POST', payloadOfGoal(adding.draft), 'The goal was added.', () => setAdding(null))}>Add the goal</Button>
                 <Button type="button" size="sm" variant="ghost" onClick={() => setAdding(null)}>Cancel</Button>
               </div>
             </div>
@@ -281,13 +281,13 @@ export function ImprovementAreas({ d, busy, call }: { d: ReviewData; busy: boole
         <div className="grid gap-2 sm:grid-cols-[12rem_1fr_auto]">
           <Select aria-label="Subject of the improvement area" value={subjectId} onChange={(e) => setSubjectId(e.target.value)}><option value="">The student as a whole</option>{d.subjects.map((s) => <option key={s.subjectId} value={s.subjectId}>{s.subjectName}</option>)}</Select>
           <Input aria-label="Improvement area" placeholder="Concept, skill or behaviour" value={text} onChange={(e) => setText(e.target.value)} />
-          <Button type="button" size="sm" variant="outline" disabled={busy || !text.trim()} onClick={() => call('area', `/mentoring/reviews/${m.id}/areas`, 'POST', { area: text, ...(subjectId ? { subjectId } : {}) }, 'The improvement area was added.', () => setText(''))}>Add</Button>
+          <Button type="button" size="sm" variant="outline" disabled={busy} blockedReason={!text.trim() && 'Write the area first.'} onClick={() => call('area', `/mentoring/reviews/${m.id}/areas`, 'POST', { area: text, ...(subjectId ? { subjectId } : {}) }, 'The improvement area was added.', () => setText(''))}>Add</Button>
         </div>
       )}
       {d.canWork && all.length === 0 && (
         <div className="flex flex-wrap items-end gap-2">
           <label className="block flex-1 text-sm"><span className="mb-1 block text-slate-700">Or, if none is needed, why</span><Input value={reason} onChange={(e) => setReason(e.target.value)} /></label>
-          <Button type="button" size="sm" variant="outline" disabled={busy || !reason.trim()} onClick={() => call('remarks', `/mentoring/reviews/${m.id}/remarks`, 'PUT', { noImprovementReason: reason }, 'Recorded that no improvement area is needed.')}>Record the reason</Button>
+          <Button type="button" size="sm" variant="outline" disabled={busy} blockedReason={!reason.trim() && 'Write a reason first.'} onClick={() => call('remarks', `/mentoring/reviews/${m.id}/remarks`, 'PUT', { noImprovementReason: reason }, 'Recorded that no improvement area is needed.')}>Record the reason</Button>
         </div>
       )}
     </Section>
@@ -305,7 +305,7 @@ export function TutorObservations({ d, busy, call }: { d: ReviewData; busy: bool
           {s.tutorFeedback.length > 0 && <ul className="text-xs text-slate-600" aria-label={`Tutor feedback, ${s.subjectName}`}>{s.tutorFeedback.map((f, i) => <li key={`${f.date}-${i}`}>{longDayLabel(f.date)}, {f.source}: {f.text}</li>)}</ul>}
           {s.tutorFeedback.length === 0 && <p className="text-xs text-slate-500">No tutor feedback for this period.</p>}
           <textarea aria-label={`Tutor observation, ${s.subjectName}`} className={AREA} rows={2} disabled={!d.canWork} value={drafts[s.subjectId] ?? ''} onChange={(e) => setDrafts({ ...drafts, [s.subjectId]: e.target.value })} />
-          {d.canWork && <Button type="button" size="sm" variant="outline" disabled={busy || !(drafts[s.subjectId] ?? '').trim()} onClick={() => call('tutor', `/mentoring/reviews/${m.id}/subjects/${s.subjectId}/tutor-note`, 'PUT', { note: drafts[s.subjectId] }, `Saved the tutor observation for ${s.subjectName}.`)}>Save for {s.subjectName}</Button>}
+          {d.canWork && <Button type="button" size="sm" variant="outline" disabled={busy} blockedReason={!(drafts[s.subjectId] ?? '').trim() && 'Write the observation first.'} onClick={() => call('tutor', `/mentoring/reviews/${m.id}/subjects/${s.subjectId}/tutor-note`, 'PUT', { note: drafts[s.subjectId] }, `Saved the tutor observation for ${s.subjectName}.`)}>Save for {s.subjectName}</Button>}
         </div>
       ))}
     </Section>
@@ -341,7 +341,7 @@ export function NextPlan({ d, busy, call }: { d: ReviewData; busy: boolean; call
       {d.subjects.map((s) => <NextPlanSubject key={`${s.subjectId}-${s.nextPlan?.description ?? ''}-${s.nextPlan?.kind ?? ''}`} s={s} canWork={d.canWork} busy={busy} onSave={(draft) => call('next', `/mentoring/reviews/${m.id}/subjects/${s.subjectId}/next-plan`, 'PUT', draft, `Saved the next plan for ${s.subjectName}.`)} />)}
       <div className="flex flex-wrap items-center gap-2">
         {m.nextPlanApproved ? <Badge variant="success" data-testid="next-plan-approved">Next plan approved {when(m.nextPlanApproved.at)}</Badge> : <Badge variant="warning">Next plan not approved</Badge>}
-        {d.canWork && !m.nextPlanApproved && <Button type="button" size="sm" disabled={busy || written < d.subjects.length || d.subjects.length === 0} onClick={() => call('approve', `/mentoring/reviews/${m.id}/next-plan/approve`, 'POST', {}, 'The next plan is approved.')}>Approve the next plan</Button>}
+        {d.canWork && !m.nextPlanApproved && <Button type="button" size="sm" disabled={busy} blockedReason={(written < d.subjects.length || d.subjects.length === 0) && 'Save the next plan for every subject first.'} onClick={() => call('approve', `/mentoring/reviews/${m.id}/next-plan/approve`, 'POST', {}, 'The next plan is approved.')}>Approve the next plan</Button>}
       </div>
     </Section>
   );
@@ -356,7 +356,7 @@ export function CompletionChecklist({ d, busy, onComplete }: { d: ReviewData; bu
         {d.checklist.map((c) => <li key={c.key} className="text-sm" data-testid="checklist-item" data-done={c.done}><span className={c.done ? 'text-emerald-700' : 'text-slate-700'}>{c.done ? 'Done' : 'Pending'}</span>, <span className="font-medium text-slate-900">{c.label}</span>: <span className="text-slate-600">{c.detail}</span></li>)}
       </ul>
       <p className="text-xs text-slate-600" data-testid="checklist-count">{done} of {d.checklist.length} recorded.</p>
-      {d.canWork && <Button type="button" size="sm" isLoading={busy} disabled={busy || !d.canComplete} onClick={onComplete}>Complete the review and start the next learning plan</Button>}
+      {d.canWork && <Button type="button" size="sm" isLoading={busy} disabled={busy} blockedReason={!d.canComplete && 'Finish the pending items above first.'} onClick={onComplete}>Complete the review and start the next learning plan</Button>}
     </Section>
   );
 }
@@ -421,7 +421,7 @@ export function MonthlyReviewPanel({ activationId }: { activationId: string }) {
           <label className="block text-sm"><span className="mb-1 block text-slate-700">Why is the meeting being cancelled? <span className="text-red-600">required</span></span><textarea className={AREA} rows={2} value={cancelling} onChange={(e) => setCancelling(e.target.value)} /></label>
           <p className="mt-1 text-xs text-slate-600">The learning plan loses its end date until a new meeting is scheduled.</p>
           <div className="mt-2 flex gap-2">
-            <Button type="button" size="sm" disabled={busy !== null || !cancelling.trim()} onClick={() => call('cancel', `/mentoring/reviews/${m.id}/cancel`, 'POST', { reason: cancelling }, 'The meeting was cancelled.', () => setCancelling(null))}>Cancel the meeting</Button>
+            <Button type="button" size="sm" disabled={busy !== null} blockedReason={!cancelling.trim() && 'Write a reason first.'} onClick={() => call('cancel', `/mentoring/reviews/${m.id}/cancel`, 'POST', { reason: cancelling }, 'The meeting was cancelled.', () => setCancelling(null))}>Cancel the meeting</Button>
             <Button type="button" size="sm" variant="ghost" onClick={() => setCancelling(null)}>Keep the meeting</Button>
           </div>
         </section>

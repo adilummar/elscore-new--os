@@ -241,7 +241,7 @@ function PayDialog({ bill, submission, onClose }: { bill: BillDetail; submission
         <FormError message={error} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button type="submit" isLoading={busy} disabled={duplicate.blocked}>{submission ? 'Send to Finance again' : 'Send to Finance'}</Button>
+          <Button type="submit" isLoading={busy} blockedReason={duplicate.blocked && 'Tick the box above first.'}>{submission ? 'Send to Finance again' : 'Send to Finance'}</Button>
         </div>
       </form>
     </Modal>

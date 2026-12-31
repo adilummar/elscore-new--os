@@ -57,7 +57,6 @@ export function ExchangeRateForm() {
             onChange={(e) => setRate(e.target.value.trim())}
             placeholder={fromCurrency === 'AED' ? 'e.g. 22.65' : 'e.g. 0.0441'}
             aria-invalid={rate !== '' && !valid}
-            aria-describedby="rate-help"
             required
           />
         </label>
@@ -69,6 +68,7 @@ export function ExchangeRateForm() {
           {busy ? 'Saving…' : 'Save rate'}
         </button>
       </div>
+      {!valid && !busy && <p className="text-xs text-slate-600">Enter a rate and a date to save.</p>}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {saved && <p role="status" className="text-sm text-brand-700">{saved}</p>}
     </form>

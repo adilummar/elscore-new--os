@@ -18,6 +18,7 @@ import {
   type NavSectionKey,
 } from "./sidebar-navigation";
 import { MentoringNav } from "./MentoringNav";
+import { showError } from '@/lib/errors/notify';
 
 /** Where each person's open and closed sections are remembered, on this browser only. */
 const COLLAPSED_KEY = "elscore.sidebar.collapsed";
@@ -75,8 +76,12 @@ export function Sidebar({ user }: { user: any }) {
   const { hasPermission } = usePermissions();
 
   const handleLogout = async () => {
-    await logout();
-    router.push("/login");
+    try {
+      await logout();
+      router.push("/login");
+    } catch (e) {
+      showError(e, 'Could not sign you out.');
+    }
   };
 
   const isCeo = user?.roles?.includes('CEO') || hasPermission('analytics.ceo.read');

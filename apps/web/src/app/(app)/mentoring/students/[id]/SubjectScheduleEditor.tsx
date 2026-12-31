@@ -560,7 +560,7 @@ export function SubjectScheduleEditor({ id, label, meta, value, onChange, disabl
       ))}
 
       {!tutorTools?.addFromListOnly && <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" variant="outline" disabled={disabled || subjects.length >= 15} onClick={() => set([...subjects, withGrade(newSubject('WEEKLY'))])}>
+        <Button type="button" size="sm" variant="outline" disabled={disabled} blockedReason={subjects.length >= 15 && 'You can add at most 15 subjects.'} onClick={() => set([...subjects, withGrade(newSubject('WEEKLY'))])}>
           <Plus aria-hidden className="mr-1 h-3.5 w-3.5" />Add subject
         </Button>
         {pending.map((s) => (
@@ -576,7 +576,7 @@ export function SubjectScheduleEditor({ id, label, meta, value, onChange, disabl
             Subject not in the list?
             <Input aria-label="New subject name" placeholder="New subject name" disabled={disabled || adding} className="h-9 w-56" value={newName} maxLength={100} onChange={(e) => setNewName(e.target.value)} />
           </label>
-          <Button type="button" size="sm" variant="outline" isLoading={adding} disabled={disabled || !newName.trim()} onClick={create}>Add to subject list</Button>
+          <Button type="button" size="sm" variant="outline" isLoading={adding} disabled={disabled} blockedReason={!newName.trim() && 'Type the subject name first.'} onClick={create}>Add to subject list</Button>
           {addError && <p role="alert" className="text-xs font-medium text-red-600">{addError}</p>}
         </div>
       ) : null}

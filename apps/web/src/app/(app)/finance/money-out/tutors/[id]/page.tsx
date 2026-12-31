@@ -1,6 +1,5 @@
 import * as React from 'react';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 
 import { getSession } from '@/lib/api/auth';
@@ -13,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { TutorStatementActions } from '../../../components/TutorStatementActions';
 import { TutorStatusChip } from '../../../components/TutorBits';
 import { fmtShortDateTime } from '@/lib/time';
+import { missingPage } from '@/lib/errors/refused';
 
 export default async function TutorStatementPage({ params }: { params: { id: string } }) {
   const user = await getSession();
@@ -21,8 +21,8 @@ export default async function TutorStatementPage({ params }: { params: { id: str
   let s;
   try {
     s = await financeApi.tutorStatement(params.id);
-  } catch {
-    notFound();
+  } catch (e) {
+    missingPage(e);
   }
 
   const eligible = s.lines.filter((l) => l.issue === 'NONE');

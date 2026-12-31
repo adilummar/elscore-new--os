@@ -90,7 +90,7 @@ function SettingsInner() {
             </fieldset>
             <Field label="Timezone" required htmlFor="s-tz"><Input id="s-tz" required value={tz} onChange={(e) => setTz(e.target.value)} /></Field>
             <div className="sm:col-span-2 flex justify-end">
-              <Button type="submit" isLoading={busy === 'sched'} disabled={!start || !end || days.length === 0}>Save working hours</Button>
+              <Button type="submit" isLoading={busy === 'sched'} blockedReason={(!start || !end || days.length === 0) && 'Choose the hours and at least one day.'}>Save working hours</Button>
             </div>
           </form>
           {sched?.history?.length > 1 && (
@@ -111,7 +111,7 @@ function SettingsInner() {
           </ul>
           <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); act('src', createSource(srcName.trim()), 'Source added', () => setSrcName('')); }}>
             <Input aria-label="New source name" placeholder="New source name" maxLength={100} value={srcName} onChange={(e) => setSrcName(e.target.value)} />
-            <Button type="submit" isLoading={busy === 'src'} disabled={!srcName.trim()}>Add</Button>
+            <Button type="submit" isLoading={busy === 'src'} blockedReason={!srcName.trim() && 'Enter a name first.'}>Add</Button>
           </form>
         </CardContent>
       </Card>
@@ -135,7 +135,7 @@ function SettingsInner() {
             <Field label="Amount" required><Input type="number" required min={0} step="0.01" value={spend.amount} onChange={(e) => setSpend({ ...spend, amount: e.target.value })} /></Field>
             <Field label="Notes"><textarea rows={1} maxLength={500} className={textareaClass} value={spend.notes} onChange={(e) => setSpend({ ...spend, notes: e.target.value })} /></Field>
             <div className="sm:col-span-2 flex justify-end">
-              <Button type="submit" isLoading={busy === 'spend'} disabled={!spend.sourceId || spend.currency.length !== 3 || spend.amount === ''}>Record spend</Button>
+              <Button type="submit" isLoading={busy === 'spend'} blockedReason={(!spend.sourceId || spend.currency.length !== 3 || spend.amount === '') && 'Choose a source, currency and amount.'}>Record spend</Button>
             </div>
           </form>
         </CardContent>

@@ -1,6 +1,8 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
+import { ApiError, SIGNED_OUT_MESSAGE } from '@/lib/errors/plain-error';
+
 import { GENERIC_ACTION_ERROR, toActionResult } from './action-result';
 
 const read = (relative: string) => readFileSync(join(__dirname, relative), 'utf8').replace(/\r\n/g, '\n');
@@ -13,9 +15,9 @@ describe('toActionResult', () => {
 
   it('returns the API validation message instead of throwing (so production builds do not mask it)', async () => {
     const result = await toActionResult(async () => {
-      throw apiError('firstName should not be empty, lastName should not be empty', 400);
+      throw new ApiError(400, ['firstName should not be empty', 'lastName should not be empty']);
     });
-    expect(result).toEqual({ ok: false, message: 'firstName should not be empty, lastName should not be empty' });
+    expect(result).toEqual({ ok: false, message: 'Enter the first name. Enter the last name.' });
   });
 
   it.each([403, 404, 409, 422])('passes a %i message through', async (status) => {
@@ -25,12 +27,12 @@ describe('toActionResult', () => {
     expect(result).toEqual({ ok: false, message: 'Not allowed here' });
   });
 
-  it('rethrows an expired session so the sign-in redirect still works', async () => {
-    await expect(
-      toActionResult(async () => {
-        throw apiError('UNAUTHORIZED', 401);
-      }),
-    ).rejects.toThrow('UNAUTHORIZED');
+  // Thrown out of an action it reached the browser as "An error occurred in the Server Components render".
+  it('says the person was signed out, instead of throwing', async () => {
+    const result = await toActionResult(async () => {
+      throw apiError('UNAUTHORIZED', 401);
+    });
+    expect(result).toEqual({ ok: false, message: SIGNED_OUT_MESSAGE });
   });
 
   it.each([
@@ -49,7 +51,7 @@ describe('toActionResult', () => {
 
 describe('wiring', () => {
   it('the API client records the HTTP status on the errors it throws', () => {
-    expect(read('./client.ts')).toContain('.status = response.status');
+    expect(read('./client.ts')).toContain('new ApiError(response.status');
   });
 
   it('createUserAction returns a result and does not let the API error escape', () => {

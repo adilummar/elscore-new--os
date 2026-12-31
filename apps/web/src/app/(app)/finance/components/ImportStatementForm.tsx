@@ -220,7 +220,7 @@ export function ImportStatementForm({ accountId, currency }: { accountId: string
 
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={() => router.back()}>Cancel</Button>
-        <Button type="submit" isLoading={busy} disabled={lines.length === 0}>Import statement</Button>
+        <Button type="submit" isLoading={busy} blockedReason={lines.length === 0 && 'Add the statement lines first.'}>Import statement</Button>
       </div>
     </form>
   );

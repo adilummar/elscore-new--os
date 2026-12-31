@@ -14,6 +14,7 @@ import { getSession } from '@/lib/api/auth';
 import { DelayedContactQueue } from './DelayedContactQueue';
 import type { DelayedLeadsResponse } from './actions';
 import { leadStatusLabel } from '@/lib/leads/lead-status';
+import { plainError } from '@/lib/errors/plain-error';
 import { plainWords } from '@/lib/plain-words';
 
 export default async function OperationalDashboard({ searchParams = {} }: { searchParams?: PeriodParams }) {
@@ -51,13 +52,15 @@ export default async function OperationalDashboard({ searchParams = {} }: { sear
     else errorDetails += `Followups error: ${results[3].reason?.message || 'Unknown'}. `;
     
     if (results[4].status === 'fulfilled') delayedData = results[4].value;
-    else delayedError = results[4].reason?.message || 'Delayed contacts are unavailable';
+    else delayedError = plainError(results[4].reason, 'Could not load the delayed contacts.');
 
     if (errorDetails) {
-      error = errorDetails;
+      console.error('[DASHBOARD]', errorDetails);
+      error = 'Some figures did not load. Refresh the page.';
     }
   } catch (e: any) {
-    error = e.message;
+    console.error('[DASHBOARD]', e);
+    error = 'Some figures did not load. Refresh the page.';
   }
 
   const during = periodLabel(searchParams);

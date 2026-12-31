@@ -6,18 +6,26 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { usePermissions } from '@/components/providers/AuthProvider';
+import { showError } from '@/lib/errors/notify';
+import { plainError } from '@/lib/errors/plain-error';
+import { LoadProblem } from '@/components/ui/LoadProblem';
 
 export default function RoundRobinPage() {
   const [state, setState] = React.useState<any>(null);
   const { hasPermission } = usePermissions();
 
+  const [loadError, setLoadError] = React.useState<string | null>(null);
   const load = async () => {
-    const res = await getRoundRobinStateAction();
-    setState(res);
+    setLoadError(null);
+    try {
+      setState(await getRoundRobinStateAction());
+    } catch (e) {
+      setLoadError(plainError(e, 'Could not load the sales team.'));
+    }
   };
   React.useEffect(() => { load(); }, []);
 
-  if (!state) return null;
+  if (!state) return <LoadProblem error={loadError} onRetry={load} />;
 
   // Compute Queue
   const eligible = state.counsellors.filter((c: any) => c.isEligible && c.dailyState === 'ACTIVE' && c.user.status === 'ACTIVE');
@@ -57,8 +65,10 @@ export default function RoundRobinPage() {
           </Link>
           {hasPermission('roundrobin.manage') && (
             <Button variant={state.isPaused ? 'primary' : 'danger'} onClick={async () => {
-              await updateRoundRobinStateAction(!state.isPaused);
-              load();
+              try {
+                await updateRoundRobinStateAction(!state.isPaused);
+                load();
+              } catch (e) { showError(e, 'Could not change the round robin.'); }
             }}>
               {state.isPaused ? 'Resume Round Robin' : 'Pause Round Robin'}
             </Button>

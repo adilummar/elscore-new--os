@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 import { slabAccess } from '../../pay-slabs/constants';
 import { SalaryTab } from '../_components/SalaryTab';
 import { TutorRecord } from '@/components/tutor/TutorRecord';
+import { showProblem } from '@/lib/errors/notify';
 
 const labelOf = (list: readonly { value: string; label: string }[], v?: string | null) => list.find((x) => x.value === v)?.label ?? '';
 
@@ -81,7 +82,7 @@ export default function TutorProfilePage() {
     onClose: close,
     onDone: (m?: string) => {
       setNotice(m ?? null); load();
-      if (tab === 'HR Internal Notes') listHrNotes(id).then((r) => r.ok && setNotes(r.data));
+      if (tab === 'HR Internal Notes') listHrNotes(id).then((r) => (r.ok ? setNotes(r.data) : showProblem(r.message)));
     },
   };
   const removeQ = async (q: any) => {

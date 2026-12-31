@@ -8,6 +8,7 @@ import type { StaffSummary, StaffDetail } from './actions';
 import { StaffCard } from '@/components/staffs/StaffCard';
 import { StaffDetailPanel } from '@/components/staffs/StaffDetailPanel';
 import { usePermissions } from '@/components/providers/AuthProvider';
+import { showError } from '@/lib/errors/notify';
 
 // ─── Stat tile ────────────────────────────────────────────────────────────────
 function StatTile({ icon: Icon, label, value, color }: { icon: React.ElementType; label: string; value: number; color: string }) {
@@ -40,6 +41,8 @@ export default function StaffsPage() {
     try {
       const data = await getAllStaffsAction();
       setStaffs(data);
+    } catch (e) {
+      showError(e, 'Could not load the staff list.');
     } finally {
       setLoading(false);
     }
@@ -50,9 +53,13 @@ export default function StaffsPage() {
   const handleCardClick = async (staff: StaffSummary) => {
     setPanelLoading(true);
     setSelectedStaff(null); // clear while loading
-    const detail = await getStaffDetailAction(staff.id);
-    setSelectedStaff(detail);
-    setPanelLoading(false);
+    try {
+      setSelectedStaff(await getStaffDetailAction(staff.id));
+    } catch (e) {
+      showError(e, 'Could not open this person.');
+    } finally {
+      setPanelLoading(false);
+    }
   };
 
   // Department list for filter

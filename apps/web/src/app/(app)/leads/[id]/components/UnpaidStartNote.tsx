@@ -6,6 +6,7 @@ import { Modal } from '@/components/ui/Modal';
 import { usePermissions } from '@/components/providers/AuthProvider';
 import { canEnrolBeforePayment, unpaidStartText, type UnpaidStart } from '@/lib/leads/unpaid-start';
 import { enrolBeforePaymentAction, getMentoringHandoverAction } from '../../actions';
+import { plainError } from '@/lib/errors/plain-error';
 
 /**
  * On the child: the button to enrol before any payment, and afterwards how much of the 3 hours is used or why classes
@@ -48,7 +49,7 @@ export function UnpaidStartNote({ lead, student, isSales, onDone }: { lead: any;
   const submit = async () => {
     setBusy(true);
     setError(null);
-    const res = await enrolBeforePaymentAction(student.id, lead.id);
+    const res = await enrolBeforePaymentAction(student.id, lead.id).catch((e) => ({ ok: false as const, error: plainError(e, 'Could not enrol this student.') }));
     setBusy(false);
     if (!res.ok) {
       setError(res.error);

@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { mentoringSummary } from '@/lib/leads/mentoring-summary';
 import { getMentoringHandoverAction } from '../../actions';
+import { plainError } from '@/lib/errors/plain-error';
 
 interface StudentHandover {
   studentId: string;
@@ -31,7 +32,7 @@ export function MentoringHandoverStatus({ leadId }: { leadId: string }) {
         const res = await getMentoringHandoverAction(leadId);
         setRows(Array.isArray(res) ? res : (res?.data ?? []));
       } catch (e: any) {
-        setError(e.message);
+        setError(plainError(e));
       } finally {
         setLoading(false);
       }

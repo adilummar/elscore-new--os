@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { markNoShowDemo } from '../actions';
+import { showError } from '@/lib/errors/notify';
 
 interface NoShowDemoModalProps {
   isOpen: boolean;
@@ -24,7 +25,7 @@ export function NoShowDemoModal({ isOpen, onClose, demo, onSuccess }: NoShowDemo
       if (!res.success) throw new Error(res.error);
       onSuccess();
     } catch (err: any) {
-      alert(err.message || 'Failed to mark as no-show');
+      showError(err, 'Could not mark as no-show.');
     } finally {
       setIsLoading(false);
     }

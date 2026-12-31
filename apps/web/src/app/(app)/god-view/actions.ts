@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { authCookieOptions } from '@/lib/auth/auth-cookie-options';
 import { fetchApi } from '@/lib/api/client';
 import { revalidatePath } from 'next/cache';
+import { plainError } from '@/lib/errors/plain-error';
 
 /** Enter God View as a target user. Sets godViewUserId cookie. */
 export async function enterGodViewAction(targetUserId: string): Promise<{ error?: string }> {
@@ -15,7 +16,7 @@ export async function enterGodViewAction(targetUserId: string): Promise<{ error?
     revalidatePath('/', 'layout');
     return {};
   } catch (e: any) {
-    return { error: e?.message || 'Failed to enter God View' };
+    return { error: plainError(e, 'Could not open this view.') };
   }
 }
 

@@ -118,7 +118,7 @@ describe('file proxy routes', () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(documentResponse.status).toBe(500);
     expect(pdfResponse.status).toBe(500);
-    expect(await documentResponse.text()).toBe('API_URL is not configured.');
+    expect(await documentResponse.text()).toBe('The system is not answering. Wait a minute, then try again.');
     expect(await pdfResponse.text()).not.toMatch(/localhost|internal\.example|session-token/i);
   });
 
@@ -134,7 +134,7 @@ describe('file proxy routes', () => {
 
     expect(response.status).toBe(404);
     const body = await response.text();
-    expect(body).toBe('Backend returned 404');
+    expect(body).toBe('This record could not be found. Refresh the page and try again.');
     expect(body).not.toContain('internal.example');
   });
 

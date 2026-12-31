@@ -120,10 +120,12 @@ export function SkeletonRows({ rows = 4 }: { rows?: number }) {
 
 /** Small action dialog: title, body, error, and a primary submit. */
 export function ActionDialog({
-  isOpen, onClose, title, description, children, submitLabel, onSubmit, busy, error, danger, disabled, closeLabel = 'Cancel',
+  isOpen, onClose, title, description, children, submitLabel, onSubmit, busy, error, danger, disabled, blockedReason = 'Fill in the required details first.', closeLabel = 'Cancel',
 }: {
   isOpen: boolean; onClose: () => void; title: string; description?: string; children?: React.ReactNode;
   submitLabel: string; onSubmit: () => void; busy?: boolean; error?: string | null; danger?: boolean; disabled?: boolean;
+  /** Shown under the submit button while it is off; say what is missing when the form does not make it obvious. */
+  blockedReason?: string;
   /** Text of the button that closes without doing anything; say it plainly when the action itself is a cancel. */
   closeLabel?: string;
 }) {
@@ -141,7 +143,7 @@ export function ActionDialog({
         <ErrorNote message={error} />
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" onClick={onClose}>{closeLabel}</Button>
-          <Button type="submit" variant={danger ? 'danger' : 'primary'} isLoading={busy} disabled={disabled}>{submitLabel}</Button>
+          <Button type="submit" variant={danger ? 'danger' : 'primary'} isLoading={busy} blockedReason={disabled && blockedReason}>{submitLabel}</Button>
         </div>
       </form>
     </Modal>

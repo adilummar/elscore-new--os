@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { TimeInput12 } from '@/components/ui/TimeInput12';
+import { showSuccess, showError } from '@/lib/errors/notify';
 
 export default function AttendanceSettingsPage() {
   const [startTime, setStartTime] = useState("09:00");
@@ -24,7 +25,7 @@ export default function AttendanceSettingsPage() {
           setTimezone(current.timezone || "Asia/Dubai");
         }
       } catch (e) {
-        console.error(e);
+        showError(e, 'Could not load the current settings.');
       }
     };
     loadSettings();
@@ -34,10 +35,9 @@ export default function AttendanceSettingsPage() {
     e.preventDefault();
     try {
       await updateAttendanceSettingsAction({ startTime, endTime, timezone, effectiveDate });
-      alert("Settings saved successfully.");
+      showSuccess("Settings saved successfully.");
     } catch (e) {
-      console.error(e);
-      alert("Failed to save settings.");
+      showError(e, 'Could not save the settings.');
     }
   };
 

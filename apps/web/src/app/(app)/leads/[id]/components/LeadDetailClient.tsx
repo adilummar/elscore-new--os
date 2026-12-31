@@ -2,14 +2,14 @@
 
 import { fmtIstDate, fmtIstDateTime } from '@/lib/time';
 import * as React from 'react';
-import { getLeadAction, archiveLeadAction, reopenLeadAction } from '../../actions';
+import { getLeadAction, archiveLeadAction, unarchiveLeadAction, reopenLeadAction } from '../../actions';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
 import { canBookDemoForLead } from '@/lib/demo/booking-rules';
 import { familyStatusLabel } from '@/lib/leads/family-admission';
-import { openDemosOf } from '@/lib/leads/lead-status';
+import { canArchiveLead, openDemosOf } from '@/lib/leads/lead-status';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Mail, User, Phone, Clock, FileText, CheckCircle, Calendar, Users, DollarSign, Activity, AlertCircle, MessageSquare, RefreshCw, ArrowLeft } from 'lucide-react';
@@ -28,6 +28,8 @@ import { EditLeadDialog } from './EditLeadDialog';
 import { LeadDistributionHistory } from './LeadDistributionHistory';
 import { LeadStatusHistory } from './LeadStatusHistory';
 import { MentoringHandoverStatus } from './MentoringHandoverStatus';
+import { plainError } from '@/lib/errors/plain-error';
+import { showError } from '@/lib/errors/notify';
 import { plainWords } from '@/lib/plain-words';
 
 type TabId = 'students' | 'followups' | 'demos' | 'finance' | 'notes' | 'history' | 'assignments';
@@ -50,6 +52,8 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
   const [isDemoOpen, setIsDemoOpen] = React.useState(false);
   const [isReassignOpen, setIsReassignOpen] = React.useState(false);
   const [isEditOpen, setIsEditOpen] = React.useState(false);
+  const [archiveBusy, setArchiveBusy] = React.useState(false);
+  const [archiveError, setArchiveError] = React.useState<string | null>(null);
 
   const { hasPermission } = usePermissions();
   const { effectiveUser } = useAuth();
@@ -61,7 +65,7 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
       const res = await getLeadAction(leadId);
       setLead(res);
     } catch (e: any) {
-      setError(e.message || 'Failed to load lead details');
+      setError(plainError(e, 'Could not load lead details.'));
     } finally {
       setLoading(false);
     }
@@ -72,6 +76,20 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
       loadLead();
     }
   }, [initialLead, initialError, loadLead]);
+
+  async function setArchived(run: typeof archiveLeadAction) {
+    setArchiveBusy(true);
+    setArchiveError(null);
+    try {
+      const res = await run(leadId);
+      if (res.ok) await loadLead();
+      else setArchiveError(res.message);
+    } catch (e) {
+      setArchiveError(plainError(e, 'Could not save this.'));
+    } finally {
+      setArchiveBusy(false);
+    }
+  }
 
   if (loading && !lead) {
     return (
@@ -164,7 +182,7 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
       {/* HEADER */}
       <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 bg-white p-6 rounded-lg border border-slate-200 shadow-sm">
         <div>
-          <div className="flex items-center gap-3 mb-2">
+          <div className="flex flex-wrap items-center gap-3 mb-2">
             <h1 className="text-2xl font-bold text-slate-900">{leadLabel(lead)}</h1>
             <Badge variant="info">{familyStatusLabel(lead)}</Badge>
             {lead.isArchived && <Badge variant="warning">ARCHIVED</Badge>}
@@ -231,22 +249,25 @@ export function LeadDetailClient({ leadId, initialLead = null, initialError = nu
           {hasPermission('lead.reassign') && (
             <Button onClick={() => setIsReassignOpen(true)} variant="outline">Reassign</Button>
           )}
-          {hasPermission('lead.archive') && !lead.isArchived && (
-            <Button onClick={async () => {
-              if (confirm('Are you sure you want to archive this lead?')) {
-                await archiveLeadAction(leadId);
-                loadLead();
-              }
+          {hasPermission('lead.archive') && canArchiveLead(lead) && (
+            <Button disabled={archiveBusy} onClick={() => {
+              if (confirm('Are you sure you want to archive this lead?')) void setArchived(archiveLeadAction);
             }} variant="outline" className="text-red-500 border-red-200 hover:bg-red-50 hover:text-red-600">Archive</Button>
+          )}
+          {hasPermission('lead.archive') && lead.isArchived && (
+            <Button disabled={archiveBusy} onClick={() => setArchived(unarchiveLeadAction)} variant="outline">Unarchive</Button>
           )}
           {hasPermission('lead.reopen') && (lead.status === 'LOST' || lead.status === 'NOT_INTERESTED') && (
              <Button onClick={async () => {
                if (confirm('Are you sure you want to reopen this lead?')) {
-                 await reopenLeadAction(leadId);
-                 loadLead();
+                 try {
+                   await reopenLeadAction(leadId);
+                   loadLead();
+                 } catch (e) { showError(e, 'Could not reopen this lead.'); }
                }
              }} variant="outline" className="text-blue-500 border-blue-200 hover:bg-blue-50 hover:text-blue-600">Reopen Lead</Button>
           )}
+          {archiveError && <p role="alert" className="w-full text-sm text-red-600">{archiveError}</p>}
         </div>
       </div>
 

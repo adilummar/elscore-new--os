@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { updateLeadStatusAction } from '../../actions';
 import { CLOSED_LEAD_STATUSES, MANUAL_LEAD_STATUSES, leadStatusLabel, type OpenDemo } from '@/lib/leads/lead-status';
 import { fmtIstDateTime } from '@/lib/time';
+import { plainError } from '@/lib/errors/plain-error';
 
 export function LeadStatusChangeDialog({ leadId, currentStatus, openDemos = [], isOpen, onClose, onSuccess }: { leadId: string, currentStatus: string, openDemos?: OpenDemo[], isOpen: boolean, onClose: () => void, onSuccess: () => void }) {
   const [status, setStatus] = React.useState(currentStatus);
@@ -36,7 +37,7 @@ export function LeadStatusChangeDialog({ leadId, currentStatus, openDemos = [], 
       onSuccess();
       onClose();
     } catch (e: any) {
-      setError(e.message || 'Failed to update status');
+      setError(plainError(e, 'Could not update status.'));
     } finally {
       setLoading(false);
     }

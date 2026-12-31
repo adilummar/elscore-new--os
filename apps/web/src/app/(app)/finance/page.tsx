@@ -16,6 +16,7 @@ import { CashFlowChart, MonthBars } from './components/DashboardCharts';
 import { DashboardFilters } from './components/DashboardFilters';
 import { NewTransferButton } from './components/NewTransferButton';
 import { TransactionsList } from './components/TransactionsList';
+import { errorStatus } from '@/lib/errors/plain-error';
 
 interface InboxItem {
   key: string;
@@ -35,15 +36,6 @@ interface SearchParams {
   currency?: string;
   type?: string;
   status?: string;
-}
-
-/** A failed read should not take the whole page down; the section just shows nothing. */
-async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
-  try {
-    return await fn();
-  } catch {
-    return fallback;
-  }
 }
 
 function transferItem(t: Transfer): InboxItem {
@@ -116,6 +108,17 @@ const actionClass =
   'inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-slate-200 bg-surface px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500';
 
 export default async function FinanceHomePage({ searchParams }: { searchParams: SearchParams }) {
+  // A failed read does not take the whole page down: its section is empty and one line on top says so.
+  let incomplete = false;
+  async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
+    try {
+      return await fn();
+    } catch (e) {
+      if (errorStatus(e) !== 403) incomplete = true;
+      return fallback;
+    }
+  }
+
   const user = await getSession();
   const permissions: string[] = user?.permissions ?? [];
   const access = financeAccess(permissions);
@@ -304,6 +307,8 @@ export default async function FinanceHomePage({ searchParams }: { searchParams: 
           <h1 className="text-2xl font-semibold text-slate-900">{greeting()}</h1>
         </div>
       </div>
+
+      {incomplete && <p role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">Some figures did not load. Refresh the page.</p>}
 
       {quickActions.length > 0 && (
         <nav aria-label="Quick actions" className="flex flex-wrap gap-2">

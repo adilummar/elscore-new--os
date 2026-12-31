@@ -1,4 +1,4 @@
-import { BUSINESS_TIMEZONE } from '@/lib/time';
+import { indiaTodayIso } from '@/lib/time';
 
 export interface MonthFigures {
   leads: number; demosDone: number; demosMissed: number; demosCancelled: number; quoted: number; enrolled: number; collected: number;
@@ -45,7 +45,7 @@ export function monthLabel(month: string, style: 'long' | 'short' = 'long'): str
 
 /** This month and the eleven before it, newest first. A month opened by address is kept in the list. */
 export function monthOptions(selected?: string, now = new Date()): string[] {
-  const [y, m] = new Intl.DateTimeFormat('en-CA', { timeZone: BUSINESS_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now).split('-').map(Number) as [number, number];
+  const [y, m] = indiaTodayIso(now).split('-').map(Number) as [number, number];
   const months = Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(y, m - 1 - i, 1)).toISOString().slice(0, 7));
   return selected && !months.includes(selected) ? [...months, selected].sort().reverse() : months;
 }

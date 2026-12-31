@@ -11,6 +11,7 @@ import { followUpLabel } from '@/lib/finance/receivables';
 
 import { ReceivableActions } from '../../../components/ReceivableActions';
 import { StatusPill } from '../../../components/ReceivableBits';
+import { missingPage } from '@/lib/errors/refused';
 
 export default async function ReceivableDetailPage({ params }: { params: { kind: string; id: string } }) {
   const kind = params.kind.toUpperCase();
@@ -22,8 +23,8 @@ export default async function ReceivableDetailPage({ params }: { params: { kind:
   let detail;
   try {
     detail = await financeApi.receivable(kind, params.id);
-  } catch {
-    notFound();
+  } catch (e) {
+    missingPage(e);
   }
   const { item, log, bills } = detail;
 

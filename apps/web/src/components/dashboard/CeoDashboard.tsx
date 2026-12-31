@@ -46,15 +46,16 @@ export default async function CeoDashboard({ searchParams }: { searchParams: { f
     attentionData = results[6].status === 'fulfilled' ? results[6].value.data : null;
 
     if (results.some(r => r.status === 'rejected')) {
-      error = 'Some metrics failed to load. Displaying partial data.';
+      error = 'Some figures did not load. Refresh the page.';
     }
   } catch (e: any) {
-    error = e.message;
+    console.error("[DASHBOARD]", e);
+    error = "Some figures did not load. Refresh the page.";
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center bg-slate-900 text-white p-6 rounded-xl shadow-lg">
+      <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between bg-slate-900 text-white p-6 rounded-xl shadow-lg">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Company Overview</h1>
         </div>

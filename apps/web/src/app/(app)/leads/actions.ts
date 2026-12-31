@@ -3,6 +3,7 @@
 import { fetchApi } from '@/lib/api/client';
 import { revalidatePath } from 'next/cache';
 import { toActionResult } from '@/lib/api/action-result';
+import { plainError } from '@/lib/errors/plain-error';
 import type { ImportRow } from '@/lib/leads/import/lead-rows';
 
 export async function getLeadsAction(query: string) {
@@ -83,11 +84,23 @@ export async function importLeadsAction(data: AssignTo & { rows: ImportRow[] }) 
   return toActionResult(() => fetchApi<{ results: ImportResult[] }>('/leads/import', { method: 'POST', body: JSON.stringify(data) }));
 }
 
+/** Answers with the server's reason when it refuses, because a thrown message is hidden from the browser in production. */
 export async function archiveLeadAction(id: string) {
-  const res = await fetchApi<any>(`/leads/${id}/archive`, {
-    method: 'POST',
-  });
-  revalidatePath('/leads');
+  return setLeadArchived(id, 'archive');
+}
+
+/** The lead comes back with the status and owner it had. Reopen is different: it sets the lead back to New. */
+export async function unarchiveLeadAction(id: string) {
+  return setLeadArchived(id, 'unarchive');
+}
+
+async function setLeadArchived(id: string, step: 'archive' | 'unarchive') {
+  const res = await toActionResult(() => fetchApi<any>(`/leads/${id}/${step}`, { method: 'POST' }));
+  if (res.ok) {
+    revalidatePath('/leads');
+    revalidatePath(`/leads/${id}`);
+    revalidatePath('/follow-ups');
+  }
   return res;
 }
 
@@ -248,11 +261,10 @@ export async function deleteStudentAction(id: string, reason: string, leadId: st
     revalidatePath('/leads');
     return { ok: true };
   } catch (error) {
-    if (error instanceof Error && error.message === 'UNAUTHORIZED') throw error;
     const err = error as Error & { code?: string; blockers?: string[] };
     return {
       ok: false,
-      message: err instanceof Error ? err.message : 'Failed to delete student',
+      message: plainError(err, 'Could not delete the student.'),
       code: err.code,
       blockers: err.blockers,
     };
@@ -304,7 +316,7 @@ export async function previewQuotationAction(
     });
     return { data: res, error: null };
   } catch (err: any) {
-    return { data: null, error: err.message || 'Failed to preview quotation' };
+    return { data: null, error: plainError(err, 'Could not preview quotation.') };
   }
 }
 
@@ -326,7 +338,7 @@ export async function generateQuotationAction(
     });
     return { data: res, error: null };
   } catch (err: any) {
-    return { data: null, error: err.message || 'Failed to generate quotation' };
+    return { data: null, error: plainError(err, 'Could not generate quotation.') };
   }
 }
 
@@ -368,7 +380,7 @@ export async function quotationsToVerifyAction(state: HeadCheckState): Promise<{
     return { ok: true, data: await fetchApi<{ rows: any[]; waiting: number }>(`/quotations/to-verify?state=${state}`) };
   } catch (e) {
     if (e instanceof Error && e.message === 'UNAUTHORIZED') throw e;
-    return { ok: false, error: e instanceof Error && e.message ? e.message : 'Could not load quotations.' };
+    return { ok: false, error: plainError(e, 'Could not load quotations.') };
   }
 }
 
@@ -426,8 +438,7 @@ async function quotationStep(path: string, body: unknown, leadId: string): Promi
     revalidatePath('/finance/money-in');
     return { ok: true, data };
   } catch (e) {
-    if (e instanceof Error && e.message === 'UNAUTHORIZED') throw e;
-    return { ok: false, error: e instanceof Error && e.message ? e.message : 'Something went wrong. Try again.', code: (e as { code?: string } | null)?.code };
+    return { ok: false, error: plainError(e), code: (e as { code?: string } | null)?.code };
   }
 }
 

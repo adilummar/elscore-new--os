@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 
 import { ListFilters } from '../../components/ListFilters';
 import { PendingTransfers } from '../../components/PendingTransfers';
+import { emptyIfRefused } from '@/lib/errors/refused';
 
 interface SearchParams {
   search?: string;
@@ -48,9 +49,9 @@ export default async function TransfersPage({ searchParams }: { searchParams: Se
     financeApi.transfers({ ...scope, status: searchParams.status, cursor: searchParams.cursor, limit: '25' }),
     // The ones waiting on someone, with their buttons, unless the list is already narrowed to another status.
     !searchParams.status || searchParams.status === 'PENDING_CONFIRMATION'
-      ? financeApi.transfers({ ...scope, status: 'PENDING_CONFIRMATION', limit: '50' }).catch(() => null)
+      ? financeApi.transfers({ ...scope, status: 'PENDING_CONFIRMATION', limit: '50' }).catch((e) => emptyIfRefused(e, null))
       : Promise.resolve(null),
-    financeApi.accounts().catch(() => []),
+    financeApi.accounts().catch((e) => emptyIfRefused(e, [])),
   ]);
 
   const filtered = ['search', 'period', 'status', 'account'].some((k) => searchParams[k as keyof SearchParams]);

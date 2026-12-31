@@ -34,6 +34,7 @@ import { mentoringApi } from './mentoring-client';
 import { Overlay, StatusChip, chipTone } from './mentoring-ui';
 import { dayLabel, longDayLabel } from './timetable-view';
 import { fmtDateTime } from '@/lib/time';
+import { showLoadError } from '@/lib/errors/notify';
 import { plainWords } from '@/lib/plain-words';
 
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-slate-50';
@@ -133,8 +134,9 @@ export function ExamDetailDrawer({
       setRemarks(remarksDraftOf(updated.remarks));
       setReExamReason(updated.reExam.reason ?? '');
       if (onRefresh) await onRefresh();
-    } catch {
-      // Keep existing state if refresh fails
+    } catch (e) {
+      // It is saved; only the refresh failed, so what is on screen may be old.
+      showLoadError(e, 'Saved, but the latest details did not load. Refresh the page.');
     }
   };
 
@@ -316,7 +318,7 @@ export function ExamDetailDrawer({
                       type="button"
                       size="sm"
                       variant="outline"
-                      disabled={busy || !informed.trim()}
+                      disabled={busy} blockedReason={!informed.trim() && 'Write how you told them first.'}
                       onClick={() =>
                         call(
                           `${base}/informed`,
@@ -371,7 +373,7 @@ export function ExamDetailDrawer({
                       type="button"
                       size="sm"
                       variant="outline"
-                      disabled={busy || !notConducted.trim()}
+                      disabled={busy} blockedReason={!notConducted.trim() && 'Write why it was not conducted first.'}
                       onClick={() =>
                         call(
                           `${base}/conducted`,
@@ -509,7 +511,7 @@ export function ExamDetailDrawer({
                                   type="button"
                                   size="sm"
                                   variant="outline"
-                                  disabled={busy || !noteOf(i.kind).remarks.trim()}
+                                  disabled={busy} blockedReason={!noteOf(i.kind).remarks.trim() && 'Write a remark first.'}
                                   onClick={() =>
                                     call(
                                       `${base}/items/${i.kind}`,
@@ -624,7 +626,7 @@ export function ExamDetailDrawer({
                       <Button
                         type="button"
                         size="sm"
-                        disabled={busy || preview.percentage === null || (!!current.marks && !changeReason.trim())}
+                        disabled={busy} blockedReason={preview.percentage === null ? 'Enter the marks first.' : !!current.marks && !changeReason.trim() && 'Write why the marks change.'}
                         onClick={() =>
                           call(
                             `${base}/marks`,
@@ -693,7 +695,7 @@ export function ExamDetailDrawer({
                           type="button"
                           size="sm"
                           variant="outline"
-                          disabled={busy || !reExamReason.trim()}
+                          disabled={busy} blockedReason={!reExamReason.trim() && 'Write a reason first.'}
                           onClick={() =>
                             call(
                               `${base}/re-exam`,

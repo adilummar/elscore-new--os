@@ -5,6 +5,7 @@ import { plainWords } from '@/lib/plain-words';
 import { Eye, X, AlertTriangle } from 'lucide-react';
 import { exitGodViewAction } from '@/app/(app)/god-view/actions';
 import { useRouter } from 'next/navigation';
+import { showError } from '@/lib/errors/notify';
 
 interface GodViewBannerProps {
   targetUser: {
@@ -22,7 +23,13 @@ export function GodViewBanner({ targetUser, canAct }: GodViewBannerProps) {
 
   const handleExit = async () => {
     setExiting(true);
-    await exitGodViewAction();
+    try {
+      await exitGodViewAction();
+    } catch (e) {
+      setExiting(false);
+      showError(e, 'Could not leave this view.');
+      return;
+    }
     router.refresh();
     router.push('/dashboard');
   };

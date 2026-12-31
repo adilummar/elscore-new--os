@@ -1,6 +1,5 @@
 import * as React from 'react';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
 import { ArrowLeft, FilePlus2 } from 'lucide-react';
 
 import { ClassStatement } from '@/components/finance/ClassStatement';
@@ -14,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { PaymentStatusChip } from '../../components/StatusChip';
 import { RecordExceptionButton } from '../../components/StudentAccountActions';
 import { AdditionalBillChip, HoursChip } from '../../components/StudentBits';
+import { missingPage } from '@/lib/errors/refused';
 
 export default async function StudentAccountPage({ params }: { params: { id: string } }) {
   const user = await getSession();
@@ -22,8 +22,8 @@ export default async function StudentAccountPage({ params }: { params: { id: str
   let account;
   try {
     account = await financeApi.studentAccount(params.id);
-  } catch {
-    notFound();
+  } catch (e) {
+    missingPage(e);
   }
   const { student, hours } = account;
 

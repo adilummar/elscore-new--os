@@ -6,6 +6,7 @@ import { X, Clock, Coffee, CheckCircle, AlertCircle, Calendar, Briefcase, Unlock
 import type { StaffDetail } from '@/app/(app)/staffs/actions';
 import { unlockAttendanceLeaveAction } from '@/app/(app)/staffs/actions';
 import { usePermissions } from '@/components/providers/AuthProvider';
+import { plainError } from '@/lib/errors/plain-error';
 import { plainWords } from '@/lib/plain-words';
 
 interface Props {
@@ -79,7 +80,7 @@ export function StaffDetailPanel({ staff, onClose, onRefresh }: Props) {
         staff.todayLeave?.id,
       );
       if (!res.success) {
-        setUnlockError(res.error || 'Failed to unlock');
+        setUnlockError(res.error || 'Could not unlock.');
         return;
       }
       setUnlockedSuccess(true);
@@ -87,7 +88,7 @@ export function StaffDetailPanel({ staff, onClose, onRefresh }: Props) {
       setUnlockReason('');
       if (onRefresh) onRefresh();
     } catch (e: any) {
-      setUnlockError(e.message || 'An unexpected error occurred');
+      setUnlockError(plainError(e, 'Could not unlock check-in.'));
     } finally {
       setIsUnlocking(false);
     }
@@ -329,6 +330,7 @@ export function StaffDetailPanel({ staff, onClose, onRefresh }: Props) {
                 rows={3}
               />
             </div>
+            {!isUnlocking && !unlockReason.trim() && <p className="text-xs text-slate-600">Write a reason to unlock.</p>}
             {unlockError && <p className="text-xs text-red-600">{unlockError}</p>}
             <div className="flex justify-end gap-2 pt-2 border-t border-border">
               <button

@@ -26,6 +26,7 @@ import { StudentStatusCard } from './StudentStatusCard';
 import { StudentTabs, tabLabelId } from './StudentTabs';
 import { StudentWorkspaceClient } from './StudentWorkspaceClient';
 import { TimetablePanel } from './TimetablePanel';
+import { showLoadError } from '@/lib/errors/notify';
 
 /**
  * The student profile. It first finds the student's real status. A student whose activation is still in progress (or paused, blocked or waiting
@@ -46,7 +47,7 @@ export function StudentHubWorkspace({ activationId, initialTab, initialPanel }: 
   React.useEffect(() => {
     if (!active) return undefined;
     let live = true;
-    mentoringApi(`/mentoring/payment-balances/${activationId}`).then((b: PaidBalance) => { if (live) setBalance(b); }).catch(() => { if (live) setBalance(null); });
+    mentoringApi(`/mentoring/payment-balances/${activationId}`).then((b: PaidBalance) => { if (live) setBalance(b); }).catch((e: unknown) => { if (live) { setBalance(null); showLoadError(e, 'Could not load the payment balance.'); } });
     return () => { live = false; };
   }, [activationId, active, reload, tab]);
 

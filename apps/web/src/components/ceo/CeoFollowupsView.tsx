@@ -4,6 +4,7 @@ import { fetchApi } from '@/lib/api/client';
 import { DEFAULT_PERIOD, resolvePeriodToQueryString } from './utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { PeriodSelector } from './PeriodSelector';
+import { plainError } from '@/lib/errors/plain-error';
 
 export async function CeoFollowupsView({ searchParams }: { searchParams: { from?: string; to?: string; period?: string } }) {
   const apiQs = resolvePeriodToQueryString(searchParams);
@@ -14,7 +15,7 @@ export async function CeoFollowupsView({ searchParams }: { searchParams: { from?
     const res = await fetchApi<any>(`/analytics/ceo/sales${apiQs}`); // Reuse sales API for now since it returns overdue followups
     data = res.data;
   } catch (e: any) {
-    error = e.message;
+    error = plainError(e, 'Could not load the follow-up figures.');
   }
 
   return (

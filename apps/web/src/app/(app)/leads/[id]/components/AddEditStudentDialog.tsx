@@ -11,6 +11,8 @@ import { getSubjectsAction, getGradesAction, getCurriculaAction } from '@/app/(a
 import { Plus, Trash } from 'lucide-react';
 import { BulletNoteField } from '@/components/ui/BulletNoteField';
 import { STUDENT_NOTE_SECTIONS, composeStudentNotes, emptyStudentNoteFields, parseStudentNotes, type StudentNoteKey } from '@/lib/student-notes';
+import { plainError } from '@/lib/errors/plain-error';
+import { showLoadError } from '@/lib/errors/notify';
 import { plainWords } from '@/lib/plain-words';
 
 export function AddEditStudentDialog({
@@ -49,9 +51,9 @@ export function AddEditStudentDialog({
 
   React.useEffect(() => {
     if (isOpen) {
-      getSubjectsAction().then(res => setSubjectsRef(res.data || [])).catch(() => {});
-      getGradesAction().then(res => setGradesRef(res.data || [])).catch(() => {});
-      getCurriculaAction().then(res => setCurriculaRef(res.data || [])).catch(() => {});
+      getSubjectsAction().then(res => setSubjectsRef(res.data || [])).catch((e) => showLoadError(e, 'Could not load the subject, grade and curriculum lists.'));
+      getGradesAction().then(res => setGradesRef(res.data || [])).catch((e) => showLoadError(e, 'Could not load the subject, grade and curriculum lists.'));
+      getCurriculaAction().then(res => setCurriculaRef(res.data || [])).catch((e) => showLoadError(e, 'Could not load the subject, grade and curriculum lists.'));
       
       setFirstName(student?.firstName || '');
       setLastName(student?.lastName || '');
@@ -111,7 +113,7 @@ export function AddEditStudentDialog({
       onSuccess();
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Failed to save student');
+      setError(plainError(err, 'Could not save student.'));
     } finally {
       setLoading(false);
     }
@@ -213,7 +215,7 @@ export function AddEditStudentDialog({
 
         <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 sticky bottom-0 bg-white py-2">
           <Button type="button" variant="outline" onClick={onClose} disabled={loading}>Cancel</Button>
-          <Button type="submit" disabled={loading || !firstName.trim()}>
+          <Button type="submit" disabled={loading} blockedReason={!firstName.trim() && 'Enter the first name.'}>
             {loading ? 'Saving...' : 'Save Student'}
           </Button>
         </div>

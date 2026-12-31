@@ -63,20 +63,20 @@ describe('CEO God View aggregate follow-up data scope', () => {
     await controller.findAll({}, initiatingCeo);
 
     expect(rbac.getPermissionsForUser).toHaveBeenCalledWith('ceo-1');
-    expect(prisma.followUp.findMany.mock.calls[0][0].where.lead).toBeUndefined();
+    expect(prisma.followUp.findMany.mock.calls[0][0].where.lead).toEqual({ isArchived: false });
   });
 
   it('keeps Sales Head follow-up scope while a CEO views that Sales Head', async () => {
     await asInitiatingCeo(() => controller.findAll({}, salesHead));
 
     expect(rbac.getPermissionsForUser).toHaveBeenCalledWith('sales-head');
-    expect(prisma.followUp.findMany.mock.calls[0][0].where.lead).toBeUndefined();
+    expect(prisma.followUp.findMany.mock.calls[0][0].where.lead).toEqual({ isArchived: false });
   });
 
   it('keeps the target CEO follow-up scope while another CEO is viewing them', async () => {
     await asInitiatingCeo(() => controller.getSummary(targetCeo));
 
     expect(rbac.getPermissionsForUser).toHaveBeenCalledWith('ceo-2');
-    expect(prisma.followUp.count.mock.calls[0][0].where.lead).toBeUndefined();
+    expect(prisma.followUp.count.mock.calls[0][0].where.lead).toEqual({ isArchived: false });
   });
 });

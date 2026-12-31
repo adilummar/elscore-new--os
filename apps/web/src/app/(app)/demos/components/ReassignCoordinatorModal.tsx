@@ -65,7 +65,7 @@ export function ReassignCoordinatorModal({ isOpen, onClose, demo, onSuccess }: R
     setIsLoading(false);
 
     if (!res.success) {
-      setError(res.error || 'Failed to reassign coordinator');
+      setError(res.error || 'Could not reassign coordinator.');
     } else {
       onSuccess();
     }

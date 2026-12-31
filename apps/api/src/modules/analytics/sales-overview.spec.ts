@@ -1,13 +1,13 @@
 import { BadRequestException } from '@nestjs/common';
 
-import { businessMonthRange } from '../../common/time/business-time';
+import { businessMonthRange, INDIA_TIMEZONE } from '../../common/time/business-time';
 
 import { buildSalesOverview, LIST_LIMIT, OverviewFacts } from './sales-overview';
 import { SalesOverviewService } from './sales-overview.service';
 
 const at = (iso: string) => new Date(iso);
-const NOV = { key: '2026-11', ...businessMonthRange(2026, 11) };
-const DEC = { key: '2026-12', ...businessMonthRange(2026, 12) };
+const NOV = { key: '2026-11', ...businessMonthRange(2026, 11, INDIA_TIMEZONE) };
+const DEC = { key: '2026-12', ...businessMonthRange(2026, 12, INDIA_TIMEZONE) };
 const waiting = (ownerId: string | null, leadId: string, since = '2026-12-05T00:00:00Z') => ({ ownerId, leadId, name: leadId, since: at(since) });
 
 const facts = (over: Partial<OverviewFacts> = {}): OverviewFacts => ({
@@ -19,10 +19,10 @@ const facts = (over: Partial<OverviewFacts> = {}): OverviewFacts => ({
 });
 
 describe('Sales report figures', () => {
-  it('puts each thing in the UAE month it happened in and compares with the month before', () => {
+  it('puts each thing in the India month it happened in and compares with the month before', () => {
     const r = buildSalesOverview(facts({
-      // 30 November 21:00 in London is already 1 December in the UAE.
-      leads: [{ id: '1', ownerId: 'a', at: at('2026-11-30T21:00:00Z') }, { id: '2', ownerId: 'a', at: at('2026-11-30T19:00:00Z') }],
+      // 30 November 19:00 UTC is already 1 December in India.
+      leads: [{ id: '1', ownerId: 'a', at: at('2026-11-30T19:00:00Z') }, { id: '2', ownerId: 'a', at: at('2026-11-30T18:00:00Z') }],
       money: [{ ownerId: 'a', amount: 1200.5, at: at('2026-12-10T00:00:00Z') }, { ownerId: 'a', amount: -200, at: at('2026-12-11T00:00:00Z') }, { ownerId: 'a', amount: 300, at: at('2026-11-10T00:00:00Z') }],
     }), null);
     expect(r.figures).toMatchObject({ leads: 1, collected: 1000.5 });
@@ -103,7 +103,7 @@ describe('Sales report service', () => {
   it('looks at six months ending with the one asked for, across a new year', async () => {
     const r = await service.getOverview({ month: '2027-02' });
     expect(r.trend.map((t) => t.month)).toEqual(['2026-09', '2026-10', '2026-11', '2026-12', '2027-01', '2027-02']);
-    expect(prisma.targetCreditLedger.findMany.mock.calls[0][0].where.timestamp).toEqual({ gte: businessMonthRange(2026, 9).from, lt: businessMonthRange(2027, 2).to });
+    expect(prisma.targetCreditLedger.findMany.mock.calls[0][0].where.timestamp).toEqual({ gte: businessMonthRange(2026, 9, INDIA_TIMEZONE).from, lt: businessMonthRange(2027, 2, INDIA_TIMEZONE).to });
   });
 
   it('lists No Response leads without a follow-up, and never enrolled or closed ones', async () => {
@@ -115,7 +115,9 @@ describe('Sales report service', () => {
   });
 
   it('uses this month when none is given and refuses a wrong one', async () => {
-    expect((await service.getOverview({}, at('2026-12-31T19:00:00Z'))).month).toBe('2026-12');
+    // 18:30 UTC is midnight in India.
+    expect((await service.getOverview({}, at('2026-12-31T18:29:00Z'))).month).toBe('2026-12');
+    expect((await service.getOverview({}, at('2026-12-31T18:30:00Z'))).month).toBe('2027-01');
     await expect(service.getOverview({ month: '2026-13' })).rejects.toBeInstanceOf(BadRequestException);
   });
 

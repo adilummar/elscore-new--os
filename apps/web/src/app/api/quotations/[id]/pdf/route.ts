@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 
-import { proxyExceptionResponse } from '@/lib/api/proxy-error';
+import { proxyExceptionResponse, refusedFile } from '@/lib/api/proxy-error';
 import { resolveServerApiUrl } from '@/lib/api/server-api-url';
 
 export async function GET(
@@ -13,7 +13,7 @@ export async function GET(
   const godViewUserId = cookieStore.get('godViewUserId')?.value;
 
   if (!token) {
-    return new NextResponse('Unauthorized', { status: 401 });
+    return refusedFile(401);
   }
 
   try {
@@ -35,7 +35,7 @@ export async function GET(
     });
 
     if (!res.ok) {
-      return new NextResponse(`Backend returned ${res.status}`, { status: res.status });
+      return refusedFile(res.status);
     }
 
     const buffer = await res.arrayBuffer();

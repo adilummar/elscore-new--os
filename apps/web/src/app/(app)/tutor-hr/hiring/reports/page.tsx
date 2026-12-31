@@ -9,6 +9,7 @@ import { usePermissions } from '@/components/providers/AuthProvider';
 import { getReport, getSources } from '../actions';
 import { DECISIONS, STAGES, fmtDate } from '../constants';
 import { Empty, ErrorNote, Field, NoAccess, PageHeader, SkeletonRows, StatCard } from '../_components/kit';
+import { showProblem } from '@/lib/errors/notify';
 
 export default function HiringReportsPage() {
   const { hasPermission } = usePermissions();
@@ -26,7 +27,7 @@ function ReportsInner() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => { getSources().then((r) => r.ok && setSources(r.data)); }, []);
+  useEffect(() => { getSources().then((r) => (r.ok ? setSources(r.data) : showProblem(r.message))); }, []);
   const load = useCallback(async () => {
     setLoading(true);
     const p = new URLSearchParams();

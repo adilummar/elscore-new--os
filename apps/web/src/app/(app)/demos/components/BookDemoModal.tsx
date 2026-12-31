@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/Input';
 import { bookDemo, searchLeads } from '../actions';
 import { canBookDemoForLead, childrenForDemo, DEMO_BOOKABLE_LEAD_STATUS_TEXT } from '@/lib/demo/booking-rules';
 import { Calendar, User, ArrowRight, Video, Search } from 'lucide-react';
+import { showError, showProblem } from '@/lib/errors/notify';
 import { leadStatusLabel } from '@/lib/leads/lead-status';
 
 interface BookDemoModalProps {
@@ -49,7 +50,7 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
           const res = await searchLeads(leadSearch);
           setLeadResults(res.data || []);
         } catch (e) {
-          console.error(e);
+          showError(e, 'Could not search the leads.');
         }
       } else {
         setLeadResults([]);
@@ -71,17 +72,17 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canBookDemoForLead(selectedLead)) {
-      alert(`Cannot book demo. Lead is in status "${selectedLead?.status || 'UNKNOWN'}". Demos can be booked when the lead is ${DEMO_BOOKABLE_LEAD_STATUS_TEXT}.`);
+      showProblem('This lead is closed, so a demo cannot be booked.');
       return;
     }
 
     if (!selectedStudent || !selectedRequirement) {
-      alert('Please select a student and requirement');
+      showProblem('Choose the student and subject.');
       return;
     }
     
     if (duration < 15) {
-      alert('Duration must be at least 15 minutes.');
+      showProblem('The demo must be at least 15 minutes long.');
       return;
     }
 
@@ -98,7 +99,7 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
       
       onSuccess();
     } catch (err: any) {
-      alert(err.message || 'Failed to book demo');
+      showError(err, 'Could not book demo.');
     } finally {
       setIsLoading(false);
     }
@@ -152,7 +153,7 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
                           type="button"
                           disabled={!isEligible}
                           className={`w-full text-left px-4 py-2 text-sm flex items-center justify-between ${
-                            isEligible ? 'hover:bg-slate-50 focus:bg-slate-50 cursor-pointer' : 'opacity-50 cursor-not-allowed bg-slate-50/50'
+                            isEligible ? 'hover:bg-slate-50 focus:bg-slate-50 cursor-pointer' : 'cursor-not-allowed bg-slate-50'
                           }`}
                           onClick={() => {
                             if (!isEligible) return;
@@ -177,7 +178,7 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
                           <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
                             isEligible ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
                           }`}>
-                            {leadStatusLabel(lead.status) || 'UNKNOWN'}
+                            {leadStatusLabel(lead.status) || 'Unknown'}{isEligible ? '' : lead.status === 'ENROLLED' ? ': add the new child or subject first' : ': reopen the lead first'}
                           </span>
                         </button>
                       );
@@ -343,7 +344,13 @@ export function BookDemoModal({ isOpen, onClose, onSuccess, initialLead }: BookD
           <Button 
             type="submit" 
             isLoading={isLoading} 
-            disabled={!selectedRequirement || !date || !startTime || !endTime || duration <= 0 || !canBookDemoForLead(selectedLead)}
+            blockedReason={
+              !selectedLead ? 'Choose a lead first.'
+                : !canBookDemoForLead(selectedLead) ? 'This lead is closed, so a demo cannot be booked.'
+                  : !selectedRequirement ? 'Choose the student and subject.'
+                    : !date || !startTime || !endTime ? 'Choose the date and times.'
+                      : duration <= 0 && 'The end time must be after the start time.'
+            }
             className="w-32"
           >
             {isLoading ? 'Booking...' : 'Book Demo'}

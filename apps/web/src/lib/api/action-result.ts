@@ -1,3 +1,5 @@
+import { plainError, SERVER_FAULT_MESSAGE } from '@/lib/errors/plain-error';
+
 /**
  * Server Actions must not throw API errors to the browser: in a production build Next.js replaces the message
  * of anything thrown out of a Server Action with a generic "Server Components render" text, so a plain
@@ -5,25 +7,18 @@
  */
 export type ActionResult<T> = { ok: true; data: T } | { ok: false; message: string };
 
-export const GENERIC_ACTION_ERROR = 'Something went wrong. Please try again, or contact an administrator if it keeps happening.';
-
-type ApiError = Error & { status?: number };
+export const GENERIC_ACTION_ERROR = SERVER_FAULT_MESSAGE;
 
 /**
- * Runs an action and turns an API rejection into a result.
- * - 401 is rethrown so the existing sign-in redirect handling still works.
- * - 4xx messages come from the API's own validation and are safe to show.
- * - Anything else (5xx, network, configuration) gets a generic message; details stay in the server logs.
+ * Runs an action and turns any failure into a result with a plain sentence (see lib/errors/plain-error).
+ * An error that did not come from the API is a fault in the app: its text stays in the server log.
  */
 export async function toActionResult<T>(run: () => Promise<T>): Promise<ActionResult<T>> {
   try {
     return { ok: true, data: await run() };
   } catch (error) {
-    const apiError = error as ApiError;
-    if (apiError instanceof Error && apiError.message === 'UNAUTHORIZED') throw apiError;
-    if (apiError instanceof Error && typeof apiError.status === 'number' && apiError.status >= 400 && apiError.status < 500 && apiError.message) {
-      return { ok: false, message: apiError.message };
-    }
-    return { ok: false, message: GENERIC_ACTION_ERROR };
+    const known = typeof (error as { status?: unknown } | null)?.status === 'number' || (error as { message?: unknown } | null)?.message === 'UNAUTHORIZED';
+    if (!known) console.error('[ACTION ERROR]', error);
+    return { ok: false, message: known ? plainError(error) : GENERIC_ACTION_ERROR };
   }
 }

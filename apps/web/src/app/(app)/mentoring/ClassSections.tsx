@@ -92,7 +92,8 @@ export function ReminderCheckbox({ check, busy, onConfirm }: { check: ReminderCh
             <StatusChip tone={REMINDER_TONE[check.status]}>{check.label}</StatusChip>
             <span>{check.detail}</span>
           </p>
-          {hint && <p className="mt-1 text-xs text-slate-600">{hint}</p>}
+          {asking && !check.done && !check.shareId && !hint && <p className="text-xs text-slate-600">Copy the reminder first.</p>}
+            {hint && <p className="mt-1 text-xs text-slate-600">{hint}</p>}
           {asking && !check.done && (
             <div role="group" aria-label="Confirm the reminder was shared" className="mt-3 rounded-md bg-slate-50 p-3 text-sm text-slate-800" data-testid="reminder-confirm">
               <p>Record that the reminder was shared with the student?</p>

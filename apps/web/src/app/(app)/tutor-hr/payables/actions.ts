@@ -1,6 +1,7 @@
 "use server";
 
 import { fetchApi } from '@/lib/api/client';
+import { plainError } from '@/lib/errors/plain-error';
 
 /** Tutor payables server actions. Errors are returned as values so business messages reach the UI. */
 export type ActionResult<T = any> = { ok: true; data: T } | { ok: false; message: string; code?: string };
@@ -9,7 +10,7 @@ async function run<T = any>(fn: () => Promise<T>): Promise<ActionResult<T>> {
   try {
     return { ok: true, data: await fn() };
   } catch (e: any) {
-    return { ok: false, message: e?.message || 'Request failed', code: e?.code };
+    return { ok: false, message: plainError(e), code: e?.code };
   }
 }
 

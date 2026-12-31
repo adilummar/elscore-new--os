@@ -178,7 +178,7 @@ export function TeamPermissions({ view, history }: { view: TeamView; history: Te
             {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setPending(null)} disabled={busy}>Cancel</Button>
-              <Button onClick={save} disabled={busy || (pending.state !== 'ROLE' && !reason.trim())}>{busy ? 'Saving…' : 'Save'}</Button>
+              <Button onClick={save} disabled={busy} blockedReason={pending.state !== 'ROLE' && !reason.trim() && 'Write a reason first.'}>{busy ? 'Saving…' : 'Save'}</Button>
             </div>
           </div>
         )}

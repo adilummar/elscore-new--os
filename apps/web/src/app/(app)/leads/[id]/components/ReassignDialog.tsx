@@ -6,6 +6,7 @@ import { Select } from '@/components/ui/Select';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { reassignLeadAction, getEmployeesAction } from '../../actions';
+import { plainError } from '@/lib/errors/plain-error';
 
 export function ReassignDialog({ leadId, isOpen, onClose, onSuccess }: { leadId: string, isOpen: boolean, onClose: () => void, onSuccess: () => void }) {
   const [assignedToUserId, setAssignedToUserId] = React.useState('');
@@ -56,7 +57,7 @@ export function ReassignDialog({ leadId, isOpen, onClose, onSuccess }: { leadId:
       onSuccess();
       onClose();
     } catch (e: any) {
-      setError(e.message || 'Failed to reassign');
+      setError(plainError(e, 'Could not reassign.'));
     } finally {
       setLoading(false);
     }
@@ -92,7 +93,7 @@ export function ReassignDialog({ leadId, isOpen, onClose, onSuccess }: { leadId:
             </div>
             <div className="flex justify-end gap-2 pt-4">
               <Button type="button" variant="outline" onClick={onClose} disabled={loading}>Cancel</Button>
-              <Button type="submit" disabled={loading || !assignedToUserId}>Reassign Lead</Button>
+              <Button type="submit" disabled={loading} blockedReason={!assignedToUserId && 'Choose a person first.'}>Reassign Lead</Button>
             </div>
           </>
         )}

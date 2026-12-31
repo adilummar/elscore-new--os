@@ -1,6 +1,7 @@
 import { Metadata } from 'next';
 import { DemoDetailClient } from './components/DemoDetailClient';
 import { getDemoById } from '../actions';
+import { plainError } from '@/lib/errors/plain-error';
 
 export const metadata: Metadata = {
   title: 'Demo Detail | EL SCORE OS',
@@ -15,7 +16,7 @@ export default async function DemoDetailPage({ params }: { params: { id: string 
     initialDemo = res?.data || res;
   } catch (err: any) {
     console.error(`[SSR] Failed to prefetch demo ${params.id}:`, err?.message || err);
-    initialError = err?.message || 'Failed to load demo detail';
+    initialError = plainError(err, 'Could not load demo detail.');
   }
 
   return (

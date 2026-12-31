@@ -21,6 +21,7 @@ import { WeeklyHoursPicker } from '@/components/availability/WeeklyHoursPicker';
 import type { DayNumber } from '../../../mentoring/tutor-availability';
 import { SubjectGradePicker } from '../../_components/SubjectGradePicker';
 import { initialSubjectGrades } from '../../_components/grade-ladder';
+import { showProblem } from '@/lib/errors/notify';
 
 type Common = { isOpen: boolean; onClose: () => void; onDone: (msg?: string) => void };
 
@@ -73,7 +74,7 @@ export function EnquiryDialog({ id, ...c }: Common & { id: string }) {
   const [date, setDate] = useState(todayLocal());
   const [notes, setNotes] = useState('');
   const { busy, error, exec } = useAction(c.onDone, c.onClose);
-  useEffect(() => { if (c.isOpen) getSources().then((r) => r.ok && setSources(r.data)); }, [c.isOpen]);
+  useEffect(() => { if (c.isOpen) getSources().then((r) => (r.ok ? setSources(r.data) : showProblem(r.message))); }, [c.isOpen]);
   return (
     <ActionDialog isOpen={c.isOpen} onClose={c.onClose} title="Add enquiry" submitLabel="Add enquiry" busy={busy} error={error} disabled={!sourceId}
       onSubmit={() => exec(addEnquiry(id, { sourceId, enquiryDate: date, notes: notes.trim() || undefined }), 'Enquiry added')}>
@@ -224,7 +225,7 @@ export function DetailsDialog({ lead, ...c }: Common & { lead: any }) {
   useEffect(() => {
     if (!c.isOpen) return;
     getReferenceLists().then((r) => {
-      if (!r.ok) return;
+      if (!r.ok) { showProblem(r.message); return; }
       setRefs(r.data);
       // Business default: Malayalam, unless the candidate already has a mother tongue.
       if (!lead.motherTongueId) {
@@ -323,7 +324,7 @@ export function DetailsDialog({ lead, ...c }: Common & { lead: any }) {
 // ── Demos ──
 function useStaff(open: boolean) {
   const [staff, setStaff] = useState<any[]>([]);
-  useEffect(() => { if (open) getStaff().then((r) => r.ok && setStaff(r.data)); }, [open]);
+  useEffect(() => { if (open) getStaff().then((r) => (r.ok ? setStaff(r.data) : showProblem(r.message))); }, [open]);
   return staff;
 }
 
@@ -426,7 +427,7 @@ export function EvaluationDialog({ booking, ...c }: Common & { booking: any }) {
   const [slab, setSlab] = useState('');
   const [remarks, setRemarks] = useState('');
   const { busy, error, exec } = useAction(c.onDone, c.onClose);
-  useEffect(() => { if (c.isOpen) getSlabs().then((r) => r.ok && setSlabs(r.data)); }, [c.isOpen]);
+  useEffect(() => { if (c.isOpen) getSlabs().then((r) => (r.ok ? setSlabs(r.data) : showProblem(r.message))); }, [c.isOpen]);
   return (
     <Modal isOpen={c.isOpen} onClose={c.onClose} size="lg">
       <form className="space-y-4 pr-2" onSubmit={(e) => { e.preventDefault(); exec(submitEvaluation(booking.id, {
@@ -458,7 +459,7 @@ export function EvaluationDialog({ booking, ...c }: Common & { booking: any }) {
         <ErrorNote message={error} />
         <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
           <Button type="button" variant="outline" onClick={c.onClose}>Cancel</Button>
-          <Button type="submit" isLoading={busy} disabled={!methods.trim() || !skills.trim() || !rating}>Submit evaluation</Button>
+          <Button type="submit" isLoading={busy} blockedReason={(!methods.trim() || !skills.trim() || !rating) && 'Fill in both notes and the rating first.'}>Submit evaluation</Button>
         </div>
       </form>
     </Modal>

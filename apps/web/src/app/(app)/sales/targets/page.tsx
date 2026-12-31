@@ -1,5 +1,6 @@
 "use client";
 import * as React from 'react';
+import { indiaTodayIso } from '@/lib/time';
 import { getMyTargetProgressAction, getAllTargetsAction, setTargetAction, getTeamTargetAction, setTeamBundleAction, deleteTargetAction, deleteTeamTargetAction } from '../actions';
 import { getEmployeesAction } from '@/app/(app)/leads/actions';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
@@ -10,6 +11,7 @@ import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
 import { usePermissions } from '@/components/providers/AuthProvider';
 import { Plus, Trash2, Edit2 } from 'lucide-react';
+import { showError, showProblem } from '@/lib/errors/notify';
 import type { ActionResult } from '@/lib/api/action-result';
 import { moneyParts, moneyTarget, targetMoney, teamLimitError, teamLimits, type Money } from '@/lib/sales/targets';
 
@@ -24,9 +26,9 @@ export default function TargetsPage() {
 
   const isTeamView = canReadTeam;
 
-  const now = new Date();
-  const [month, setMonth] = React.useState(now.getMonth() + 1);
-  const [year, setYear] = React.useState(now.getFullYear());
+  const [thisYear, thisMonth] = indiaTodayIso().split('-').map(Number) as [number, number, number];
+  const [month, setMonth] = React.useState(thisMonth);
+  const [year, setYear] = React.useState(thisYear);
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = React.useState(false);
@@ -66,7 +68,7 @@ export default function TargetsPage() {
         }
       }
     } catch (e) {
-      console.error(e);
+      showError(e, 'Could not load the targets.');
     }
   };
 
@@ -113,7 +115,7 @@ export default function TargetsPage() {
     try {
        await deleteTeamTargetAction(teamTargetData.teamTarget.departmentId, month, year);
        load();
-    } catch (e: any) { alert(e.message); }
+    } catch (e: any) { showError(e, 'Could not save the target.'); }
   };
 
   const handleEditIndividual = (target: any) => {
@@ -130,7 +132,7 @@ export default function TargetsPage() {
     try {
       await deleteTargetAction(id);
       load();
-    } catch (e: any) { alert(e.message); }
+    } catch (e: any) { showError(e, 'Could not save the target.'); }
   };
 
   const salesDept = employees.find((e: any) => e.user?.userRoles?.some((r: any) => r.role.code.startsWith('SALES')))?.departmentId;
@@ -149,19 +151,19 @@ export default function TargetsPage() {
     if (limitError) return;
     try {
       if (targetMode === 'INDIVIDUAL') {
-        if (!indUserId) return alert('Choose a counsellor');
+        if (!indUserId) return showProblem('Choose a counsellor.');
         if (indType === 'REVENUE_AED') {
           const money = moneyTarget(indValue, indValueInr);
-          if (!money.ok) return alert(money.error);
+          if (!money.ok) return showProblem(money.error);
           await saved(setTargetAction(indUserId, month, year, indType, money.aed, money.inr));
         } else {
-          if (!indValue) return alert('Enter the target');
+          if (!indValue) return showProblem('Enter the target.');
           await saved(setTargetAction(indUserId, month, year, indType, parseFloat(indValue)));
         }
       } else {
         const team = moneyTarget(teamVal, teamValInr);
-        if (!team.ok) return alert(team.error);
-        if (!salesDept) return alert('Sales department not found');
+        if (!team.ok) return showProblem(team.error);
+        if (!salesDept) return showProblem('No Sales team member has a department yet. Set it in Employees.');
         
         const validAllocations = allocations
           .filter(a => a.userId && (Number(a.targetValue) > 0 || Number(a.targetValueInr) > 0))
@@ -177,7 +179,7 @@ export default function TargetsPage() {
       setIsModalOpen(false);
       load();
     } catch (e: any) {
-      alert(e.message);
+      showError(e, 'Could not save the target.');
     }
   };
 
@@ -201,7 +203,7 @@ export default function TargetsPage() {
             ))}
           </Select>
           <Select value={year} onChange={(e) => setYear(parseInt(e.target.value))}>
-            {[now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1].map(y => (
+            {[thisYear - 1, thisYear, thisYear + 1].map(y => (
               <option key={y} value={y}>{y}</option>
             ))}
           </Select>

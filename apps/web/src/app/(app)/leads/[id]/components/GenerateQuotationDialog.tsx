@@ -9,6 +9,7 @@ import { HoursPeriod, periodOf, toAgreed, toMonthly } from '@/lib/agreed-hours';
 import { usePermissions } from '@/components/providers/AuthProvider';
 import { editQuotationAction, previewQuotationAction, generateQuotationAction } from '../../actions';
 import { useDebounce } from '@/hooks/use-debounce';
+import { plainError } from '@/lib/errors/plain-error';
 
 export function GenerateQuotationDialog({
   student,
@@ -143,7 +144,7 @@ export function GenerateQuotationDialog({
       }
     } catch (err: any) {
       if (request !== latestPreview.current) return;
-      setError(err.message || 'Failed to calculate pricing.');
+      setError(plainError(err, 'Could not calculate the price.'));
       setPreviewData(null);
     } finally {
       if (request === latestPreview.current) setFetchingPreview(false);
@@ -180,7 +181,7 @@ export function GenerateQuotationDialog({
         onSuccess(res.data.id);
       }
     } catch (err: any) {
-      setError(err.message || 'Failed to generate quotation.');
+      setError(plainError(err, 'Could not generate quotation.'));
     } finally {
       setLoading(false);
     }
@@ -507,7 +508,7 @@ export function GenerateQuotationDialog({
                 className="w-full" 
                 size="lg" 
                 onClick={handleGenerate}
-                disabled={loading || fetchingPreview || !previewData || student?.requirements?.length === 0}
+                disabled={loading || fetchingPreview} blockedReason={!fetchingPreview && (student?.requirements?.length === 0 ? 'Add a subject first.' : !previewData && 'The price is needed first.')}
               >
                 {quotation ? (loading ? 'Saving...' : isHead ? 'Save and verify' : 'Send for verification') : loading ? 'Generating...' : 'Finalize & Generate'}
               </Button>

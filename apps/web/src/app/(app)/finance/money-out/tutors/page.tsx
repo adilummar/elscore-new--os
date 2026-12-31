@@ -11,6 +11,7 @@ import { PERIODS, listRange } from '@/lib/finance/period';
 import { ListFilters } from '../../components/ListFilters';
 import { PrepareTutorPayments } from '../../components/PrepareTutorPayments';
 import { TutorStatusChip } from '../../components/TutorBits';
+import { emptyIfRefused } from '@/lib/errors/refused';
 
 interface SearchParams {
   search?: string;
@@ -82,7 +83,7 @@ export default async function TutorPaymentsPage({ searchParams }: { searchParams
           page: searchParams.page,
           pageSize: '25',
         }),
-        financeApi.tutorPaySummary(scope).catch(() => []),
+        financeApi.tutorPaySummary(scope).catch((e) => emptyIfRefused(e, [])),
         financeApi.tutorPayFilterOptions().catch(() => ({ subjects: [], grades: [], departments: [] })),
       ])
     : [null, [], { subjects: [], grades: [], departments: [] }];

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { BUSINESS_TIMEZONE } from '../../common/time/business-time';
+import { INDIA_TIMEZONE } from '../../common/time/business-time';
 
 import { SalesOverviewService } from './sales-overview.service';
 
@@ -9,9 +9,9 @@ type Period = { from?: string; to?: string };
 
 export const share = (part: number, whole: number): string => (whole > 0 ? `${((part / whole) * 100).toFixed(1)}%` : '0%');
 
-/** A payment date is a calendar day. The UAE days that a period covers; to is not included in it. */
+/** A payment date is a calendar day. The India days that a period covers; to is not included in it. */
 export function paymentDays(query: Period) {
-  const day = (at: Date) => new Date(new Intl.DateTimeFormat('en-CA', { timeZone: BUSINESS_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at));
+  const day = (at: Date) => new Date(new Intl.DateTimeFormat('en-CA', { timeZone: INDIA_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at));
   return {
     ...(query.from && { gte: day(new Date(query.from)) }),
     ...(query.to && { lte: day(new Date(new Date(query.to).getTime() - 1)) }),

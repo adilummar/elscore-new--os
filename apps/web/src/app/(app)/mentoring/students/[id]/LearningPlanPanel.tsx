@@ -118,7 +118,7 @@ export function SubjectPlanCard({ subject, draft, canEdit, needsReason, reason, 
         </label>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        {canEdit && <Button type="button" size="sm" isLoading={busy} disabled={busy || !dirty || missing.length > 0 || (needsReason && !reason.trim())} onClick={onSave}>Save {subject.subjectName} plan</Button>}
+        {canEdit && <Button type="button" size="sm" isLoading={busy} disabled={busy || missing.length > 0} blockedReason={missing.length === 0 && (!dirty ? 'Nothing is changed yet.' : needsReason && !reason.trim() && 'Write a reason first.')} onClick={onSave}>Save {subject.subjectName} plan</Button>}
         {canEdit && missing.length > 0 && <p className="text-xs text-slate-500">Add {missing.join(' and ')} to save.</p>}
         {subject.plan && <p className="ml-auto text-xs text-slate-500">Created by {subject.createdBy ?? 'a user'}, last updated by {subject.updatedBy ?? subject.createdBy ?? 'a user'}{subject.updatedAt ? ` on ${formatDateTime(subject.updatedAt)}` : ''}</p>}
       </div>

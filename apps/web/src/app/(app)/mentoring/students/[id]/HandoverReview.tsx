@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { ChecklistItemView, isItemResolved } from '../../checklist-progress';
 import { fmt } from '../../labels';
+import { plainError } from '@/lib/errors/plain-error';
 
 /** The one label for the Stage 1 completion action, used by the stage action bar and by the review panel. */
 export const COMPLETE_STAGE_1_LABEL = 'Complete Stage 1 and move to Meeting with Parents';
@@ -63,7 +64,7 @@ export function HandoverReview({ item, stageStatus, completedAt, nextStageName =
       await onSubmit();
       setOpen(false);
     } catch (e: any) {
-      setError(e?.message || 'Stage 1 could not be completed. Please try again.');
+      setError(plainError(e, 'Stage 1 could not be completed. Please try again.'));
     } finally {
       setBusy(false);
     }

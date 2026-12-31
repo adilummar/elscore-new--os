@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { getMotherTonguesAction } from "@/app/(app)/tutor-hr/actions";
+import { showError } from '@/lib/errors/notify';
 
 export default function SettingsPage() {
   const [motherTongues, setMotherTongues] = useState<any[]>([]);
@@ -13,7 +14,7 @@ export default function SettingsPage() {
         const res = await getMotherTonguesAction();
         setMotherTongues(res);
       } catch (err) {
-        console.error(err);
+        showError(err, 'Could not load the settings.');
       } finally {
         setLoading(false);
       }
