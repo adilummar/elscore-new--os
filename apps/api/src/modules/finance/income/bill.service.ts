@@ -1,16 +1,16 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { BillSourceDepartment, BillType, Currency, InvoiceStatus, Prisma, UnbilledStatus, VerificationStatus } from '@prisma/client';
+import { BillSourceDepartment, BillType, CollectionNoteType, ContactOutcome, Currency, InvoiceStatus, Prisma, UnbilledStatus, VerificationStatus } from '@prisma/client';
 
 import { AuditService } from '../../../common/audit/audit.service';
 import { IdGeneratorService } from '../../../common/id-generator/id-generator.service';
 import { paginate } from '../../../common/pagination/paginate.util';
-import { PrismaService } from '../../../common/prisma/prisma.service';
+import { PrismaService, PrismaTxClient } from '../../../common/prisma/prisma.service';
 import { CLEARED_BY_HEAD } from '../../../common/quotation-check';
 import { RbacService } from '../../../common/rbac/rbac.service';
 import { businessToday } from '../business-day';
 import { assertNotSameBill, lockStudent } from '../duplicate.util';
 
-import { BillLineItemDto, CancelBillDto, CreateBillDto, ListBillsQueryDto, UpdateBillDto } from './dto/income.dto';
+import { BillLineItemDto, CancelBillDto, CreateBillDto, ListBillsQueryDto, NextPaymentDto, UpdateBillDto } from './dto/income.dto';
 import { firstOfMonth, lockBill, paymentStatusOf, recomputeBill } from './income.util';
 import { releaseQuotation } from './quotation-flow.util';
 import { quotationPrice } from '../../mentoring/student-payment';
@@ -101,6 +101,51 @@ export class BillService {
 
   async canOpen(bill: { id: string; createdBy: string; sourceDepartment: BillSourceDepartment | null }, a: BillAccess): Promise<boolean> {
     return this.canSee(bill, a) || (await this.prisma.invoice.count({ where: { id: bill.id, ...this.collects(a) } })) > 0;
+  }
+
+  /** Whoever collects the bill now, their head, or Finance. A former owner of the lead may look, not act. */
+  private async mayCollect(bill: { id: string; sourceDepartment: BillSourceDepartment | null }, a: BillAccess): Promise<boolean> {
+    if (a.readAll || (bill.sourceDepartment && a.readDepartments.includes(bill.sourceDepartment))) return true;
+    return (await this.prisma.invoice.count({ where: { id: bill.id, ...this.collects(a) } })) > 0;
+  }
+
+  /** The parent paid part of a quotation: the day the rest comes, or the day to call again. Reminders follow this day. */
+  async setNextPayment(id: string, dto: NextPaymentDto, userId: string) {
+    const access = await this.accessFor(userId);
+    const found = await this.prisma.invoice.findUnique({ where: { id }, select: { id: true, createdBy: true, sourceDepartment: true, quotationId: true } });
+    if (!found?.quotationId || !(await this.canOpen(found, access))) throw new NotFoundException('Bill not found');
+    if (!(await this.mayCollect(found, access))) throw new ForbiddenException('Someone else collects this payment now.');
+
+    await this.prisma.$transaction(async (tx) => {
+      await lockBill(tx, id);
+      const bill = await tx.invoice.findUniqueOrThrow({ where: { id }, select: { status: true, outstanding: true } });
+      if (bill.status === InvoiceStatus.VOIDED) throw new BadRequestException('This bill is cancelled.');
+      if (bill.outstanding.lte(0)) throw new BadRequestException('Nothing is left to collect.');
+      await this.saveNextPayment(tx, id, dto, userId);
+    });
+    return { ok: true };
+  }
+
+  /** Call with the bill locked. Not a correction of the bill: what it charges stays the same. */
+  async saveNextPayment(tx: PrismaTxClient, id: string, dto: NextPaymentDto, userId: string) {
+    const date = new Date(`${dto.date}T00:00:00Z`);
+    if (Number.isNaN(date.getTime())) throw new BadRequestException('Choose the date.');
+    if (date < businessToday()) throw new BadRequestException('The date cannot be in the past.');
+    const pays = dto.outcome === 'PROMISED_TO_PAY';
+    const { dueDate } = await tx.invoice.findUniqueOrThrow({ where: { id }, select: { dueDate: true } });
+    if (pays) await tx.invoice.update({ where: { id }, data: { dueDate: date } });
+    await tx.collectionFollowUp.create({
+      data: { invoiceId: id, type: CollectionNoteType.CONTACT, outcome: dto.outcome, notes: dto.notes?.trim() || null, nextFollowUpDate: date, createdBy: userId },
+    });
+    const moved = pays && day(dueDate) !== dto.date;
+    await this.audit.recordInTx(tx, {
+      entityType: 'BILL',
+      entityId: id,
+      action: 'COLLECTION_CONTACT_RECORDED',
+      actorUserId: userId,
+      oldValue: moved ? { dueDate: day(dueDate) } : undefined,
+      newValue: { outcome: dto.outcome, next: dto.date, ...(moved ? { dueDate: dto.date, changed: ['dueDate'] } : {}) },
+    });
   }
 
   /** Heads and Finance bill any student; a counsellor bills students of their own leads, and a Mentor the
@@ -392,6 +437,13 @@ export class BillService {
         },
       });
       await recomputeBill(tx, id);
+      // A new due date also ends "call again", so the reminders follow it.
+      if (dto.dueDate && dto.dueDate.slice(0, 10) !== day(bill.dueDate)) {
+        const last = await tx.collectionFollowUp.findFirst({ where: { invoiceId: id, type: CollectionNoteType.CONTACT }, orderBy: { createdAt: 'desc' } });
+        if (last?.outcome === ContactOutcome.NO_ANSWER) {
+          await tx.collectionFollowUp.create({ data: { invoiceId: id, type: CollectionNoteType.CONTACT, outcome: ContactOutcome.PAY_LATER, nextFollowUpDate: new Date(dto.dueDate), createdBy: userId } });
+        }
+      }
       // Keep what changed, so the bill's history can say it in words.
       const before: Record<string, string | null> = {
         total: bill.total.toFixed(2),

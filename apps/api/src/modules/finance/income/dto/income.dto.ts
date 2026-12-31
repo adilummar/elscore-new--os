@@ -72,6 +72,14 @@ export class UpdateBillDto {
   lineItems?: BillLineItemDto[];
 }
 
+/** What the parent said about the rest of a part payment. */
+export class NextPaymentDto {
+  @ApiProperty({ enum: ['PROMISED_TO_PAY', 'NO_ANSWER'], description: 'PROMISED_TO_PAY: the parent pays on the date. NO_ANSWER: call again on the date' })
+  @IsIn(['PROMISED_TO_PAY', 'NO_ANSWER'], { message: 'Choose what the parent said.' }) outcome: 'PROMISED_TO_PAY' | 'NO_ANSWER';
+  @ApiProperty({ example: '2027-01-10' }) @Matches(DAY, { message: 'Choose the date.' }) date: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) notes?: string;
+}
+
 export class CancelBillDto {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(500) reason: string;
 }
@@ -105,6 +113,7 @@ export class SubmitPaymentDto {
   @ApiPropertyOptional({ description: 'Link to the screenshot, receipt or bank reference' }) @IsOptional() @IsString() @MaxLength(500) evidenceUrl?: string;
   @ApiProperty({ description: 'Client-generated unique key so a retry never creates a second submission' })
   @IsString() @IsNotEmpty() @MaxLength(120) idempotencyKey: string;
+  @ApiPropertyOptional({ description: 'When the parent again paid only part: when the rest is due' }) @IsOptional() @Matches(DAY, { message: 'Choose the date the rest is due.' }) restDueDate?: string;
   @ApiPropertyOptional({ description: 'The sender saw the "looks like the same payment" warning and says it is a different one' }) @IsOptional() @IsBoolean() confirmDuplicate?: boolean;
 }
 

@@ -14,6 +14,7 @@ import {
   CreateBillDto,
   ListBillsQueryDto,
   ListSubmissionsQueryDto,
+  NextPaymentDto,
   PaymentAccountsQueryDto,
   ResubmitPaymentDto,
   ReverseCollectionDto,
@@ -108,6 +109,13 @@ export class IncomeController {
   @ApiOperation({ summary: 'Correct a bill (same Bill ID; needs a reason; kept in history)' })
   updateBill(@Param('id') id: string, @Body() dto: UpdateBillDto, @CurrentUser() user: RequestUser) {
     return this.bills.update(id, dto, user.id);
+  }
+
+  @Post('bills/:id/next-payment')
+  @RequirePermissions('finance.submission.create')
+  @ApiOperation({ summary: 'The day the parent pays the rest, or the day to call again' })
+  nextPayment(@Param('id') id: string, @Body() dto: NextPaymentDto, @CurrentUser() user: RequestUser) {
+    return this.bills.setNextPayment(id, dto, user.id);
   }
 
   @Post('bills/:id/cancel')

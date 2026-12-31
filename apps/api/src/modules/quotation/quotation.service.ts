@@ -9,6 +9,7 @@ import { HeadCheck, needsHead, VERIFY_QUOTATION_PERMISSION } from '../../common/
 import { AuthorizationService } from '../../common/rbac/authorization.service';
 import { lockStudent } from '../finance/duplicate.util';
 import { SendQuotationPaymentDto } from '../finance/income/dto/income.dto';
+import { LAST_CONTACT } from '../finance/income/pending-payment';
 import { QuotationPaymentService } from '../finance/income/quotation-payment.service';
 import { assertMentorHoursFit, HoursChange, saveMentorHours } from '../mentoring/mentor-quotation-hours';
 import { MentoringHandoverService, MONTHLY_HOURS_LOCKED_MESSAGE } from '../mentoring/mentoring-handover.service';
@@ -165,7 +166,11 @@ export class QuotationService {
     // The live bill made when it was sent: at most one.
     invoices: {
       where: { status: { not: 'VOIDED' } },
-      select: { id: true, businessId: true, currency: true, total: true, amountPaid: true, outstanding: true, dueDate: true, status: true, sourceDepartment: true },
+      select: { id: true, businessId: true, currency: true, total: true, amountPaid: true, outstanding: true, dueDate: true, status: true, sourceDepartment: true,
+        // For the pending part: money already on its way, and what the parent said last.
+        paymentSubmissions: { where: { verification: { in: ['PENDING_VERIFICATION', 'RETURNED'] } }, select: { verification: true, amountReceived: true } },
+        collectionFollowUps: LAST_CONTACT,
+      },
     },
   } satisfies Prisma.QuotationInclude;
 

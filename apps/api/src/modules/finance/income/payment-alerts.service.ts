@@ -6,6 +6,8 @@ import { EnrolResult, MentoringHandoverService } from '../../mentoring/mentoring
 import { businessToday } from '../business-day';
 import { DirectoryService } from '../receivables/directory.service';
 
+import { LAST_CONTACT, nextStep, restToCollect } from './pending-payment';
+
 /** How long before someone is reminded (owner decision 2026-12-22). */
 export const PAYMENT_TIMINGS = {
   /** Finance has not checked a payment. */
@@ -256,36 +258,31 @@ export class PaymentAlertsService {
   /** The rest of a payment on a quotation's bill, chased by whoever collects it. */
   private async restOwed(now: Date) {
     const today = businessToday(now);
-    const rows = await this.prisma.invoice.findMany({
-      where: {
-        quotationId: { not: null },
-        status: { in: [InvoiceStatus.ISSUED, InvoiceStatus.PARTIALLY_PAID] },
-        outstanding: { gt: 0 },
-        dueDate: { lte: today },
-        // Money on its way through Finance is not chased.
-        paymentSubmissions: { none: { verification: { in: [VerificationStatus.PENDING_VERIFICATION, VerificationStatus.RETURNED] } } },
-      },
-      select: { id: true, dueDate: true },
-    });
+    const daysSince = (d: Date) => Math.round((today.getTime() - d.getTime()) / DAY);
+    const rows = await this.prisma.invoice.findMany({ where: restToCollect(today), select: { id: true, dueDate: true, collectionFollowUps: LAST_CONTACT } });
     let sent = 0;
     for (const r of rows) {
-      const due = r.dueDate as Date;
-      const late = Math.round((today.getTime() - due.getTime()) / DAY);
-      const n = restReminderNumber(late);
-      if (n === null) continue;
+      const next = nextStep(r);
+      if (!next) continue;
+      const late = r.dueDate ? daysSince(r.dueDate) : 0;
+      const n = restReminderNumber(daysSince(next.date));
+      if (n === null && late < PAYMENT_TIMINGS.restHeadDays) continue;
       const b = await this.billFacts(r.id);
       const owed = `${b.bill.currency} ${b.bill.outstanding.toFixed(2)}`;
-      const dueKey = due.toISOString().slice(0, 10);
-      const message = late === 0 ? `${owed} is due today from the family of ${b.student} (${b.bill.businessId}).` : `${owed} from the family of ${b.student} (${b.bill.businessId}) is ${late} day${late === 1 ? '' : 's'} late.`;
-      sent += await this.send(b.bill.id, { type: 'PAYMENT_REST_DUE', message, action: `/finance/money-in/bills/${b.bill.id}`, to: [b.collector ?? b.bill.createdBy], key: `payment-rest:${r.id}:${dueKey}:${n}` });
+      const lateText = late <= 0 ? `${owed} is due today from the family of ${b.student} (${b.bill.businessId}).` : `${owed} from the family of ${b.student} (${b.bill.businessId}) is ${late} day${late === 1 ? '' : 's'} late.`;
+      const message = next.step === 'CALL' ? `Call the family of ${b.student} again. ${owed} is pending (${b.bill.businessId}).` : lateText;
+      // Sales works the rest on the lead: the next date and the payment are both there.
+      const action = b.bill.sourceDepartment === BillSourceDepartment.SALES && b.leadId ? `/leads/${b.leadId}?tab=finance` : `/finance/money-in/bills/${b.bill.id}`;
+      const key = (d: Date) => d.toISOString().slice(0, 10);
+      if (n !== null) sent += await this.send(b.bill.id, { type: 'PAYMENT_REST_DUE', message, action, to: [b.collector ?? b.bill.createdBy], key: `payment-rest:${r.id}:${key(next.date)}:${n}` });
       if (late >= PAYMENT_TIMINGS.restHeadDays) {
         sent += await this.send(b.bill.id, {
           type: 'PAYMENT_REST_DUE',
-          message,
-          action: `/finance/money-in/bills/${b.bill.id}`,
+          message: lateText,
+          action,
           to: await this.heads(b.bill.sourceDepartment),
           except: b.collector ?? b.bill.createdBy,
-          key: `payment-rest-head:${r.id}:${dueKey}`,
+          key: `payment-rest-head:${r.id}:${key(r.dueDate as Date)}`,
         });
       }
     }

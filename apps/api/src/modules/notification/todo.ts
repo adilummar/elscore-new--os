@@ -1,4 +1,6 @@
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { businessToday } from '../finance/business-day';
+import { LAST_CONTACT, nextStep, restToCollect } from '../finance/income/pending-payment';
 
 export interface AlertRow {
   id: string;
@@ -29,6 +31,7 @@ const GROUP_OF: Record<string, Group> = {
   PAYMENT_CHECK_LATE: 'verifyPayment',
   PAYMENT_RETURNED: 'fixPayment',
   PAYMENT_FIX_LATE: 'fixPayment',
+  PAYMENT_REST_DUE: 'collectRest',
   MENTORING_AWAITING_ALLOCATION: 'chooseMentor',
   MENTORING_ALLOCATED: 'startStudent',
   MENTOR_NOT_STARTED: 'startStudent',
@@ -66,6 +69,11 @@ const STILL_OPEN = {
   newDemoTime: async (db, ids) => idsOf(await db.demo.findMany({ where: { id: { in: ids }, status: 'NO_SHOW', student: { demos: { none: { status: { in: [...OPEN_DEMO] } } }, lead: { isArchived: false, status: { notIn: [...CLOSED_LEAD] } } } }, select: { id: true } })),
   verifyPayment: async (db, ids) => idsOf(await db.invoice.findMany({ where: { id: { in: ids }, paymentSubmissions: { some: { verification: 'PENDING_VERIFICATION' } } }, select: { id: true } })),
   fixPayment: async (db, ids) => idsOf(await db.invoice.findMany({ where: { id: { in: ids }, status: { not: 'VOIDED' }, paymentSubmissions: { some: { verification: 'RETURNED' } } }, select: { id: true } })),
+  collectRest: async (db, ids, _userId, now) => {
+    const today = businessToday(now);
+    const rows = await db.invoice.findMany({ where: { id: { in: ids }, ...restToCollect(today) }, select: { id: true, dueDate: true, collectionFollowUps: LAST_CONTACT } });
+    return idsOf(rows.filter((r) => (nextStep(r)?.date ?? today) <= today));
+  },
   chooseMentor: async (db, ids) => idsOf(await db.mentoringActivation.findMany({ where: { id: { in: ids }, status: 'AWAITING_ALLOCATION' }, select: { id: true } })),
   startStudent: async (db, ids) => idsOf(await db.mentoringActivation.findMany({ where: { id: { in: ids }, status: 'ACTIVATION_IN_PROGRESS', currentStage: 1 }, select: { id: true } })),
   approveStudent: async (db, ids) => idsOf(await db.mentoringActivation.findMany({ where: { id: { in: ids }, status: 'PENDING_FINAL_APPROVAL' }, select: { id: true } })),

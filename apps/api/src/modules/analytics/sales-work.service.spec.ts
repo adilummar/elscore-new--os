@@ -16,6 +16,8 @@ function work(over: Record<string, unknown[]> = {}) {
     quotation: { findMany: jest.fn(({ where }: any) => pick(where.headCheck === 'PENDING' ? 'toVerify' : where.headCheck === 'REJECTED' ? 'rejected' : 'quoted')) },
     paymentSubmission: { findMany: jest.fn(() => pick('returned')) },
     leadStatusHistory: { findMany: jest.fn(() => pick('moves')) },
+    invoice: { findMany: jest.fn((_: any) => pick('rest')) },
+    collectionFollowUp: { findMany: jest.fn((_: any) => pick('contacted')) },
   };
   return { prisma, run: (ownerId?: string) => new SalesWorkService(prisma as any).getWork(ownerId, NOW) };
 }
@@ -77,7 +79,24 @@ describe('Sales work of the day', () => {
     for (const [{ where }] of [followUp, demoBooking, quotation, leadStatusHistory].flatMap((m) => m.findMany.mock.calls as any[])) expect(where.lead.assignedToUserId).toBe('a');
     for (const [{ where }] of prisma.lead.findMany.mock.calls as any[]) expect(where.assignedToUserId).toBe('a');
     expect((paymentSubmission.findMany.mock.calls as any[])[0][0].where.invoice.student.lead.assignedToUserId).toBe('a');
+    expect(prisma.invoice.findMany.mock.calls[0]![0].where.student.lead.assignedToUserId).toBe('a');
+    expect(prisma.collectionFollowUp.findMany.mock.calls[0]![0].where.invoice.student.lead.assignedToUserId).toBe('a');
     expect((prisma.lead.findMany.mock.calls as any[])[0][0].where.OR).toEqual([{ status: 'NEW' }]);
+  });
+
+  it('lists the rest of a part payment on its day, or the day to call again', async () => {
+    const bill = (id: string, due: string, call?: string) => ({ id, dueDate: at(due), currency: 'AED', outstanding: '170.00', student: { ...child, lead: lead('Omar') }, collectionFollowUps: call ? [{ outcome: 'NO_ANSWER', nextFollowUpDate: at(call) }] : [] });
+    const { run } = work({
+      rest: [bill('1', '2026-12-29'), bill('2', '2026-12-20'), bill('3', '2026-12-20', '2026-12-29'), bill('4', '2026-12-20', '2026-12-31')],
+      contacted: [{ id: 'c', outcome: 'PROMISED_TO_PAY', createdAt: at('2026-12-29T06:00:00Z'), invoice: { student: { ...child, lead: lead('Omar') } } }],
+    });
+    const { items } = await run();
+    expect(items.map((i) => [i.id, i.task, i.detail, i.state])).toEqual([
+      ['contacted:c', 'Next payment date set', '', 'done'],
+      ['rest:2', 'Collect the pending payment', 'AED 170', 'late'],
+      ['rest:1', 'Collect the pending payment', 'AED 170', 'today'],
+      ['rest:3', 'Call about the pending payment', 'AED 170', 'today'],
+    ]);
   });
 
   it('keeps what was finished today, the newest first', async () => {

@@ -6,12 +6,14 @@ import { BadRequestException, ForbiddenException } from '@nestjs/common';
 
 import { IdGeneratorService } from '../../../common/id-generator/id-generator.service';
 import { PrismaService } from '../../../common/prisma/prisma.service';
+import { SalesWorkService } from '../../analytics/sales-work.service';
 import { leadsWithPaymentPending } from '../../follow-up/payment-pending';
 import { MentoringAccessService } from '../../mentoring/mentoring-access.service';
 import { MentoringHandoverService } from '../../mentoring/mentoring-handover.service';
 import { MentoringHistoryService } from '../../mentoring/mentoring-history.service';
 import { MentoringTutorService } from '../../mentoring/mentoring-tutor.service';
 import { MentoringWorkflowService } from '../../mentoring/mentoring-workflow.service';
+import { openTodoIds } from '../../notification/todo';
 import { StudentService } from '../../student/student.service';
 import { businessTodayIso } from '../business-day';
 import { AccountService } from '../cash-bank/account.service';
@@ -367,6 +369,50 @@ describeDb('Quotation to enrolment (real database)', () => {
     const rest = await income.submit(bill.id, { ...paid('260.00'), idempotencyKey: `${run}-rest` }, sales);
     await income.verify(rest.id, { accountId: aed }, exec);
     expect((await billOf(q.id)).status).toBe('PAID');
+  });
+
+  it('the next payment date moves the reminders, a missed call reminds on the day to call again, and a second part payment asks for a new date', async () => {
+    const lead = await newLead();
+    const student = await newStudent(lead.id);
+    const q = await quote(lead.id, student.id);
+    const { bill } = await sendAndVerify(q.id, paid('300.00', { restDueDate: TODAY }));
+    const now = new Date();
+    const inDays = (n: number) => new Date(new Date(`${TODAY}T00:00:00Z`).getTime() + n * DAY).toISOString().slice(0, 10);
+    const count = () => told(bill.id, sales, 'PAYMENT_REST_DUE');
+
+    await expect(bills.setNextPayment(bill.id, { outcome: 'PROMISED_TO_PAY', date: inDays(-1) }, sales)).rejects.toThrow(/past/);
+    await expect(bills.setNextPayment(bill.id, { outcome: 'PROMISED_TO_PAY', date: inDays(5) }, mentor)).rejects.toThrow(/not found/);
+
+    await bills.setNextPayment(bill.id, { outcome: 'PROMISED_TO_PAY', date: inDays(5), notes: 'After salary' }, sales);
+    expect((await billOf(q.id)).dueDate?.toISOString().slice(0, 10)).toBe(inDays(5));
+    expect((await billOf(q.id)).revision).toBe(bill.revision);
+    await alerts.runTimed(new Date(now.getTime() + 4 * DAY));
+    expect(await count()).toBe(0);
+    await alerts.runTimed(new Date(now.getTime() + 5 * DAY));
+    expect(await count()).toBe(1);
+
+    await bills.setNextPayment(bill.id, { outcome: 'NO_ANSWER', date: inDays(7) }, sales);
+    expect((await billOf(q.id)).dueDate?.toISOString().slice(0, 10)).toBe(inDays(5));
+    await alerts.runTimed(new Date(now.getTime() + 6 * DAY));
+    expect(await count()).toBe(1);
+    await alerts.runTimed(new Date(now.getTime() + 7 * DAY));
+    expect(await count()).toBe(2);
+    const call = await prisma.notification.findFirstOrThrow({ where: { entityId: bill.id, recipientUserId: sales, message: { startsWith: 'Call the family' } } });
+    expect(call.action).toBe(`/leads/${lead.id}?tab=finance`);
+
+    // The day's list of the counsellor, on the day to call again.
+    const work = await new SalesWorkService(prisma).getWork(sales, new Date(now.getTime() + 7 * DAY));
+    expect(work.items.find((i) => i.id === `rest:${bill.id}`)).toMatchObject({ kind: 'payment', task: 'Call about the pending payment', state: 'today', detail: 'AED 260' });
+    expect(await openTodoIds(prisma, [{ ...call, entityId: bill.id }], sales, new Date(now.getTime() + 7 * DAY))).toEqual(new Set([call.id]));
+
+    const second = await income.submit(bill.id, { ...paid('100.00'), idempotencyKey: `${run}-second`, restDueDate: inDays(20) }, sales);
+    expect((await billOf(q.id)).dueDate?.toISOString().slice(0, 10)).toBe(inDays(20));
+    expect(await openTodoIds(prisma, [{ ...call, entityId: bill.id }], sales, new Date(now.getTime() + 7 * DAY))).toEqual(new Set());
+    await income.verify(second.id, { accountId: aed }, exec);
+    const last = await income.submit(bill.id, { ...paid('160.00'), idempotencyKey: `${run}-last`, restDueDate: inDays(30) }, sales);
+    expect((await billOf(q.id)).dueDate?.toISOString().slice(0, 10)).toBe(inDays(20));
+    await income.verify(last.id, { accountId: aed }, exec);
+    await expect(bills.setNextPayment(bill.id, { outcome: 'NO_ANSWER', date: inDays(1) }, sales)).rejects.toThrow(/Nothing is left/);
   });
 
   it('records only the bill amount when the parent pays more, and notes the extra', async () => {

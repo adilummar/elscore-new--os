@@ -12,7 +12,9 @@ import { getStudentQuotationsAction } from '../../actions';
 import { GenerateQuotationDialog } from './GenerateQuotationDialog';
 import { AddEditRequirementDialog } from './AddEditRequirementDialog';
 import { HeadCheckActions } from './HeadCheckActions';
+import { PendingPaymentBar } from './PendingPaymentBar';
 import { SendToFinanceDialog, WithdrawQuotationDialog } from './SendToFinanceDialog';
+import { pendingPayment } from '@/lib/leads/pending-payment';
 import { plainError } from '@/lib/errors/plain-error';
 
 const money = (currency: string, value: unknown) =>
@@ -182,7 +184,7 @@ export function StudentQuotationList({
           const bill = q.invoices?.[0];
           // Sales works the first sale's bill to the end; the Mentor works the ones after it.
           const mine = canCreate && !!bill && bill.sourceDepartment === (mentoring ? 'ACADEMICS' : 'SALES');
-          const owed = state === 'ACCEPTED' ? Number(bill?.outstanding ?? 0) : 0;
+          const pending = state === 'ACCEPTED' || state === 'WAITING' ? pendingPayment(bill) : null;
           const hasOffer = q.offerMonthlyTotal != null;
           return (
             <li key={q.id} className="grid grid-cols-1 gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.3fr)_auto] sm:items-center" data-testid="quotation-row" data-sent={sent}>
@@ -207,9 +209,9 @@ export function StudentQuotationList({
                     {q.financeAcceptedAt ? `Accepted ${fmtIstDate(q.financeAcceptedAt)}` : `Sent ${fmtIstDate(q.sentToFinanceAt)}`} · by {senderName(q.sentToFinanceBy)}
                   </p>
                 )}
-                {owed > 0 && (
+                {pending && !mine && (
                   <p className="mt-1 text-xs font-medium text-amber-800">
-                    {money(q.currency, owed)} {mine ? 'still to collect' : mentoring ? 'for Sales to collect' : 'still owed'}{bill.dueDate ? `, due ${fmtIstDate(bill.dueDate)}` : ''}
+                    {money(q.currency, pending.left)} {mentoring ? 'for Sales to collect' : 'still owed'}{bill.dueDate ? `, due ${fmtIstDate(bill.dueDate)}` : ''}
                   </p>
                 )}
                 {state === 'HEAD_REJECTED' && q.headCheckReason && <p className="mt-1 text-xs text-slate-700">{q.headCheckReason}</p>}
@@ -233,7 +235,7 @@ export function StudentQuotationList({
                     <Button size="sm" variant="ghost" onClick={() => setWithdrawing(q)}>Withdraw</Button>
                   </>
                 )}
-                {mine && state !== 'RETURNED' && <BillLink id={bill.id}>{owed > 0 ? 'Collect the rest' : bill.businessId}</BillLink>}
+                {mine && state !== 'RETURNED' && <BillLink id={bill.id}>{bill.businessId}</BillLink>}
                 <Button
                   size="sm"
                   variant="ghost"
@@ -245,6 +247,8 @@ export function StudentQuotationList({
                   <Download className="h-4 w-4" aria-hidden="true" /> PDF
                 </Button>
               </div>
+
+              {pending && mine && <PendingPaymentBar billId={bill.id} currency={q.currency} pending={pending} onDone={load} />}
             </li>
           );
         })}

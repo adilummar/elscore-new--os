@@ -180,6 +180,18 @@ export async function updateBillAction(
   return result;
 }
 
+/** One bill with its payments, for the payment form on the lead. */
+export async function getBillAction(id: string) {
+  return run(() => fetchApi<BillDetail>(`/finance/bills/${id}`));
+}
+
+/** The day the parent pays the rest, or the day to call again. */
+export async function setNextPaymentAction(id: string, input: { outcome: 'PROMISED_TO_PAY' | 'NO_ANSWER'; date: string; notes?: string }) {
+  const result = await run(() => post<{ ok: boolean }>(`/finance/bills/${id}/next-payment`, input));
+  if (result.ok) refreshMoneyIn(id);
+  return result;
+}
+
 export async function cancelBillAction(id: string, reason: string) {
   const result = await run(() => post<BillDetail>(`/finance/bills/${id}/cancel`, { reason }));
   if (result.ok) refreshMoneyIn(id);
@@ -193,7 +205,7 @@ export async function getPaymentAccountsAction(currency: string) {
 
 export async function submitPaymentAction(
   billId: string,
-  input: { amountReceived: string; paymentDate: string; paymentMethod: string; receivedInto: 'BANK' | 'CASH'; accountId?: string; transactionReference?: string; evidenceUrl?: string; idempotencyKey: string; confirmDuplicate?: boolean },
+  input: { amountReceived: string; paymentDate: string; paymentMethod: string; receivedInto: 'BANK' | 'CASH'; accountId?: string; transactionReference?: string; evidenceUrl?: string; restDueDate?: string; idempotencyKey: string; confirmDuplicate?: boolean },
 ) {
   const result = await run(() => post<Submission>(`/finance/bills/${billId}/submissions`, input));
   if (result.ok) refreshMoneyIn(billId);

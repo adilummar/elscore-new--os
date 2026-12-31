@@ -141,7 +141,7 @@ function ReasonDialog({
 }
 
 /** Submit a new payment, or (with a submission) correct one that Finance sent back. */
-function PayDialog({ bill, submission, onClose }: { bill: BillDetail; submission?: Submission; onClose: () => void }) {
+export function PayDialog({ bill, submission, onClose, onDone }: { bill: BillDetail; submission?: Submission; onClose: () => void; onDone?: () => void }) {
   const router = useRouter();
   const left = leftToSend(bill);
   const someWaiting = Number(left) < Number(bill.outstanding);
@@ -152,12 +152,16 @@ function PayDialog({ bill, submission, onClose }: { bill: BillDetail; submission
   const paidInto = usePaidInto(bill.currency, submission?.receivedInto ?? null, submission?.paidIntoAccount?.id);
   const [reference, setReference] = React.useState(submission?.transactionReference ?? '');
   const [proof, setProof] = React.useState(submission?.evidenceUrl ?? '');
+  const [restDue, setRestDue] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
   const duplicate = useDuplicateCheck([amount, date, reference, proof]);
   // One key per opened dialog: a double click or retry can never create two submissions.
   const key = React.useRef(randomId());
+  // Part of the rest again: the reminders need the next day.
+  const rest = (toCents(left) ?? 0) - (toCents(amount) ?? 0);
+  const asksRest = !submission && !!bill.quotation && normaliseAmount(amount) !== null && rest > 0;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -169,6 +173,7 @@ function PayDialog({ bill, submission, onClose }: { bill: BillDetail; submission
     else if (!bill.quotation && Number(normalised) > Number(bill.outstanding)) errors.amount = `That's more than the ${formatMoney(bill.outstanding, bill.currency)} still owed`;
     if (!reference.trim() && !proof.trim()) errors.reference = 'Add a transaction reference or a link to the proof';
     if (paidInto.missing) errors.into = paidInto.missing;
+    if (asksRest && !restDue) errors.restDue = 'Add the date the rest is due';
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0 || !normalised || !paidInto.value) return;
 
@@ -185,10 +190,11 @@ function PayDialog({ bill, submission, onClose }: { bill: BillDetail; submission
     };
     const result = submission
       ? await resubmitPaymentAction(bill.id, submission.id, payment)
-      : await submitPaymentAction(bill.id, { ...payment, idempotencyKey: key.current });
+      : await submitPaymentAction(bill.id, { ...payment, restDueDate: asksRest ? restDue : undefined, idempotencyKey: key.current });
     setBusy(false);
     if (!result.ok) return duplicate.caught(result) ? undefined : setError(result.error);
     onClose();
+    onDone?.();
     router.refresh();
   }
 
@@ -215,6 +221,11 @@ function PayDialog({ bill, submission, onClose }: { bill: BillDetail; submission
             <input type="date" className={inputClass} value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} />
           </Field>
         </div>
+        {asksRest && (
+          <Field label={`${formatMoney((rest / 100).toFixed(2), bill.currency)} is left. When is it due?`} error={fieldErrors.restDue}>
+            <input type="date" className={inputClass} value={restDue} min={todayISO()} onChange={(e) => setRestDue(e.target.value)} />
+          </Field>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="How was it paid?">
             <select

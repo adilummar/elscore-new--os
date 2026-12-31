@@ -4,6 +4,8 @@ import { DemoBookingStatus, FollowUpStatus, LeadStatus, Prisma, VerificationStat
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { businessDateKey, INDIA_TIMEZONE, indiaDayRange } from '../../common/time/business-time';
 
+import { LAST_CONTACT, nextStep, restToCollect } from '../finance/income/pending-payment';
+
 import { OPEN_STATUSES } from './sales-overview';
 
 const DAY_MS = 86_400_000;
@@ -47,7 +49,7 @@ export class SalesWorkService {
     const live = { isArchived: false, ...(ownerId ? { assignedToUserId: ownerId } : {}) } satisfies Prisma.LeadWhereInput;
     const open = { ...live, status: { in: OPEN_STATUSES } } satisfies Prisma.LeadWhereInput;
 
-    const [team, followUps, followUpsDone, demos, missed, waitingLeads, toQuote, toVerify, rejected, returned, quoted, moves] = await Promise.all([
+    const [team, followUps, followUpsDone, demos, missed, waitingLeads, toQuote, toVerify, rejected, returned, quoted, moves, rest, contacted] = await Promise.all([
       this.prisma.user.findMany({
         where: { status: 'ACTIVE', userRoles: { some: { role: { code: { in: ['SALES_HEAD', 'SALES_COUNSELLOR'] } } } } },
         select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } },
@@ -102,6 +104,14 @@ export class SalesWorkService {
         where: { changedAt: today, lead: live, OR: [{ oldStatus: LeadStatus.NEW, newStatus: { in: OPEN_STATUSES } }, { newStatus: LeadStatus.ENROLLED }] },
         select: { id: true, oldStatus: true, newStatus: true, changedAt: true, lead: { select: LEAD } },
       }),
+      this.prisma.invoice.findMany({
+        where: { ...restToCollect(new Date(`${date}T00:00:00Z`)), sourceDepartment: 'SALES', student: { lead: live } },
+        select: { id: true, dueDate: true, currency: true, outstanding: true, collectionFollowUps: LAST_CONTACT, student: { select: { firstName: true, lastName: true, lead: { select: LEAD } } } },
+      }),
+      this.prisma.collectionFollowUp.findMany({
+        where: { type: 'CONTACT', createdAt: today, invoice: { quotationId: { not: null }, sourceDepartment: 'SALES', student: { lead: live } } },
+        select: { id: true, outcome: true, createdAt: true, invoice: { select: { student: { select: { firstName: true, lastName: true, lead: { select: LEAD } } } } } },
+      }),
     ]);
 
     const nameOf = new Map(team.map((t) => [t.id, fullName(t.employee) || t.email]));
@@ -155,6 +165,19 @@ export class SalesWorkService {
       add(lead, { id: `payment:${p.id}`, kind: 'payment', task: 'Correct the payment Finance sent back', name: fullName(p.invoice.student) || fullName(lead) || lead.businessId, detail: `${p.currency} ${Number(p.amountReceived).toLocaleString('en-US')}`, at: since, state: waits(since), href: `/leads/${lead.id}?tab=finance` });
     }
 
+    for (const b of rest) {
+      const next = nextStep(b);
+      const on = next?.date.toISOString().slice(0, 10);
+      if (!next || !on || on > date) continue;
+      const lead = b.student.lead;
+      add(lead, { id: `rest:${b.id}`, kind: 'payment', task: next.step === 'CALL' ? 'Call about the pending payment' : 'Collect the pending payment', name: fullName(b.student) || fullName(lead) || lead.businessId, detail: `${b.currency} ${Number(b.outstanding).toLocaleString('en-US')}`, at: next.date, state: on < date ? 'late' : 'today', href: `/leads/${lead.id}?tab=finance` });
+    }
+
+    for (const c of contacted) {
+      if (!c.invoice) continue;
+      const lead = c.invoice.student.lead;
+      add(lead, { id: `contacted:${c.id}`, kind: 'payment', task: c.outcome === 'NO_ANSWER' ? 'Called about the payment, no answer' : 'Next payment date set', name: fullName(c.invoice.student) || fullName(lead) || lead.businessId, at: c.createdAt, timed: true, state: 'done', href: `/leads/${lead.id}?tab=finance` });
+    }
     for (const q of quoted) add(q.lead, { id: `quoted:${q.id}`, kind: 'quotation', task: 'Quotation made', name: q.studentName, detail: q.quotationNumber, at: q.createdAt, timed: true, state: 'done', href: `/leads/${q.lead.id}?tab=finance` });
     for (const m of moves) {
       const enrolled = m.newStatus === LeadStatus.ENROLLED;

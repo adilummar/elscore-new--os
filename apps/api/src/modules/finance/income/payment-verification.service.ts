@@ -155,6 +155,13 @@ export class PaymentVerificationService {
           idempotencyKey: dto.idempotencyKey,
         },
       });
+      if (dto.restDueDate && bill.quotationId) {
+        const [{ outstanding }, waiting] = await Promise.all([
+          tx.invoice.findUniqueOrThrow({ where: { id: billId }, select: { outstanding: true } }),
+          tx.paymentSubmission.aggregate({ where: { invoiceId: billId, verification: VerificationStatus.PENDING_VERIFICATION }, _sum: { amountReceived: true } }),
+        ]);
+        if (outstanding.gt(waiting._sum.amountReceived ?? 0)) await this.bills.saveNextPayment(tx, billId, { outcome: 'PROMISED_TO_PAY', date: dto.restDueDate }, userId);
+      }
       await this.audit.recordInTx(tx, {
         entityType: 'PAYMENT_SUBMISSION',
         entityId: submission.id,
