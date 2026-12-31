@@ -99,6 +99,7 @@ Released to staging on 2026-12-22.
 ## Sales Head check before Finance (owner decision 2026-12-29)
 
 - A quotation made by Sales starts Unverified (`head_check = PENDING`). "Parent paid" opens only after the Sales Head verifies it. Nobody can download the PDF before that either (owner decision 2026-12-31; `QuotationController.downloadPdf`). The API enforces the Finance part in `QuotationPaymentService.send`.
+- Counsellors see their own quotations and the answers under Sales, Quotations (`GET /quotations/mine`).
 - The Sales Head (or the CEO, permission `lead.reassign`) can verify, reject with a reason, or edit. An edit by the head is verified at once and keeps the quotation number.
 - The counsellor can correct an unverified or rejected quotation; it then waits for the head again. A verified one can only be changed by the head.
 - No check: quotations the head makes, Mentoring quotations after enrolment, and quotations made before this rule (`head_check` empty).

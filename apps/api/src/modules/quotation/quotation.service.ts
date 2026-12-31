@@ -169,6 +169,12 @@ export class QuotationService {
     },
   } satisfies Prisma.QuotationInclude;
 
+  private static readonly CHECK_INCLUDE = {
+    ...QuotationService.LIST_INCLUDE,
+    student: { select: { id: true, businessId: true, firstName: true, lastName: true } },
+    lead: { select: { id: true, businessId: true, firstName: true, lastName: true } },
+  } satisfies Prisma.QuotationInclude;
+
   // ── Sales Head check (owner decision 2026-12-29) ────────────────────────────
 
   /** Quotations for the Sales Head: waiting ones oldest first, answered ones newest first. */
@@ -178,15 +184,26 @@ export class QuotationService {
     const [rows, waiting] = await Promise.all([
       this.prisma.quotation.findMany({
         where,
-        include: {
-          ...QuotationService.LIST_INCLUDE,
-          student: { select: { id: true, businessId: true, firstName: true, lastName: true } },
-          lead: { select: { id: true, businessId: true, firstName: true, lastName: true } },
-        },
+        include: QuotationService.CHECK_INCLUDE,
         orderBy: state === 'PENDING' ? { updatedAt: 'asc' } : { headCheckAt: 'desc' },
         take: 200,
       }),
       this.prisma.quotation.count({ where: { ...live, headCheck: 'PENDING' } }),
+    ]);
+    return { rows, waiting };
+  }
+
+  /** A counsellor's own list: the leads they own now, newest first. No state gives all of them, older ones without a check too. */
+  async listMine(userId: string, state?: HeadCheck) {
+    const mine = { lead: { assignedToUserId: userId, isArchived: false } } satisfies Prisma.QuotationWhereInput;
+    const [rows, waiting] = await Promise.all([
+      this.prisma.quotation.findMany({
+        where: { ...mine, ...(state && { headCheck: state }) },
+        include: QuotationService.CHECK_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+      }),
+      this.prisma.quotation.count({ where: { ...mine, headCheck: 'PENDING', sentToFinanceAt: null } }),
     ]);
     return { rows, waiting };
   }

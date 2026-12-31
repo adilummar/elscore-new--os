@@ -33,6 +33,13 @@ export class QuotationController {
     return this.quotationService.listForHead(query.state ?? 'PENDING');
   }
 
+  /** The quotations of the leads this person works on, with the Sales Head's answer. */
+  @Get('mine')
+  @RequirePermissions('quotation.create')
+  listMine(@Query() query: HeadCheckListQueryDto, @CurrentUser() user: any) {
+    return this.quotationService.listMine(user.id, query.state);
+  }
+
   @Post(':id/verify')
   @RequirePermissions(VERIFY_QUOTATION_PERMISSION)
   verify(@Param('id') id: string, @Body() dto: VerifyQuotationDto, @CurrentUser() user: any) {

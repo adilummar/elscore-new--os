@@ -374,10 +374,10 @@ async function headStep(path: string, body: unknown, leadId: string) {
 
 export type HeadCheckState = 'PENDING' | 'APPROVED' | 'REJECTED';
 
-/** The Sales Head's list of quotations. */
-export async function quotationsToVerifyAction(state: HeadCheckState): Promise<{ ok: true; data: { rows: any[]; waiting: number } } | { ok: false; error: string }> {
+/** The Sales Head's list of quotations, or with own the counsellor's. No state: all of the counsellor's. */
+export async function quotationsToVerifyAction(state?: HeadCheckState, own = false): Promise<{ ok: true; data: { rows: any[]; waiting: number } } | { ok: false; error: string }> {
   try {
-    return { ok: true, data: await fetchApi<{ rows: any[]; waiting: number }>(`/quotations/to-verify?state=${state}`) };
+    return { ok: true, data: await fetchApi<{ rows: any[]; waiting: number }>(`/quotations/${own ? 'mine' : 'to-verify'}${state ? `?state=${state}` : ''}`) };
   } catch (e) {
     if (e instanceof Error && e.message === 'UNAUTHORIZED') throw e;
     return { ok: false, error: plainError(e, 'Could not load quotations.') };
