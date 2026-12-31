@@ -4,7 +4,7 @@ import { Currency, DemoBookingStatus, FollowUpStatus, LeadStatus, Prisma } from 
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { businessDateKey, INDIA_TIMEZONE, indiaDayRange } from '../../common/time/business-time';
 
-import { LIST_LIMIT, periodFigures } from './sales-overview';
+import { periodFigures } from './sales-overview';
 
 const DAY_MS = 86_400_000;
 
@@ -26,7 +26,7 @@ export class SalesTodayService {
     const active = { in: [FollowUpStatus.SCHEDULED, FollowUpStatus.OVERDUE] };
     const owner = { select: { assignedToUserId: true } };
 
-    const [team, leads, demos, quotations, enrolments, money, done, left, overdue, quotationsToVerify] = await Promise.all([
+    const [team, leads, demos, quotations, enrolments, money, done, left] = await Promise.all([
       this.prisma.user.findMany({
         where: { status: 'ACTIVE', userRoles: { some: { role: { code: { in: ['SALES_HEAD', 'SALES_COUNSELLOR'] } } } } },
         select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } },
@@ -34,12 +34,7 @@ export class SalesTodayService {
       this.prisma.lead.findMany({ where: { ...live, createdAt: window }, select: { id: true, createdAt: true, assignedToUserId: true } }),
       this.prisma.demoBooking.findMany({
         where: { scheduledDate: window, lead: live },
-        orderBy: { scheduledDate: 'asc' },
-        select: {
-          id: true, legacyDemoId: true, status: true, scheduledDate: true, lead: owner,
-          student: { select: { firstName: true, lastName: true } },
-          sessions: { select: { subject: { select: { name: true } } } },
-        },
+        select: { status: true, scheduledDate: true, lead: owner },
       }),
       this.prisma.quotation.findMany({ where: { createdAt: window, lead: live }, select: { leadId: true, createdAt: true, lead: owner } }),
       this.prisma.leadStatusHistory.findMany({
@@ -50,11 +45,8 @@ export class SalesTodayService {
       this.prisma.followUp.findMany({ where: { lead: live, status: FollowUpStatus.COMPLETED, completedAt: window }, select: { completedAt: true, lead: owner } }),
       this.prisma.followUp.findMany({
         where: { lead: live, status: active, scheduledAt: { gte: today.from, lt: today.to } },
-        orderBy: { scheduledAt: 'asc' },
-        select: { id: true, scheduledAt: true, lead: { select: { id: true, businessId: true, firstName: true, lastName: true, assignedToUserId: true } } },
+        select: { lead: owner },
       }),
-      this.prisma.followUp.count({ where: { lead: live, status: active, scheduledAt: { lt: today.from } } }),
-      this.prisma.quotation.count({ where: { headCheck: 'PENDING', sentToFinanceAt: null, lead: live } }),
     ]);
 
     // AED and INR are counted apart and never added.
@@ -85,26 +77,13 @@ export class SalesTodayService {
     const { id: _id, name: _name, ...others } = row(null, '', (r) => !r.ownerId || !ids.has(r.ownerId));
     if (Object.values(others).some((n) => n !== 0)) rows.push({ id: null, name: 'Others or no owner', ...others });
 
-    const nameOf = new Map(people.map((p) => [p.id, p.name]));
-    const ownerName = (id: string | null) => (id ? nameOf.get(id) ?? 'Not in Sales' : 'No owner');
     const everyone = () => true;
     return {
       date,
       figures: figures(today, everyone),
       yesterday: figures(yesterday, everyone),
-      overdueBefore: overdue,
-      quotationsToVerify,
-      demos: {
-        count: demosToday.length,
-        list: demosToday.slice(0, LIST_LIMIT).map((d) => ({
-          id: d.legacyDemoId ?? d.id, at: d.scheduledDate, status: d.status, student: fullName(d.student) || 'Student', owner: ownerName(d.lead.assignedToUserId),
-          subject: [...new Set(d.sessions.map((s) => s.subject?.name).filter(Boolean))].join(', '),
-        })),
-      },
-      followUps: {
-        count: left.length,
-        list: left.slice(0, LIST_LIMIT).map((f) => ({ id: f.id, leadId: f.lead.id, at: f.scheduledAt, name: fullName(f.lead) || f.lead.businessId, owner: ownerName(f.lead.assignedToUserId) })),
-      },
+      demosToday: demosToday.filter((d) => d.status !== DemoBookingStatus.CANCELLED).length,
+      followUpsLeft: left.length,
       rows,
     };
   }

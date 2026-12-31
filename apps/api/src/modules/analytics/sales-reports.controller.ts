@@ -7,6 +7,7 @@ import { RequirePermissions } from '../../common/rbac/require-permissions.decora
 
 import { SalesOverviewService } from './sales-overview.service';
 import { SalesTodayService } from './sales-today.service';
+import { SalesWorkService } from './sales-work.service';
 
 @ApiTags('Sales Reports')
 @ApiBearerAuth()
@@ -17,12 +18,19 @@ export class SalesReportsController {
   constructor(
     private readonly overview: SalesOverviewService,
     private readonly today: SalesTodayService,
+    private readonly work: SalesWorkService,
   ) {}
 
   @Get('today')
-  @ApiOperation({ summary: 'Sales today (India day): figures, demos, follow-ups still to do and the team' })
+  @ApiOperation({ summary: 'Sales today (India day): figures and the team' })
   async getToday() {
     return { data: await this.today.getToday(), timestamp: new Date().toISOString() };
+  }
+
+  @Get('today/work')
+  @ApiOperation({ summary: 'All Sales work of today (India day): planned, late and done' })
+  async getWork() {
+    return { data: await this.work.getWork(), timestamp: new Date().toISOString() };
   }
 
   @Get('overview')
