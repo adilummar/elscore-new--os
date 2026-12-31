@@ -254,97 +254,99 @@ export function GenerateQuotationDialog({
           <div className="bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
             <div className="bg-slate-50 p-4 border-b border-slate-200 flex justify-between items-center">
               <h3 className="font-semibold text-slate-800 uppercase tracking-wider text-sm">SUBJECTS / REQUIREMENTS</h3>
-              <span className="text-xs text-slate-500">{excluded.length ? `${included.length} of ${requirements.length} in this quotation` : `${requirements.length} on file`}</span>
+              <span className="text-xs text-slate-500">{included.length} of {requirements.length} selected</span>
             </div>
             
             <div className="p-4 space-y-4">
               {student?.requirements?.length > 0 ? (
                 student.requirements.map((req: any) => {
-                  if (excluded.includes(req.subjectId)) {
-                    return (
-                      <div key={req.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-slate-300 px-4 py-2" data-testid="left-out-subject">
-                        <p className="text-sm text-slate-600"><span className="font-semibold text-slate-800">{req.subject?.name}</span> is not in this quotation.</p>
-                        <Button variant="outline" size="sm" aria-label={`Add ${req.subject?.name} back`} onClick={() => setExcluded((prev) => prev.filter((id) => id !== req.subjectId))}>Add back</Button>
-                      </div>
-                    );
-                  }
+                  const ticked = !excluded.includes(req.subjectId);
                   const lineItem = previewData?.lineItems?.find((item: any) => item.subjectId === req.subjectId);
                   
                   return (
-                    <div key={req.id} className="p-4 border border-slate-100 bg-slate-50 rounded-lg">
-                      <div className="flex justify-between items-start mb-3 border-b border-slate-200 pb-2">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-slate-900">{req.subject?.name}</span>
+                    <div key={req.id} className={`rounded-lg border px-4 ${ticked ? 'border-slate-100 bg-slate-50 py-3' : 'border-slate-200 bg-white py-1'}`}>
+                      <div className={`flex justify-between items-center gap-2 ${ticked ? 'mb-3 border-b border-slate-200 pb-2' : ''}`}>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="flex min-h-[44px] cursor-pointer items-center gap-3">
+                            <input
+                              type="checkbox"
+                              className="h-5 w-5 accent-emerald-600"
+                              checked={ticked}
+                              // A quotation keeps at least one subject.
+                              disabled={ticked && included.length === 1}
+                              onChange={() => setExcluded((prev) => (ticked ? [...prev, req.subjectId] : prev.filter((id) => id !== req.subjectId)))}
+                            />
+                            <span className="font-bold text-slate-900">{req.subject?.name}</span>
+                          </label>
                           <Badge variant="info">{req.curriculum?.name || 'No Curr'}</Badge>
                           <Badge variant="info">{req.grade?.name || 'No Grade'}</Badge>
                         </div>
                         <div className="flex shrink-0 items-center gap-1">
-                          {onEditRequirement && <Button variant="ghost" size="sm" onClick={() => onEditRequirement(req)}>Edit</Button>}
-                          {included.length > 1 && (
-                            <Button variant="ghost" size="sm" className="text-red-700" aria-label={`Remove ${req.subject?.name} from this quotation`} onClick={() => setExcluded((prev) => [...prev, req.subjectId])}>Remove</Button>
-                          )}
+                          {ticked && onEditRequirement && <Button variant="ghost" size="sm" onClick={() => onEditRequirement(req)}>Edit</Button>}
                         </div>
                       </div>
                       
-                      <div className={`grid grid-cols-2 ${offerMode === 'subject' ? 'md:grid-cols-6' : 'md:grid-cols-5'} gap-4 mt-3 text-sm`}>
-                        <div className="col-span-2">
-                          <label htmlFor={`hours-${req.subjectId}`} className="block text-slate-500 text-xs mb-1 uppercase tracking-wider">Agreed Hours</label>
-                          <AgreedHoursInput
-                            id={`hours-${req.subjectId}`}
-                            subject={req.subject?.name}
-                            hours={subjectHours[req.subjectId] ?? ''}
-                            period={subjectPeriods[req.subjectId] ?? 'WEEKLY'}
-                            onHours={(val) => setSubjectHours((prev) => ({ ...prev, [req.subjectId]: val }))}
-                            onPeriod={(val) => setSubjectPeriods((prev) => ({ ...prev, [req.subjectId]: val }))}
-                          />
-                        </div>
-                        <div>
-                          <p className="text-slate-500 text-xs mb-1 uppercase tracking-wider">Normal Hourly Rate</p>
-                          <p className="font-semibold">
-                            {lineItem ? `${currency} ${lineItem.originalHourlyRate}` : '-'}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-slate-500 text-xs mb-1 uppercase tracking-wider">Pricing Source</p>
-                          <p className="font-semibold text-brand-600">
-                            {lineItem ? getSourceLabel(lineItem.pricingSource) : '-'}
-                          </p>
-                        </div>
-                        {offerMode === 'subject' && (
-                          <div>
-                            <label htmlFor={`offer-${req.subjectId}`} className="block text-slate-500 text-xs mb-1 uppercase tracking-wider">Offer Rate</label>
-                            <div className="flex items-center gap-1.5">
-                              <input
-                                id={`offer-${req.subjectId}`}
-                                type="number"
-                                min="0.01"
-                                step="0.01"
-                                className="w-24 p-1 border border-emerald-300 rounded text-sm font-semibold text-slate-800 bg-white focus:ring-2 focus:ring-emerald-500 outline-none"
-                                value={subjectOffers[req.subjectId] ?? ''}
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  setSubjectOffers((prev) => ({ ...prev, [req.subjectId]: val }));
-                                }}
-                                placeholder="No offer"
-                              />
-                              <span className="text-xs text-slate-500 font-medium">/hr</span>
-                            </div>
+                      {ticked && (
+                        <div className={`grid grid-cols-2 ${offerMode === 'subject' ? 'md:grid-cols-6' : 'md:grid-cols-5'} gap-4 mt-3 text-sm`}>
+                          <div className="col-span-2">
+                            <label htmlFor={`hours-${req.subjectId}`} className="block text-slate-500 text-xs mb-1 uppercase tracking-wider">Agreed Hours</label>
+                            <AgreedHoursInput
+                              id={`hours-${req.subjectId}`}
+                              subject={req.subject?.name}
+                              hours={subjectHours[req.subjectId] ?? ''}
+                              period={subjectPeriods[req.subjectId] ?? 'WEEKLY'}
+                              onHours={(val) => setSubjectHours((prev) => ({ ...prev, [req.subjectId]: val }))}
+                              onPeriod={(val) => setSubjectPeriods((prev) => ({ ...prev, [req.subjectId]: val }))}
+                            />
                           </div>
-                        )}
-                        <div>
-                          <p className="text-slate-500 text-xs mb-1 uppercase tracking-wider">Monthly Amount</p>
-                          {lineItem && lineItem.offerMonthlyAmount !== null && lineItem.offerMonthlyAmount !== undefined ? (
+                          <div>
+                            <p className="text-slate-500 text-xs mb-1 uppercase tracking-wider">Normal Hourly Rate</p>
                             <p className="font-semibold">
-                              <span className="text-emerald-700">{currency} {lineItem.offerMonthlyAmount}</span>{' '}
-                              <span className="text-xs text-slate-400 line-through">{currency} {lineItem.normalMonthlyAmount}</span>
+                              {lineItem ? `${currency} ${lineItem.originalHourlyRate}` : '-'}
                             </p>
-                          ) : (
-                            <p className="font-semibold text-brand-700">
-                              {lineItem ? `${currency} ${lineItem.normalMonthlyAmount}` : '-'}
+                          </div>
+                          <div>
+                            <p className="text-slate-500 text-xs mb-1 uppercase tracking-wider">Pricing Source</p>
+                            <p className="font-semibold text-brand-600">
+                              {lineItem ? getSourceLabel(lineItem.pricingSource) : '-'}
                             </p>
+                          </div>
+                          {offerMode === 'subject' && (
+                            <div>
+                              <label htmlFor={`offer-${req.subjectId}`} className="block text-slate-500 text-xs mb-1 uppercase tracking-wider">Offer Rate</label>
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  id={`offer-${req.subjectId}`}
+                                  type="number"
+                                  min="0.01"
+                                  step="0.01"
+                                  className="w-24 p-1 border border-emerald-300 rounded text-sm font-semibold text-slate-800 bg-white focus:ring-2 focus:ring-emerald-500 outline-none"
+                                  value={subjectOffers[req.subjectId] ?? ''}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setSubjectOffers((prev) => ({ ...prev, [req.subjectId]: val }));
+                                  }}
+                                  placeholder="No offer"
+                                />
+                                <span className="text-xs text-slate-500 font-medium">/hr</span>
+                              </div>
+                            </div>
                           )}
+                          <div>
+                            <p className="text-slate-500 text-xs mb-1 uppercase tracking-wider">Monthly Amount</p>
+                            {lineItem && lineItem.offerMonthlyAmount !== null && lineItem.offerMonthlyAmount !== undefined ? (
+                              <p className="font-semibold">
+                                <span className="text-emerald-700">{currency} {lineItem.offerMonthlyAmount}</span>{' '}
+                                <span className="text-xs text-slate-400 line-through">{currency} {lineItem.normalMonthlyAmount}</span>
+                              </p>
+                            ) : (
+                              <p className="font-semibold text-brand-700">
+                                {lineItem ? `${currency} ${lineItem.normalMonthlyAmount}` : '-'}
+                              </p>
+                            )}
+                          </div>
                         </div>
-                      </div>
+                      )}
                     </div>
                   );
                 })
