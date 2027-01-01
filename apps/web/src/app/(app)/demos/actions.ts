@@ -36,16 +36,6 @@ export async function getDemoById(id: string) {
   return fetchApi<any>(`/demos/${id}`);
 }
 
-export async function bookDemo(data: any) {
-  const result = await fetchApi<any>('/demos', {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
-  revalidatePath('/demos');
-  revalidatePath('/leads'); // Preemptively if called from lead detail
-  return result;
-}
-
 export type DemoMeetingLink = { id: string; name: string; url: string; platform: string; isActive: boolean; updatedAt: string };
 type LinkResult<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -181,10 +171,6 @@ export async function completeDemo(id: string, data: any) {
 
 export async function searchTutors(query: string) {
   return fetchApi<any>(`/demos/tutors/search?search=${encodeURIComponent(query)}`);
-}
-
-export async function searchLeads(query: string) {
-  return fetchApi<any>(`/leads?search=${encodeURIComponent(query)}&limit=5`);
 }
 
 export async function savePreparation(id: string, data: { preparationNotes: string }) {

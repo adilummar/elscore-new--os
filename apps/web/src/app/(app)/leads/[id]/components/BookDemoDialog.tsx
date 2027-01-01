@@ -103,11 +103,14 @@ export function BookDemoDialog({
   isOpen,
   onClose,
   onSuccess,
+  onSubjectAdded = onSuccess,
 }: {
   lead: any;
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  /** A subject was added from inside this form, so the lead must be read again. */
+  onSubjectAdded?: () => void;
 }) {
   const students: any[] = React.useMemo(() => childrenForDemo<any>(lead), [lead]);
   const hasExistingStudents = students.length > 0;
@@ -1046,7 +1049,7 @@ export function BookDemoDialog({
           isOpen={isAddSubjectOpen}
           onClose={() => setIsAddSubjectOpen(false)}
           onSuccess={() => {
-            onSuccess();
+            onSubjectAdded();
             setIsAddSubjectOpen(false);
           }}
         />
