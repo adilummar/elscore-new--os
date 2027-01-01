@@ -3106,6 +3106,35 @@ export class DemoService {
     ].join('\n');
   }
 
+  /** The same message for several demos of one family: one greeting, then the details of each demo. */
+  buildFamilyWhatsAppMessage(
+    parentName: string | null,
+    demos: Array<Pick<Parameters<DemoService['buildWhatsAppMessage']>[0], 'studentName' | 'sessions' | 'scheduledDate' | 'meetingLink' | 'coordinatorName'>>,
+  ): string {
+    // The details of each demo are the lines of its own message, so the two can never differ.
+    const details = demos.map((demo) => {
+      const lines = this.buildWhatsAppMessage({ ...demo, parentName }).split('\n');
+      const from = lines.findIndex((l) => l.startsWith('📚'));
+      const to = lines.findIndex((l) => l.startsWith('🔗'));
+      return [`*${(demo.studentName || 'Student').trim()}*`, ...lines.slice(from, to + 1).filter(Boolean), ''];
+    });
+    const coordinators = new Set(demos.map((d) => (d.coordinatorName || '').trim()).filter(Boolean));
+    return [
+      parentName?.trim() ? `Hello ${parentName.trim()},` : 'Hello sir,',
+      '',
+      'Greetings from Elscore Academy!',
+      '',
+      `${demos.length} demo classes have been scheduled.`,
+      '',
+      ...details.flat(),
+      'See you there!',
+      '',
+      'Regards,',
+      ...(coordinators.size === 1 ? [`${[...coordinators][0]}, Coordinator`] : []),
+      'Elscore Academy',
+    ].join('\n');
+  }
+
   validateAndFormatPhone(rawPhone?: string | null): {
     rawPhone: string;
     cleanPhone: string;
@@ -3134,7 +3163,59 @@ export class DemoService {
     };
   }
 
-  async getWhatsAppPreview(id: string, user: ValidatedUser) {
+  /** The open demos of the same family that this person may share, soonest first, for one message or one answer (owner request 2027-01-01). */
+  async getFamilyDemos(id: string, user: ValidatedUser) {
+    const actor = await this.getDemoActorContext(user.id);
+    const booking = await this.prisma.demoBooking.findFirst({ where: { OR: [{ id }, { legacyDemoId: id }] }, select: { leadId: true } });
+    if (!booking) return [];
+    const family = await this.prisma.demoBooking.findMany({
+      where: { leadId: booking.leadId, status: { in: OPEN_BOOKING_STATUSES } },
+      orderBy: { scheduledDate: 'asc' },
+      include: {
+        lead: { select: { assignedToUserId: true } },
+        student: { select: { firstName: true, lastName: true } },
+        sessions: { select: { subject: { select: { name: true } } }, orderBy: { sessionOrder: 'asc' } },
+      },
+    });
+    const canManageSales = Boolean(actor.isCeo || actor.isSalesHead || actor.perms?.has('lead.manage_all'));
+    return family
+      .filter((b: any) => {
+        const owner = b.lead?.assignedToUserId;
+        return canManageSales || (owner ? owner === user.id : b.bookedByUserId === user.id) || this.isDemoTeamFor(actor, b, user.id);
+      })
+      .map((b: any) => ({
+        id: b.id,
+        legacyDemoId: b.legacyDemoId,
+        studentName: [b.student?.firstName, b.student?.lastName].filter(Boolean).join(' ') || 'Student',
+        subject: b.sessions.map((s: any) => s.subject?.name).filter(Boolean).join(', ') || 'Demo',
+        scheduledAt: b.scheduledDate,
+        operationalStage: b.operationalStage,
+        parentConfirmedAt: b.parentConfirmedAt,
+        whatsappOpenedAt: b.whatsappOpenedAt,
+      }));
+  }
+
+  /** One message for this demo and others of the same family. Each demo is checked as if it was sent alone. */
+  async getWhatsAppPreview(id: string, user: ValidatedUser, withIds: string[] = []) {
+    const first = await this.previewOneDemo(id, user);
+    const others = [];
+    for (const other of new Set(withIds)) {
+      const preview = await this.previewOneDemo(other, user);
+      if (preview.demoId === first.demoId) continue;
+      if (!preview.leadId || preview.leadId !== first.leadId) {
+        throw new BadRequestException('Only demos of the same family can go in one message.');
+      }
+      others.push(preview);
+    }
+    if (others.length === 0) return first;
+
+    const demos = [first, ...others].sort((a, b) => new Date(a.scheduledDate).getTime() - new Date(b.scheduledDate).getTime());
+    const message = this.buildFamilyWhatsAppMessage(first.parentName, demos);
+    const waUrl = first.isValidPhone ? `https://wa.me/${first.waNumber}?text=${encodeURIComponent(message)}` : null;
+    return { ...first, message, waUrl, whatsappUrl: waUrl };
+  }
+
+  private async previewOneDemo(id: string, user: ValidatedUser) {
     const actor = await this.getDemoActorContext(user.id);
     let booking: any = null;
     let demo: any = null;
@@ -3257,6 +3338,7 @@ export class DemoService {
     return {
       success: true,
       demoId: booking?.id || demo?.id,
+      leadId: lead?.id ?? null,
       parentName,
       studentName,
       sessions: sessionsList,
@@ -3276,7 +3358,18 @@ export class DemoService {
     };
   }
 
-  async recordWhatsAppOutreach(id: string, user: ValidatedUser) {
+  /** Records that one message was opened for this demo and the others of the family named with it. */
+  async recordWhatsAppOutreach(id: string, user: ValidatedUser, withIds: string[] = []) {
+    if (withIds.length === 0) return this.recordOneWhatsAppOutreach(id, user);
+    this.refuseViewOnly(await this.getDemoActorContext(user.id));
+    // Every demo is checked before the first one is marked.
+    const preview = await this.getWhatsAppPreview(id, user, withIds);
+    const first = await this.recordOneWhatsAppOutreach(id, user);
+    for (const other of new Set(withIds)) if (other !== id) await this.recordOneWhatsAppOutreach(other, user);
+    return { ...first, message: preview.message, waUrl: preview.waUrl, whatsappUrl: preview.waUrl };
+  }
+
+  private async recordOneWhatsAppOutreach(id: string, user: ValidatedUser) {
     const actor = await this.getDemoActorContext(user.id);
     this.refuseViewOnly(actor);
 

@@ -23,6 +23,8 @@ import {
   UpdateDemoReportDto,
 } from './dto/demo.dto';
 
+/** "a,b" in the address as a list of ids; a family never has more than 20 open demos. */
+const idList = (ids?: string): string[] => (ids ?? '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 20);
 
 @Controller('demos')
 @UseGuards(RbacGuard)
@@ -93,20 +95,28 @@ export class DemoController {
     return this.demoService.recordMeetingLink(id, dto, user);
   }
 
+  /** The other open demos of the same family, for one message or one answer. */
+  @Get(':id/family')
+  async getFamilyDemos(@Param('id') id: string, @CurrentUser() user: ValidatedUser) {
+    return this.demoService.getFamilyDemos(id, user);
+  }
+
   @Get(':id/whatsapp-preview')
   async getWhatsAppPreview(
     @Param('id') id: string,
+    @Query('with') withIds: string | undefined,
     @CurrentUser() user: ValidatedUser,
   ) {
-    return this.demoService.getWhatsAppPreview(id, user);
+    return this.demoService.getWhatsAppPreview(id, user, idList(withIds));
   }
 
   @Post(':id/whatsapp-share')
   async recordWhatsAppOutreach(
     @Param('id') id: string,
+    @Query('with') withIds: string | undefined,
     @CurrentUser() user: ValidatedUser,
   ) {
-    return this.demoService.recordWhatsAppOutreach(id, user);
+    return this.demoService.recordWhatsAppOutreach(id, user, idList(withIds));
   }
 
   @Patch(':id/parent-confirmation')

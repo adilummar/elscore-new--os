@@ -19,6 +19,32 @@ export function parentReplyText(demo: { parentReply?: string | null; parentConfi
   return LABEL[demo.parentReply as ParentStatus] ?? null;
 }
 
+/** Why this answer cannot be saved on a demo now, or undefined when it can. */
+export function whyNotFor(status: ParentStatus, demo: Parameters<typeof parentChoices>[0], now: Date = new Date()): string | undefined {
+  const choice = parentChoices(demo, now).find((c) => c.value === status);
+  return choice ? choice.blocked : 'already confirmed';
+}
+
+/** One open demo of a family, as the API lists it. */
+export interface FamilyDemo {
+  id: string;
+  legacyDemoId?: string | null;
+  studentName: string;
+  subject: string;
+  scheduledAt: string;
+  operationalStage?: string | null;
+  parentConfirmedAt?: string | null;
+  whatsappOpenedAt?: string | null;
+}
+
+export const isSameDemo = (demo: FamilyDemo, ids: Array<string | null | undefined>) =>
+  ids.includes(demo.id) || Boolean(demo.legacyDemoId && ids.includes(demo.legacyDemoId));
+
+/** The other demos that can go in the same WhatsApp message: the link is there and the class has not started. */
+export function shareableWith(family: FamilyDemo[], now: Date = new Date()): FamilyDemo[] {
+  return family.filter((d) => (d.operationalStage === 'LINK_SHARED' || d.operationalStage === 'PARENT_CONFIRMATION') && !hasDemoStarted(d.scheduledAt, now));
+}
+
 export interface ParentChoice {
   value: ParentStatus;
   label: string;

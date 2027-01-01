@@ -8,6 +8,7 @@ import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
 import { canRunDemoOperations, canUpdateParentStatus, hasDemoStarted, isDemoCompanyWide, isSalesHeadDemoViewer, personName } from '@/lib/demo/demo-access';
 import { PARENT_STATUS_BUTTON, parentReplyText } from '@/lib/demo/parent-reply';
 import { applyDemoFilters, NO_DEMO_FILTERS } from '@/lib/demo/demo-list-filter';
+import { demoCount, groupDemos } from '@/lib/demo/group-demos';
 import { DemoListFilterBar } from './DemoListFilterBar';
 import { Pagination } from '@/components/ui/Pagination';
 import { lastPage, usePage } from '@/lib/pagination';
@@ -179,7 +180,9 @@ export function DemoList({ view = 'all', linkStage = '' }: DemoListProps) {
   React.useEffect(() => setFilters((f) => ({ ...f, stage: linkStage })), [linkStage]);
   const shown = React.useMemo(() => applyDemoFilters(data, filters), [data, filters]);
   const [chosenPage, setPage] = usePage(`${view}|${JSON.stringify(filters)}`);
-  const page = Math.min(chosenPage, lastPage(shown.length, PAGE_SIZE));
+  // A student's demos stay together, also over pages, so a page is counted in students (owner request 2027-01-01).
+  const groups = React.useMemo(() => groupDemos(shown, (d: any) => d.student?.id || d.studentId || d.id), [shown]);
+  const page = Math.min(chosenPage, lastPage(groups.length, PAGE_SIZE));
   const topRef = React.useRef<HTMLDivElement>(null);
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -290,7 +293,7 @@ export function DemoList({ view = 'all', linkStage = '' }: DemoListProps) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {shown.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((demo) => {
+            {groups.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).flatMap((group) => group.demos.map((demo, place) => {
               const studentName = personName(demo.student?.firstName, demo.student?.lastName);
               const subjectName = demo.subject?.name || demo.booking?.sessions?.[0]?.subject?.name || 'Subject';
               const gradeName = demo.grade?.name || demo.booking?.sessions?.[0]?.grade?.name || '';
@@ -314,11 +317,16 @@ export function DemoList({ view = 'all', linkStage = '' }: DemoListProps) {
               return (
                 <TableRow key={demo.id}>
                   <TableCell className="min-w-[11rem]">
-                    <Link href={`/demos/${demo.id}`} className="font-medium text-slate-900 hover:underline">
-                      {studentName}
-                    </Link>
-                    <div className="text-xs text-slate-600">{[subjectName, gradeName].filter(Boolean).join(' · ')}</div>
-                    {demo.businessId && <div className="text-xs text-slate-500">{demo.businessId}</div>}
+                    {place === 0 ? (
+                      <div>
+                        <Link href={`/demos/${demo.id}`} className="font-medium text-slate-900 hover:underline">{studentName}</Link>
+                        {group.demos.length > 1 && <span className="ml-2 whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">{demoCount(group.demos.length)}</span>}
+                      </div>
+                    ) : <span className="sr-only">{studentName}</span>}
+                    <div className={group.demos.length > 1 ? 'mt-1 border-l-2 border-slate-300 pl-2.5' : undefined}>
+                      <div className="text-xs text-slate-600">{[subjectName, gradeName].filter(Boolean).join(' · ')}</div>
+                      {demo.businessId && <div className="text-xs text-slate-500">{demo.businessId}</div>}
+                    </div>
                   </TableCell>
 
                   <TableCell className="whitespace-nowrap">
@@ -386,17 +394,17 @@ export function DemoList({ view = 'all', linkStage = '' }: DemoListProps) {
                   </TableCell>
 
                   <TableCell pinned>
-                    <Link href={`/demos/${demo.id}`} aria-label={`View the demo of ${studentName}`} className={ROW_BUTTON}>
+                    <Link href={`/demos/${demo.id}`} aria-label={`View the ${subjectName} demo of ${studentName}`} className={ROW_BUTTON}>
                       View
                     </Link>
                   </TableCell>
                 </TableRow>
               );
-            })}
+            }))}
           </TableBody>
         </Table>
       </div>
-      <Pagination page={page} pageSize={PAGE_SIZE} total={shown.length} onChange={setPage} noun="demos" topRef={topRef} className="border-t border-slate-100 p-4" />
+      <Pagination page={page} pageSize={PAGE_SIZE} total={groups.length} onChange={setPage} noun="students" topRef={topRef} className="border-t border-slate-100 p-4" />
 
       {activeDemo && (
         <>

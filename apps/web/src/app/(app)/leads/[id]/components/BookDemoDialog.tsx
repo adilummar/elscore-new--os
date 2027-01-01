@@ -9,7 +9,7 @@ import { fmtClock, hourLater, indiaSlot } from '@/lib/time';
 import { bookDemoAction, saveStudentBundleAction } from '../../actions';
 import { getSubjectsAction, getGradesAction, getCurriculaAction } from '@/app/(app)/settings/actions';
 import { AddEditRequirementDialog } from './AddEditRequirementDialog';
-import { canBookDemoForLead, childrenForDemo, DEMO_BOOKABLE_LEAD_STATUS_TEXT, firstPastStart, isEnrolledChild } from '@/lib/demo/booking-rules';
+import { canBookDemoForLead, childrenForDemo, demoStateBySubject, DEMO_BOOKABLE_LEAD_STATUS_TEXT, firstPastStart, isEnrolledChild } from '@/lib/demo/booking-rules';
 import { usePermissions } from '@/components/providers/AuthProvider';
 import {
   Calendar,
@@ -49,8 +49,9 @@ interface SubjectOption {
  * Builds default non-overlapping session rows from student requirements.
  * Deduplicates requirements by subjectId so only distinct subjects are populated by default.
  * If requirements are empty, returns a single unpopulated session row.
+ * Subjects in `skip` already have a demo, so they are not filled in again.
  */
-export function buildDefaultSessionRows(requirements: any[] = []): SessionRow[] {
+export function buildDefaultSessionRows(requirements: any[] = [], skip: { has(subjectId: string): boolean } = new Set<string>()): SessionRow[] {
   if (!requirements || requirements.length === 0) {
     return [{ subjectId: '', requirementId: '', startTime: '10:00', endTime: '11:00' }];
   }
@@ -59,7 +60,7 @@ export function buildDefaultSessionRows(requirements: any[] = []): SessionRow[] 
   const uniqueReqs: any[] = [];
   for (const req of requirements) {
     const sId = req.subjectId || req.subject?.id;
-    if (sId && !seenSubjects.has(sId)) {
+    if (sId && !seenSubjects.has(sId) && !skip.has(sId)) {
       seenSubjects.add(sId);
       uniqueReqs.push(req);
     }
@@ -139,7 +140,7 @@ export function BookDemoDialog({
     if (initialStudentId) {
       const initialStudent = students.find((s: any) => s.id === initialStudentId);
       if (initialStudent?.requirements?.length > 0) {
-        return buildDefaultSessionRows(initialStudent.requirements);
+        return buildDefaultSessionRows(initialStudent.requirements, demoStateBySubject(initialStudent));
       }
     }
     return [{ subjectId: '', requirementId: '', startTime: '10:00', endTime: '11:00' }];
@@ -177,7 +178,7 @@ export function BookDemoDialog({
       if (effectiveStudentId && lastPopulatedStudentIdRef.current !== effectiveStudentId) {
         const student = students.find((s: any) => s.id === effectiveStudentId);
         if (student) {
-          setSessionRows(buildDefaultSessionRows(student.requirements || []));
+          setSessionRows(buildDefaultSessionRows(student.requirements || [], demoStateBySubject(student)));
           lastPopulatedStudentIdRef.current = effectiveStudentId;
         }
       }
@@ -199,6 +200,7 @@ export function BookDemoDialog({
     setTeachingLanguage(selectedStudent?.teachingLanguage || '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, selectedStudent?.id]);
+  const demoStates = React.useMemo(() => demoStateBySubject(selectedStudent), [selectedStudent]);
   const studentRequirements = React.useMemo(
     () => selectedStudent?.requirements || [],
     [selectedStudent],
@@ -242,7 +244,7 @@ export function BookDemoDialog({
   const handleStudentPick = (newId: string) => {
     setStudentId(newId);
     const newStudent = students.find((s: any) => s.id === newId);
-    setSessionRows(buildDefaultSessionRows(newStudent?.requirements || []));
+    setSessionRows(buildDefaultSessionRows(newStudent?.requirements || [], demoStateBySubject(newStudent)));
     lastPopulatedStudentIdRef.current = newId;
     setError(null);
   };
@@ -838,10 +840,11 @@ export function BookDemoDialog({
                                 const isSelectedInOtherRow = sessionRows.some(
                                   (r, i) => i !== index && r.subjectId === opt.id,
                                 );
+                                const demoState = demoStates.get(opt.id);
                                 return (
-                                  <option key={opt.id} value={opt.id} disabled={isSelectedInOtherRow}>
+                                  <option key={opt.id} value={opt.id} disabled={isSelectedInOtherRow || demoState === 'OPEN'}>
                                     {opt.name}
-                                    {isSelectedInOtherRow ? ' (already added)' : ''}
+                                    {demoState === 'OPEN' ? ' (demo already booked)' : isSelectedInOtherRow ? ' (already added)' : demoState === 'DONE' ? ' (demo completed)' : ''}
                                   </option>
                                 );
                               })}

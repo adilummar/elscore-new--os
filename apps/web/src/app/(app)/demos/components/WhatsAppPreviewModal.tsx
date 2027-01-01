@@ -4,7 +4,9 @@ import { fmtIstDateTime } from '@/lib/time';
 import * as React from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
-import { getWhatsAppPreview, recordWhatsAppOutreach } from '../actions';
+import { FamilyDemo, isSameDemo, shareableWith } from '@/lib/demo/parent-reply';
+import { getFamilyDemos, getWhatsAppPreview, recordWhatsAppOutreach } from '../actions';
+import { FamilyDemoTicks } from './FamilyDemoTicks';
 import {
   Share2,
   AlertCircle,
@@ -41,25 +43,53 @@ export function WhatsAppPreviewModal({
   const [error, setError] = React.useState<string | null>(null);
   const [previewData, setPreviewData] = React.useState<any>(null);
 
+  const [family, setFamily] = React.useState<FamilyDemo[]>([]);
+  // The other demos in the same message. Null until the family's demos are known.
+  const [ticked, setTicked] = React.useState<string[] | null>(null);
+
   const demoId = demo?.booking?.id || demo?.id;
+  const legacyId = demo?.id;
+  const latest = React.useRef(0);
+
+  // The family's demos not sent yet are ticked at once: one message for all of them (owner request 2027-01-01).
+  React.useEffect(() => {
+    setFamily([]);
+    setTicked(null);
+    if (!isOpen || !demoId) return;
+    let current = true;
+    getFamilyDemos(demoId).then((demos) => {
+      if (!current) return;
+      const others = shareableWith(demos).filter((d) => !isSameDemo(d, [demoId, legacyId]));
+      setFamily(others);
+      setTicked(others.filter((d) => !d.whatsappOpenedAt && !d.parentConfirmedAt).map((d) => d.id));
+    });
+    return () => { current = false; };
+  }, [isOpen, demoId, legacyId]);
 
   const fetchPreview = React.useCallback(async () => {
-    if (!demoId) return;
+    if (!demoId || ticked === null) return;
+    const turn = ++latest.current;
     setIsLoading(true);
     setError(null);
     try {
-      const res = await getWhatsAppPreview(demoId);
+      const res = await getWhatsAppPreview(demoId, ticked);
+      // A later tick has asked again.
+      if (turn !== latest.current) return;
       if (res.success && res.data) {
         setPreviewData(res.data);
       } else {
+        // The old message no longer fits the ticks, so it must not be sent.
+        setPreviewData(null);
         setError(res.error || 'Could not load the WhatsApp message.');
       }
     } catch (err: any) {
+      if (turn !== latest.current) return;
+      setPreviewData(null);
       setError(plainError(err, 'Could not load the WhatsApp message.'));
     } finally {
-      setIsLoading(false);
+      if (turn === latest.current) setIsLoading(false);
     }
-  }, [demoId]);
+  }, [demoId, ticked]);
 
   React.useEffect(() => {
     if (isOpen && demoId) {
@@ -98,7 +128,11 @@ export function WhatsAppPreviewModal({
     if (!previewData?.waUrl || !previewData?.isValidPhone) return;
     setIsSending(true);
     try {
-      await recordWhatsAppOutreach(demoId);
+      const res = await recordWhatsAppOutreach(demoId, ticked ?? []);
+      if (!res.success) {
+        setError(res.error || 'Could not open WhatsApp.');
+        return;
+      }
       window.open(previewData.waUrl, '_blank');
       if (onSuccess) onSuccess();
       onClose();
@@ -119,7 +153,7 @@ export function WhatsAppPreviewModal({
           </div>
           <div>
             <h3 className="text-lg font-semibold text-slate-900">
-              WhatsApp Outreach Preview
+              WhatsApp message
             </h3>
           </div>
         </div>
@@ -140,16 +174,18 @@ export function WhatsAppPreviewModal({
           </div>
         )}
 
+        <FamilyDemoTicks title="Also in this message" demos={family} ticked={ticked ?? []} disabled={isSending} onChange={setTicked} />
+
         {/* Loading state */}
-        {isLoading && (
+        {(isLoading || (ticked === null && !error)) && !previewData && (
           <div className="py-12 text-center space-y-3">
             <div className="w-8 h-8 border-3 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto" />
-            <p className="text-sm text-slate-500">Loading dynamic template & contact data...</p>
+            <p className="text-sm text-slate-500">Loading the message…</p>
           </div>
         )}
 
         {/* Loaded preview */}
-        {!isLoading && previewData && (
+        {previewData && (
           <div className="space-y-4">
             {/* Metadata Summary Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -160,7 +196,7 @@ export function WhatsAppPreviewModal({
                   <span>Student & Parent</span>
                 </div>
                 <div className="text-slate-900 font-medium">
-                  {previewData.studentName}
+                  {Array.from(new Set([previewData.studentName, ...family.filter((d) => ticked?.includes(d.id)).map((d) => d.studentName)])).join(', ')}
                 </div>
                 <div className="text-slate-500">
                   Parent:{' '}
@@ -204,8 +240,8 @@ export function WhatsAppPreviewModal({
               </div>
             </div>
 
-            {/* Session & Schedule Info */}
-            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-2">
+            {/* Session & Schedule Info: one demo only. With more, each has its own lines in the message. */}
+            {!ticked?.length && <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-slate-700">
                   <Calendar className="w-3.5 h-3.5 text-slate-500" />
@@ -246,13 +282,13 @@ export function WhatsAppPreviewModal({
                   <span className="truncate">{previewData.meetingLink}</span>
                 </div>
               )}
-            </div>
+            </div>}
 
             {/* Message Preview Box */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-700 uppercase tracking-wider text-[10px]">
-                  Authoritative Message Template
+                  Message
                 </span>
                 <button
                   type="button"
@@ -274,7 +310,7 @@ export function WhatsAppPreviewModal({
               </div>
 
               <div className="relative rounded-lg border border-emerald-200 bg-emerald-50/30 p-4">
-                <pre className="font-mono text-xs text-slate-800 whitespace-pre-wrap leading-relaxed select-text">
+                <pre aria-busy={isLoading} className="font-mono text-xs text-slate-800 whitespace-pre-wrap leading-relaxed select-text">
                   {previewData.message}
                 </pre>
               </div>
@@ -298,7 +334,7 @@ export function WhatsAppPreviewModal({
 
           <Button
             type="button"
-            disabled={isLoading || isSending} blockedReason={!isLoading && !!previewData && (!previewData.isValidPhone || !previewData.waUrl) && 'This lead has no valid WhatsApp number.'}
+            disabled={isLoading || isSending || !previewData} blockedReason={!isLoading && !!previewData && (!previewData.isValidPhone || !previewData.waUrl) && 'This lead has no valid WhatsApp number.'}
             onClick={handleOpenWhatsApp}
             className="bg-emerald-600 hover:bg-emerald-700 text-white gap-2 shadow-sm disabled:opacity-50"
           >

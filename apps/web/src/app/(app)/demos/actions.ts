@@ -215,18 +215,30 @@ export async function recordMeetingLink(id: string, data: { meetingLink: string;
   }
 }
 
-export async function getWhatsAppPreview(id: string) {
+/** The other open demos of the same family. Empty when they cannot be loaded: one demo can still be handled alone. */
+export async function getFamilyDemos(id: string): Promise<any[]> {
   try {
-    const result = await fetchApi<any>(`/demos/${id}/whatsapp-preview`);
+    const result = await fetchApi<any>(`/demos/${id}/family`);
+    return Array.isArray(result) ? result : result?.data ?? [];
+  } catch {
+    return [];
+  }
+}
+
+const withOthers = (ids: string[]) => (ids.length > 0 ? `?with=${ids.map(encodeURIComponent).join(',')}` : '');
+
+export async function getWhatsAppPreview(id: string, others: string[] = []) {
+  try {
+    const result = await fetchApi<any>(`/demos/${id}/whatsapp-preview${withOthers(others)}`);
     return { success: true, data: result };
   } catch (err: any) {
     return { success: false, error: plainError(err, 'Could not load the WhatsApp message.') };
   }
 }
 
-export async function recordWhatsAppOutreach(id: string) {
+export async function recordWhatsAppOutreach(id: string, others: string[] = []) {
   try {
-    const result = await fetchApi<any>(`/demos/${id}/whatsapp-share`, {
+    const result = await fetchApi<any>(`/demos/${id}/whatsapp-share${withOthers(others)}`, {
       method: 'POST',
     });
     revalidatePath('/demos');

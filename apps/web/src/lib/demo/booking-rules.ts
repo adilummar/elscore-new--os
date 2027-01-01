@@ -74,6 +74,26 @@ export function newChildDemo(
 }
 
 /**
+ * What already happened with each subject of a child, by subject id. OPEN: a demo is booked, and the API refuses a second
+ * one. DONE: a demo was completed, so it is not offered again by itself but can still be chosen. A missed or cancelled
+ * demo does not count, so that subject is offered again.
+ */
+export function demoStateBySubject(student: { demoBookings?: any[] | null; demos?: any[] | null } | null | undefined): Map<string, 'OPEN' | 'DONE'> {
+  const found = new Map<string, 'OPEN' | 'DONE'>();
+  const add = (subjectId: string | null | undefined, status: string) => {
+    if (!subjectId) return;
+    if (['SCHEDULED', 'ASSIGNED', 'IN_PROGRESS'].includes(status)) found.set(subjectId, 'OPEN');
+    else if (status === 'COMPLETED' && !found.has(subjectId)) found.set(subjectId, 'DONE');
+  };
+  const bookings = student?.demoBookings ?? [];
+  for (const b of bookings) for (const s of b.sessions ?? []) add(s.subjectId ?? s.subject?.id ?? s.requirement?.subjectId, b.status);
+  // Old demos without a booking; the others were counted above.
+  const linked = new Set(bookings.map((b) => b.legacyDemoId).filter(Boolean));
+  for (const d of student?.demos ?? []) if (!linked.has(d.id)) add(d.subjectId ?? d.subject?.id ?? d.requirement?.subjectId, d.status);
+  return found;
+}
+
+/**
  * The first demo whose start has already passed, as a 0-based index, or -1. The API refuses a past start for anyone without
  * demo.manage_team (a Demo Head may record a demo after the fact), so the dialog says so before sending. A demo booked for
  * today with the default 10:00 start, opened in the afternoon, is the usual case.

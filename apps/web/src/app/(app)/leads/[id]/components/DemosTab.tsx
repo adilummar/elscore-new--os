@@ -1,16 +1,17 @@
 "use client";
 
-import { fmtIstDateTime, fmtIstTimeRange, fmtIstDate } from '@/lib/time';
+import { fmtIstTime, fmtIstTimeRange, fmtIstDate } from '@/lib/time';
 import * as React from 'react';
 import Link from 'next/link';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
-import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Stars } from '@/components/ui/StarRating';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
 import { canUpdateParentStatus, isDemoTeamFor, isSalesHeadDemoViewer } from '@/lib/demo/demo-access';
 import { canBookDemoForLead, DEMO_BOOKABLE_LEAD_STATUS_TEXT } from '@/lib/demo/booking-rules';
-import { Calendar, Video, Plus, Share2, CheckCircle, AlertCircle, ExternalLink } from 'lucide-react';
+import { ROW_BUTTON, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
+import { demoCount, groupDemos } from '@/lib/demo/group-demos';
+import { Calendar, Video, Plus, ChevronDown } from 'lucide-react';
 
 import { RescheduleDemoModal } from '../../../demos/components/RescheduleDemoModal';
 import { CancelDemoModal } from '../../../demos/components/CancelDemoModal';
@@ -20,6 +21,17 @@ import { ParentStatusModal } from '../../../demos/components/ParentStatusModal';
 import { PARENT_STATUS_BUTTON, parentReplyText } from '@/lib/demo/parent-reply';
 import { OperationalStageBadge } from '../../../demos/components/DemoList';
 import { plainWords } from '@/lib/plain-words';
+
+const fullName = (person: any) => [person?.employee?.firstName, person?.employee?.lastName].filter(Boolean).join(' ') || person?.email || '';
+
+/** On a phone each demo is a small block instead of a row wider than the screen. */
+const STACK_ON_PHONE = 'max-sm:block max-sm:[&_thead]:hidden max-sm:[&_tbody]:block max-sm:[&_tr]:flex max-sm:[&_tr]:flex-wrap max-sm:[&_tr]:py-2 max-sm:[&_td]:w-auto max-sm:[&_td]:py-1';
+
+/** The tutors on a demo now, by name; empty when none is assigned. */
+function tutorsOf(sessions: any[]): string {
+  const names = sessions.map((s) => fullName((s.tutorAssignments || []).find((ta: any) => ta.status === 'ACTIVE')?.tutor)).filter(Boolean);
+  return Array.from(new Set(names)).join(', ');
+}
 
 export function DemosTab({
   lead,
@@ -46,6 +58,9 @@ export function DemosTab({
   const [modalState, setModalState] = React.useState<
     'none' | 'reschedule' | 'cancel' | 'edit' | 'whatsappPreview' | 'parentConfirm'
   >('none');
+
+  // The demo whose details are open.
+  const [openId, setOpenId] = React.useState<string | null>(null);
 
   // Collect all bookings from lead and students, deduping by id
   const bookingMap = new Map<string, any>();
@@ -80,7 +95,9 @@ export function DemosTab({
         id: d.id,
         isBooking: false,
         businessId: d.businessId || d.id,
-        title: `${d.requirement?.subject?.name || d.subject?.name || 'Subject'} - ${d.requirement?.grade?.name || d.grade?.name || 'Grade'}`,
+        studentKey: s.id,
+        title: d.requirement?.subject?.name || d.subject?.name || 'Subject',
+        grade: d.requirement?.grade?.name || d.grade?.name,
         status: d.status,
         stage: d.operationalStage || (d.status === 'COMPLETED' ? 'COMPLETED' : 'VALID_DEMO'),
         isRescheduled: d.isRescheduled || false,
@@ -99,8 +116,6 @@ export function DemosTab({
           : undefined,
         remarks: d.outcomeRemarks,
         feedbackRecord: d.feedback ? { rating: d.feedback.rating, comments: d.feedback.comments } : undefined,
-        roadmap: undefined,
-        academicPlan: undefined,
         rawItem: d,
       }))
   );
@@ -112,17 +127,14 @@ export function DemosTab({
     const firstSession = sessions[0];
     const scheduledAt = firstSession?.scheduledStart || b.scheduledDate;
 
-    let title = 'Multi-Session Demo';
+    let title = 'Demo';
+    const grade = sessions[0]?.grade?.name || sessions[0]?.requirement?.grade?.name;
     if (sessions.length === 1) {
       const s = sessions[0];
-      const subj = s.subject?.name || s.requirement?.subject?.name || 'Subject';
-      const grd = s.grade?.name || s.requirement?.grade?.name || 'Grade';
-      title = `${subj} - ${grd}`;
+      title = s.subject?.name || s.requirement?.subject?.name || 'Subject';
     } else if (sessions.length > 1) {
       const subjects = sessions.map((s: any) => s.subject?.name || 'Subject').join(', ');
-      title = `${b.businessId ? `${b.businessId}: ` : ''}${subjects} (${sessions.length} sessions)`;
-    } else if (b.businessId) {
-      title = `Demo Booking (${b.businessId})`;
+      title = subjects;
     }
 
     const coord = b.coordinator;
@@ -135,7 +147,9 @@ export function DemosTab({
       isBooking: true,
       legacyDemoId: b.legacyDemoId,
       businessId: b.businessId,
+      studentKey: b.studentId || student?.id || 'student',
       title,
+      grade,
       status: b.status,
       stage: b.operationalStage || b.stage || 'VALID_DEMO',
       isRescheduled: b.isRescheduled || false,
@@ -150,11 +164,9 @@ export function DemosTab({
       sessions,
       coordinatorId: b.coordinatorId,
       coordinatorName,
-      tutorName: undefined,
+      tutorName: tutorsOf(sessions) || undefined,
       remarks: b.cancelReason,
       feedbackRecord: b.feedbackRecord,
-      roadmap: b.roadmap,
-      academicPlan: b.academicPlan,
       rawItem: b,
     };
   });
@@ -180,6 +192,113 @@ export function DemosTab({
     };
     setActiveDemo(modalPayload);
     setModalState(action);
+  };
+
+  // Each child's demos together, the children in the order of the lead.
+  const childOrder = (lead?.students || []).map((s: any) => s.id);
+  const placeOf = (key: string) => (childOrder.includes(key) ? childOrder.indexOf(key) : childOrder.length);
+  const groups = groupDemos<any>(allDemos, (d) => d.studentKey).sort((a, b) => placeOf(a.key) - placeOf(b.key));
+
+  const renderDemo = (demo: any) => {
+    const stage = demo.stage || 'VALID_DEMO';
+    const isTerminal = ['COMPLETED', 'CANCELLED', 'NO_SHOW'].includes(demo.status) || stage === 'COMPLETED' || stage === 'CANCELLED';
+    const isLeadOwner = Boolean(currentUserId && leadOwnerId && currentUserId === leadOwnerId);
+    const isBooker = Boolean(!leadOwnerId && currentUserId && demo.bookedByUserId && currentUserId === demo.bookedByUserId);
+    const canShare = !viewOnly && !isTerminal && stage === 'LINK_SHARED' && Boolean(isLeadOwner || isBooker || canManageSales || isDemoTeamFor(effectiveUser?.roles, demo.coordinatorId, currentUserId));
+    const canUpdateParent = demo.isBooking && !isTerminal && canUpdateParentStatus(hasPermission, effectiveUser?.roles, { ownerId: leadOwnerId, bookedById: demo.bookedByUserId }, currentUserId);
+    const canMove = !viewOnly && !isTerminal && (hasPermission('demo.reschedule') || hasPermission('demo.reschedule_own') || hasPermission('demo.manage_team') || hasPermission('demo.manage_all'));
+    const canCancel = !viewOnly && !isTerminal && (hasPermission('demo.manage_all') || hasPermission('demo.manage_team') || hasPermission('demo.cancel_own'));
+    const reply = parentReplyText(demo.rawItem);
+    const parentText = demo.parentConfirmedAt ? 'Confirmed' : isTerminal ? '' : reply || (stage === 'LINK_SHARED' ? (demo.whatsappOpenedAt ? 'Waiting for a reply' : 'Not asked yet') : '');
+    const isOpen = openId === demo.id;
+    const of = `${demo.title}, ${demo.studentName}`;
+
+    return (
+      <React.Fragment key={demo.id}>
+        <TableRow>
+          <TableCell className="min-w-[7rem]">
+            <div className="font-medium text-slate-900">{demo.title}</div>
+            {demo.grade && <div className="text-xs text-slate-600">{demo.grade}</div>}
+            {demo.businessId && <div className="whitespace-nowrap text-xs text-slate-500">{demo.businessId}</div>}
+          </TableCell>
+          <TableCell className="whitespace-nowrap">
+            <div>{fmtIstDate(demo.scheduledAt)}</div>
+            <div className="text-xs text-slate-600">{fmtIstTime(demo.scheduledAt)}</div>
+          </TableCell>
+          <TableCell>{demo.tutorName || <span className="text-slate-500">{isTerminal ? 'None' : 'Not assigned yet'}</span>}</TableCell>
+          <TableCell><OperationalStageBadge stage={stage} isRescheduled={demo.isRescheduled} /></TableCell>
+          <TableCell>
+            {parentText && <div className={demo.parentConfirmedAt ? 'text-teal-700' : 'text-amber-700'}>{parentText}</div>}
+            {(canShare || canUpdateParent) && (
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {canShare && <button type="button" onClick={() => handleOpenAction(demo, 'whatsappPreview')} aria-label={`WhatsApp message for ${of}`} className={ROW_BUTTON}>WhatsApp</button>}
+                {canUpdateParent && <button type="button" onClick={() => handleOpenAction(demo, 'parentConfirm')} aria-label={`${PARENT_STATUS_BUTTON} for ${of}`} className={ROW_BUTTON}>{PARENT_STATUS_BUTTON}</button>}
+              </div>
+            )}
+          </TableCell>
+          <TableCell pinned>
+            <button type="button" onClick={() => setOpenId(isOpen ? null : demo.id)} aria-expanded={isOpen} aria-label={`Details of ${of}`} className={ROW_BUTTON}>
+              Details <ChevronDown aria-hidden="true" className={`ml-1 h-3.5 w-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+            </button>
+          </TableCell>
+        </TableRow>
+        {isOpen && (
+          <TableRow>
+            <TableCell colSpan={6} className="max-sm:!w-full">
+              <div className="space-y-3 rounded-lg bg-slate-50 p-3">
+                <dl className="flex flex-wrap gap-x-8 gap-y-2">
+                  {[
+                    ['Length', `${demo.totalDurationMin} min`],
+                    ['Demo coordinator', demo.coordinatorName || (demo.isBooking && !isTerminal ? 'Not assigned yet' : '')],
+                    ['Parent confirmed', demo.parentConfirmedAt && [fmtIstDate(demo.parentConfirmedAt), demo.parentConfirmedByUser?.employee?.firstName && `by ${demo.parentConfirmedByUser.employee.firstName}`].filter(Boolean).join(' ')],
+                    ['Parent note', !demo.parentConfirmedAt && reply && demo.rawItem.parentReplyNote],
+                    ['Remarks', demo.remarks],
+                  ].filter(([, value]) => value).map(([label, value]) => (
+                    <div key={label} className="max-w-md">
+                      <dt className="text-xs text-slate-600">{label}</dt>
+                      <dd className="text-slate-900">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+
+                {demo.sessions?.length > 1 && (
+                  <ul className="space-y-1">
+                    {demo.sessions.map((s: any, i: number) => (
+                      <li key={s.id || i}>
+                        <span className="font-medium">{s.subject?.name || 'Subject'}</span>, {fmtIstTimeRange(s.scheduledStart, s.scheduledEnd)}, {tutorsOf([s]) || 'no tutor yet'}, {plainWords(s.status)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {demo.status === 'COMPLETED' && demo.feedbackRecord && (
+                  <div className="space-y-1">
+                    <p className="flex items-center gap-2 font-medium text-slate-900">
+                      Result {demo.feedbackRecord.rating && <Stars value={demo.feedbackRecord.rating} />}
+                    </p>
+                    {(demo.feedbackRecord.comments || demo.feedbackRecord.studentPerformance) && <p>{demo.feedbackRecord.comments || demo.feedbackRecord.studentPerformance}</p>}
+                    {demo.feedbackRecord.strengths && <p><span className="font-medium">Strengths:</span> {demo.feedbackRecord.strengths}</p>}
+                    {demo.feedbackRecord.weaknesses && <p><span className="font-medium">To improve:</span> {demo.feedbackRecord.weaknesses}</p>}
+                    {demo.feedbackRecord.parentInterestLevel && <p><span className="font-medium">Parent interest:</span> {plainWords(demo.feedbackRecord.parentInterestLevel)}</p>}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-2">
+                  <Link href={`/demos/${demo.legacyDemoId || demo.id}`} className={ROW_BUTTON}>Open demo page</Link>
+                  {canMove && (
+                    <>
+                      <button type="button" onClick={() => handleOpenAction(demo, 'reschedule')} className={ROW_BUTTON}>Reschedule</button>
+                      <button type="button" onClick={() => handleOpenAction(demo, 'edit')} className={ROW_BUTTON}>Edit</button>
+                    </>
+                  )}
+                  {canCancel && <button type="button" onClick={() => handleOpenAction(demo, 'cancel')} className={`${ROW_BUTTON} text-red-700`}>Cancel demo</button>}
+                </div>
+              </div>
+            </TableCell>
+          </TableRow>
+        )}
+      </React.Fragment>
+    );
   };
 
   if (allDemos.length === 0) {
@@ -228,232 +347,27 @@ export function DemosTab({
           </Button>
         )}
       </div>
-      <div className="grid gap-4">
-        {allDemos.map((demo: any) => {
-          const isTerminal = ['COMPLETED', 'CANCELLED', 'NO_SHOW'].includes(demo.status) || demo.stage === 'COMPLETED' || demo.stage === 'CANCELLED';
-          const hasMultipleSessions = demo.sessions && demo.sessions.length > 1;
-
-          const isLeadOwner = Boolean(currentUserId && leadOwnerId && currentUserId === leadOwnerId);
-          const isBooker = Boolean(!leadOwnerId && currentUserId && demo.bookedByUserId && currentUserId === demo.bookedByUserId);
-          const canSalesOutreach = Boolean(isLeadOwner || isBooker || canManageSales || isDemoTeamFor(effectiveUser?.roles, demo.coordinatorId, currentUserId));
-          const canUpdateParent = canUpdateParentStatus(hasPermission, effectiveUser?.roles, { ownerId: leadOwnerId, bookedById: demo.bookedByUserId }, currentUserId);
-          const stage = demo.stage || 'VALID_DEMO';
-
-          return (
-            <Card key={demo.id} className="p-4 flex flex-col sm:flex-row justify-between sm:items-start gap-4">
-              <div className="space-y-2 flex-1">
-                <div className="flex items-center gap-2 mb-1 flex-wrap">
-                  <h4 className="font-semibold text-slate-900">{demo.title}</h4>
-                  <OperationalStageBadge stage={stage} isRescheduled={demo.isRescheduled} />
-                  {demo.businessId && (
-                    <span className="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-mono">
-                      {demo.businessId}
-                    </span>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-sm text-slate-500">
-                  <p>
-                    Student: <span className="font-medium text-slate-700">{demo.studentName}</span>
-                  </p>
-                  <p>
-                    Scheduled: <span className="font-medium text-slate-700">{fmtIstDateTime(demo.scheduledAt)} ({demo.totalDurationMin} min)</span>
-                  </p>
-                  {(demo.coordinatorName || (demo.isBooking && !isTerminal)) && (
-                    <p>
-                      Demo coordinator: <span className={demo.coordinatorName ? 'font-medium text-slate-700' : 'text-amber-700'}>{demo.coordinatorName || 'Not assigned yet'}</span>
-                    </p>
-                  )}
-                  {demo.tutorName && (
-                    <p>
-                      Tutor: <span className="font-medium text-slate-700">{demo.tutorName}</span>
-                    </p>
-                  )}
-                </div>
-
-                {/* Parent Confirmation Status Banner */}
-                {demo.parentConfirmedAt ? (
-                  <div className="text-xs text-teal-700 bg-teal-50 border border-teal-200 px-2.5 py-1 rounded-md font-medium flex items-center gap-1.5 w-fit mt-1">
-                    <CheckCircle className="w-3.5 h-3.5 text-teal-600" />
-                    <span>Parent Confirmed {demo.parentConfirmedByUser?.employee?.firstName ? `by ${demo.parentConfirmedByUser.employee.firstName}` : ''} ({fmtIstDate(demo.parentConfirmedAt)})</span>
-                  </div>
-                ) : !isTerminal && parentReplyText(demo.rawItem) ? (
-                  <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-md font-medium flex items-center gap-1.5 w-fit mt-1">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>Parent: {parentReplyText(demo.rawItem)}{demo.rawItem.parentReplyNote && `. ${demo.rawItem.parentReplyNote}`}</span>
-                  </div>
-                ) : !isTerminal && (stage === 'LINK_SHARED' || stage === 'TUTOR_ASSIGNED') ? (
-                  <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-md font-medium flex items-center gap-1.5 w-fit mt-1">
-                    <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
-                    <span>Awaiting Confirmation</span>
-                  </div>
-                ) : null}
-
-                {hasMultipleSessions && (
-                  <div className="mt-3 pt-3 border-t border-slate-100 space-y-2">
-                    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Sessions ({demo.sessions.length})</p>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {demo.sessions.map((s: any, idx: number) => {
-                        const activeTutorAssignment = (s.tutorAssignments || []).find((ta: any) => ta.status === 'ACTIVE');
-                        const sessionTutor = activeTutorAssignment?.tutor;
-                        const sessionTutorName = sessionTutor
-                          ? `${sessionTutor.employee?.firstName || ''} ${sessionTutor.employee?.lastName || ''}`.trim() || sessionTutor.email
-                          : 'Pending assignment';
-
-                        return (
-                          <div key={s.id || idx} className="bg-slate-50 p-2.5 rounded-lg border border-slate-100 text-xs space-y-1">
-                            <div className="flex items-center justify-between font-medium text-slate-800">
-                              <span>Session {s.sessionOrder || idx + 1}: {s.subject?.name || 'Subject'}</span>
-                              <Badge variant="default" className="text-[10px] px-1.5 py-0">{plainWords(s.status)}</Badge>
-                            </div>
-                            <div className="text-slate-500">
-                              {fmtIstTimeRange(s.scheduledStart, s.scheduledEnd)} ({s.durationMinutes} min)
-                            </div>
-                            <div className="text-slate-600">
-                              Tutor: <span className="font-medium text-slate-700">{sessionTutorName}</span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {demo.remarks && (
-                  <div className="mt-2 text-sm bg-slate-50 p-2 rounded max-w-sm">
-                    <span className="font-medium">Remarks:</span> {demo.remarks}
-                  </div>
-                )}
-
-                {demo.status === 'COMPLETED' && (demo.feedbackRecord || demo.roadmap || demo.academicPlan) && (
-                  <div className="mt-3 pt-3 border-t border-slate-100 space-y-3">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                        Completed Demo Evaluation
-                      </span>
-                      {demo.feedbackRecord?.rating && (
-                        <span className="text-xs font-semibold text-amber-600 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                          <Stars value={demo.feedbackRecord.rating} />
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="grid gap-2.5 sm:grid-cols-2 text-xs">
-                      {demo.feedbackRecord && (
-                        <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100 space-y-1">
-                          <p className="font-semibold text-slate-700">Tutor Feedback & Performance</p>
-                          <p className="text-slate-600">{demo.feedbackRecord.comments || demo.feedbackRecord.studentPerformance}</p>
-                          {demo.feedbackRecord.strengths && (
-                            <p className="text-slate-500"><strong className="text-slate-700">Strengths:</strong> {demo.feedbackRecord.strengths}</p>
-                          )}
-                          {demo.feedbackRecord.weaknesses && (
-                            <p className="text-slate-500"><strong className="text-slate-700">Improvement:</strong> {demo.feedbackRecord.weaknesses}</p>
-                          )}
-                          {demo.feedbackRecord.parentInterestLevel && (
-                            <p className="text-slate-500"><strong className="text-slate-700">Parent Interest:</strong> {plainWords(demo.feedbackRecord.parentInterestLevel)}</p>
-                          )}
-                        </div>
-                      )}
-
-                      {demo.roadmap && (
-                        <div className="bg-indigo-50/50 p-2.5 rounded-lg border border-indigo-100 space-y-1">
-                          <p className="font-semibold text-indigo-900">Academic Roadmap (4-Week Plan)</p>
-                          <p className="text-indigo-800 font-medium">{demo.roadmap.recommendationPlan}</p>
-                          <p className="text-indigo-700">
-                            {demo.roadmap.recommendedClassCount} classes &bull; {plainWords(demo.roadmap.recommendedFrequency)}
-                          </p>
-                          {demo.roadmap.preferredTiming && (
-                            <p className="text-indigo-600">Timing: {demo.roadmap.preferredTiming}</p>
-                          )}
-                        </div>
-                      )}
-
-                      {demo.academicPlan && (
-                        <div className="bg-amber-50/50 p-2.5 rounded-lg border border-amber-100 space-y-1 sm:col-span-2">
-                          <p className="font-semibold text-amber-900">Academic Plan & Milestones</p>
-                          <p className="text-amber-800"><strong className="text-amber-900">Goal:</strong> {demo.academicPlan.learningGoal}</p>
-                          {demo.academicPlan.targetChapters && (
-                            <p className="text-amber-700"><strong className="text-amber-900">Chapters:</strong> {demo.academicPlan.targetChapters}</p>
-                          )}
-                          {demo.academicPlan.milestones && (
-                            <p className="text-amber-700"><strong className="text-amber-900">Milestones:</strong> {demo.academicPlan.milestones}</p>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {!isTerminal && (
-                <div className="flex flex-wrap gap-2 mt-2 sm:mt-0 items-center">
-                  {/* Sales Outreach Actions for LINK_SHARED */}
-                  {!viewOnly && stage === 'LINK_SHARED' && canSalesOutreach && (
-                    <>
-                      <Button
-                        size="sm"
-                        onClick={() => handleOpenAction(demo, 'whatsappPreview')}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5"
-                        title="Open WhatsApp message preview"
-                      >
-                        <Share2 className="w-3.5 h-3.5" />
-                        <span>WhatsApp</span>
-                      </Button>
-                    </>
-                  )}
-                  {demo.isBooking && canUpdateParent && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => handleOpenAction(demo, 'parentConfirm')}
-                      className="text-teal-700 border-teal-300 hover:bg-teal-50 flex items-center gap-1.5"
-                    >
-                      <CheckCircle className="w-3.5 h-3.5" />
-                      <span>{PARENT_STATUS_BUTTON}</span>
-                    </Button>
-                  )}
-
-                  <Link href={`/demos/${demo.legacyDemoId || demo.id}`}>
-                    <Button variant="outline" size="sm" className="flex items-center gap-1 text-slate-700">
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      <span>Details</span>
-                    </Button>
-                  </Link>
-
-                  {!viewOnly && (hasPermission('demo.reschedule') || hasPermission('demo.reschedule_own') || hasPermission('demo.manage_team') || hasPermission('demo.manage_all')) && (
-                    <>
-                      <Button 
-                        variant="outline" 
-                        size="sm"
-                        onClick={() => handleOpenAction(demo, 'reschedule')}
-                      >
-                        Reschedule
-                      </Button>
-                      <Button 
-                        variant="outline" 
-                        size="sm"
-                        onClick={() => handleOpenAction(demo, 'edit')}
-                      >
-                        Edit
-                      </Button>
-                    </>
-                  )}
-                  {!viewOnly && (hasPermission('demo.manage_all') || hasPermission('demo.manage_team') || hasPermission('demo.cancel_own')) && (
-                    <Button 
-                      variant="outline" 
-                      size="sm"
-                      className="text-red-600 border-red-200 hover:bg-red-50"
-                      onClick={() => handleOpenAction(demo, 'cancel')}
-                    >
-                      Cancel
-                    </Button>
-                  )}
-                </div>
-              )}
-            </Card>
-          );
-        })}
-      </div>
+      {groups.map((group) => (
+        <section key={group.key} aria-label={`Demos of ${group.demos[0].studentName}`} className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+          <div className="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2.5">
+            <h4 className="font-semibold text-slate-900">{group.demos[0].studentName}</h4>
+            <span className="text-sm text-slate-600">{demoCount(group.demos.length)}</span>
+          </div>
+          <Table look="clean" className={STACK_ON_PHONE}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Subject</TableHead>
+                <TableHead>Date</TableHead>
+                <TableHead>Tutor</TableHead>
+                <TableHead>Stage</TableHead>
+                <TableHead>Parent</TableHead>
+                <TableHead pinned><span className="sr-only">Details</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>{group.demos.map(renderDemo)}</TableBody>
+          </Table>
+        </section>
+      ))}
 
       {activeDemo && (
         <>
