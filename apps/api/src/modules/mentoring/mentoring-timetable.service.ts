@@ -80,14 +80,16 @@ export class MentoringTimetableService {
     const view = query.view as TimetableView;
     const period: Period = wanted ? { view, from: wanted.from, to: wanted.to, month: view === 'monthly' ? wanted.from.slice(0, 7) : null } : periodFor(view, query.from, biweeklyAnchor(subjects));
 
-    const rows = await db.mentoringTutorAssignment.findMany({ where: { activationId, status: { in: ['ACTIVE', 'NEEDS_REVIEW'] } }, orderBy: { assignedAt: 'asc' } });
+    const rows = await db.mentoringTutorAssignment.findMany({ where: { activationId, OR: [{ status: { in: ['ACTIVE', 'NEEDS_REVIEW'] } }, { status: 'ENDED', endDate: { not: null } }] }, orderBy: { assignedAt: 'asc' } });
     const refs = await this.tutors.refsFor([...new Set(rows.map((r) => r.tutorProfileId))]);
-    const assignments: PlanAssignment[] = rows
-      .filter((r) => subjects.some((s) => s.subjectId === r.subjectId))
-      .map((r) => ({ id: r.id, subjectId: r.subjectId, status: r.status === 'NEEDS_REVIEW' ? 'NEEDS_REVIEW' : 'ACTIVE', tutorProfileId: r.tutorProfileId, tutorName: refs.find((t) => t.tutorProfileId === r.tutorProfileId)?.name ?? 'Tutor' }));
-
-    const overrideRows = assignments.length ? await db.mentoringTutorAssignmentOverride.findMany({ where: { assignmentId: { in: assignments.map((a) => a.id) } } }) : [];
     const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+    const everyone: PlanAssignment[] = rows
+      .filter((r) => subjects.some((s) => s.subjectId === r.subjectId))
+      .map((r) => ({ id: r.id, subjectId: r.subjectId, status: r.status === 'NEEDS_REVIEW' ? 'NEEDS_REVIEW' : 'ACTIVE', tutorProfileId: r.tutorProfileId, tutorName: refs.find((t) => t.tutorProfileId === r.tutorProfileId)?.name ?? 'Tutor', ...(r.status === 'ENDED' ? { until: day(r.endDate) as string } : {}) }));
+    const assignments = everyone.filter((a) => !a.until);
+    const earlier = everyone.filter((a) => a.until);
+
+    const overrideRows = everyone.length ? await db.mentoringTutorAssignmentOverride.findMany({ where: { assignmentId: { in: everyone.map((a) => a.id) } } }) : [];
     const overrides: PlanOverride[] = overrideRows.map((o) => ({
       assignmentId: o.assignmentId, date: day(o.date) as string, originalStartMinute: o.originalStartMinute, kind: o.kind, newDate: day(o.newDate),
       newStartMinute: o.newStartMinute, newEndMinute: o.newEndMinute, reason: o.reason,
@@ -96,7 +98,7 @@ export class MentoringTimetableService {
     // Each tutor's calendar for the period, with this subject's own booking left out so a class never clashes with itself.
     const timeZone = process.env.SYSTEM_TIMEZONE ?? 'Asia/Dubai';
     const calendars = new Map<string, TutorCalendarInput>();
-    for (const a of assignments) {
+    for (const a of everyone) {
       const ref = refs.find((t) => t.tutorProfileId === a.tutorProfileId);
       if (!ref) continue;
       const loaded = await loadCalendars(db, [ref], { from: period.from, to: period.to, withStudentNames: false, timeZone, forSubject: { activationId, subjectId: a.subjectId, ignoreAssignmentId: a.id } });
@@ -108,7 +110,7 @@ export class MentoringTimetableService {
       return calendar ? checkWindow(resolveDay(calendar, date), start, end) : null;
     };
 
-    const built = buildEvents({ subjects, assignments, overrides, from: period.from, to: period.to, availabilityOf });
+    const built = buildEvents({ subjects, assignments, earlier, overrides, from: period.from, to: period.to, availabilityOf });
     // Read what happened to each class from the same stored record the tutor's views read, so both always agree on what is consumed.
     const stored = built.length ? await db.mentoringClassSession.findMany({ where: { activationId, date: { gte: new Date(`${period.from}T00:00:00Z`), lte: new Date(`${period.to}T00:00:00Z`) } } }) : [];
     const events = built.map((e) => {

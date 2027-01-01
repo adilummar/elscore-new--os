@@ -5,7 +5,9 @@ import { ChevronRight, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { AvailabilityWindow } from '../../tutor-availability';
-import { AssignmentView, CandidateList, SESSION_TONE, STATUS_LABELS, TutorSessionView, TutorTools, TutorView, needsHours } from '../../tutor-types';
+import { fmtDate } from '@/lib/time';
+import { clock12 } from '../../subject-schedule';
+import { AssignmentView, CandidateList, SESSION_TONE, STATUS_LABELS, TutorSessionView, TutorTools, TutorView, needsHours, zoneLabel } from '../../tutor-types';
 import { NeededTime, TutorAvailabilityEditor } from './TutorAvailabilityEditor';
 
 type Tone = 'green' | 'amber' | 'red' | 'neutral';
@@ -40,7 +42,7 @@ function verdictChip(t: TutorView) {
     case 'PARTIAL':
       return <Chip tone="amber">Partial availability, {t.availableCount} of {t.total} sessions available</Chip>;
     case 'NONE':
-      return <Chip tone="red">Not available for any session</Chip>;
+      return <Chip tone="red">{t.total === 1 ? 'Not available' : 'Not available for any session'}</Chip>;
     default:
       return <Chip tone="neutral">Not eligible</Chip>;
   }
@@ -183,7 +185,7 @@ export function TutorChoices({ data, tools, busy, onSelect, onUpdateHours }: Cho
   return (
     <div className="space-y-3" data-testid="tutor-choices">
       <p className="text-xs text-slate-600">
-        Class times: {data.sessions.map((s) => s.label).join('; ')}
+        Class times ({zoneLabel(tools.timeZone)}): {data.sessions.map((s) => s.label).join('; ')}
       </p>
       {data.demoTutorNote && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="demo-tutor-note"><span className="font-medium">Demo tutor:</span> {data.demoTutorNote}</p>}
       {data.tutors.length === 0 && <p className="text-sm text-slate-600">No active tutor teaches {data.subjectName} yet. Ask HR.</p>}
@@ -204,7 +206,10 @@ export function TutorChoices({ data, tools, busy, onSelect, onUpdateHours }: Cho
         </div>
       )}
       {!data.tutors.some((t) => t.verdict === 'FULL') && data.tutors.length > 0 && (
-        <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">No tutor is free for every session. Change the schedule or a tutor’s hours.</p>
+        <div className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="nobody-free">
+          <p>No tutor is free for every session.</p>
+          <FreeTimes times={data.freeTimes} />
+        </div>
       )}
       {others.length > 0 && (
         <div>
@@ -214,6 +219,19 @@ export function TutorChoices({ data, tools, busy, onSelect, onUpdateHours }: Cho
           </ul>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Start times at which somebody is free for every class. With `onUse` each one is a button that sets the time. */
+function FreeTimes({ times, onUse }: { times: CandidateList['freeTimes']; onUse?: (start: string) => void }) {
+  if (!times || times.length === 0) return null;
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-2" data-testid="free-times">
+      <span>Free times:</span>
+      {times.map((t) => onUse
+        ? <Button key={t.start} type="button" size="sm" variant="outline" onClick={() => onUse(t.start)}>{clock12(t.start)}, {t.tutorName}</Button>
+        : <span key={t.start} className="font-medium">{clock12(t.start)}, {t.tutorName}</span>)}
     </div>
   );
 }
@@ -235,6 +253,8 @@ export function TutorSelectionModal({ subjectId, subjectName, tools, open, onClo
   const [notice, setNotice] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [editing, setEditing] = React.useState<{ tutor: TutorView; name: string; windows: AvailabilityWindow[] } | null>(null);
+  // Classes are running: the change is confirmed first, because both tutors are told at once.
+  const [confirming, setConfirming] = React.useState<TutorView | null>(null);
 
   // Always the latest tools: a reload after saving working hours must not use an older copy.
   const latest = React.useRef(tools);
@@ -255,6 +275,7 @@ export function TutorSelectionModal({ subjectId, subjectName, tools, open, onClo
     if (open) {
       setNotice(null);
       setEditing(null);
+      setConfirming(null);
       void load();
     }
   }, [open, load]);
@@ -267,8 +288,10 @@ export function TutorSelectionModal({ subjectId, subjectName, tools, open, onClo
       onChanged();
       onClose();
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : 'The tutor could not be assigned.');
+      const message = e instanceof Error && e.message ? e.message : 'The tutor could not be assigned.';
+      setConfirming(null);
       await load(); // what the Mentor saw may be out of date
+      setError(message);
     }
     setBusy(false);
   };
@@ -306,12 +329,20 @@ export function TutorSelectionModal({ subjectId, subjectName, tools, open, onClo
               }}
             />
           </div>
+        ) : confirming && data?.startsOn ? (
+          <div className="space-y-4" data-testid="confirm-tutor-change">
+            <p className="text-sm text-slate-900"><span className="font-semibold">{confirming.name}</span> teaches from {fmtDate(data.startsOn)}.{data.current ? <> <span className="font-semibold">{data.current.tutorName}</span> keeps the classes before that.</> : null} Both tutors are told.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" isLoading={busy} onClick={() => select(confirming)}>Change tutor</Button>
+              <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirming(null)}>Back</Button>
+            </div>
+          </div>
         ) : (
           <>
             {notice && <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">{notice}</p>}
             {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{error}</p>}
             {loading && <p className="text-sm text-slate-500">Checking tutors</p>}
-            {!loading && data && <TutorChoices data={data} tools={tools} busy={busy} onSelect={select} onUpdateHours={startEditing} />}
+            {!loading && data && <TutorChoices data={data} tools={tools} busy={busy} onSelect={(t) => (data.startsOn ? setConfirming(t) : void select(t))} onUpdateHours={startEditing} />}
           </>
         )}
       </section>
@@ -372,6 +403,8 @@ interface AssignedProps {
   saved: boolean;
   /** The subject's schedule as it is on the page now, saved or not: tutors are suggested from it as the days and times are chosen. */
   draft?: unknown;
+  /** Sets every class of the draft to this start time. */
+  onUseTime?: (start: string) => void;
 }
 
 /** True when every chosen session has a start and an end, so a draft can be matched. */
@@ -380,8 +413,11 @@ function draftReady(draft: unknown): boolean {
   return !!d && !!d.subjectId && Array.isArray(d.sessions) && d.sessions.length > 0 && d.sessions.every((x) => !!x.start && !!x.end);
 }
 
-/** Tutors suggested for a schedule that is not saved yet. Read only: choosing one needs the saved schedule. */
-function LiveSuggestions({ subjectId, draft, tools }: { subjectId: string; draft: unknown; tools: TutorTools }) {
+interface LiveProps { subjectId: string; draft: unknown; tools: TutorTools; currentTutorId?: string; busy: boolean; onPick?: (t: TutorView) => void; onUseTime?: (start: string) => void }
+
+/** Tutors for a schedule that is not saved yet. Choosing one saves the schedule and the tutor together. */
+function LiveSuggestions(props: LiveProps) {
+  const { subjectId, draft, tools } = props;
   const [data, setData] = React.useState<CandidateList | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const key = JSON.stringify(draft ?? null);
@@ -394,34 +430,58 @@ function LiveSuggestions({ subjectId, draft, tools }: { subjectId: string; draft
     return () => { live = false; window.clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, subjectId]);
-  if (!tools.previewCandidates || !draftReady(draft)) return <p className="mt-2 text-xs text-slate-600">Choose the days and a start and end time for each session to see which tutors fit.</p>;
+  if (!tools.previewCandidates || !draftReady(draft)) return <p className="mt-2 text-xs text-slate-600">Set the days and times to see who is free.</p>;
   if (error) return <p className="mt-2 text-xs text-amber-900" data-testid="tutor-live-note">{error}</p>;
   if (!data) return <p className="mt-2 text-xs text-slate-600">Looking for tutors who fit...</p>;
   if (!data.ready) return <p className="mt-2 text-xs text-amber-900">{data.notReady}</p>;
-  // The demo tutor leads the short list, whatever their fit, as the family already knows them.
-  const top = [...data.tutors.filter((t) => t.demoTutor), ...data.tutors.filter((t) => !t.demoTutor && t.verdict !== 'NOT_ELIGIBLE').slice(0, 3)];
+  return <LiveTutors data={data} {...props} />;
+}
+
+/** The tutors who are free for every class, each with one button, then the ones who are not. */
+export function LiveTutors({ data, currentTutorId, busy, onPick, onUseTime }: LiveProps & { data: CandidateList }) {
+  // The demo tutor leads each list, as the family already knows them.
+  const demoFirst = (list: TutorView[]) => [...list.filter((t) => t.demoTutor), ...list.filter((t) => !t.demoTutor)];
+  const free = demoFirst(data.tutors.filter((t) => t.canAssign));
+  const notFree = demoFirst(data.tutors.filter((t) => !t.canAssign && (t.demoTutor || t.verdict !== 'NOT_ELIGIBLE'))).slice(0, free.length > 0 ? 2 : 3);
+  const top = [...free, ...notFree];
+  const row = (t: TutorView) => (
+    <li key={t.tutorProfileId} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-800" data-free={t.canAssign || undefined}>
+      <span className="font-medium">{t.name}</span>
+      {t.demoTutor && <Chip tone="neutral">Demo tutor</Chip>}
+      {t.recommended && <Chip tone="green">Best match</Chip>}
+      <span className="text-xs text-slate-600">{t.canAssign ? '' : `${t.summary}, `}{t.currentStudents !== undefined ? `teaches ${t.currentStudents} ${t.currentStudents === 1 ? 'student' : 'students'}` : ''}</span>
+      {t.canAssign && onPick && <Button type="button" size="sm" variant={t.recommended ? 'primary' : 'outline'} className="ml-auto" disabled={busy} onClick={() => onPick(t)}>{t.tutorProfileId === currentTutorId ? 'Save and keep' : 'Save and select'}</Button>}
+    </li>
+  );
   if (top.length === 0 && !data.demoTutorNote) return <p className="mt-2 text-xs text-slate-700" data-testid="tutor-live">No active tutor teaches this subject at this level yet.</p>;
   return (
     <div className="mt-2" data-testid="tutor-live">
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Tutors who fit these times</p>
       {data.demoTutorNote && <p className="mt-1 text-xs text-amber-900" data-testid="demo-tutor-note"><span className="font-medium">Demo tutor:</span> {data.demoTutorNote}</p>}
       {top.length === 0 && <p className="mt-1 text-xs text-slate-700">No active tutor teaches this subject at this level yet.</p>}
-      <ul role="list" className="mt-1 space-y-1">
-        {top.map((t) => (
-          <li key={t.tutorProfileId} className="flex flex-wrap items-center gap-x-2 text-sm text-slate-800">
-            <span className="font-medium">{t.name}</span>
-            {t.demoTutor && <Chip tone="neutral">Demo tutor</Chip>}
-            {t.recommended && <Chip tone="green">Best match</Chip>}
-            <span className="text-xs text-slate-600">{t.summary}{t.currentStudents !== undefined ? `, teaches ${t.currentStudents} ${t.currentStudents === 1 ? 'student' : 'students'}` : ''}</span>
-          </li>
-        ))}
-      </ul>
+      {free.length > 0 && (
+        <>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Free at these times</p>
+          <ul role="list" className="mt-1 space-y-2">{free.slice(0, 4).map(row)}</ul>
+        </>
+      )}
+      {free.length === 0 && top.length > 0 && (
+        <div className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <p>No tutor is free at these times.</p>
+          <FreeTimes times={data.freeTimes} onUse={onUseTime} />
+        </div>
+      )}
+      {notFree.length > 0 && (
+        <>
+          <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-600">Not free</p>
+          <ul role="list" className="mt-1 space-y-1">{notFree.map(row)}</ul>
+        </>
+      )}
     </div>
   );
 }
 
 /** "Assigned tutor" inside a subject card. */
-export function AssignedTutor({ subjectId, subjectName, tools, saved, draft }: AssignedProps) {
+export function AssignedTutor({ subjectId, subjectName, tools, saved, draft, onUseTime }: AssignedProps) {
   const [open, setOpen] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -435,6 +495,22 @@ export function AssignedTutor({ subjectId, subjectName, tools, saved, draft }: A
       await tools.remove(subjectId);
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : 'The tutor could not be removed.');
+    }
+    setBusy(false);
+  };
+
+  // A message about the earlier times does not belong to the corrected ones.
+  React.useEffect(() => setError(null), [draft]);
+
+  const saveAndPick = async (tutor: TutorView) => {
+    setBusy(true);
+    setError(null);
+    try {
+      if (!(await tools.saveSchedule!())) setError('The schedule was not saved. The reason is below the timetable.');
+      // The same tutor is checked again by the save itself.
+      else if (tutor.tutorProfileId !== current?.tutorProfileId) await tools.assign(subjectId, tutor.tutorProfileId);
+    } catch (e) {
+      setError(e instanceof Error && e.message ? e.message : 'The schedule is saved, but the tutor could not be assigned.');
     }
     setBusy(false);
   };
@@ -479,8 +555,8 @@ export function AssignedTutor({ subjectId, subjectName, tools, saved, draft }: A
 
       {current && <SubjectMeetLink subjectId={subjectId} link={current.meetLink ?? null} tools={tools} />}
 
-      {!saved && tools.canAssign && <LiveSuggestions subjectId={subjectId} draft={draft} tools={tools} />}
-      {!saved && tools.canAssign && <p className="mt-2 text-xs text-slate-600">Save the schedule to {current ? 're-check this tutor' : 'choose a tutor'}.</p>}
+      {!saved && tools.canAssign && <LiveSuggestions subjectId={subjectId} draft={draft} tools={tools} currentTutorId={current?.tutorProfileId} busy={busy} onPick={tools.saveSchedule ? saveAndPick : undefined} onUseTime={onUseTime} />}
+      {!saved && tools.canAssign && !tools.saveSchedule && <p className="mt-2 text-xs text-slate-600">Save the schedule to {current ? 're-check this tutor' : 'choose a tutor'}.</p>}
       {error && <p role="alert" className="mt-2 text-xs font-medium text-red-600">{error}</p>}
 
       <TutorSelectionModal subjectId={subjectId} subjectName={subjectName} tools={tools} open={open} onClose={() => setOpen(false)} onChanged={() => undefined} />

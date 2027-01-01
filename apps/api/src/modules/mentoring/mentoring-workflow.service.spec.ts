@@ -252,6 +252,8 @@ describe('Activation on the final stage', () => {
   function readyForFinal(db: FakeDb) {
     seedBase(db);
     seedActivationAtStage(db, 7, 'PENDING_REVIEW');
+    db.seed('enrollmentHandoverField', { handoverId: 'ho-1', fieldKey: 'timetable.schedule', value: { version: 2, subjects: [{ subjectId: 'sub-en', subjectName: 'English', gradeId: 'g-8', gradeName: 'Grade 8', frequency: 'WEEKLY', totalMinutes: 60, distribution: 'EQUAL', sessions: [{ day: 'Monday', durationMinutes: 60, start: '15:00', end: '16:00' }] }] } });
+    db.seed('mentoringTutorAssignment', { id: 'as-1', activationId: 'act-1', subjectId: 'sub-en', tutorProfileId: 'tp-1', status: 'ACTIVE', scheduleSnapshot: {} });
   }
 
   it('completing stage 7 activates the student straight away, with no approval step', async () => {
@@ -266,6 +268,13 @@ describe('Activation on the final stage', () => {
     expect(db.rows('mentoringActivation')[0].activatedAt).toBeInstanceOf(Date);
     expect(db.rows('finalApproval')).toHaveLength(0);
     expect(db.rows('notification').map((n) => n.recipientUserId)).toEqual(expect.arrayContaining(['mentor-1', 'head-1']));
+  });
+
+  it('does not activate a student whose subject has no tutor', async () => {
+    const db = new FakeDb();
+    readyForFinal(db);
+    db.rows('mentoringTutorAssignment')[0].status = 'ENDED';
+    await expect(services(db).workflow.verifyStage('act-1', 7, 'mentor-1')).rejects.toThrow('The timetable is not ready. English: choose a tutor.');
   });
 
   it('the old approval endpoint refuses, since no activation waits for approval any more', async () => {

@@ -12,7 +12,7 @@
  * A tutor can be assigned only when every session is AVAILABLE. Adding working hours never changes a booking.
  */
 import { AvailabilityWindow, DAY_NAMES, DayNumber, covers, describeAvailability, formatRange, mergedWindowsFor } from '../tutor/tutor-availability';
-import { HORIZON_WEEKS, DateCheck, TutorCalendarInput, addDays, checkWindow, occurrenceDates, resolveDay } from '../tutor/tutor-calendar';
+import { HORIZON_WEEKS, DateCheck, DayTimetable, TutorCalendarInput, addDays, checkWindow, occurrenceDates, resolveDay } from '../tutor/tutor-calendar';
 
 import {
   Frequency,
@@ -232,13 +232,13 @@ export function evaluateTutor(required: readonly RequiredSession[], tutor: Tutor
  * One class, checked on every date it falls on in the next eight weeks from the start date. It is available only if every
  * one of those dates is free: the first free date says nothing about the later ones.
  */
-export function checkSessionDates(session: RequiredSession, input: TutorCalendarInput, startDate: string, weeks = HORIZON_WEEKS): SessionCheck {
+export function checkSessionDates(session: RequiredSession, input: TutorCalendarInput, startDate: string, weeks = HORIZON_WEEKS, dayAt: (date: string) => DayTimetable = (d) => resolveDay(input, d)): SessionCheck {
   const to = addDays(startDate, weeks * 7 - 1);
   const dates = occurrenceDates(
     { dayNumber: session.dayNumber, frequency: session.frequency, week: session.week ?? null, occurrences: session.occurrences ?? [], startDate, endDate: null },
     startDate,
     to,
-  ).map((d) => checkWindow(resolveDay(input, d), session.start, session.end));
+  ).map((d) => checkWindow(dayAt(d), session.start, session.end));
   const bad = dates.filter((d) => d.status !== 'AVAILABLE');
   const base = { key: session.key, label: session.label, dayNumber: session.dayNumber, startMinute: session.start, endMinute: session.end, dates };
   if (bad.length === 0) return { ...base, status: 'AVAILABLE', reason: 'Available.' };
@@ -268,6 +268,43 @@ export function evaluateTutorDates(required: readonly RequiredSession[], tutor: 
   };
 }
 
+export interface FreeTime {
+  /** Minutes from midnight: every class of the subject starts then, each keeping its own length. */
+  startMinute: number;
+  tutorProfileId: string;
+  tutorName: string;
+}
+
+const FREE_FROM = 6 * 60;
+const FREE_TO = 23 * 60;
+const FREE_STEP = 30;
+
+/**
+ * Times at which an eligible tutor could teach every class when nobody can at the chosen ones: the same days, one start time. The nearest
+ * to the chosen time come first, one tutor for each time. `studentFree` leaves out times at which the student has another class.
+ */
+export function freeTimes(
+  required: readonly RequiredSession[],
+  tutors: ReadonlyArray<{ tutorProfileId: string; name: string; free: (session: RequiredSession) => boolean }>,
+  studentFree: (startMinute: number) => boolean,
+  most = 3,
+): FreeTime[] {
+  if (required.length === 0) return [];
+  const wanted = required[0].start;
+  const starts: number[] = [];
+  for (let t = FREE_FROM; t <= FREE_TO; t += FREE_STEP) if (required.every((s) => t + (s.end - s.start) <= 24 * 60)) starts.push(t);
+  starts.sort((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted) || a - b);
+  const out: FreeTime[] = [];
+  for (const start of starts) {
+    if (out.length >= most) break;
+    if (!studentFree(start)) continue;
+    const moved = required.map((s) => ({ ...s, start, end: start + (s.end - s.start) }));
+    const tutor = tutors.find((t) => moved.every((s) => t.free(s)));
+    if (tutor) out.push({ startMinute: start, tutorProfileId: tutor.tutorProfileId, tutorName: tutor.name });
+  }
+  return out.sort((a, b) => a.startMinute - b.startMinute);
+}
+
 const ORDER: Readonly<Record<Verdict, number>> = { FULL: 0, PARTIAL: 1, NONE: 2, NOT_ELIGIBLE: 3 };
 
 /** Fully available tutors first, then partial (most sessions first), then none, then those who cannot be assigned. */
@@ -288,7 +325,7 @@ export function describeMatch(match: TutorMatch): string {
   if (match.verdict === 'NOT_ELIGIBLE') return match.ineligible ?? 'Not eligible';
   if (match.verdict === 'FULL') return `Fully available, ${match.total} of ${match.total} sessions`;
   if (match.verdict === 'PARTIAL') return `Partial availability, ${match.availableCount} of ${match.total} sessions available`;
-  return `Not available for any of the ${match.total} sessions`;
+  return match.total === 1 ? 'Not available for this session' : `Not available for any of the ${match.total} sessions`;
 }
 
 /** The readable list of a tutor's working hours, for the card. */

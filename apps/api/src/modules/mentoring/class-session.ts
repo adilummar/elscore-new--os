@@ -6,7 +6,7 @@
  * occurrence). Nothing here creates a class: the service stores a row only when something happens to one.
  */
 import { formatRange } from '../tutor/tutor-availability';
-import { datesBetween, isDateString, occursOn } from '../tutor/tutor-calendar';
+import { datesBetween, isDateString, occursOn, patternReaches } from '../tutor/tutor-calendar';
 
 import { WorkingPolicy, clockMinutes, zonedInstant } from './mentoring-sla';
 
@@ -82,7 +82,8 @@ export function occurrencesBetween(from: string, to: string, input: { assignment
       }
       for (const o of overrides) {
         if (o.kind !== 'RESCHEDULED' || !o.newDate || o.newStartMinute === null || o.newEndMinute === null) continue;
-        if (o.newDate < from || o.newDate > to || o.originalStartMinute !== r.startMinute || !occursOn(rule, o.date)) continue;
+        // A class moved across a change of tutor keeps its original date, which can lie outside the dates of the assignment that now holds it.
+        if (o.newDate < from || o.newDate > to || o.originalStartMinute !== r.startMinute || !patternReaches(rule, o.date)) continue;
         out.push({ ...base, key: classKey(a.id, o.date, r.startMinute), date: o.newDate, startMinute: o.newStartMinute, endMinute: o.newEndMinute, originalDate: o.date, originalStartMinute: r.startMinute, moved: true });
       }
     }

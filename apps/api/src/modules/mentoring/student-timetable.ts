@@ -47,6 +47,8 @@ export interface PlanAssignment {
   status: 'ACTIVE' | 'NEEDS_REVIEW';
   tutorProfileId: string;
   tutorName: string;
+  /** Set for an earlier tutor who was replaced while the classes were running: the last day they teach. */
+  until?: string;
 }
 
 export interface PlanOverride {
@@ -176,6 +178,8 @@ export type AvailabilityOf = (assignment: PlanAssignment, subject: PlanSubject, 
 export interface BuildInput {
   subjects: readonly PlanSubject[];
   assignments: readonly PlanAssignment[];
+  /** Tutors who were replaced while the classes were running, so past classes show who taught them. */
+  earlier?: readonly PlanAssignment[];
   overrides: readonly PlanOverride[];
   from: string;
   to: string;
@@ -238,8 +242,11 @@ export function buildEvents(input: BuildInput): TimetableEvent[] {
 
   for (const s of input.subjects) {
     if (s.sessions.length === 0 || s.sessions.some((x) => x.start === null || x.end === null)) continue;
-    const a = input.assignments.find((x) => x.subjectId === s.subjectId);
-    const mine = input.overrides.filter((o) => a && o.assignmentId === a.id);
+    const now = input.assignments.find((x) => x.subjectId === s.subjectId);
+    const before = (input.earlier ?? []).filter((x) => x.subjectId === s.subjectId && x.until).sort((x, y) => (x.until as string).localeCompare(y.until as string));
+    const tutorOn = (date: string) => before.find((x) => date <= (x.until as string)) ?? now;
+    const all = [...before, ...(now ? [now] : [])];
+    const mine = input.overrides.filter((o) => all.some((x) => x.id === o.assignmentId));
     const rule = (x: PlanSession) => ({ dayNumber: x.dayNumber, frequency: s.frequency, week: x.week, occurrences: x.occurrences, startDate: s.startDate, endDate: null });
 
     for (const x of s.sessions) {
@@ -247,6 +254,7 @@ export function buildEvents(input: BuildInput): TimetableEvent[] {
         if (!occursOn(rule(x), date)) continue;
         const start = x.start as number;
         const end = x.end as number;
+        const a = tutorOn(date);
         const change = mine.find((o) => o.date === date && o.originalStartMinute === start);
         if (change?.kind === 'CANCELLED') events.push(make(s, x, a, date, start, end, 'CANCELLED', [`Cancelled: ${change.reason}`]));
         else if (change?.kind === 'RESCHEDULED') events.push(make(s, x, a, date, start, end, 'RESCHEDULED', [`Moved to ${change.newDate ?? 'another date'}: ${change.reason}`]));
@@ -257,7 +265,7 @@ export function buildEvents(input: BuildInput): TimetableEvent[] {
         if (o.kind !== 'RESCHEDULED' || !o.newDate || o.newStartMinute === null || o.newEndMinute === null) continue;
         if (o.newDate < input.from || o.newDate > input.to) continue;
         if (!occursOn(rule(x), o.date) || x.start !== o.originalStartMinute) continue;
-        events.push(make(s, x, a, o.newDate, o.newStartMinute, o.newEndMinute, 'MOVED_HERE', [`Moved from ${o.date}: ${o.reason}`]));
+        events.push(make(s, x, all.find((y) => y.id === o.assignmentId), o.newDate, o.newStartMinute, o.newEndMinute, 'MOVED_HERE', [`Moved from ${o.date}: ${o.reason}`]));
       }
     }
   }

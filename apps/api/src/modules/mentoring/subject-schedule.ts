@@ -285,6 +285,15 @@ export interface ScheduleConflict {
 }
 
 /** Sessions of different subjects that can fall on the same date and overlap in time. Only sessions with times can clash. */
+/** The Monday of a date's week, counted in weeks. */
+const weekNumber = (date: string): number => Math.floor((Date.parse(`${date}T00:00:00Z`) / 86_400_000 + 3) / 7);
+
+/** Week 1 is counted from each subject's own start date, so week 1 of one bi-weekly subject can be week 2 of another. */
+function cyclesDiffer(a: SubjectSchedule, b: SubjectSchedule): boolean {
+  if (a.frequency !== 'BIWEEKLY' || b.frequency !== 'BIWEEKLY' || !a.startDate || !b.startDate) return false;
+  return Math.abs(weekNumber(a.startDate) - weekNumber(b.startDate)) % 2 === 1;
+}
+
 export function findConflicts(subjects: readonly SubjectSchedule[]): ScheduleConflict[] {
   const out: ScheduleConflict[] = [];
   for (let i = 0; i < subjects.length; i++) {
@@ -292,7 +301,8 @@ export function findConflicts(subjects: readonly SubjectSchedule[]): ScheduleCon
       for (const a of subjects[i].sessions) {
         for (const b of subjects[j].sessions) {
           if (a.day !== b.day || !a.start || !b.start || !a.end || !b.end) continue;
-          const sameDate = weeksCovered(a, subjects[i].frequency).some((w) => weeksCovered(b, subjects[j].frequency).includes(w));
+          const other = cyclesDiffer(subjects[i], subjects[j]) ? { ...b, week: b.week === 2 ? (1 as const) : (2 as const) } : b;
+          const sameDate = weeksCovered(a, subjects[i].frequency).some((w) => weeksCovered(other, subjects[j].frequency).includes(w));
           if (!sameDate) continue;
           if (timeToMinutes(a.start) < timeToMinutes(b.end) && timeToMinutes(b.start) < timeToMinutes(a.end)) {
             out.push({

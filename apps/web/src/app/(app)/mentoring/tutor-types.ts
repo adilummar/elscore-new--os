@@ -106,6 +106,17 @@ export interface CandidateList {
   demoTutorNote?: string | null;
   current: AssignmentView | null;
   canUpdateAvailability: boolean;
+  /** When nobody is free at the chosen times: start times at which a tutor is free for every class. Absent from an older API. */
+  freeTimes?: Array<{ start: string; tutorProfileId: string; tutorName: string }>;
+  /** Set when the classes are already running: the date a newly chosen tutor takes over. */
+  startsOn?: string | null;
+}
+
+/** "UAE time" for Asia/Dubai: the clock that class times are kept in. */
+export function zoneLabel(timeZone: string | undefined): string {
+  if (!timeZone || timeZone === 'Asia/Dubai') return 'UAE time';
+  if (timeZone === 'Asia/Kolkata' || timeZone === 'Asia/Calcutta') return 'India time';
+  return `${(timeZone.split('/').pop() ?? timeZone).replace(/_/g, ' ')} time`;
 }
 
 /** Everything a subject card needs to show and change its tutor. Each call goes to the API, which checks it again. */
@@ -117,7 +128,7 @@ export interface TutorTools {
   demoCoordinators?: DemoCoordinatorView[];
   /** The assigned Mentor, while the workflow runs and the meeting is open. */
   canAssign: boolean;
-  /** Subjects of an Active student whose classes have started: their schedule and tutor are shown, not changed. */
+  /** Subjects of an Active student whose classes have started: their schedule is shown, not changed. Another tutor can be chosen. */
   lockedSubjectIds?: string[];
   /** Subjects are added from the Subjects list with the hours the parent agreed, so the schedule does not offer a second way. */
   addFromListOnly?: boolean;
@@ -130,6 +141,10 @@ export interface TutorTools {
   canEditMeetLink?: boolean;
   setMeetLink?: (subjectId: string, link: string) => Promise<void>;
   assign: (subjectId: string, tutorProfileId: string) => Promise<void>;
+  /** Saves the schedule as it is on the page. Resolves false when it was refused; the schedule card then says why. */
+  saveSchedule?: () => Promise<boolean>;
+  /** The time zone class times are kept in. */
+  timeZone?: string;
   remove: (subjectId: string, reason?: string) => Promise<void>;
   loadAvailability: (tutorProfileId: string) => Promise<{ name: string; windows: AvailabilityWindow[] }>;
   saveAvailability: (tutorProfileId: string, windows: AvailabilityWindow[]) => Promise<void>;

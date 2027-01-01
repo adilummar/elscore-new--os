@@ -4,7 +4,7 @@ import { MentoringTutorAssignmentStatus, Prisma } from '@prisma/client';
 
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 import { AvailabilityWindow, DayNumber, minutesToClock } from '../tutor/tutor-availability';
-import { HORIZON_WEEKS, addDays } from '../tutor/tutor-calendar';
+import { DayTimetable, HORIZON_WEEKS, LEGACY_ANCHOR, addDays, checkWindow, describeDate, otherWeekOfCycle, resolveDay } from '../tutor/tutor-calendar';
 import { TutorRef, loadCalendars, stoppedActivationIds } from '../tutor/tutor-calendar.data';
 
 import { checkMeetLink } from './class-workspace';
@@ -13,9 +13,10 @@ import { SUBJECT_RUNNING_MESSAGE, assertSubjectsOpen, businessDate, loadLockedAc
 import { stableJson } from './mentoring-handover-fields';
 import { MentoringHistoryService } from './mentoring-history.service';
 import { reconcileSectionVerifications } from './section-verification';
-import { ScheduleValue, SubjectSchedule, isScheduleValue, parseSchedule } from './subject-schedule';
+import { ScheduleValue, SubjectSchedule, conflictMessage, findConflicts, isScheduleValue, minutesToTime, parseSchedule, setAllStarts } from './subject-schedule';
 import {
   BusyBlock,
+  FreeTime,
   MatchTarget,
   RequiredSession,
   SESSION_STATUS_LABELS,
@@ -26,10 +27,13 @@ import {
   Verdict,
   busyFromDatedBooking,
   busyFromStored,
+  checkSession,
+  checkSessionDates,
   describeHours,
   describeMatch,
   evaluateTutor,
   evaluateTutorDates,
+  freeTimes,
   rankMatches,
   requiredSessions,
   toStoredSessions,
@@ -40,6 +44,8 @@ const SCHEDULE_FIELD = 'timetable.schedule';
 const LIVE: MentoringTutorAssignmentStatus[] = ['ACTIVE', 'NEEDS_REVIEW'];
 /** Activation statuses in which the assigned Mentor may keep a subject's Meet link. */
 const MEET_LINK_STATUSES: ReadonlySet<string> = new Set(['ACTIVATION_IN_PROGRESS', 'ACTIVATED']);
+/** What class reminders are filed under. */
+const CLASS_ENTITY = 'ClassSession';
 const DATED_STATUSES = new Set(['SCHEDULED', 'ASSIGNED', 'IN_PROGRESS']);
 
 interface TutorRecord extends TutorFacts {
@@ -126,6 +132,29 @@ export interface CandidateList {
   demoTutorNote: string | null;
   current: AssignmentView | null;
   canUpdateAvailability: boolean;
+  /** When nobody is free at the chosen times: start times at which a tutor is free for every class. */
+  freeTimes: Array<{ start: string; tutorProfileId: string; tutorName: string }>;
+  /** Set when the classes are already running: the date a newly chosen tutor takes over. */
+  startsOn: string | null;
+}
+
+/** What the class times and dates of a subject are for a tutor chosen today. */
+interface Booking {
+  /** The schedule to match against. Its start date is moved on when the saved one has passed. */
+  subject: SubjectSchedule;
+  /** The same classes, with week 1 and 2 swapped when the cycle counted from the new start would put them in the wrong week. */
+  required: RequiredSession[];
+  startDate: Date | null;
+  /** The classes are running, so the tutor chosen now takes over from an earlier one. */
+  running: boolean;
+  today: string | null;
+}
+
+/** One checker for a list of tutors: the whole verdict, or only whether a tutor is free for one class. */
+interface Checker {
+  tutors: Map<string, TutorRecord>;
+  check: (t: TutorRecord, required: RequiredSession[]) => TutorMatch | null;
+  free: (t: TutorRecord, session: RequiredSession) => boolean;
 }
 
 const initialsOf = (name: string) =>
@@ -144,6 +173,7 @@ function coreOf(subject: Pick<SubjectSchedule, 'frequency' | 'gradeId' | 'startD
   return { frequency: subject.frequency, gradeId: subject.gradeId, sessions, ...(subject.startDate ? { startDate: subject.startDate } : {}) };
 }
 
+const dayText = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
 const asDate = (day: string | undefined) => (day ? new Date(`${day}T00:00:00Z`) : null);
 
 /**
@@ -289,26 +319,92 @@ export class MentoringTutorService {
     target: MatchTarget,
     ctx: { activationId: string; ignoreAssignmentId?: string },
   ): Promise<Map<string, TutorMatch>> {
+    const checker = await this.checkerFor(db, listed, subject, target, ctx);
     const out = new Map<string, TutorMatch>();
+    for (const t of checker.tutors.values()) {
+      const match = checker.check(t, required);
+      if (match) out.set(t.tutorProfileId, match);
+    }
+    return out;
+  }
+
+  private async checkerFor(db: PrismaTxClient, listed: Map<string, TutorRecord>, subject: SubjectSchedule, target: MatchTarget, ctx: { activationId: string; ignoreAssignmentId?: string }): Promise<Checker> {
     const tutors = await this.withDemoTutor(db, listed, target, ctx.activationId);
-    if (subject.startDate) {
+    const startDate = subject.startDate;
+    if (startDate) {
       const refs: TutorRef[] = [...tutors.values()].map((t) => ({ tutorProfileId: t.tutorProfileId, userId: t.userId, employeeId: t.employeeId, windows: t.windows }));
       const calendars = await loadCalendars(db, refs, {
-        from: subject.startDate,
-        to: addDays(subject.startDate, HORIZON_WEEKS * 7 - 1),
+        from: startDate,
+        to: addDays(startDate, HORIZON_WEEKS * 7 - 1),
         withStudentNames: false,
         timeZone: process.env.SYSTEM_TIMEZONE ?? 'Asia/Dubai',
         forSubject: { activationId: ctx.activationId, subjectId: subject.subjectId, ignoreAssignmentId: ctx.ignoreAssignmentId },
       });
-      for (const t of tutors.values()) {
-        const calendar = calendars.get(t.tutorProfileId);
-        if (calendar) out.set(t.tutorProfileId, evaluateTutorDates(required, t, calendar, target, subject.startDate));
-      }
-      return out;
+      const days = new Map<string, DayTimetable>();
+      return {
+        tutors,
+        check: (t, required) => {
+          const calendar = calendars.get(t.tutorProfileId);
+          return calendar ? evaluateTutorDates(required, t, calendar, target, startDate) : null;
+        },
+        free: (t, session) => {
+          const calendar = calendars.get(t.tutorProfileId);
+          if (!calendar) return false;
+          const dayAt = (date: string) => {
+            const key = `${t.tutorProfileId}:${date}`;
+            const day = days.get(key) ?? resolveDay(calendar, date);
+            days.set(key, day);
+            return day;
+          };
+          return checkSessionDates(session, calendar, startDate, HORIZON_WEEKS, dayAt).status === 'AVAILABLE';
+        },
+      };
     }
     const busy = await this.busyFor(db, tutors, { activationId: ctx.activationId, subjectId: subject.subjectId, ignoreAssignmentId: ctx.ignoreAssignmentId });
-    for (const t of tutors.values()) out.set(t.tutorProfileId, evaluateTutor(required, t, busy.get(t.tutorProfileId) ?? [], target));
-    return out;
+    return {
+      tutors,
+      check: (t, required) => evaluateTutor(required, t, busy.get(t.tutorProfileId) ?? [], target),
+      free: (t, session) => checkSession(session, t.windows, busy.get(t.tutorProfileId) ?? []).status === 'AVAILABLE',
+    };
+  }
+
+  /**
+   * The dates and weeks a tutor chosen now is matched and booked for. While the student is being activated that is the saved schedule. Once
+   * the student is Active a start date that has passed is moved on to tomorrow, and a subject whose classes are running always changes hands
+   * tomorrow. Bi-weekly classes stay in the weeks they already fall in.
+   */
+  private async bookingFor(
+    db: PrismaTxClient,
+    activation: { activatedAt?: Date | null },
+    subject: SubjectSchedule,
+    required: RequiredSession[],
+    current: { id: string; startDate: Date | null; scheduleSnapshot: Prisma.JsonValue } | null,
+  ): Promise<Booking> {
+    if (!activation.activatedAt) return { subject, required, startDate: asDate(subject.startDate), running: false, today: null };
+    const today = await businessDate(db);
+    const tomorrow = addDays(today, 1);
+    const running = !!current && (!current.startDate || (dayText(current.startDate) as string) <= today);
+    const earliest = running ? tomorrow : today;
+    const start = subject.startDate && subject.startDate >= earliest ? subject.startDate : tomorrow;
+
+    let swap = false;
+    if (subject.frequency === 'BIWEEKLY') {
+      const sameClasses = !!current && stableJson((current.scheduleSnapshot as { core?: unknown } | null)?.core) === stableJson(coreOf(subject, toStoredSessions(required)));
+      if (current && sameClasses) {
+        // The classes as they are booked now decide, so a second change of tutor keeps the weeks as well.
+        const rows = await db.mentoringTutorAssignmentSession.findMany({ where: { assignmentId: current.id } });
+        const swappedNow = rows.some((r) => !required.some((s) => s.dayNumber === r.dayOfWeek && s.start === r.startMinute && (s.week ?? null) === (r.week ?? null)));
+        swap = swappedNow !== otherWeekOfCycle(dayText(current.startDate) ?? LEGACY_ANCHOR, start);
+      } else if (subject.startDate) swap = otherWeekOfCycle(subject.startDate, start);
+    }
+    return {
+      // Without a start date a new subject is matched by its week pattern, as before. Running classes are matched on real dates.
+      subject: subject.startDate || running ? { ...subject, startDate: start } : subject,
+      required: swap ? required.map((s) => ({ ...s, week: s.week === 2 ? (1 as const) : (2 as const), weeks: s.week === 2 ? [1, 3] : [2, 4] })) : required,
+      startDate: asDate(start),
+      running,
+      today,
+    };
   }
 
   /**
@@ -403,14 +499,16 @@ export class MentoringTutorService {
       current: currentView,
       canUpdateAvailability,
     };
-    if (!resolved.ok) return { ...base, ready: false, notReady: resolved.message, sessions: [], tutors: [], demoTutorNote: null };
+    if (!resolved.ok) return { ...base, ready: false, notReady: resolved.message, sessions: [], tutors: [], demoTutorNote: null, freeTimes: [], startsOn: null };
+    const booking = await this.bookingFor(db, activation, resolved.subject, resolved.required, current);
 
     const links = await db.tutorSubject.findMany({ where: { subjectId, isActive: true } });
     // The demo tutor is always listed, even when their profile does not have this subject.
     const demo = (await this.demoTutorsFor(activation.studentId)).find((d) => d.subjectId === subjectId);
     const demoTutorId = demo?.tutorProfileId ?? null;
     const tutors = await this.loadTutors(db, [...new Set([...links.map((l) => l.tutorProfileId), ...(demoTutorId ? [demoTutorId] : [])])]);
-    const matches = await this.matchTutors(db, tutors, resolved.subject, resolved.required, resolved.target, { activationId });
+    const checker = await this.checkerFor(db, tutors, booking.subject, resolved.target, { activationId });
+    const matches = new Map([...checker.tutors.values()].map((t) => [t.tutorProfileId, checker.check(t, booking.required)]));
     // What separates two fully available tutors: how many students each already teaches, and their years of teaching.
     const profileIds = [...tutors.keys()];
     const [loadRows, profiles] = await Promise.all([
@@ -427,6 +525,8 @@ export class MentoringTutorService {
     const ranked = rankMatches(items).map((i) => i.view);
     const best = ranked.find((t) => t.verdict === 'FULL' && t.canAssign);
     if (best) best.recommended = true;
+    // Nobody fits: look for a time at which somebody would. The times of running classes are not changed here, so none are offered for them.
+    const times = best || booking.running || ranked.some((t) => t.verdict === 'FULL') ? [] : await this.freeTimesFor(db, activation.handoverId, resolved.subject, booking.required, checker, ranked);
     return {
       ...base,
       ready: true,
@@ -434,7 +534,22 @@ export class MentoringTutorService {
       sessions: resolved.required.map((r) => ({ key: r.key, label: r.label })),
       tutors: ranked,
       demoTutorNote: demo && !demoTutorId ? `${demo.tutorName} taught the demo but has no tutor profile. Ask HR to add one.` : null,
+      freeTimes: times.map((t) => ({ start: minutesToTime(t.startMinute), tutorProfileId: t.tutorProfileId, tutorName: t.tutorName })),
+      startsOn: booking.running ? dayText(booking.startDate) : null,
     };
+  }
+
+  private async freeTimesFor(db: PrismaTxClient, handoverId: string | null, subject: SubjectSchedule, required: RequiredSession[], checker: Checker, ranked: TutorView[]): Promise<FreeTime[]> {
+    const others = ((await this.storedSchedule(db, handoverId))?.subjects ?? []).filter((s) => s.subjectId !== subject.subjectId);
+    const eligible = ranked.filter((t) => t.verdict !== 'NOT_ELIGIBLE').map((t) => checker.tutors.get(t.tutorProfileId)).filter((t): t is TutorRecord => !!t);
+    return freeTimes(
+      required,
+      eligible.map((t) => ({ tutorProfileId: t.tutorProfileId, name: t.name, free: (s) => checker.free(t, s) })),
+      (start) => {
+        const moved = setAllStarts(subject, minutesToTime(start));
+        return others.every((o) => findConflicts([moved, o]).length === 0);
+      },
+    );
   }
 
   private async currentAssignment(db: PrismaTxClient, activationId: string, subjectId: string) {
@@ -544,18 +659,103 @@ export class MentoringTutorService {
     await tx.mentoringTutorAssignmentSession.deleteMany({ where: { assignmentId } });
   }
 
-  private async assertNotRunning(tx: PrismaTxClient, activation: { id: string; activatedAt?: Date | null }, subjectId: string, subjectName = 'This subject') {
-    if ((await runningSubjectIds(tx, activation)).has(subjectId)) throw new ConflictException(`${subjectName} ${SUBJECT_RUNNING_MESSAGE}`);
+  /**
+   * The classes are running and another tutor takes over tomorrow. The earlier assignment keeps its booking up to today, so every class taught
+   * so far stays with the tutor who taught it, verified or not. Classes after today, also ones already moved or cancelled, go to the new tutor.
+   */
+  private async endRunning(tx: PrismaTxClient, assignmentId: string, today: string, userId: string, reason: string) {
+    await tx.mentoringTutorAssignment.update({
+      where: { id: assignmentId },
+      data: { status: 'ENDED', currentKey: null, endedAt: new Date(), endedByUserId: userId, endReason: reason, endDate: asDate(today) },
+    });
   }
 
-  /**
-   * When a subject's classes begin. During activation that is the date in the schedule, or the activation itself. Once the student is
-   * activated it is never in the past, or classes nobody taught would appear: without a date the classes begin tomorrow.
-   */
-  private async startFor(tx: PrismaTxClient, activation: { activatedAt?: Date | null }, wanted: string | undefined): Promise<Date | null> {
-    if (!activation.activatedAt) return asDate(wanted);
-    const today = await businessDate(tx);
-    return asDate(wanted && wanted >= today ? wanted : addDays(today, 1));
+  private async passOnLaterClasses(tx: PrismaTxClient, from: { id: string; activationId: string; subjectId: string; tutorProfileId: string }, toId: string, tutor: TutorRecord, today: string) {
+    const after = { gt: asDate(today) as Date };
+    const [overrides, sessions] = await Promise.all([
+      tx.mentoringTutorAssignmentOverride.findMany({ where: { assignmentId: from.id } }),
+      tx.mentoringClassSession.findMany({ where: { assignmentId: from.id, date: after, status: { in: ['SCHEDULED', 'RESCHEDULED', 'CANCELLED'] } } }),
+    ]);
+    const isLater = (d: Date | null) => !!d && (dayText(d) as string) > today;
+    const moved = overrides.filter((o) => (o.kind === 'RESCHEDULED' ? isLater(o.newDate) : isLater(o.date)));
+    // A class already moved to a later day keeps that time, so the new tutor must be free then as well.
+    const later = moved.filter((o) => o.kind === 'RESCHEDULED' && o.newDate && o.newStartMinute !== null && o.newEndMinute !== null);
+    if (later.length > 0) {
+      const dates = later.map((o) => dayText(o.newDate) as string).sort();
+      const calendars = await loadCalendars(tx, [{ tutorProfileId: tutor.tutorProfileId, userId: tutor.userId, employeeId: tutor.employeeId, windows: tutor.windows }], {
+        from: dates[0], to: dates[dates.length - 1], withStudentNames: false, timeZone: process.env.SYSTEM_TIMEZONE ?? 'Asia/Dubai', forSubject: { activationId: from.activationId, subjectId: from.subjectId },
+      });
+      const calendar = calendars.get(tutor.tutorProfileId);
+      for (const o of later) {
+        const date = dayText(o.newDate) as string;
+        if (calendar && checkWindow(resolveDay(calendar, date), o.newStartMinute as number, o.newEndMinute as number).status !== 'AVAILABLE') {
+          throw new ConflictException(`${tutor.name} is not free for the class that was moved to ${describeDate(date)}. Move that class first.`);
+        }
+      }
+    }
+    if (moved.length > 0) await tx.mentoringTutorAssignmentOverride.updateMany({ where: { id: { in: moved.map((o) => o.id) } }, data: { assignmentId: toId } });
+    // The first date of a class moved away from today or before would otherwise come back for the earlier tutor.
+    for (const o of moved.filter((x) => !isLater(x.date))) {
+      await tx.mentoringTutorAssignmentOverride.create({ data: { assignmentId: from.id, date: o.date, originalStartMinute: o.originalStartMinute, kind: 'CANCELLED', reason: `Moved to ${describeDate(dayText(o.newDate) as string)}`, createdByUserId: o.createdByUserId } });
+    }
+    // A later class that was brought forward to today or before stays with the earlier tutor, so the new one must not get it a second time.
+    for (const o of overrides.filter((x) => x.kind === 'RESCHEDULED' && isLater(x.date) && !isLater(x.newDate))) {
+      await tx.mentoringTutorAssignmentOverride.create({ data: { assignmentId: toId, date: o.date, originalStartMinute: o.originalStartMinute, kind: 'CANCELLED', reason: `Held on ${describeDate(dayText(o.newDate) as string)}`, createdByUserId: o.createdByUserId } });
+    }
+    if (sessions.length > 0) {
+      const ids = sessions.map((s) => s.id);
+      await tx.mentoringClassSession.updateMany({ where: { id: { in: ids } }, data: { assignmentId: toId, tutorProfileId: tutor.tutorProfileId, tutorUserId: tutor.userId } });
+      // Reminders not sent yet were written to the earlier tutor. The new one gets their own.
+      await tx.mentoringReminder.updateMany({ where: { entityType: CLASS_ENTITY, entityId: { in: ids }, status: 'PREPARED' }, data: { status: 'CANCELLED', currentKey: null } });
+    }
+  }
+
+  /** Exams still to come are evaluated, and conducted when that was the tutor's part, by the new tutor. */
+  private async passOnExams(tx: PrismaTxClient, activationId: string, subjectId: string, fromUserId: string, toUserId: string, today: string) {
+    const ahead = { activationId, subjectId, tutorUserId: fromUserId, date: { gt: asDate(today) as Date }, conductedAt: null, marksRecordedAt: null };
+    await tx.mentoringExam.updateMany({ where: { ...ahead, responsibleType: 'TUTOR', responsibleUserId: fromUserId }, data: { responsibleUserId: toUserId } });
+    await tx.mentoringExam.updateMany({ where: ahead, data: { tutorUserId: toUserId } });
+  }
+
+  private async tellBothTutors(tx: PrismaTxClient, activation: { id: string; studentId: string }, subjectName: string, earlier: TutorRecord | undefined, next: TutorRecord, startsOn: string, assignmentId: string, actorUserId: string) {
+    const student = await tx.student.findUnique({ where: { id: activation.studentId } });
+    const name = student ? `${student.firstName} ${student.lastName ?? ''}`.trim() : 'a student';
+    const messages: Array<[string | undefined, string]> = [
+      [earlier?.userId, `${subjectName} classes for ${name} go to another tutor from ${describeDate(startsOn)}. Please still send the updates for classes you taught.`],
+      [next.userId, `You teach ${subjectName} to ${name} from ${describeDate(startsOn)}. Check your timetable.`],
+    ];
+    for (const [userId, message] of messages) {
+      if (!userId || userId === actorUserId) continue;
+      await tx.notification.create({
+        data: { recipientUserId: userId, type: 'TUTOR_STUDENT_TUTOR_CHANGED', entityType: 'MentoringActivation', entityId: activation.id, action: '/tutor-portal', message, dedupeKey: `tutor-changed:${assignmentId}:${userId}` },
+      });
+    }
+  }
+
+  /** What still stands in the way of an approved timetable, one plain sentence each. Empty when every subject has times, a tutor who fits and no clash. */
+  async timetableProblems(db: PrismaTxClient, activation: { id: string; studentId: string; handoverId: string | null }): Promise<string[]> {
+    const schedule = await this.storedSchedule(db, activation.handoverId);
+    const planned = schedule?.subjects ?? [];
+    const [wanted, live] = await Promise.all([
+      db.requirement.findMany({ where: { studentId: activation.studentId, removedAt: null }, include: { subject: { select: { name: true } } } }),
+      db.mentoringTutorAssignment.findMany({ where: { activationId: activation.id, status: { in: LIVE } } }),
+    ]);
+    const out: string[] = [];
+    const missing = new Map(wanted.filter((r) => r.subjectId && !planned.some((s) => s.subjectId === r.subjectId)).map((r) => [r.subjectId, r.subject?.name ?? 'A subject']));
+    for (const name of missing.values()) out.push(`${name}: set the days and times.`);
+    if (planned.length === 0 && missing.size === 0) out.push('Set the days and times of a subject.');
+    for (const s of planned) {
+      const a = live.find((x) => x.subjectId === s.subjectId);
+      if (!requiredSessions(s).ok) out.push(`${s.subjectName}: set a time for every class.`);
+      else if (!a) out.push(`${s.subjectName}: choose a tutor.`);
+      else if (a.status === 'NEEDS_REVIEW') out.push(`${s.subjectName}: the tutor no longer fits. Choose another tutor or time.`);
+    }
+    for (const c of findConflicts(planned)) out.push(`${conflictMessage(c)}.`);
+    return out;
+  }
+
+  private async assertNotRunning(tx: PrismaTxClient, activation: { id: string; activatedAt?: Date | null }, subjectId: string, subjectName = 'This subject') {
+    if ((await runningSubjectIds(tx, activation)).has(subjectId)) throw new ConflictException(`${subjectName} ${SUBJECT_RUNNING_MESSAGE}`);
   }
 
   /** A stopped student is back. Their tutors may have taken other classes in the meantime, so each one is checked again. */
@@ -589,17 +789,19 @@ export class MentoringTutorService {
       const tutor = tutors.get(tutorProfileId);
       if (!tutor) throw new NotFoundException('Tutor not found');
 
-      const match = (await this.matchTutors(tx, tutors, resolved.subject, resolved.required, resolved.target, { activationId })).get(tutorProfileId) as TutorMatch;
+      const current = await this.currentAssignment(tx, activationId, subjectId);
+      const booking = await this.bookingFor(tx, activation, resolved.subject, resolved.required, current);
+      const match = (await this.matchTutors(tx, tutors, booking.subject, booking.required, resolved.target, { activationId })).get(tutorProfileId) as TutorMatch;
       if (!match.canAssign) throw new ConflictException(this.refusal(tutor.name, match));
 
-      const stored = toStoredSessions(resolved.required);
-      const core = coreOf(resolved.subject, stored);
-      const current = await this.currentAssignment(tx, activationId, subjectId);
+      const core = coreOf(resolved.subject, toStoredSessions(resolved.required));
       if (current && current.tutorProfileId === tutorProfileId && current.status === 'ACTIVE' && stableJson((current.scheduleSnapshot as { core?: unknown })?.core) === stableJson(core)) {
         return (await this.assignmentViews(tx, [current]))[0];
       }
-      if (current) await this.assertNotRunning(tx, activation, subjectId, resolved.subject.subjectName);
-      if (current) await this.endAssignment(tx, current.id, userId, current.tutorProfileId === tutorProfileId ? 'Re-confirmed after a schedule change' : 'Replaced by another tutor');
+      const endReason = current?.tutorProfileId === tutorProfileId ? 'Re-confirmed after a schedule change' : 'Replaced by another tutor';
+      const sameClasses = !!current && stableJson((current.scheduleSnapshot as { core?: unknown })?.core) === stableJson(core);
+      if (current && booking.running) await this.endRunning(tx, current.id, booking.today as string, userId, endReason);
+      else if (current) await this.endAssignment(tx, current.id, userId, endReason);
 
       const created = await tx.mentoringTutorAssignment.create({
         data: {
@@ -610,14 +812,22 @@ export class MentoringTutorService {
           currentKey: `${activationId}:${subjectId}`,
           scheduleSnapshot: { subjectName: resolved.subject.subjectName, gradeName: resolved.subject.gradeName, core, labels: resolved.required.map((r) => r.label) } as unknown as Prisma.InputJsonValue,
           assignedByUserId: userId,
-          startDate: await this.startFor(tx, activation, resolved.subject.startDate),
+          startDate: booking.startDate,
           // The link belongs to the subject, so it survives a tutor change or a schedule re-check.
           meetLink: current?.meetLink ?? null,
         },
       });
-      await this.writeSessions(tx, created.id, tutorProfileId, stored);
+      await this.writeSessions(tx, created.id, tutorProfileId, toStoredSessions(booking.required));
 
       const previous = current ? (await this.loadTutors(tx, [current.tutorProfileId])).get(current.tutorProfileId) : undefined;
+      if (current && booking.today) {
+        if (sameClasses) await this.passOnLaterClasses(tx, current, created.id, tutor, booking.today);
+        if (previous?.userId && previous.userId !== tutor.userId) {
+          await this.passOnExams(tx, activationId, subjectId, previous.userId, tutor.userId, booking.today);
+          await this.tellBothTutors(tx, activation, resolved.subject.subjectName, previous, tutor, dayText(booking.startDate) as string, created.id, userId);
+        }
+      }
+
       await this.history.record(tx, {
         activationId,
         type: current ? 'MENTORING_TUTOR_REASSIGNED' : 'MENTORING_TUTOR_ASSIGNED',
@@ -630,6 +840,7 @@ export class MentoringTutorService {
           tutorName: tutor.name,
           previousTutorProfileId: current?.tutorProfileId ?? null,
           previousTutorName: previous?.name ?? null,
+          startsOn: booking.running ? dayText(booking.startDate) : null,
           sessions: resolved.required.map((r) => r.label),
         },
       });
@@ -726,7 +937,9 @@ export class MentoringTutorService {
     const tutor = tutors.get(a.tutorProfileId);
     if (!tutor) return flag({ reason: 'The tutor could not be found.', sessions: [] });
     const target: MatchTarget = { subjectId: subject.subjectId, subjectName: subject.subjectName, gradeId: subject.gradeId, gradeName: subject.gradeName };
-    const match = (await this.matchTutors(tx, tutors, subject, required.sessions, target, { activationId, ignoreAssignmentId: a.id })).get(a.tutorProfileId) as TutorMatch;
+    // A schedule with a start date is checked on real dates from now on: what happened before today says nothing about the classes ahead.
+    const booking = await this.bookingFor(tx, activation, subject, required.sessions, a);
+    const match = (await this.matchTutors(tx, tutors, subject.startDate ? booking.subject : subject, subject.startDate ? booking.required : required.sessions, target, { activationId, ignoreAssignmentId: a.id })).get(a.tutorProfileId) as TutorMatch;
 
     if (!match.canAssign) {
       return flag({
@@ -737,18 +950,20 @@ export class MentoringTutorService {
       });
     }
 
-    const stored = toStoredSessions(required.sessions);
-    const core = coreOf(subject, stored);
-    if (a.status === 'ACTIVE' && stableJson(snap.core) === stableJson(core)) return;
-    await tx.mentoringTutorAssignmentSession.deleteMany({ where: { assignmentId: a.id } });
-    await this.writeSessions(tx, a.id, a.tutorProfileId, stored);
+    const core = coreOf(subject, toStoredSessions(required.sessions));
+    const sameClasses = stableJson(snap.core) === stableJson(core);
+    if (a.status === 'ACTIVE' && sameClasses) return;
+    if (!sameClasses) {
+      await tx.mentoringTutorAssignmentSession.deleteMany({ where: { assignmentId: a.id } });
+      await this.writeSessions(tx, a.id, a.tutorProfileId, toStoredSessions(booking.required));
+    }
     await tx.mentoringTutorAssignment.update({
       where: { id: a.id },
       data: {
         status: 'ACTIVE',
         reviewDetail: Prisma.JsonNull,
         // An activated student's subject keeps its start unless the schedule itself changed.
-        startDate: activation.activatedAt && stableJson(snap.core) === stableJson(core) ? a.startDate : await this.startFor(tx, activation, subject.startDate),
+        startDate: activation.activatedAt && sameClasses ? a.startDate : booking.startDate,
         scheduleSnapshot: { subjectName: subject.subjectName, gradeName: subject.gradeName, core, labels: required.sessions.map((r) => r.label) } as unknown as Prisma.InputJsonValue,
       },
     });

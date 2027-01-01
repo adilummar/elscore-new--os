@@ -134,6 +134,8 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
     setNotice('Exception recorded.');
     await load();
   };
+  // What the API refuses stage 3 and the last stage for, shown before the Mentor presses the button.
+  const timetableLeft: string[] = (stage?.number === 3 || stage?.number === stages.length) && Array.isArray(ws.timetableProblems) ? ws.timetableProblems : [];
   const stageOpen = canWork && (stage?.status === 'IN_PROGRESS' || stage?.status === 'PENDING_REVIEW');
 
   return (
@@ -203,7 +205,7 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
             <div className="mr-auto min-w-0">
               <p className="text-sm font-semibold text-slate-900">Stage {stage.number}: {stage.name}</p>
               {stage.number !== 1 && (stage.status === 'IN_PROGRESS' || stage.status === 'PENDING_REVIEW') && (
-                <p className="text-xs text-slate-600">{progress.outstandingMandatory.length > 0 ? `${progress.outstandingMandatory.length} requirements left` : 'Ready to complete'}</p>
+                <p className="text-xs text-slate-600">{progress.outstandingMandatory.length > 0 ? `${progress.outstandingMandatory.length} requirements left` : timetableLeft.length > 0 ? 'Timetable not ready' : 'Ready to complete'}</p>
               )}
             </div>
             {canWork && stage.status === 'NOT_STARTED' && (
@@ -214,7 +216,7 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
               <Button size="sm" onClick={() => setHandoverOpen(true)}>{COMPLETE_STAGE_1_LABEL}</Button>
             )}
             {canWork && stage.number !== 1 && (stage.status === 'IN_PROGRESS' || stage.status === 'PENDING_REVIEW') && (
-              <Button size="sm" isLoading={busy} blockedReason={progress.outstandingMandatory.length > 0 && 'Finish the requirements that are left first.'}
+              <Button size="sm" isLoading={busy} blockedReason={progress.outstandingMandatory.length > 0 ? 'Finish the requirements that are left first.' : timetableLeft.length > 0 && 'Finish the timetable first.'}
                 onClick={() => run(() => mentoringApi(`${base}/stages/${stage.number}/verify`, 'POST', {}))}>Verify and complete stage {stage.number}</Button>
             )}
             {canHold && <Button size="sm" variant="outline" onClick={() => setForm('pause')}>Put on hold</Button>}
@@ -226,6 +228,16 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
               }}>Cancel activation</Button>
             )}
           </div>
+
+          {timetableLeft.length > 0 && stage.status !== 'COMPLETED' && (
+            <div role="status" className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="timetable-left">
+              <div>
+                <p className="font-semibold">Timetable not ready</p>
+                <ul role="list" className="mt-1 space-y-0.5">{timetableLeft.map((p) => <li key={p}>{p}</li>)}</ul>
+              </div>
+              <Button size="sm" variant="outline" onClick={() => confirmLeave() && setStageNo(2)}>Open subjects</Button>
+            </div>
+          )}
 
           {form === 'pause' || form === 'block' ? (
             <HoldForm kind={form} counselors={counselors} mentorId={activation.currentMentorUserId} meId={viewer.userId}

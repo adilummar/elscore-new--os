@@ -4,9 +4,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { fetchApi } from '@/lib/api/client';
 
 import { AvailabilityWindow, validateAvailability } from './tutor-availability';
-import { AssignmentView, CandidateList, TutorSessionView, TutorTools, TutorView } from './tutor-types';
+import { AssignmentView, CandidateList, TutorSessionView, TutorTools, TutorView, zoneLabel } from './tutor-types';
 import { InformationWorkspace } from './students/[id]/InformationWorkspace';
-import { AssignedTutor, TutorChoices } from './students/[id]/TutorPanel';
+import { LiveTutors, AssignedTutor, TutorChoices } from './students/[id]/TutorPanel';
 import { TutorAvailabilityEditor, addRange } from './students/[id]/TutorAvailabilityEditor';
 import { getMyAvailabilityAction, getTutorAvailabilityAction, saveTutorAvailabilityAction } from './schedule-actions';
 
@@ -64,7 +64,7 @@ const choices = (data: CandidateList, t: TutorTools = tools()) =>
 describe('the tutor list for a subject', () => {
   it('shows the recommended tutor first, then every other tutor, with the schedule they were matched against', () => {
     const t = text(choices(list()));
-    expect(t).toContain('Class times: Monday, 4:00 PM to 5:00 PM; Wednesday, 4:00 PM to 5:00 PM');
+    expect(t).toContain('Class times (UAE time): Monday, 4:00 PM to 5:00 PM; Wednesday, 4:00 PM to 5:00 PM');
     expect(t.indexOf('Recommended')).toBeLessThan(t.indexOf('Rahul Menon'));
     expect(t.indexOf('Rahul Menon')).toBeLessThan(t.indexOf('Other tutors'));
     expect(t.indexOf('Other tutors')).toBeLessThan(t.indexOf('Anjali Nair'));
@@ -97,7 +97,7 @@ describe('the tutor list for a subject', () => {
     const t = text(choices(list()));
     expect(t).toContain('Recommended, fully available');
     expect(t).toContain('Partial availability, 2 of 4 sessions available');
-    expect(t).toContain('Not available for any session');
+    expect(t).toContain('Not available');
     expect(t).toContain('Not eligible');
     expect(t).toContain("Grade 8 is not one of this tutor's levels.");
   });
@@ -221,6 +221,24 @@ describe('the Assigned tutor section of a subject card', () => {
     expect(t).toContain('Save the schedule to choose a tutor.');
     expect(t).not.toContain('Select tutor Save');
     expect(assigned(tools(), false)).not.toContain('>Select tutor<');
+  });
+
+  it('saves and selects in one press when the page can save, listing only free tutors as free', () => {
+    const live = (data: CandidateList, over: object = {}) => renderToStaticMarkup(React.createElement(LiveTutors, { subjectId: 'sub-ma', draft: null, tools: tools(), busy: false, onPick: () => undefined, onUseTime: () => undefined, data, ...over }));
+    const t = text(live(list()));
+    expect(t.indexOf('Free at these times')).toBeLessThan(t.indexOf('Rahul Menon'));
+    expect(t.indexOf('Not free')).toBeLessThan(t.indexOf('Anjali Nair'));
+    expect(t.split('Save and select')).toHaveLength(2);
+    expect(text(live(list(), { currentTutorId: 'tp-rahul' }))).toContain('Save and keep');
+    const none = text(live(list({ tutors: [anjali, meera], freeTimes: [{ start: '17:30', tutorProfileId: 'tp-anjali', tutorName: 'Anjali Nair' }] })));
+    expect(none).toContain('No tutor is free at these times.');
+    expect(none).toContain('5:30 PM, Anjali Nair');
+    expect(none).not.toContain('Save and select');
+    expect(text(assigned(tools({ saveSchedule: async () => true }), false))).not.toContain('Save the schedule to choose a tutor.');
+  });
+
+  it('names the clock the class times are in', () => {
+    expect([undefined, 'Asia/Dubai', 'Asia/Kolkata', 'Europe/London'].map(zoneLabel)).toEqual(['UAE time', 'UAE time', 'India time', 'London time']);
   });
 
   it('with a tutor already chosen, unsaved changes say the tutor will be re-checked once saved', () => {

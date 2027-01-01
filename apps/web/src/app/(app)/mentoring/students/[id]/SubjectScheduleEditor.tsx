@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { fmtClock } from '@/lib/time';
 import { EditableFieldMeta } from '../../handover-presentation';
-import { AssignmentView, TutorTools } from '../../tutor-types';
+import { AssignmentView, TutorTools, zoneLabel } from '../../tutor-types';
 import { AssignedTutor, SubjectMeetLink } from './TutorPanel';
 import {
   FREQUENCIES,
@@ -368,7 +368,7 @@ function SubjectCard({ index, baseId, subject, meta, takenIds, agreed, agreedFor
       {subject.sessions.length > 0 && (
         <div className="mt-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-semibold text-slate-900">Class times</p>
+            <p className="text-sm font-semibold text-slate-900">Class times <span className="font-normal text-slate-600">({zoneLabel(tutorTools?.timeZone)})</span></p>
             {editingLengths
               ? <Button type="button" size="sm" variant="ghost" className="h-10 text-brand-700" disabled={disabled} onClick={() => { setCustomizing(false); onChange(restoreEqualSplit(subject)); }}>Restore equal distribution</Button>
               : <Button type="button" size="sm" variant="ghost" className="h-10 text-brand-700" disabled={disabled} onClick={() => setCustomizing(true)}>Edit session durations</Button>}
@@ -419,7 +419,7 @@ function SubjectCard({ index, baseId, subject, meta, takenIds, agreed, agreedFor
             ))}
           </ul>
           <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <p className="text-xs text-slate-600">{subject.sessions.some((s) => !s.start) ? 'Times are optional.' : ''}</p>
+            <p className="text-xs text-slate-600">{subject.sessions.some((s) => !s.start) ? 'Set the times to choose a tutor.' : ''}</p>
             <p role="status" className={`text-sm font-medium ${matches ? 'text-slate-700' : 'text-amber-800'}`} data-total-status={matches ? 'ok' : 'off'}>
               Total: {hoursText(planned)} / {hoursWords(subject.totalMinutes)} {period}
               {subject.frequency === 'MONTHLY' && <span className="ml-2 text-xs font-normal text-slate-600">{totalClasses(subject)} classes a month</span>}
@@ -448,7 +448,7 @@ function SubjectCard({ index, baseId, subject, meta, takenIds, agreed, agreedFor
         </div>
       </div>
 
-      {tutorTools && subject.subjectId && <AssignedTutor subjectId={subject.subjectId} subjectName={subject.subjectName} tools={tutorTools} saved={saved} draft={subject} />}
+      {tutorTools && subject.subjectId && <AssignedTutor subjectId={subject.subjectId} subjectName={subject.subjectName} tools={tutorTools} saved={saved} draft={subject} onUseTime={disabled ? undefined : (start) => onChange(setAllStarts(subject, start))} />}
     </section>
   );
 }
@@ -513,6 +513,9 @@ export function SubjectScheduleEditor({ id, label, meta, value, onChange, disabl
   const isSaved = (subject: SubjectSchedule) => storedKeys.get(subject.subjectId) === matchKey(subject);
   const ready = scheduleProblem(value, { subjects: lists.subjects, grades: lists.grades })
     ?? subjects.filter((s) => !isSaved(s)).map((s) => agreedHoursProblem(s, agreedFor(s))).find((p) => p !== null) ?? null;
+
+  // An overlap that was already saved does not stop other edits. A new one does, here and on the server.
+  const newClash = subjects.some((s) => !isSaved(s) && subjects.some((o) => o !== s && findConflicts([s, o]).length > 0));
 
   const create = async () => {
     if (!onCreateSubject || !newName.trim()) return;
@@ -599,7 +602,7 @@ export function SubjectScheduleEditor({ id, label, meta, value, onChange, disabl
           <ul role="list" className="mt-0.5 list-disc pl-4">
             {conflicts.map((c, i) => <li key={i}>{conflictMessage(c)}</li>)}
           </ul>
-          <p className="mt-0.5">You can still save.</p>
+          {newClash && <p className="mt-0.5 font-medium">Change one of these times to save.</p>}
         </div>
       )}
 

@@ -148,7 +148,8 @@ export class MentoringClassService {
 
   // ─── Finding classes ───────────────────────────────────────────────────────────────────────────────────────────
   private async occurrences(db: PrismaTxClient, where: Record<string, unknown>, from: string, to: string): Promise<Occurrence[]> {
-    const found = await db.mentoringTutorAssignment.findMany({ where: { ...where, status: { in: [...LIVE_ASSIGNMENT] } } });
+    // A tutor who was replaced while the classes were running still has the classes up to that day: those assignments have an end date.
+    const found = await db.mentoringTutorAssignment.findMany({ where: { AND: [where, { OR: [{ status: { in: [...LIVE_ASSIGNMENT] } }, { status: 'ENDED', endDate: { not: null } }] }] } });
     // Classes are generated only for students who are Active with an approved timetable.
     const eligible = await this.eligibleActivationIds(db, [...new Set(found.map((a) => a.activationId))]);
     const assignments = found.filter((a) => eligible.has(a.activationId));
@@ -175,8 +176,9 @@ export class MentoringClassService {
     const parsed = parseClassKey(key);
     if (!parsed) throw new BadRequestException('That is not a class.');
     const moved = await db.mentoringTutorAssignmentOverride.findMany({ where: { assignmentId: parsed.assignmentId, date: asDate(parsed.originalDate), originalStartMinute: parsed.originalStartMinute } });
-    const end = moved.find((o) => o.newDate)?.newDate;
-    const list = await this.occurrences(db, { id: parsed.assignmentId }, parsed.originalDate, end ? dayOf(end) ?? parsed.originalDate : parsed.originalDate);
+    // A class can be moved to a later day or brought forward to an earlier one.
+    const [from, to] = [parsed.originalDate, dayOf(moved.find((o) => o.newDate)?.newDate ?? null) ?? parsed.originalDate].sort();
+    const list = await this.occurrences(db, { id: parsed.assignmentId }, from, to);
     const found = list.find((o) => o.key === key);
     if (!found) throw new NotFoundException('That class is not on the schedule.');
     return found;

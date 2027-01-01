@@ -68,10 +68,11 @@ export function cardDetail(line: Pick<SubjectLine, 'grade' | 'hours' | 'hoursTex
   return [line.grade, line.hours > 0 || !hasSchedule ? line.hoursText : ''].filter(Boolean).join(', ');
 }
 
-export type SubjectState = 'ready' | 'needs-tutor' | 'needs-schedule' | 'needs-both';
+export type SubjectState = 'ready' | 'needs-review' | 'needs-tutor' | 'needs-schedule' | 'needs-both';
 
 /** Where a subject stands: it needs a schedule before a tutor can be chosen, and both before classes can start. */
-export function subjectState(hasTutor: boolean, hasSchedule: boolean): { key: SubjectState; label: string } {
+export function subjectState(hasTutor: boolean, hasSchedule: boolean, tutorNeedsReview = false): { key: SubjectState; label: string } {
+  if (hasTutor && hasSchedule && tutorNeedsReview) return { key: 'needs-review', label: 'Tutor needs review' };
   if (hasTutor && hasSchedule) return { key: 'ready', label: 'Ready' };
   if (hasSchedule) return { key: 'needs-tutor', label: 'Needs a tutor' };
   if (hasTutor) return { key: 'needs-schedule', label: 'Needs a schedule' };

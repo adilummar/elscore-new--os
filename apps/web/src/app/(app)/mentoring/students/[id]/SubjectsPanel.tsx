@@ -64,7 +64,10 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
   const [error, setError] = React.useState<string | null>(null);
   const problem = subjectProblem(subjectId, hours, period);
   const scheduleSubjects = isScheduleValue(schedule) ? schedule.subjects : [];
-  const stateOf = (l: SubjectLine) => subjectState(!!assignments.find((a) => a.subjectId === l.subjectId && a.status !== 'ENDED'), !!scheduleSubjects.find((x) => x.subjectId === l.subjectId));
+  const stateOf = (l: SubjectLine) => {
+    const tutor = assignments.find((a) => a.subjectId === l.subjectId && a.status !== 'ENDED');
+    return subjectState(!!tutor, !!scheduleSubjects.find((x) => x.subjectId === l.subjectId), tutor?.status === 'NEEDS_REVIEW');
+  };
   const readyCount = list.filter((l) => stateOf(l).key === 'ready').length;
 
   const submit = async (e: React.FormEvent) => {
@@ -125,12 +128,19 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
                   {coordinator && <div className="flex gap-2" data-testid="demo-coordinator"><dt className="w-32 shrink-0 text-slate-600">Demo coordinator</dt><dd className="min-w-0 text-slate-900">{coordinator.coordinatorName}</dd></div>}
                   <div className="flex gap-2"><dt className="w-32 shrink-0 text-slate-600">Schedule</dt><dd className="min-w-0 text-slate-900">{plan ? scheduleLine(plan) : <span className="text-slate-600">Not set yet</span>}</dd></div>
                 </dl>
-                {canAdd && l.subjectId && locked.has(l.subjectId) && <p className="mt-2 text-xs text-slate-600">Locked: classes have started. Move a single class from the Classes tab.</p>}
+                {canAdd && l.subjectId && locked.has(l.subjectId) && (
+                  <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+                    {plan && tutorTools?.canAssign && (
+                      <Button type="button" size="sm" variant={tutor && state.key !== 'needs-review' ? 'outline' : 'primary'} onClick={() => setPicking({ subjectId: l.subjectId!, subject: l.subject })}>{tutor ? 'Change tutor' : 'Select tutor'}</Button>
+                    )}
+                    <p className="text-xs text-slate-600">Classes have started. Move a class from the Classes tab.</p>
+                  </div>
+                )}
                 {canAdd && !(l.subjectId && locked.has(l.subjectId)) && (
                   <div className="mt-3 flex flex-wrap gap-2">
                     {plan && tutorTools?.canAssign && l.subjectId ? (
                       <>
-                        <Button type="button" size="sm" variant={tutor ? 'outline' : 'primary'} onClick={() => setPicking({ subjectId: l.subjectId!, subject: l.subject })}>{tutor ? 'Change tutor' : 'Select tutor'}</Button>
+                        <Button type="button" size="sm" variant={tutor && state.key !== 'needs-review' ? 'outline' : 'primary'} onClick={() => setPicking({ subjectId: l.subjectId!, subject: l.subject })}>{tutor ? 'Change tutor' : 'Select tutor'}</Button>
                         <Button type="button" size="sm" variant="outline" onClick={() => openSchedule(l.subjectId)}>Edit schedule</Button>
                       </>
                     ) : (

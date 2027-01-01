@@ -133,14 +133,20 @@ describe('the subject schedule editor', () => {
     expect(markup).toMatch(/aria-label="Wednesday end time"[^>]*disabled/);
   });
 
-  it('warns about overlapping classes of different subjects, and says saving is still possible', () => {
+  it('warns about overlapping classes of different subjects, and lets an overlap that was already saved stay', () => {
     const a = { ...english(), sessions: [day('Monday', 60, { start: '16:00', end: '17:00' }), day('Tuesday', 60), day('Thursday', 60), day('Saturday', 60)] };
     const b = { ...maths(), sessions: [day('Monday', 90, { start: '16:30', end: '18:00' }), day('Wednesday', 90)] };
     const t = text(render(handover(plan(a, b))));
     expect(t).toContain('Overlapping times');
     expect(t).toContain('English (Monday, 4:00 PM to 5:00 PM) overlaps Mathematics (Monday, 4:30 PM to 6:00 PM)');
-    expect(t).toContain('You can still save.');
+    expect(t).not.toContain('Change one of these times to save.');
     expect(text(render(handover(plan(english(), maths()))))).not.toContain('Overlapping times');
+  });
+
+  it('says which clock the times are in and that they are needed for a tutor', () => {
+    const t = text(render(handover(plan(maths()))));
+    expect(t).toContain('Class times (UAE time)');
+    expect(t).toContain('Set the times to choose a tutor.');
   });
 
   it('offers Add subject, and Sales subjects that are not in the plan yet as quick additions', () => {

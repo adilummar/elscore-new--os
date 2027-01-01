@@ -122,6 +122,17 @@ export function occursOn(rule: Pick<ClassRule, 'dayNumber' | 'frequency' | 'week
   return rule.occurrences.some((o) => o === 'EVERY' || (o === 'LAST' ? dom + 7 > daysInMonth(date) : NTH[o] !== undefined && Math.ceil(dom / 7) === NTH[o]));
 }
 
+/** Does the rule's pattern reach this date, whatever its start and end? For a class that was moved across a change of tutor and keeps its first date. */
+export function patternReaches(rule: Parameters<typeof occursOn>[0], date: string): boolean {
+  const early = rule.startDate && date < rule.startDate;
+  // Going back in whole two-week steps keeps week 1 and week 2 where they are.
+  const startDate = early ? addDays(mondayOf(rule.startDate as string), -14 * Math.ceil(daysBetween(date, rule.startDate as string) / 14)) : rule.startDate;
+  return occursOn({ ...rule, startDate, endDate: null }, date);
+}
+
+/** True when two dates fall in different weeks of a two-week cycle, so week 1 counted from one is week 2 counted from the other. */
+export const otherWeekOfCycle = (a: string, b: string): boolean => Math.abs(daysBetween(mondayOf(a), mondayOf(b)) / 7) % 2 === 1;
+
 /** Every date in [from, to] on which the rule produces a class. */
 export const occurrenceDates = (rule: Parameters<typeof occursOn>[0], from: string, to: string): string[] => datesBetween(from, to).filter((d) => occursOn(rule, d));
 

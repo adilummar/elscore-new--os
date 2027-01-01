@@ -53,8 +53,19 @@ describe('subjects of an active student', () => {
   it('offers Add subject, and leaves a subject whose classes have started alone', () => {
     const html = renderToStaticMarkup(React.createElement(SubjectsPanel, { ...props, canAdd: true }));
     expect(html).toContain('Add subject');
-    expect(html).toContain('Locked: classes have started');
+    expect(html).toContain('Classes have started.');
+    expect(html).not.toContain('Change tutor');
     expect(html.split('Remove subject').length - 1).toBe(1);
+  });
+  it('lets another tutor be chosen while the schedule stays as it is', () => {
+    const session = { day: 'Monday', durationMinutes: 60, start: '16:00', end: '17:00' };
+    const schedule = { version: 2, subjects: [{ subjectId: 's1', subjectName: 'English', gradeId: 'g', gradeName: 'Grade 8', frequency: 'WEEKLY', totalMinutes: 60, distribution: 'EQUAL', sessions: [session] }] };
+    const assignments = [{ subjectId: 's1', status: 'NEEDS_REVIEW', tutorName: 'Anjali Nair' }] as never;
+    const html = renderToStaticMarkup(React.createElement(SubjectsPanel, { ...props, schedule, assignments, canAdd: true }));
+    expect(html).toContain('Change tutor');
+    expect(html).toContain('Tutor needs review');
+    expect(html).not.toContain('Edit schedule<');
+    expect(html).toContain('0 of 2 ready');
   });
   it('says to restart a paused student first', () => {
     const html = renderToStaticMarkup(React.createElement(SubjectsPanel, { ...props, canAdd: false, readOnlyNote: 'Restart the student to add or change subjects.' }));

@@ -193,7 +193,7 @@ describe('Stage 1 completion action by role', () => {
     expect(page).toContain("mentoringApi(`${base}/stages/1/verify`, 'POST', {})");
     expect(page.indexOf('/stages/1/items/')).toBeLessThan(page.indexOf('/stages/1/verify'));
     expect(page).toContain('Stage 1 completed. Moving to Stage 2, Meeting with Parents.');
-    expect(page.indexOf('/stages/1/verify')).toBeLessThan(page.indexOf('setStageNo(2)')); // only after the API accepted it
+    expect(page.indexOf('/stages/1/verify')).toBeLessThan(page.indexOf('setStageNo(2); // show')); // only after the API accepted it
     expect(page).toMatch(/finally \{[^}]*await load\(\);/s); // a refused second call still reloads what was saved
   });
 });

@@ -113,6 +113,7 @@ describe('the subject cards say where each subject stands', () => {
     expect(subjectState(false, true)).toEqual({ key: 'needs-tutor', label: 'Needs a tutor' });
     expect(subjectState(true, false)).toEqual({ key: 'needs-schedule', label: 'Needs a schedule' });
     expect(subjectState(true, true)).toEqual({ key: 'ready', label: 'Ready' });
+    expect(subjectState(true, true, true)).toEqual({ key: 'needs-review', label: 'Tutor needs review' });
   });
 
   it('writes the schedule on one short line without repeating the subject or grade', () => {

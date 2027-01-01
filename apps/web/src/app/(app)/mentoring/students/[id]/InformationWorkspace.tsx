@@ -152,7 +152,7 @@ export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRe
             suggestions={suggestions}
             studentGrade={studentGrade}
             onCreateSubject={onCreateSubject ? async (name) => { await onCreateSubject(name); await onRefresh(); } : undefined}
-            tutorTools={tutorTools}
+            tutorTools={tutorTools && meta.type === 'SCHEDULE' ? { ...tutorTools, saveSchedule: saveNow } : tutorTools}
           />
         ) : pending ? null : isScheduleValue(row.rawValue) ? (
           <SubjectScheduleView value={row.rawValue} assignments={tutorTools?.assignments} tools={tutorTools} />

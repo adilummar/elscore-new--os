@@ -44,6 +44,18 @@ const workspace = (over: any = {}) => ({
 const render = (ws: any) => renderToStaticMarkup(React.createElement(StudentWorkspaceClient, { activationId: 'a1', initialWorkspace: ws }));
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const count = (html: string, needle: string) => html.split(needle).length - 1;
+
+describe('a timetable that is not ready', () => {
+  const at = (n: number) => workspace({
+    activation: { id: 'a1', status: 'ACTIVATION_IN_PROGRESS', currentStage: n, currentMentorUserId: 'mentor-1', currentMentorName: 'Ravi Kumar' },
+    stages: [1, 2, 3, 4, 5, 6, 7].map((i) => stage(i, i < n ? 'COMPLETED' : i === n ? 'IN_PROGRESS' : 'NOT_STARTED')),
+    timetableProblems: ['English: choose a tutor.'],
+  });
+  it('is said on stage 3 and the last stage before the Mentor completes them, and nowhere else', () => {
+    for (const n of [3, 7]) expect(text(render(at(n)))).toContain('Timetable not ready English: choose a tutor.');
+    expect(text(render(at(4)))).not.toContain('English: choose a tutor.');
+  });
+});
 const RAW_FIELD = /student\.(firstName|lastName|grade|curriculum|notes)|parent\.(name|primaryPhone|whatsappNumber|relationship)|academic\.(preferredLanguage|previousMarks|subjects)|examination\.|timetable\.schedule|tutor\.assignments/;
 
 describe('student details page renders with a complete handover', () => {

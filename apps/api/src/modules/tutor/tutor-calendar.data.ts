@@ -97,7 +97,8 @@ export async function loadCalendars(db: PrismaTxClient, tutors: readonly TutorRe
 
   // Recurring classes and their changes.
   const [live, sessions] = await Promise.all([
-    db.mentoringTutorAssignment.findMany({ where: { tutorProfileId: { in: ids }, status: { in: LIVE } } }),
+    // A tutor who was replaced while the classes were running keeps the classes up to that day.
+    db.mentoringTutorAssignment.findMany({ where: { tutorProfileId: { in: ids }, OR: [{ status: { in: LIVE } }, { status: 'ENDED', endDate: { gte: midnight(opts.from) } }] } }),
     db.mentoringTutorAssignmentSession.findMany({ where: { tutorProfileId: { in: ids } } }),
   ]);
   // A stopped student no longer takes the tutor's time. A paused one still does.

@@ -92,7 +92,7 @@ function matches(db: FakeDb, table: string, row: Row, where?: Row): boolean {
     const c = cond as Row;
     if ('in' in c) return (c.in as unknown[]).includes(row[key]);
     if ('notIn' in c) return !(c.notIn as unknown[]).includes(row[key]);
-    if ('not' in c) return row[key] !== c.not;
+    if ('not' in c) return (row[key] ?? null) !== c.not;
     if ('gte' in c || 'lte' in c || 'gt' in c || 'lt' in c) {
       const v = row[key] as number | Date | null | undefined;
       if (v === null || v === undefined) return false;

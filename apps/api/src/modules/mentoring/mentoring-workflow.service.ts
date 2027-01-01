@@ -23,9 +23,10 @@ import {
 import { MentoringHistoryService } from './mentoring-history.service';
 import { ensureChecklistRows, ensureStageRows, openStage, unresolvedMandatoryItems } from './mentoring-stage.helpers';
 import { MentoringTutorService } from './mentoring-tutor.service';
+import { TIMETABLE_STAGE } from './class-eligibility';
 import { LEGACY_STAGE1_ITEMS, TOTAL_STAGES, getChecklistDefinition, getStageDefinition, STAGES } from './mentoring.constants';
 import { isSectionId, reconcileSectionVerifications, sectionStates, setSectionVerification as setSectionVerificationInTx } from './section-verification';
-import { DEFAULT_SESSION_MINUTES, FREQUENCIES, Frequency, Reference, ScheduleReferences, ScheduleValue, agreedHours, agreedHoursProblem, isScheduleValue } from './subject-schedule';
+import { DEFAULT_SESSION_MINUTES, FREQUENCIES, Frequency, Reference, ScheduleReferences, ScheduleValue, agreedHours, agreedHoursProblem, conflictMessage, findConflicts, isScheduleValue } from './subject-schedule';
 
 export interface HoldInput {
   reason: string;
@@ -565,6 +566,7 @@ export class MentoringWorkflowService {
       await this.assertRunningSubjectsKept(tx, activation, previous, value as ScheduleValue);
       const owner = await tx.mentoringActivation.findUniqueOrThrow({ where: { id: activationId }, select: { studentId: true } });
       await this.assertWithinAgreedHours(tx, owner.studentId, previous, value as ScheduleValue);
+      this.assertNoClash(previous, value as ScheduleValue);
     }
 
     const origin = existing ? existing.origin : salesEntry ? ('MENTORING_UPDATED' as const) : ('MENTOR_COLLECTED' as const);
@@ -683,6 +685,19 @@ export class MentoringWorkflowService {
     }
   }
 
+  /** A student cannot be in two classes at once. Only subjects changed in this save are checked, so an older overlap does not block other edits. */
+  private assertNoClash(previous: unknown, value: ScheduleValue) {
+    const before = new Map((isScheduleValue(previous) ? previous.subjects : []).map((s) => [s.subjectId, stableJson(s)]));
+    for (const s of value.subjects) {
+      if (before.get(s.subjectId) === stableJson(s)) continue;
+      for (const other of value.subjects) {
+        if (other.subjectId === s.subjectId) continue;
+        const clash = findConflicts([s, other])[0];
+        if (clash) throw new BadRequestException(`${conflictMessage(clash)}. Change one of these times.`);
+      }
+    }
+  }
+
   /** An activated student's subjects whose classes have started keep their schedule; new subjects are set up beside them. */
   private async assertRunningSubjectsKept(tx: PrismaTxClient, activation: { id: string; activatedAt?: Date | null }, previous: unknown, value: ScheduleValue) {
     const running = await runningSubjectIds(tx, activation);
@@ -748,6 +763,11 @@ export class MentoringWorkflowService {
       }
       if (submittedTasks > 0) {
         throw new ConflictException('Counselor tasks for this stage are waiting for your verification');
+      }
+      // The ticks are the Mentor's word. The timetable itself is checked too, here and again before the student becomes Active.
+      if (stageNumber === TIMETABLE_STAGE || stageNumber === TOTAL_STAGES) {
+        const problems = await this.tutors.timetableProblems(tx, activation);
+        if (problems.length > 0) throw new ConflictException(`The timetable is not ready. ${problems.join(' ')}`);
       }
 
       await tx.mentoringStage.update({
@@ -1406,6 +1426,9 @@ export class MentoringWorkflowService {
       events: events.map((e) => ({ ...e, actorName: nameFor(e.actorUserId) })),
       // The tutor chosen for each subject of the schedule, with whether it still fits.
       tutorAssignments: await this.tutors.assignmentsFor(activationId),
+      // What still stands in the way of the timetable, so the page says it before the stage is completed.
+      timetableProblems: activation.status === 'ACTIVATED' || activation.status === 'CANCELLED' ? [] : await this.tutors.timetableProblems(this.prisma, activation),
+      timeZone: process.env.SYSTEM_TIMEZONE ?? 'Asia/Dubai',
       // Who taught the student's demo in each subject, so the Mentor knows the tutor the family has already met.
       demoTutors: await this.tutors.demoTutorsFor(activation.studentId),
       demoCoordinators: await this.tutors.demoCoordinatorsFor(activation.studentId),
@@ -1425,7 +1448,7 @@ export class MentoringWorkflowService {
         canEditHandover: activation.currentMentorUserId === scope.userId && activation.status === 'ACTIVATION_IN_PROGRESS' && meetingStarted,
         // Adding subjects, setting the subject schedule and choosing tutors: the assigned Mentor, or the Mentoring Head, while the meeting is open and once the student is Active.
         canManageSubjects: (activation.status === 'ACTIVATED' || (activation.status === 'ACTIVATION_IN_PROGRESS' && meetingStarted)) && ((activation.currentMentorUserId === scope.userId && scope.perms.has('mentoring.stage.work')) || (scope.perms.has('mentoring.student.read-all') && scope.perms.has('mentoring.allocation.manage'))),
-        /** Subjects of an Active student whose classes have started: shown, but not changed here. */
+        /** Subjects of an Active student whose classes have started: the schedule is shown, not changed here. Another tutor can be chosen. */
         lockedSubjectIds: [...(await runningSubjectIds(this.prisma, activation))],
         // The subject's Meet link is also kept up once the student is Active, because that is when the classes run.
         canEditMeetLink: activation.currentMentorUserId === scope.userId && scope.perms.has('mentoring.stage.work') && (activation.status === 'ACTIVATION_IN_PROGRESS' || activation.status === 'ACTIVATED'),
