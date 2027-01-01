@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
+import { InformationWorkspace } from './students/[id]/InformationWorkspace';
 import { StudentWorkspaceClient } from './students/[id]/StudentWorkspaceClient';
 
 jest.mock('./mentoring-client', () => ({ mentoringApi: jest.fn().mockResolvedValue({}) }));
@@ -398,7 +399,8 @@ describe('what the page sends to the API', () => {
 
   it('guards unsaved edits: browser close, stage change and any link, including the sidebar sections of the student', () => {
     expect(page()).toContain("window.addEventListener('beforeunload'");
-    expect(page()).toContain('confirmLeave() && setStageNo');
+    expect(page().replace(/\r\n/g, '\n')).toContain('if (!confirmLeave()) return;\n    setStartAt(section);\n    setStageNo(n);');
+    expect(page()).not.toMatch(/onClick=\{[^\n]*setStageNo/);
     expect(page()).toContain("document.addEventListener('click', askBeforeLink, true)");
     expect(page()).not.toContain('role="tablist"');
   });
@@ -539,5 +541,24 @@ describe('the fields of each step are in named parts', () => {
     expect(html).not.toContain('data-field="academic.previousMarks"');
     expect(html).not.toContain('data-field="examination.upcomingDates"');
     expect(html).not.toContain('data-field="examination.syllabusPortions"');
+  });
+});
+
+describe('Open subjects goes straight to the subjects section', () => {
+  const shown = (startAt?: string) => {
+    const html = renderToStaticMarkup(React.createElement(InformationWorkspace, { handover: handover(), startAt } as never));
+    return Array.from(html.matchAll(/<section([^>]*)data-section-panel="([A-Z_]+)"/g)).filter((m) => !/\shidden=""/.test(m[1])).map((m) => m[2]);
+  };
+
+  it('opens the section asked for, or else the first one that is not verified', () => {
+    expect(shown('MARKS_EXAMINATIONS')).toEqual(['MARKS_EXAMINATIONS']);
+    expect(shown()).toEqual(['SUBJECTS_TUTORS_TIMETABLE']);
+    expect(shown('NO_SUCH_SECTION')).toEqual(['SUBJECTS_TUTORS_TIMETABLE']);
+  });
+
+  it('the button asks for the subjects section', () => {
+    const page = require('fs').readFileSync(require('path').join(__dirname, 'students/[id]/StudentWorkspaceClient.tsx'), 'utf8');
+    expect(page).toContain("onClick={() => goToStage(2, 'SUBJECTS_TUTORS_TIMETABLE')}>Open subjects");
+    expect(page).toContain('startAt={startAt}');
   });
 });

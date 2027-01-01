@@ -36,6 +36,7 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
   const [ws, setWs] = React.useState<any>(initialWorkspace ?? null);
   const [counselors, setCounselors] = React.useState<any[]>([]);
   const [stageNo, setStageNo] = React.useState<number | null>(null);
+  const [startAt, setStartAt] = React.useState<string | undefined>(undefined);
   const [panel, setPanel] = React.useState<Panel>(initialPanel ?? 'checklist');
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -91,6 +92,12 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
     return () => { window.removeEventListener('beforeunload', warn); document.removeEventListener('click', askBeforeLink, true); };
   }, [dirtyCount]);
   const confirmLeave = () => dirtyIds.current.size === 0 || window.confirm('You have unsaved changes. Leave without saving?');
+  /** Opens a stage, at one of its sections when the Mentor is sent there to fix something. */
+  const goToStage = (n: number, section?: string) => {
+    if (!confirmLeave()) return;
+    setStartAt(section);
+    setStageNo(n);
+  };
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -183,7 +190,7 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
             const done = s.status === 'COMPLETED';
             return (
               <li key={s.number}>
-                <button type="button" onClick={() => confirmLeave() && setStageNo(s.number)} aria-current={current ? 'step' : undefined}
+                <button type="button" onClick={() => goToStage(s.number)} aria-current={current ? 'step' : undefined}
                   className={`flex h-full w-full flex-col gap-1.5 rounded-lg px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${current ? 'bg-brand-50 ring-2 ring-brand-600' : 'bg-white ring-1 ring-slate-200 hover:bg-slate-50'}`}>
                   <span className="flex items-center gap-2">
                     <span aria-hidden="true" className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${done ? 'bg-emerald-600 text-white' : current ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600'}`}>{done ? <Check className="h-3.5 w-3.5" /> : s.number}</span>
@@ -235,7 +242,7 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
                 <p className="font-semibold">Timetable not ready</p>
                 <ul role="list" className="mt-1 space-y-0.5">{timetableLeft.map((p) => <li key={p}>{p}</li>)}</ul>
               </div>
-              <Button size="sm" variant="outline" onClick={() => confirmLeave() && setStageNo(2)}>Open subjects</Button>
+              <Button size="sm" variant="outline" onClick={() => goToStage(2, 'SUBJECTS_TUTORS_TIMETABLE')}>Open subjects</Button>
             </div>
           )}
 
@@ -298,6 +305,7 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
                 {ws.handover ? (
                   <InformationWorkspace
                     handover={ws.handover}
+                    startAt={startAt}
                     canEdit={Boolean(viewer.canEditHandover)}
                     canManageSubjects={Boolean((viewer as { canManageSubjects?: boolean }).canManageSubjects ?? viewer.canEditHandover)}
                     onDirtyChange={markDirty}

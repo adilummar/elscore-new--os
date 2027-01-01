@@ -198,6 +198,8 @@ export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRe
 
 interface Props {
   handover: unknown;
+  /** The section to open first, when the Mentor was sent here to fix something in it. */
+  startAt?: string;
   /** True only for the assigned Mentor while the workflow is in progress and the meeting is open. The API checks the same. */
   canEdit?: boolean;
   onSave?: (fieldKey: string, value: unknown, basedOn: unknown) => Promise<void>;
@@ -303,7 +305,7 @@ function rowsOfSection(sections: SectionView[], rows: InventoryRow[]): Map<strin
  * its own fields, which are edited in place with no save button of their own; one button at the bottom of the section saves every edited
  * field and then verifies the section. Editing a verified section returns that section, and only that one, to Not Verified (the API does this).
  */
-export function InformationWorkspace({ handover, canEdit = false, onSave, onVerifySection, onRefresh, onDirtyChange, onCreateSubject, tutorTools, onAddSubject, onRemoveSubject, canManageSubjects = canEdit, canApproveOverCapacity = false }: Props) {
+export function InformationWorkspace({ handover, startAt, canEdit = false, onSave, onVerifySection, onRefresh, onDirtyChange, onCreateSubject, tutorTools, onAddSubject, onRemoveSubject, canManageSubjects = canEdit, canApproveOverCapacity = false }: Props) {
   const inventory = buildInventory(handover);
   // A response without the four sections (an older API) still shows every field, in one group with nothing to verify.
   const fromApi = sectionsOf(handover);
@@ -334,6 +336,8 @@ export function InformationWorkspace({ handover, canEdit = false, onSave, onVeri
   const studentGrade = gradeRow && gradeRow.collection !== 'PENDING' && typeof gradeRow.rawValue === 'string' ? gradeRow.rawValue : null;
 
   const [active, setActive] = React.useState<number>(() => {
+    const asked = startAt ? sections.findIndex((s) => s.sectionId === startAt) : -1;
+    if (asked >= 0) return asked;
     const firstOpen = sections.findIndex((s) => s.status !== 'VERIFIED');
     return firstOpen < 0 ? 0 : firstOpen;
   });
