@@ -34,6 +34,7 @@ import { loadCalendars, localMoment } from '../tutor/tutor-calendar.data';
 
 import { DEMO_BACKFILL_NAMESPACE } from './backfill/demo-backfill.service';
 import { DemoMultiSessionService } from './demo-multisession.service';
+import { onlyWritten, readyMadePlan, readyMadeRoadmap } from './demo-report-written';
 import {
   CreateDemoDto,
   RescheduleDemoDto,
@@ -966,7 +967,7 @@ export class DemoService {
     }
 
     const bookingMap = new Map();
-    for (const b of demoBookings) {
+    for (const b of demoBookings.map(onlyWritten)) {
       bookingMap.set(b.id, b);
       if (b.legacyDemoId) bookingMap.set(b.legacyDemoId, b);
     }
@@ -1432,6 +1433,7 @@ export class DemoService {
     if (!demo && !booking) {
       throw new NotFoundException('Demo not found');
     }
+    booking = onlyWritten(booking);
 
     // Role and Scope Authorization
     const actor = await this.getDemoActorContext(user.id);
@@ -2257,26 +2259,28 @@ export class DemoService {
         });
       }
 
-      // 3. Post-demo Academic Roadmap
+      // 3. Post-demo Academic Roadmap. What the coordinator leaves empty stays empty; old ready-made text goes on saving again.
+      const oldRoadmap = readyMadeRoadmap(tx.demoRoadmap?.findUnique ? await tx.demoRoadmap.findUnique({ where: { bookingId: targetBookingId } }) : null);
+      const oldPlan = readyMadePlan(tx.demoAcademicPlan?.findUnique ? await tx.demoAcademicPlan.findUnique({ where: { bookingId: targetBookingId } }) : null);
       if (tx.demoRoadmap) {
         await tx.demoRoadmap.upsert({
           where: { bookingId: targetBookingId },
           create: {
             bookingId: targetBookingId,
-            recommendationPlan: dto.recommendationPlan || '4-week foundational plan (1 month)',
-            recommendedClassCount: dto.recommendedClassCount || 8,
-            recommendedFrequency: dto.recommendedFrequency || '2 classes/week',
+            recommendationPlan: dto.recommendationPlan || '',
+            recommendedClassCount: dto.recommendedClassCount || 0,
+            recommendedFrequency: dto.recommendedFrequency || '',
             preferredDurationMin: dto.preferredDurationMin || 60,
-            preferredTiming: dto.preferredTiming || 'Evening (5:00 PM - 7:00 PM)',
+            preferredTiming: dto.preferredTiming || '',
             recommendedSubjects: dto.recommendedSubjects || null,
             remarks: dto.roadmapRemarks || null,
           },
           update: {
-            recommendationPlan: dto.recommendationPlan !== undefined ? dto.recommendationPlan : undefined,
-            recommendedClassCount: dto.recommendedClassCount !== undefined ? dto.recommendedClassCount : undefined,
-            recommendedFrequency: dto.recommendedFrequency !== undefined ? dto.recommendedFrequency : undefined,
+            recommendationPlan: dto.recommendationPlan ?? oldRoadmap.recommendationPlan,
+            recommendedClassCount: dto.recommendedClassCount ?? oldRoadmap.recommendedClassCount,
+            recommendedFrequency: dto.recommendedFrequency ?? oldRoadmap.recommendedFrequency,
             preferredDurationMin: dto.preferredDurationMin !== undefined ? dto.preferredDurationMin : undefined,
-            preferredTiming: dto.preferredTiming !== undefined ? dto.preferredTiming : undefined,
+            preferredTiming: dto.preferredTiming ?? oldRoadmap.preferredTiming,
             recommendedSubjects: dto.recommendedSubjects !== undefined ? dto.recommendedSubjects : undefined,
             remarks: dto.roadmapRemarks !== undefined ? dto.roadmapRemarks : undefined,
           },
@@ -2289,16 +2293,16 @@ export class DemoService {
           where: { bookingId: targetBookingId },
           create: {
             bookingId: targetBookingId,
-            learningGoal: dto.learningGoal || 'Master core foundational concepts and improve problem-solving',
-            targetChapters: dto.targetChapters || 'Chapters 1-3 curriculum coverage',
-            studyApproach: dto.studyApproach || 'Interactive conceptual walkthrough with practice exercises',
-            milestones: dto.milestones || 'Week 2 progress checkpoint, Week 4 milestone assessment',
+            learningGoal: dto.learningGoal || '',
+            targetChapters: dto.targetChapters || '',
+            studyApproach: dto.studyApproach || '',
+            milestones: dto.milestones || null,
           },
           update: {
-            learningGoal: dto.learningGoal !== undefined ? dto.learningGoal : undefined,
-            targetChapters: dto.targetChapters !== undefined ? dto.targetChapters : undefined,
-            studyApproach: dto.studyApproach !== undefined ? dto.studyApproach : undefined,
-            milestones: dto.milestones !== undefined ? dto.milestones : undefined,
+            learningGoal: dto.learningGoal ?? oldPlan.learningGoal,
+            targetChapters: dto.targetChapters ?? oldPlan.targetChapters,
+            studyApproach: dto.studyApproach ?? oldPlan.studyApproach,
+            milestones: dto.milestones ?? oldPlan.milestones,
           },
         });
       }
@@ -2484,28 +2488,29 @@ export class DemoService {
         'academicAssessment', 'engagementLevel', 'learningBehaviour', 'coordinatorRemarks', 'parentFeedback',
         'parentConcerns', 'parentInterestLevel', 'tutorWentWell', 'tutorNeedsImprovement',
       ], values);
-      const roadmap = pick(booking.roadmap, [
+      // Compared with what the editor saw: ready-made text counts as empty.
+      const oldRoadmap = readyMadeRoadmap(booking.roadmap);
+      const oldPlan = readyMadePlan(booking.academicPlan);
+      const roadmap = pick({ ...booking.roadmap, ...oldRoadmap }, [
         'recommendationPlan', 'recommendedClassCount', 'recommendedFrequency', 'preferredDurationMin', 'preferredTiming',
         'recommendedSubjects', 'remarks',
       ], { ...values, remarks: values.roadmapRemarks });
-      const plan = pick(booking.academicPlan, ['learningGoal', 'targetChapters', 'studyApproach', 'milestones'], values);
+      const plan = pick({ ...booking.academicPlan, ...oldPlan }, ['learningGoal', 'targetChapters', 'studyApproach', 'milestones'], values);
 
       // The rating and the main comment stay required, as when the demo was completed.
       if ('comments' in feedback.data && !feedback.data.comments) throw new BadRequestException('The comments cannot be empty.');
       if ('rating' in feedback.data && feedback.data.rating === null) throw new BadRequestException('The rating cannot be empty.');
-      for (const key of ['recommendationPlan', 'recommendedFrequency', 'preferredTiming'] as const) {
-        if (key in roadmap.data && roadmap.data[key] === null) throw new BadRequestException('Fill in every part of the report before saving.');
-      }
-      for (const key of ['learningGoal', 'targetChapters', 'studyApproach'] as const) {
-        if (key in plan.data && plan.data[key] === null) throw new BadRequestException('Fill in every part of the report before saving.');
-      }
+      // The roadmap and the plan are optional. Their columns are not, so an emptied field is saved as '' or 0.
+      for (const key of ['recommendationPlan', 'recommendedFrequency', 'preferredTiming']) if (roadmap.data[key] === null) roadmap.data[key] = '';
+      for (const key of ['recommendedClassCount', 'preferredDurationMin']) if (roadmap.data[key] === null) roadmap.data[key] = 0;
+      for (const key of ['learningGoal', 'targetChapters', 'studyApproach']) if (plan.data[key] === null) plan.data[key] = '';
 
       const changed = Object.keys(feedback.data).length + Object.keys(roadmap.data).length + Object.keys(plan.data).length;
       if (changed === 0) return { id: booking.id, changed: 0 };
 
       if (Object.keys(feedback.data).length) await tx.demoFeedbackRecord.update({ where: { bookingId: booking.id }, data: feedback.data });
-      if (Object.keys(roadmap.data).length) await tx.demoRoadmap.update({ where: { bookingId: booking.id }, data: roadmap.data });
-      if (Object.keys(plan.data).length) await tx.demoAcademicPlan.update({ where: { bookingId: booking.id }, data: plan.data });
+      if (Object.keys(roadmap.data).length) await tx.demoRoadmap.update({ where: { bookingId: booking.id }, data: { ...oldRoadmap, ...roadmap.data } });
+      if (Object.keys(plan.data).length) await tx.demoAcademicPlan.update({ where: { bookingId: booking.id }, data: { ...oldPlan, ...plan.data } });
 
       await this.audit.recordInTx(tx, {
         entityType: 'demo',

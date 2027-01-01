@@ -1045,7 +1045,7 @@ export function DemoDetailClient({
                   <div className="pt-3 border-t border-emerald-200/60">
                     <p className="text-xs font-semibold uppercase tracking-wider text-brand-900 mb-3 flex items-center gap-1.5">
                       <BookOpen className="w-4 h-4 text-brand-600" />
-                      4-Week Academic Acceleration Plan
+                      Academic plan
                     </p>
                     <div className="bg-white p-4 rounded-lg border border-slate-200 space-y-3 text-xs shadow-2xs">
                       {rm?.recommendationPlan && (
@@ -1054,17 +1054,17 @@ export function DemoDetailClient({
                           <span className="text-slate-700">{rm.recommendationPlan}</span>
                         </div>
                       )}
-                      <div className="flex flex-wrap gap-4 text-slate-600">
-                        {rm?.recommendedClassCount && <span><strong>Classes:</strong> {rm.recommendedClassCount}</span>}
+                      {(!!rm?.recommendedClassCount || rm?.recommendedFrequency || rm?.preferredTiming) && <div className="flex flex-wrap gap-4 text-slate-600">
+                        {!!rm?.recommendedClassCount && <span><strong>Classes:</strong> {rm.recommendedClassCount}</span>}
                         {rm?.recommendedFrequency && <span><strong>Frequency:</strong> {plainWords(rm.recommendedFrequency)}</span>}
                         {rm?.preferredTiming && <span><strong>Timing:</strong> {rm.preferredTiming}</span>}
-                      </div>
-                      {ap?.learningGoal && (
-                        <div className="pt-2 border-t border-slate-100">
-                          <strong className="text-slate-800">Learning Goal: </strong>
-                          <span className="text-slate-700">{ap.learningGoal}</span>
+                      </div>}
+                      {([['Learning Goal', ap?.learningGoal], ['Chapters', ap?.targetChapters], ['Study approach', ap?.studyApproach], ['Milestones', ap?.milestones], ['Remarks', rm?.remarks]] as const).map(([label, text]) => text && (
+                        <div key={label} className="pt-2 border-t border-slate-100 first:border-t-0 first:pt-0">
+                          <strong className="text-slate-800">{label}: </strong>
+                          <span className="text-slate-700">{text}</span>
                         </div>
-                      )}
+                      ))}
                     </div>
                   </div>
                 )}

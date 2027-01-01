@@ -49,20 +49,20 @@ const SECTIONS: { title: string; fields: Field[] }[] = [
   {
     title: 'Roadmap',
     fields: [
-      { key: 'recommendationPlan', label: 'Recommended plan', kind: 'long', required: true, from: 'rm' },
+      { key: 'recommendationPlan', label: 'Recommended plan', kind: 'long', from: 'rm' },
       { key: 'recommendedClassCount', label: 'Number of classes', kind: 'number', from: 'rm' },
-      { key: 'recommendedFrequency', label: 'How often', required: true, from: 'rm' },
+      { key: 'recommendedFrequency', label: 'How often', from: 'rm' },
       { key: 'preferredDurationMin', label: 'Class length (minutes)', kind: 'number', from: 'rm' },
-      { key: 'preferredTiming', label: 'Preferred timing', required: true, from: 'rm' },
+      { key: 'preferredTiming', label: 'Preferred timing', from: 'rm' },
       { key: 'roadmapRemarks', label: 'Roadmap remarks', kind: 'long', from: 'rm', source: 'remarks' },
     ],
   },
   {
     title: 'Academic plan',
     fields: [
-      { key: 'learningGoal', label: 'Learning goal', kind: 'long', required: true, from: 'ap' },
-      { key: 'targetChapters', label: 'Target chapters', kind: 'long', required: true, from: 'ap' },
-      { key: 'studyApproach', label: 'Study approach', kind: 'long', required: true, from: 'ap' },
+      { key: 'learningGoal', label: 'Learning goal', kind: 'long', from: 'ap' },
+      { key: 'targetChapters', label: 'Target chapters', kind: 'long', from: 'ap' },
+      { key: 'studyApproach', label: 'Study approach', kind: 'long', from: 'ap' },
       { key: 'milestones', label: 'Milestones', kind: 'long', from: 'ap' },
     ],
   },
@@ -91,7 +91,8 @@ export function EditDemoReportModal({
     const values: Record<string, string> = {};
     for (const f of ALL_FIELDS) {
       const v = sources[f.from][f.source ?? f.key];
-      values[f.key] = v === null || v === undefined ? '' : String(v);
+      // 0 is how an empty number is saved.
+      values[f.key] = !v ? '' : String(v);
     }
     return values;
   }, [feedback, roadmap, academicPlan]);

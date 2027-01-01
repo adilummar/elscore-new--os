@@ -217,6 +217,9 @@ describe('Demo Evaluation Auto-Fill, Isolation & Field Integrity Spec', () => {
         }),
       }),
     );
+    // The roadmap and the plan stay empty too, instead of ready-made text
+    expect(mockPrisma.demoRoadmap.upsert.mock.calls[0][0].create).toMatchObject({ recommendationPlan: '', recommendedClassCount: 0, recommendedFrequency: '', preferredTiming: '' });
+    expect(mockPrisma.demoAcademicPlan.upsert.mock.calls[0][0].create).toMatchObject({ learningGoal: '', targetChapters: '', studyApproach: '', milestones: null });
   });
 
   // 2. An existing Demo restores its actual saved evaluation

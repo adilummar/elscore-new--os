@@ -96,10 +96,24 @@ describe('DemoService.updateReport', () => {
     expect(demo.feedbackRecord.tutorWentWell).toBe('a');
   });
 
+  it('lets someone empty a part of the plan', async () => {
+    const { service, tx } = build();
+    await service.updateReport('bk-1', { learningGoal: null, recommendedClassCount: null } as any, { id: 'sales-1' } as any);
+    expect(tx.demoAcademicPlan.update).toHaveBeenCalledWith({ where: { bookingId: 'bk-1' }, data: { learningGoal: '' } });
+    expect(tx.demoRoadmap.update).toHaveBeenCalledWith({ where: { bookingId: 'bk-1' }, data: { recommendedClassCount: 0 } });
+  });
+
+  it('saves an 8 typed on a report that had ready-made text, and drops that text', async () => {
+    const { service, tx } = build();
+    const booking = await tx.demoBooking.findFirst();
+    booking.roadmap = { recommendationPlan: '4-week foundational plan (1 month)', recommendedClassCount: 8, recommendedFrequency: '2 classes/week', preferredTiming: 'Evening (5:00 PM - 7:00 PM)', remarks: null };
+    await service.updateReport('bk-1', { recommendedClassCount: 8 } as any, { id: 'sales-1' } as any);
+    expect(tx.demoRoadmap.update).toHaveBeenCalledWith({ where: { bookingId: 'bk-1' }, data: { recommendationPlan: '', recommendedClassCount: 8, recommendedFrequency: '', preferredTiming: '' } });
+  });
+
   it('only corrects completed demos, and never empties the required parts', async () => {
     await expect(build({ status: DemoBookingStatus.SCHEDULED }).service.updateReport('bk-1', { comments: 'x' } as any, { id: 'sales-1' } as any)).rejects.toBeInstanceOf(BadRequestException);
     await expect(build().service.updateReport('bk-1', { comments: '   ' } as any, { id: 'sales-1' } as any)).rejects.toThrow('The comments cannot be empty.');
     await expect(build().service.updateReport('bk-1', { rating: null } as any, { id: 'sales-1' } as any)).rejects.toThrow('The rating cannot be empty.');
-    await expect(build().service.updateReport('bk-1', { learningGoal: '' } as any, { id: 'sales-1' } as any)).rejects.toThrow('Fill in every part of the report before saving.');
   });
 });
