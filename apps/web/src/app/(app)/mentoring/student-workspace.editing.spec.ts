@@ -253,6 +253,7 @@ describe('who can edit and verify', () => {
     expect(subjectsPanel(html)).not.toMatch(/<(input|select|textarea)/);
     expect(text(subjectsPanel(html))).not.toContain('Sales subjects are locked after handover');
     expect(text(subjectsPanel(html))).toContain('Set schedule and tutor');
+    expect(text(subjectsPanel(html))).not.toContain('Remove subject');
   });
 
   it.each([['the Mentoring Head', HEAD], ['the CEO / CO_FOUNDER', CEO], ['a Demo Counselor', COUNSELOR]])('%s sees the values and section statuses but no input, verify action or Save', (_label, viewer) => {

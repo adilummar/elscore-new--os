@@ -328,11 +328,6 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
                       const r = (await mentoringApi(`${base}/subjects`, 'POST', { subjectId, ...hours, ...(overCapacityReason ? { overCapacityReason } : {}) })) as { subjectName?: string; monthlyHours?: number; sectionsReset?: string[] };
                       setNotice(`${r.subjectName ?? 'The subject'} added, ${agreedLabel(hours.monthlyHours, hours.hoursPeriod)}. That is ${r.monthlyHours ?? hours.monthlyHours} hours a month, added to the Mentor's monthly capacity.${r.sectionsReset && r.sectionsReset.length > 0 ? ' The Subjects section needs to be verified again.' : ''}`);
                     }}
-                    onRemoveSubject={async (subjectId, reason) => {
-                      const r = (await mentoringApi(`${base}/subjects/${subjectId}/remove`, 'POST', { reason })) as { subjectName?: string; sectionsReset?: string[] };
-                      setNotice(`${r.subjectName || 'The subject'} removed.${r.sectionsReset && r.sectionsReset.length > 0 ? ' The Subjects section needs to be verified again.' : ''}`);
-                      await load();
-                    }}
                     // Adds a subject to the shared subject list. The API allows it only for people who manage reference data.
                     onCreateSubject={async (name) => {
                       await addSubjectToList(name);

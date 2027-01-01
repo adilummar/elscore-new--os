@@ -191,7 +191,7 @@ export function TutorChoices({ data, tools, busy, onSelect, onUpdateHours }: Cho
       {data.tutors.length === 0 && <p className="text-sm text-slate-600">No active tutor teaches {data.subjectName} yet. Ask HR.</p>}
       {demo.length > 0 && (
         <div data-testid="demo-tutor-choice">
-          <h4 className="text-sm font-semibold text-slate-900">Demo tutor</h4>
+          <h4 className="text-sm font-semibold text-slate-900">First choice: took the demo</h4>
           <ul role="list" className="mt-1 space-y-2">
             {demo.map((t) => <TutorCard key={t.tutorProfileId} tutor={t} tools={tools} busy={busy} onSelect={onSelect} onUpdateHours={onUpdateHours} />)}
           </ul>

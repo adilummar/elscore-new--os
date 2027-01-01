@@ -74,10 +74,11 @@ describe('the tutor list for a subject', () => {
 
   it('puts the demo tutor first, and only once', () => {
     const t = text(choices(list({ tutors: [rahul, anjali, { ...neha, demoTutor: true }] })));
-    expect(t.indexOf('Demo tutor')).toBeLessThan(t.indexOf('Neha Rao'));
+    expect(t).toContain('First choice: took the demo');
+    expect(t.indexOf('First choice')).toBeLessThan(t.indexOf('Neha Rao'));
     expect(t.indexOf('Neha Rao')).toBeLessThan(t.indexOf('Rahul Menon'));
     expect(t.split('Neha Rao')).toHaveLength(2);
-    expect(text(choices(list()))).not.toContain('Demo tutor');
+    expect(text(choices(list()))).not.toContain('First choice');
   });
 
   it('says why the demo tutor is not in the list', () => {

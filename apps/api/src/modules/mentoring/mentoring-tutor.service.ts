@@ -522,7 +522,9 @@ export class MentoringTutorService {
       const view = { ...this.viewOf(t, match, current?.tutorProfileId ?? null), currentStudents: loadOf.get(t.tutorProfileId) ?? 0, experienceYears: yearsOf.get(t.tutorProfileId) ?? null, demoTutor: t.tutorProfileId === demoTutorId };
       return { name: t.name, match, load: view.currentStudents, experience: view.experienceYears ?? 0, view };
     });
-    const ranked = rankMatches(items).map((i) => i.view);
+    // Whoever took the student's demo in this subject is the first choice: listed first, and recommended whenever they are free.
+    const byFit = rankMatches(items).map((i) => i.view);
+    const ranked = [...byFit.filter((t) => t.demoTutor), ...byFit.filter((t) => !t.demoTutor)];
     const best = ranked.find((t) => t.verdict === 'FULL' && t.canAssign);
     if (best) best.recommended = true;
     // Nobody fits: look for a time at which somebody would. The times of running classes are not changed here, so none are offered for them.

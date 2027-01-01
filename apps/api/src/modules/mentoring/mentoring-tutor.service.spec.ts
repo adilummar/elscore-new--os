@@ -99,6 +99,21 @@ describe('The demo tutor', () => {
     await expect(w.tutors.assign('act-1', 'sub-en', 'tp-rahul', 'mentor-1')).resolves.toMatchObject({ tutorName: 'Rahul Menon', status: 'ACTIVE' });
   });
 
+  it('is the first choice: listed first and recommended when free, and another tutor is recommended only when they are not', async () => {
+    const w = world();
+    addTutor(w.db, 'anjali', 'Anjali Nair', { hours: ALL_DAYS });
+    addTutor(w.db, 'rahul', 'Rahul Menon', { hours: ALL_DAYS });
+    expect((await w.tutors.candidates('act-1', 'sub-en', 'mentor-1', false)).tutors.map((t) => [t.name, t.recommended])).toEqual([['Anjali Nair', true], ['Rahul Menon', false]]);
+    demo(w.db, 'rahul');
+    expect((await w.tutors.candidates('act-1', 'sub-en', 'mentor-1', false)).tutors.map((t) => [t.name, t.recommended])).toEqual([['Rahul Menon', true], ['Anjali Nair', false]]);
+
+    const busy = world();
+    addTutor(busy.db, 'anjali', 'Anjali Nair', { hours: ALL_DAYS });
+    addTutor(busy.db, 'rahul', 'Rahul Menon', { hours: [[MON, '14:00', '18:00']] });
+    demo(busy.db, 'rahul');
+    expect((await busy.tutors.candidates('act-1', 'sub-en', 'mentor-1', false)).tutors.map((t) => [t.name, t.recommended])).toEqual([['Rahul Menon', false], ['Anjali Nair', true]]);
+  });
+
   it('must still be active and free', async () => {
     const w = world();
     addTutor(w.db, 'rahul', 'Rahul Menon', { subjects: [], active: false, hours: ALL_DAYS });
