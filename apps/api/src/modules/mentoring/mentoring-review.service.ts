@@ -4,6 +4,7 @@ import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.servic
 import { isDateString } from '../tutor/tutor-calendar';
 
 import { EligibilityReason, ineligibleMessage, studentEligibility } from './class-eligibility';
+import { missingTexts } from './learning-plan';
 import { MentoringAccessService, MentoringScope } from './mentoring-access.service';
 import { MentoringAllocationService } from './mentoring-allocation.service';
 import { loadLockedActivation } from './mentoring-guards';
@@ -363,7 +364,7 @@ export class MentoringReviewService {
   }
 
   // ─── The meeting ───────────────────────────────────────────────────────────────────────────────────────────────
-  /** Schedules the monthly review meeting for the student's current learning plan. Its date becomes the end date of that plan. */
+  /** Schedules the monthly review meeting for the student's current learning plan. A plan without an end date gets this one. */
   async schedule(activationId: string, body: unknown, userId: string, now: Date = new Date()) {
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const activation = (await loadLockedActivation(tx, activationId)) as unknown as Activation;
@@ -419,7 +420,7 @@ export class MentoringReviewService {
     });
   }
 
-  /** Cancels the meeting. The plan loses its end date until a new meeting is scheduled. */
+  /** Cancels the meeting. The plan keeps its dates. */
   async cancel(meetingId: string, reason: unknown, userId: string) {
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const { meeting, activation } = await this.guard(tx, meetingId, userId);
@@ -622,7 +623,7 @@ export class MentoringReviewService {
       let added = 0;
       for (const r of state.subjectRows.filter((x) => state.enrolled.some((s) => s.subjectId === x.subjectId))) {
         if (await tx.mentoringReviewNextPlan.findFirst({ where: { meetingId, subjectId: r.subjectId } })) continue;
-        await tx.mentoringReviewNextPlan.create({ data: { meetingId, subjectId: r.subjectId, kind: 'CONTINUED', description: r.description, objectives: r.objectives, topics: r.topics, outcomes: r.outcomes, updatedByUserId: userId } });
+        await tx.mentoringReviewNextPlan.create({ data: { meetingId, subjectId: r.subjectId, kind: 'CONTINUED', description: '', objectives: [r.description, r.objectives].filter(filled).join('\n'), topics: r.topics, outcomes: r.outcomes, updatedByUserId: userId } });
         added += 1;
       }
       if (added) await tx.mentoringReviewMeeting.update({ where: { id: meetingId }, data: { nextPlanApprovedAt: null, nextPlanApprovedByUserId: null } });
@@ -660,7 +661,7 @@ export class MentoringReviewService {
       const subjects = state.subjectRows.filter((r) => state.enrolled.some((s) => s.subjectId === r.subjectId));
       const names = new Map((await tx.subject.findMany({ where: { id: { in: subjects.map((s) => s.subjectId) } } })).map((s) => [s.id, s.name]));
       const rows = await tx.mentoringReviewNextPlan.findMany({ where: { meetingId } });
-      const missing = subjects.filter((s) => !rows.some((r) => r.subjectId === s.subjectId)).map((s) => names.get(s.subjectId) ?? 'a subject');
+      const missing = subjects.filter((s) => !rows.some((r) => r.subjectId === s.subjectId && missingTexts(r).length === 0)).map((s) => names.get(s.subjectId) ?? 'a subject');
       if (subjects.length === 0 || missing.length) throw new ConflictException(`Write the next plan for ${missing.join(', ') || 'every subject'} first.`);
       await tx.mentoringReviewMeeting.update({ where: { id: meetingId }, data: { nextPlanApprovedAt: now, nextPlanApprovedByUserId: userId } });
       await this.logEvent(tx, meetingId, 'NEXT_PLAN_APPROVED', userId);

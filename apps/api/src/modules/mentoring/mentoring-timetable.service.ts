@@ -5,16 +5,29 @@ import { TutorCalendarInput, checkWindow, isDateString, resolveDay } from '../tu
 import { loadCalendars } from '../tutor/tutor-calendar.data';
 
 import { MentoringAccessService, MentoringScope } from './mentoring-access.service';
-import { MentoringTutorService } from './mentoring-tutor.service';
+import { businessDate } from './mentoring-guards';
+import { MentoringTutorService, bookedAs } from './mentoring-tutor.service';
 import {
-  AvailabilityOf, Period, PlanAssignment, PlanOverride, SubjectWarning, TimetableEvent, TimetableStatus, TimetableSummary, TimetableView,
+  AvailabilityOf, Period, PlanAssignment, PlanOverride, PlanSession, SubjectWarning, TimetableEvent, TimetableStatus, TimetableSummary, TimetableView,
   biweeklyAnchor, buildEvents, periodFor, planFromSchedule, rangeProblem, subjectWarnings, summarise, timetableStatus,
 } from './student-timetable';
-import { isScheduleValue } from './subject-schedule';
+import { Frequency, Occurrence, WEEKDAYS, isScheduleValue, sessionLabel } from './subject-schedule';
+import { WEEKDAY_NUMBER } from './tutor-matching';
 
 const SCHEDULE_FIELD = 'timetable.schedule';
 const APPROVAL_ITEM = 'mentor_approved_timetable';
 const TIMETABLE_STAGE = 3;
+
+/** One stored class time of a booking, as the timetable reads a class time of the saved schedule. */
+function planSessionOf(r: { dayOfWeek: number; frequency: string; week: number | null; occurrences: string[]; startMinute: number; endMinute: number }): PlanSession {
+  const day = WEEKDAYS.find((d) => WEEKDAY_NUMBER[d] === r.dayOfWeek) ?? 'Monday';
+  const week = (r.week as 1 | 2 | null) ?? null;
+  const durationMinutes = r.endMinute - r.startMinute;
+  return {
+    dayNumber: WEEKDAY_NUMBER[day], week, occurrences: r.occurrences, start: r.startMinute, end: r.endMinute, durationMinutes,
+    label: sessionLabel({ day, week: week ?? undefined, occurrences: r.occurrences as Occurrence[], durationMinutes }, r.frequency as Frequency),
+  };
+}
 
 export interface TimetableQuery {
   view: string;
@@ -83,9 +96,22 @@ export class MentoringTimetableService {
     const rows = await db.mentoringTutorAssignment.findMany({ where: { activationId, OR: [{ status: { in: ['ACTIVE', 'NEEDS_REVIEW'] } }, { status: 'ENDED', endDate: { not: null } }] }, orderBy: { assignedAt: 'asc' } });
     const refs = await this.tutors.refsFor([...new Set(rows.map((r) => r.tutorProfileId))]);
     const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+    // Times changed while the classes run: an earlier booking, or one waiting for another tutor, still holds the old ones.
+    const schedule = isScheduleValue(field?.value) ? field.value : null;
+    const today = await businessDate(db);
+    const own = rows.filter((r) => {
+      const subject = schedule?.subjects.find((s) => s.subjectId === r.subjectId);
+      const started = r.status === 'ENDED' || (!!activation.activatedAt && !!r.startDate && (day(r.startDate) as string) <= today);
+      return !!subject && started && !bookedAs(r.scheduleSnapshot, subject);
+    });
+    const ownSessions = own.length ? await db.mentoringTutorAssignmentSession.findMany({ where: { assignmentId: { in: own.map((r) => r.id) } } }) : [];
+    const bookedOf = (r: (typeof rows)[number]): PlanAssignment['booked'] => {
+      const list = own.includes(r) ? ownSessions.filter((x) => x.assignmentId === r.id) : [];
+      return list.length ? { frequency: list[0].frequency as Frequency, startDate: day(r.startDate), sessions: list.map(planSessionOf) } : undefined;
+    };
     const everyone: PlanAssignment[] = rows
       .filter((r) => subjects.some((s) => s.subjectId === r.subjectId))
-      .map((r) => ({ id: r.id, subjectId: r.subjectId, status: r.status === 'NEEDS_REVIEW' ? 'NEEDS_REVIEW' : 'ACTIVE', tutorProfileId: r.tutorProfileId, tutorName: refs.find((t) => t.tutorProfileId === r.tutorProfileId)?.name ?? 'Tutor', ...(r.status === 'ENDED' ? { until: day(r.endDate) as string } : {}) }));
+      .map((r) => ({ id: r.id, subjectId: r.subjectId, status: r.status === 'NEEDS_REVIEW' ? 'NEEDS_REVIEW' : 'ACTIVE', tutorProfileId: r.tutorProfileId, tutorName: refs.find((t) => t.tutorProfileId === r.tutorProfileId)?.name ?? 'Tutor', booked: bookedOf(r), ...(r.status === 'ENDED' ? { until: day(r.endDate) as string } : {}) }));
     const assignments = everyone.filter((a) => !a.until);
     const earlier = everyone.filter((a) => a.until);
 

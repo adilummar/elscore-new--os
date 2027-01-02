@@ -50,21 +50,20 @@ describe('a student is Active, Paused or Stopped', () => {
 describe('subjects of an active student', () => {
   const lines = [{ subjectId: 's1', subject: 'English', monthlyHours: 4 }, { subjectId: 's2', subject: 'Physics', monthlyHours: 4 }];
   const props = { lines, assignments: [], schedule: null, options: [{ id: 's3', name: 'Chemistry' }], active: true, onAdd: async () => undefined, onRemove: async () => undefined, tutorTools: { lockedSubjectIds: ['s1'], assignments: [], canAssign: true } as never };
-  it('offers Add subject, and leaves a subject whose classes have started alone', () => {
+  it('offers Add subject, and never the removal of a subject whose classes have started', () => {
     const html = renderToStaticMarkup(React.createElement(SubjectsPanel, { ...props, canAdd: true }));
     expect(html).toContain('Add subject');
-    expect(html).toContain('Classes have started.');
-    expect(html).not.toContain('Change tutor');
+    expect(html).toContain('Edit schedule');
     expect(html.split('Remove subject').length - 1).toBe(1);
   });
-  it('lets another tutor be chosen while the schedule stays as it is', () => {
+  it('lets the tutor and the schedule of a running subject be changed', () => {
     const session = { day: 'Monday', durationMinutes: 60, start: '16:00', end: '17:00' };
     const schedule = { version: 2, subjects: [{ subjectId: 's1', subjectName: 'English', gradeId: 'g', gradeName: 'Grade 8', frequency: 'WEEKLY', totalMinutes: 60, distribution: 'EQUAL', sessions: [session] }] };
     const assignments = [{ subjectId: 's1', status: 'NEEDS_REVIEW', tutorName: 'Anjali Nair' }] as never;
     const html = renderToStaticMarkup(React.createElement(SubjectsPanel, { ...props, schedule, assignments, canAdd: true }));
     expect(html).toContain('Change tutor');
     expect(html).toContain('Tutor needs review');
-    expect(html).not.toContain('Edit schedule<');
+    expect(html).toContain('Edit schedule<');
     expect(html).toContain('0 of 2 ready');
   });
   it('says to restart a paused student first', () => {

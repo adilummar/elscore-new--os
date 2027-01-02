@@ -96,7 +96,7 @@ export class TutorStudentsService {
       const fields = draft ? approved?.subjects.find((s) => s.subjectId === subjectId) : period.rows.get(subjectId);
       if (!fields) return null;
       const { description, objectives, topics, outcomes, startsOn, endsOn } = fields;
-      return { description, objectives, topics, outcomes, startsOn, endsOn: period.meetingDate ? endsOn : null, updating: draft };
+      return { description, objectives, topics, outcomes, startsOn, endsOn, updating: draft };
     };
     return {
       ...row,

@@ -1,51 +1,52 @@
 import {
-  EnrolledSubject, PENDING_REVIEW_EXPLANATION, PENDING_REVIEW_MESSAGE, SubjectPlanFields, changedFields, checkSubjectPlan, firstClassDate, meetingDateProblem, overallStatus, plannedDates, readinessProblems, subjectStatus, syncedEndDate,
+  EnrolledSubject, SubjectPlanFields, changedFields, checkPlan, firstClassDate, meetingDateProblem, missingTexts, overallStatus, planPeriod, readinessProblems, subjectStatus, syncedEndDate,
 } from './learning-plan';
 
-const full = (over: Partial<SubjectPlanFields> = {}): SubjectPlanFields => ({ description: 'Improve problem solving.', objectives: 'Algebra', topics: 'Equations', outcomes: 'Solves Grade 10 problems', startsOn: '2026-11-10', endsOn: null, ...over });
+const full = (over: Partial<SubjectPlanFields> = {}): SubjectPlanFields => ({ description: '', objectives: 'Algebra', topics: 'Equations', outcomes: 'Solves Grade 10 problems', startsOn: '2026-11-10', endsOn: null, ...over });
 const maths: EnrolledSubject = { subjectId: 'sub-ma', subjectName: 'Mathematics', gradeName: 'Grade 10', scheduleStart: '2026-11-10', firstClass: '2026-11-10' };
 const english: EnrolledSubject = { subjectId: 'sub-en', subjectName: 'English', gradeName: 'Grade 10', scheduleStart: '2026-11-10', firstClass: '2026-11-11' };
 const science: EnrolledSubject = { subjectId: 'sub-sc', subjectName: 'Science', gradeName: 'Grade 10', scheduleStart: '2026-11-10', firstClass: '2026-11-12' };
 const MEETING = '2026-12-10';
 const plans = (entries: Array<[string, SubjectPlanFields]>) => new Map(entries);
 
-describe('checking one subject plan', () => {
-  const ctx = { scheduleStart: '2026-11-10', meetingDate: null as string | null };
+describe('checking the plan', () => {
+  const ctx = { enrolled: [maths, english], meetingDate: null as string | null };
+  const send = (over: object = {}) => ({ startsOn: '2026-11-10', endsOn: '2026-12-08', subjects: [{ subjectId: 'sub-ma', objectives: ' Algebra ', topics: 'Equations', outcomes: 'Solves them' }], ...over });
 
-  it('needs a description and a real start date, and accepts the rest as optional text', () => {
-    expect(checkSubjectPlan({ description: '  ', startsOn: '2026-11-10' }, ctx)).toEqual({ ok: false, message: 'Write the learning plan description for this subject.' });
-    expect(checkSubjectPlan({ description: 'x' }, ctx)).toMatchObject({ ok: false, message: expect.stringContaining('real start date') });
-    expect(checkSubjectPlan({ description: 'x', startsOn: '2026-02-30' }, ctx)).toMatchObject({ ok: false });
-    expect(checkSubjectPlan({ description: 'x', startsOn: '10/11/2026' }, ctx)).toMatchObject({ ok: false });
-    expect(checkSubjectPlan({ description: ' Improve ', startsOn: '2026-11-10' }, ctx)).toEqual({ ok: true, value: { description: 'Improve', objectives: '', topics: '', outcomes: '', startsOn: '2026-11-10', endsOn: null } });
-    expect(checkSubjectPlan(null, ctx)).toMatchObject({ ok: false });
-    expect(checkSubjectPlan({ description: 5, startsOn: '2026-11-10' }, ctx)).toMatchObject({ ok: false, message: expect.stringContaining('must be text') });
+  it('takes one start and end date, with or without a review meeting, and the three texts of each subject', () => {
+    expect(checkPlan(send(), ctx)).toEqual({ ok: true, value: { startsOn: '2026-11-10', endsOn: '2026-12-08', subjects: [{ subjectId: 'sub-ma', objectives: 'Algebra', topics: 'Equations', outcomes: 'Solves them' }] } });
+    expect(checkPlan(send({ endsOn: '' }), ctx)).toMatchObject({ ok: true, value: { endsOn: null } });
+    expect(checkPlan(send({ startsOn: '' }), ctx)).toEqual({ ok: false, message: 'Choose the start date of the plan.' });
+    expect(checkPlan(send({ startsOn: '2026-02-30' }), ctx)).toMatchObject({ ok: false });
+    expect(checkPlan(send({ endsOn: 'soon' }), ctx)).toMatchObject({ ok: false });
+    expect(checkPlan(send({ endsOn: '2026-11-09' }), ctx)).toEqual({ ok: false, message: 'The end date cannot be earlier than the start date.' });
+    expect(checkPlan(null, ctx)).toMatchObject({ ok: false });
   });
 
-  it('limits the length of every text field', () => {
-    for (const field of ['description', 'objectives', 'topics', 'outcomes']) {
-      expect(checkSubjectPlan({ description: 'x', startsOn: '2026-11-10', [field]: 'y'.repeat(2001) }, ctx)).toMatchObject({ ok: false, message: expect.stringContaining('2000') });
-    }
+  it('ends on the review meeting when no date is given, and never after it', () => {
+    const met = { ...ctx, meetingDate: MEETING };
+    expect(checkPlan(send({ endsOn: null }), met)).toMatchObject({ ok: true, value: { endsOn: MEETING } });
+    expect(checkPlan(send(), met)).toMatchObject({ ok: true, value: { endsOn: '2026-12-08' } });
+    expect(checkPlan(send({ endsOn: '2026-12-11' }), met)).toMatchObject({ ok: false, message: expect.stringContaining('cannot end after the monthly review meeting') });
+    expect(checkPlan(send({ startsOn: '2026-12-11', endsOn: null }), met)).toMatchObject({ ok: false, message: expect.stringContaining('cannot start after') });
   });
 
-  it('cannot start before the classes start', () => {
-    expect(checkSubjectPlan({ description: 'x', startsOn: '2026-11-09' }, ctx)).toMatchObject({ ok: false, message: expect.stringContaining('before the classes start on 2026-11-10') });
-    expect(checkSubjectPlan({ description: 'x', startsOn: '2026-11-09' }, { scheduleStart: null, meetingDate: null })).toMatchObject({ ok: true });
+  it('refuses an unknown or repeated subject, text that is not text, and text that is too long', () => {
+    const one = send().subjects[0];
+    expect(checkPlan(send({ subjects: [{ ...one, subjectId: 'sub-history' }] }), ctx)).toMatchObject({ ok: false, message: expect.stringContaining('saved schedule') });
+    expect(checkPlan(send({ subjects: [one, one] }), ctx)).toMatchObject({ ok: false, message: 'Mathematics was sent twice.' });
+    expect(checkPlan(send({ subjects: [{ ...one, topics: 5 }] }), ctx)).toMatchObject({ ok: false, message: expect.stringContaining('must be text') });
+    for (const field of ['objectives', 'topics', 'outcomes']) expect(checkPlan(send({ subjects: [{ ...one, [field]: 'y'.repeat(2001) }] }), ctx)).toMatchObject({ ok: false, message: expect.stringContaining('2000') });
   });
+});
 
-  it('refuses an end date while no meeting is scheduled, so no date is ever invented', () => {
-    expect(checkSubjectPlan({ description: 'x', startsOn: '2026-11-10', endsOn: '2026-12-10' }, ctx)).toMatchObject({ ok: false, message: expect.stringContaining('no meeting is scheduled yet') });
+describe('the one period of the plan', () => {
+  it('is suggested from the earliest first class and the meeting, and is the saved one afterwards', () => {
+    expect(planPeriod([english, maths], plans([]), MEETING)).toEqual({ startsOn: '2026-11-10', endsOn: MEETING });
+    expect(planPeriod([maths], plans([['sub-ma', full({ startsOn: '2026-11-15', endsOn: '2026-12-01' })]]), MEETING)).toEqual({ startsOn: '2026-11-15', endsOn: '2026-12-01' });
   });
-
-  it('with a meeting, the end date is the meeting date unless the Mentor chooses an earlier one', () => {
-    const withMeeting = { scheduleStart: '2026-11-10', meetingDate: MEETING };
-    expect(checkSubjectPlan({ description: 'x', startsOn: '2026-11-10' }, withMeeting)).toMatchObject({ ok: true, value: { endsOn: MEETING } });
-    expect(checkSubjectPlan({ description: 'x', startsOn: '2026-11-10', endsOn: '2026-12-01' }, withMeeting)).toMatchObject({ ok: true, value: { endsOn: '2026-12-01' } });
-    expect(checkSubjectPlan({ description: 'x', startsOn: '2026-11-10', endsOn: '2026-12-11' }, withMeeting)).toMatchObject({ ok: false, message: expect.stringContaining('later than the monthly review meeting') });
-    expect(checkSubjectPlan({ description: 'x', startsOn: '2026-11-20', endsOn: '2026-11-19' }, withMeeting)).toMatchObject({ ok: false, message: 'The end date cannot be earlier than the start date.' });
-    expect(checkSubjectPlan({ description: 'x', startsOn: '2026-12-11' }, withMeeting)).toMatchObject({ ok: false, message: expect.stringContaining('cannot start after the monthly review meeting') });
-    expect(checkSubjectPlan({ description: 'x', startsOn: '2026-11-10', endsOn: 'soon' }, withMeeting)).toMatchObject({ ok: false });
-    expect(checkSubjectPlan({ description: 'x', startsOn: MEETING }, withMeeting)).toMatchObject({ ok: true, value: { startsOn: MEETING, endsOn: MEETING } });
+  it('covers every subject of an older plan that had a date each', () => {
+    expect(planPeriod([maths, english], plans([['sub-ma', full({ startsOn: '2026-11-12', endsOn: '2026-12-01' })], ['sub-en', full({ startsOn: '2026-11-10', endsOn: '2026-12-05' })]]), null)).toEqual({ startsOn: '2026-11-10', endsOn: '2026-12-05' });
   });
 });
 
@@ -67,50 +68,54 @@ describe('the default start date', () => {
 describe('the status of each subject and of the whole plan', () => {
   const all = [maths, english, science];
 
-  it('a subject is not started, a draft, pending its end date, or complete, on its own', () => {
-    expect(subjectStatus(undefined, MEETING)).toBe('NOT_STARTED');
-    expect(subjectStatus(full({ description: '' }), MEETING)).toBe('DRAFT');
-    expect(subjectStatus(full({ startsOn: null }), MEETING)).toBe('DRAFT');
-    expect(subjectStatus(full(), null)).toBe('PENDING_END_DATE');
-    expect(subjectStatus(full({ endsOn: null }), MEETING)).toBe('PENDING_END_DATE');
-    expect(subjectStatus(full({ endsOn: MEETING }), MEETING)).toBe('COMPLETE');
+  it('a subject is not started, a draft, without an end date, or complete, on its own', () => {
+    expect(subjectStatus(undefined)).toBe('NOT_STARTED');
+    expect(subjectStatus(full({ objectives: '', topics: '', outcomes: '' }))).toBe('NOT_STARTED');
+    for (const field of ['objectives', 'topics', 'outcomes']) expect(subjectStatus(full({ [field]: ' ', endsOn: MEETING }))).toBe('DRAFT');
+    expect(subjectStatus(full({ startsOn: null }))).toBe('DRAFT');
+    expect(subjectStatus(full())).toBe('PENDING_END_DATE');
+    expect(subjectStatus(full({ endsOn: MEETING }))).toBe('COMPLETE');
+  });
+
+  it('a plan from before the description was dropped still counts as written', () => {
+    expect(missingTexts({ description: 'Older plan', objectives: '', topics: '', outcomes: '' })).toEqual([]);
+    expect(subjectStatus(full({ description: 'Older plan', topics: '', endsOn: MEETING }))).toBe('COMPLETE');
   });
 
   it('is not started until a subject has a plan', () => {
-    expect(overallStatus({ enrolled: all, plans: plans([]), planStatus: null, meetingDate: null })).toBe('NOT_STARTED');
-    expect(overallStatus({ enrolled: [], plans: plans([]), planStatus: null, meetingDate: null })).toBe('NOT_STARTED');
+    expect(overallStatus({ enrolled: all, plans: plans([]), planStatus: null })).toBe('NOT_STARTED');
+    expect(overallStatus({ enrolled: [], plans: plans([]), planStatus: null })).toBe('NOT_STARTED');
   });
 
   it('another subject plan never completes a subject: one done and two missing is a draft', () => {
-    expect(overallStatus({ enrolled: all, plans: plans([['sub-ma', full({ endsOn: MEETING })]]), planStatus: 'DRAFT', meetingDate: MEETING })).toBe('DRAFT');
+    expect(overallStatus({ enrolled: all, plans: plans([['sub-ma', full({ endsOn: MEETING })]]), planStatus: 'DRAFT' })).toBe('DRAFT');
   });
 
-  it('every subject complete but no meeting is pending the review date, and with a meeting it follows the saved plan status', () => {
+  it('every subject written but no end date waits for it, and with one it follows the saved plan status', () => {
     const every = (endsOn: string | null) => plans(all.map((s) => [s.subjectId, full({ endsOn })] as [string, SubjectPlanFields]));
-    expect(overallStatus({ enrolled: all, plans: every(null), planStatus: 'DRAFT', meetingDate: null })).toBe('PENDING_REVIEW_DATE');
-    expect(overallStatus({ enrolled: all, plans: every(MEETING), planStatus: 'DRAFT', meetingDate: MEETING })).toBe('DRAFT');
-    expect(overallStatus({ enrolled: all, plans: every(MEETING), planStatus: 'READY_FOR_REVIEW', meetingDate: MEETING })).toBe('READY_FOR_REVIEW');
-    expect(overallStatus({ enrolled: all, plans: every(MEETING), planStatus: 'APPROVED', meetingDate: MEETING })).toBe('APPROVED');
+    expect(overallStatus({ enrolled: all, plans: every(null), planStatus: 'DRAFT' })).toBe('PENDING_REVIEW_DATE');
+    expect(overallStatus({ enrolled: all, plans: every(MEETING), planStatus: 'DRAFT' })).toBe('DRAFT');
+    expect(overallStatus({ enrolled: all, plans: every(MEETING), planStatus: 'READY_FOR_REVIEW' })).toBe('READY_FOR_REVIEW');
+    expect(overallStatus({ enrolled: all, plans: every(MEETING), planStatus: 'APPROVED' })).toBe('APPROVED');
   });
 
   it('a subject added to the schedule after approval takes the plan out of Approved', () => {
     const two = plans([maths, english].map((s) => [s.subjectId, full({ endsOn: MEETING })] as [string, SubjectPlanFields]));
-    expect(overallStatus({ enrolled: [maths, english], plans: two, planStatus: 'APPROVED', meetingDate: MEETING })).toBe('APPROVED');
-    expect(overallStatus({ enrolled: all, plans: two, planStatus: 'APPROVED', meetingDate: MEETING })).toBe('DRAFT');
+    expect(overallStatus({ enrolled: [maths, english], plans: two, planStatus: 'APPROVED' })).toBe('APPROVED');
+    expect(overallStatus({ enrolled: all, plans: two, planStatus: 'APPROVED' })).toBe('DRAFT');
   });
 
-  it('says in words what stops the plan being ready, including the pending meeting', () => {
-    const problems = readinessProblems(all, plans([['sub-ma', full()], ['sub-en', full({ description: '' })]]), null);
-    expect(problems).toEqual(['English: the description is required.', 'Science: no learning plan yet.', `${PENDING_REVIEW_MESSAGE}. ${PENDING_REVIEW_EXPLANATION}`]);
-    expect(readinessProblems(all, plans(all.map((s) => [s.subjectId, full({ endsOn: MEETING })] as [string, SubjectPlanFields])), MEETING)).toEqual([]);
+  it('says in words what stops the plan being approved', () => {
+    expect(readinessProblems(all, plans([['sub-ma', full()], ['sub-en', full({ topics: '', outcomes: '' })]]))).toEqual(['English: write the topics and the expected outcome.', 'Science: no learning plan yet.', 'Set the end date.']);
+    expect(readinessProblems(all, plans(all.map((x) => [x.subjectId, full({ endsOn: MEETING })] as [string, SubjectPlanFields])))).toEqual([]);
   });
 });
 
 describe('following the monthly review meeting date', () => {
-  it('moves every end date that was the meeting date, fills empty ones, and drops them all when the meeting is cancelled', () => {
+  it('moves every end date that was the meeting date, fills empty ones, and keeps them when the meeting is cancelled', () => {
     expect(syncedEndDate(null, null, MEETING)).toBe(MEETING);
     expect(syncedEndDate('2026-12-10', '2026-12-10', '2026-12-17')).toBe('2026-12-17');
-    expect(syncedEndDate('2026-12-10', '2026-12-10', null)).toBeNull();
+    expect(syncedEndDate('2026-12-10', '2026-12-10', null)).toBe('2026-12-10');
   });
 
   it('keeps an earlier end date the Mentor chose, unless the meeting moved before it', () => {
@@ -129,18 +134,5 @@ describe('following the monthly review meeting date', () => {
     expect(changedFields(null, full())).toEqual(['created']);
     expect(changedFields(full(), full({ objectives: 'Geometry', startsOn: '2026-11-11' }))).toEqual(['objectives', 'startsOn']);
     expect(changedFields(full(), full())).toEqual([]);
-  });
-});
-
-describe('the dates nobody types', () => {
-  const s = { scheduleStart: '2026-11-10', firstClass: '2026-11-12' };
-  it('starts with the first class and ends on the meeting', () => {
-    expect(plannedDates(s, MEETING, null, '2026-11-01')).toEqual({ startsOn: '2026-11-12', endsOn: MEETING });
-    expect(plannedDates(s, null, null, '2026-11-01')).toEqual({ startsOn: '2026-11-12', endsOn: null });
-    expect(plannedDates({ scheduleStart: null, firstClass: null }, null, null, '2026-11-01').startsOn).toBe('2026-11-01');
-  });
-  it('keeps saved dates only while they fit the schedule and the meeting', () => {
-    expect(plannedDates(s, MEETING, { startsOn: '2026-11-15', endsOn: '2026-12-01' }, 'x')).toEqual({ startsOn: '2026-11-15', endsOn: '2026-12-01' });
-    expect(plannedDates(s, MEETING, { startsOn: '2026-11-01', endsOn: '2027-01-01' }, 'x')).toEqual({ startsOn: '2026-11-12', endsOn: MEETING });
   });
 });

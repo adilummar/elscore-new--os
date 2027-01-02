@@ -87,9 +87,9 @@ describe('the remarks', () => {
 
 describe('the next plan', () => {
   it('has the same fields as the Individual Learning Plan, and says whether the goals are new, continued or revised', () => {
-    expect(checkNextPlan({ kind: 'CONTINUED', description: 'Keep reading practice', objectives: 'Read daily', topics: '', outcomes: 'Fluent reading' })).toEqual({ ok: true, value: { kind: 'CONTINUED', description: 'Keep reading practice', objectives: 'Read daily', topics: '', outcomes: 'Fluent reading' } });
+    expect(checkNextPlan({ kind: 'CONTINUED', objectives: 'Read daily', topics: 'Stories', outcomes: 'Fluent reading' })).toEqual({ ok: true, value: { kind: 'CONTINUED', description: '', objectives: 'Read daily', topics: 'Stories', outcomes: 'Fluent reading' } });
     expect(checkNextPlan({ kind: 'OTHER', description: 'd' })).toMatchObject({ ok: false, message: expect.stringContaining('new, continued or revised') });
-    expect(checkNextPlan({ kind: 'NEW', description: ' ' })).toMatchObject({ ok: false, message: expect.stringContaining('description') });
+    expect(checkNextPlan({ kind: 'NEW', objectives: 'o', topics: ' ', outcomes: 'x' })).toMatchObject({ ok: false, message: expect.stringContaining('topics') });
     expect(checkNextPlan({ kind: 'NEW', description: 'd', topics: 4 })).toMatchObject({ ok: false });
   });
 

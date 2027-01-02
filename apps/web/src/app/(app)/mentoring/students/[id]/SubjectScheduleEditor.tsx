@@ -244,6 +244,8 @@ interface CardProps {
   agreed: AgreedHours | null;
   agreedFor: (subject: Pick<SubjectSchedule, 'subjectId'>) => AgreedHours | null;
   disabled?: boolean;
+  /** Its classes have started: the subject and its start date stay, and new times begin tomorrow. */
+  running?: boolean;
   tutorTools?: TutorTools;
   /** This card matches the saved schedule, so tutors can be matched against it. */
   saved: boolean;
@@ -251,7 +253,7 @@ interface CardProps {
   onRemove: () => void;
 }
 
-function SubjectCard({ index, baseId, subject, meta, takenIds, agreed, agreedFor, disabled, tutorTools, saved, onChange, onRemove }: CardProps) {
+function SubjectCard({ index, baseId, subject, meta, takenIds, agreed, agreedFor, disabled, running = false, tutorTools, saved, onChange, onRemove }: CardProps) {
   const [customizing, setCustomizing] = React.useState(false);
   const id = `${baseId}-subject-${index}`;
   const period = PERIOD_LABELS[subject.frequency];
@@ -277,17 +279,18 @@ function SubjectCard({ index, baseId, subject, meta, takenIds, agreed, agreedFor
           <h4 className="text-base font-semibold text-slate-900">{title}</h4>
           <p className="text-sm text-slate-600">{[subject.gradeName, FREQUENCY_LABELS[subject.frequency], subject.totalMinutes ? `${hoursWords(subject.totalMinutes)} ${period}` : null].filter(Boolean).join(' · ')}</p>
         </div>
-        <Button type="button" size="sm" variant="ghost" className="h-10 shrink-0 text-slate-600 hover:bg-red-50 hover:text-red-700 focus-visible:ring-2 focus-visible:ring-red-500" disabled={disabled} onClick={onRemove}>
+        {!running && <Button type="button" size="sm" variant="ghost" className="h-10 shrink-0 text-slate-600 hover:bg-red-50 hover:text-red-700 focus-visible:ring-2 focus-visible:ring-red-500" disabled={disabled} onClick={onRemove}>
           <Trash2 aria-hidden className="h-4 w-4 sm:mr-1.5" /><span className="sr-only sm:not-sr-only">Remove subject</span>
-        </Button>
+        </Button>}
       </div>
+      {running && !saved && <p role="status" className="mt-2 text-sm text-amber-800" data-testid="running-note">The new times start tomorrow.</p>}
 
       <div className="mt-4 grid items-start gap-3 sm:grid-cols-3">
         <label className="block">
           <span className={FIELD_LABEL}>Subject</span>
           <Select
             aria-label={`Subject ${index + 1}`}
-            disabled={disabled}
+            disabled={disabled || running}
             value={subject.subjectId}
             onChange={(e) => {
               const ref = meta.subjects.find((s) => s.id === e.target.value);
@@ -437,7 +440,7 @@ function SubjectCard({ index, baseId, subject, meta, takenIds, agreed, agreedFor
             id={`${id}-start`}
             aria-label={`Start date ${index + 1}`}
             type="date"
-            disabled={disabled}
+            disabled={disabled || running}
             value={subject.startDate ?? ''}
             onChange={(e) => {
               const { startDate: _previous, ...rest } = subject;
@@ -542,9 +545,7 @@ export function SubjectScheduleEditor({ id, label, meta, value, onChange, disabl
 
       {subjects.length === 0 && <p className="text-sm text-slate-500">No subjects yet.</p>}
 
-      {subjects.map((subject, index) => subject.subjectId && tutorTools?.lockedSubjectIds?.includes(subject.subjectId) ? (
-        <SubjectScheduleView key={index} value={{ ...value, subjects: [subject] }} assignments={tutorTools.assignments} tools={tutorTools} />
-      ) : (
+      {subjects.map((subject, index) => (
         <SubjectCard
           key={index}
           index={index}
@@ -555,6 +556,7 @@ export function SubjectScheduleEditor({ id, label, meta, value, onChange, disabl
           agreed={agreedFor(subject)}
           agreedFor={agreedFor}
           disabled={disabled}
+          running={!!subject.subjectId && !!tutorTools?.lockedSubjectIds?.includes(subject.subjectId)}
           tutorTools={tutorTools}
           saved={isSaved(subject)}
           onChange={(next) => set(subjects.map((s, i) => (i === index ? next : s)))}

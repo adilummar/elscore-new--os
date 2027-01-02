@@ -244,7 +244,7 @@ export class MentoringDashboardService {
       if (st === 'NOT_CONDUCTED') out.meetings_not_conducted.push(r);
     }
     const plans = await this.db.mentoringLearningPlan.findMany({ where: { activationId: { in: ids }, status: { in: ['DRAFT', 'READY_FOR_REVIEW', 'APPROVED'] } } });
-    for (const p of plans.filter((x) => x.endsOn === null && !meetings.some((m) => m.activationId === x.activationId))) {
+    for (const p of plans.filter((x) => !meetings.some((m) => m.activationId === x.activationId))) {
       out.plans_awaiting_date.push(this.row(c, { id: p.id, kind: 'PLAN', activationId: p.activationId, title: 'Learning plan, no meeting date', status: 'Monthly review meeting date pending', panel: 'review' }));
     }
 

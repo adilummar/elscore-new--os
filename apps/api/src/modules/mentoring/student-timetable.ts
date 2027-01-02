@@ -49,6 +49,8 @@ export interface PlanAssignment {
   tutorName: string;
   /** Set for an earlier tutor who was replaced while the classes were running: the last day they teach. */
   until?: string;
+  /** The booking's own days and times, given when they are not those of the saved schedule: the times changed while the classes run. */
+  booked?: { frequency: Frequency; startDate: string | null; sessions: PlanSession[] };
 }
 
 export interface PlanOverride {
@@ -241,31 +243,38 @@ export function buildEvents(input: BuildInput): TimetableEvent[] {
   };
 
   for (const s of input.subjects) {
-    if (s.sessions.length === 0 || s.sessions.some((x) => x.start === null || x.end === null)) continue;
+    const incomplete = s.sessions.length === 0 || s.sessions.some((x) => x.start === null || x.end === null);
+    if (incomplete && !input.assignments.some((x) => x.subjectId === s.subjectId && x.booked)) continue;
     const now = input.assignments.find((x) => x.subjectId === s.subjectId);
     const before = (input.earlier ?? []).filter((x) => x.subjectId === s.subjectId && x.until).sort((x, y) => (x.until as string).localeCompare(y.until as string));
     const tutorOn = (date: string) => before.find((x) => date <= (x.until as string)) ?? now;
     const all = [...before, ...(now ? [now] : [])];
     const mine = input.overrides.filter((o) => all.some((x) => x.id === o.assignmentId));
-    const rule = (x: PlanSession) => ({ dayNumber: x.dayNumber, frequency: s.frequency, week: x.week, occurrences: x.occurrences, startDate: s.startDate, endDate: null });
-
-    for (const x of s.sessions) {
+    // A booking with its own times shows those on its dates. Every other date follows the saved schedule.
+    const patterns = [
+      { subject: s, sessions: incomplete ? [] : s.sessions, holds: (a: PlanAssignment | undefined) => !a?.booked },
+      ...all.flatMap((a) => (a.booked ? [{ subject: { ...s, frequency: a.booked.frequency, startDate: a.booked.startDate }, sessions: a.booked.sessions, holds: (b: PlanAssignment | undefined) => b === a }] : [])),
+    ];
+    for (const { subject, sessions, holds } of patterns) for (const x of sessions) {
+      const rule = { dayNumber: x.dayNumber, frequency: subject.frequency, week: x.week, occurrences: x.occurrences, startDate: subject.startDate, endDate: null };
       for (const date of days) {
-        if (!occursOn(rule(x), date)) continue;
+        if (!occursOn(rule, date)) continue;
         const start = x.start as number;
         const end = x.end as number;
         const a = tutorOn(date);
+        if (!holds(a)) continue;
         const change = mine.find((o) => o.date === date && o.originalStartMinute === start);
-        if (change?.kind === 'CANCELLED') events.push(make(s, x, a, date, start, end, 'CANCELLED', [`Cancelled: ${change.reason}`]));
-        else if (change?.kind === 'RESCHEDULED') events.push(make(s, x, a, date, start, end, 'RESCHEDULED', [`Moved to ${change.newDate ?? 'another date'}: ${change.reason}`]));
-        else events.push(make(s, x, a, date, start, end, 'SCHEDULED', []));
+        if (change?.kind === 'CANCELLED') events.push(make(subject, x, a, date, start, end, 'CANCELLED', [`Cancelled: ${change.reason}`]));
+        else if (change?.kind === 'RESCHEDULED') events.push(make(subject, x, a, date, start, end, 'RESCHEDULED', [`Moved to ${change.newDate ?? 'another date'}: ${change.reason}`]));
+        else events.push(make(subject, x, a, date, start, end, 'SCHEDULED', []));
       }
       // A class moved onto a date in the range, whatever date it was moved from.
       for (const o of mine) {
         if (o.kind !== 'RESCHEDULED' || !o.newDate || o.newStartMinute === null || o.newEndMinute === null) continue;
         if (o.newDate < input.from || o.newDate > input.to) continue;
-        if (!occursOn(rule(x), o.date) || x.start !== o.originalStartMinute) continue;
-        events.push(make(s, x, all.find((y) => y.id === o.assignmentId), o.newDate, o.newStartMinute, o.newEndMinute, 'MOVED_HERE', [`Moved from ${o.date}: ${o.reason}`]));
+        const a = all.find((y) => y.id === o.assignmentId);
+        if (!holds(a) || !occursOn(rule, o.date) || x.start !== o.originalStartMinute) continue;
+        events.push(make(subject, x, a, o.newDate, o.newStartMinute, o.newEndMinute, 'MOVED_HERE', [`Moved from ${o.date}: ${o.reason}`]));
       }
     }
   }

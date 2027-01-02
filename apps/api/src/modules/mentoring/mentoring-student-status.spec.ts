@@ -157,10 +157,8 @@ describe('adding a subject for an Active student', () => {
     expect(maths.startDate.toISOString().slice(0, 10) > new Date(Date.now() - 12 * 3600_000).toISOString().slice(0, 10)).toBe(true);
   });
 
-  it('leaves a subject whose classes have started as it is', async () => {
+  it('never removes a subject whose classes have started, nor its tutor', async () => {
     const w = world();
-    const moved = subject('sub-en', 'English', 'Wednesday');
-    await expect(w.workflow.updateHandoverField('act-1', KEY, plan(moved), 'mentor-1', plan(ENGLISH), w.perms('mentor-1'))).rejects.toThrow(/classes that already started/);
     await expect(w.workflow.removeSubject('act-1', 'sub-en', 'mentor-1', { reason: 'Dropped' }, w.perms('mentor-1'))).rejects.toThrow(/classes that already started/);
     await expect(w.tutors.unassign('act-1', 'sub-en', 'x', 'mentor-1', w.perms('mentor-1'))).rejects.toThrow(/classes that already started/);
   });

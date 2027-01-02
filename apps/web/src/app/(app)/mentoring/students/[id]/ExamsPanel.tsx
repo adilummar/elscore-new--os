@@ -219,12 +219,15 @@ export function ExamRescheduleForm({
   e,
   busy = false,
   error = null,
+  inPopup = false,
   onSubmit,
   onCancel,
 }: {
   e: ExamItem;
   busy?: boolean;
   error?: string | null;
+  /** Shown in a pop-up, which already has its own box and a close button in the corner. */
+  inPopup?: boolean;
   onSubmit: (v: { newDate: string; newStart: string; newEnd: string; reason: string }) => void;
   onCancel: () => void;
 }) {
@@ -238,10 +241,11 @@ export function ExamRescheduleForm({
   const same = v.newDate === e.date && v.newStart === clock(e.startMinute) && v.newEnd === clock(e.endMinute);
 
   return (
-    <section aria-label="Reschedule exam" className="rounded-xl border border-slate-200 bg-slate-50 p-4" data-testid="exam-reschedule">
-      <h4 className="mb-2 text-sm font-semibold text-slate-900">Reschedule {e.title}, now on {longDayLabel(e.date)}</h4>
-      <div className="grid gap-2 sm:grid-cols-3">
-        <label className="block text-sm">
+    <section aria-label="Reschedule exam" className={inPopup ? undefined : 'rounded-xl border border-slate-200 bg-slate-50 p-4'} data-testid="exam-reschedule">
+      <h4 className={`break-words font-semibold text-slate-900 ${inPopup ? 'mb-4 pr-10 text-base' : 'mb-2 text-sm'}`}>Reschedule {e.title}, now on {longDayLabel(e.date)}</h4>
+      {/* The date has its own row: a time box never shrinks, so three in a row overlap in a narrow pop-up. */}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block text-sm sm:col-span-2">
           <span className="mb-1 block text-slate-700">New date</span>
           <Input type="date" value={v.newDate} onChange={(x) => setV({ ...v, newDate: x.target.value })} />
         </label>

@@ -247,6 +247,40 @@ describe('Stage engine', () => {
   });
 });
 
+/** An approved learning plan for English, the one subject these scenarios schedule. */
+function seedLearningPlan(db: FakeDb, over: object = {}) {
+  const dates = { startsOn: new Date('2026-11-10T00:00:00Z'), endsOn: new Date('2026-12-10T00:00:00Z') };
+  db.seed('mentoringLearningPlan', { id: 'lp-1', activationId: 'act-1', currentKey: 'act-1', status: 'APPROVED', endsOn: dates.endsOn, ...over });
+  db.seed('mentoringLearningPlanSubject', { planId: 'lp-1', subjectId: 'sub-en', description: '', objectives: 'Reading', topics: 'Stories', outcomes: 'Reads alone', ...dates });
+}
+
+describe('the learning plan before the next stage', () => {
+  const at = (stage: number) => {
+    const db = new FakeDb();
+    seedBase(db);
+    seedActivationAtStage(db, stage, 'PENDING_REVIEW');
+    db.seed('enrollmentHandoverField', { handoverId: 'ho-1', fieldKey: 'timetable.schedule', value: { version: 2, subjects: [{ subjectId: 'sub-en', subjectName: 'English', gradeId: 'g-8', gradeName: 'Grade 8', frequency: 'WEEKLY', totalMinutes: 60, distribution: 'EQUAL', sessions: [{ day: 'Monday', durationMinutes: 60, start: '15:00', end: '16:00' }] }] } });
+    db.seed('mentoringTutorAssignment', { id: 'as-1', activationId: 'act-1', subjectId: 'sub-en', tutorProfileId: 'tp-1', status: 'ACTIVE', scheduleSnapshot: {} });
+    return { db, verify: () => services(db).workflow.verifyStage('act-1', stage, 'mentor-1') };
+  };
+
+  it.each([5, 7])('stage %i cannot be completed without a plan, or with one that is not approved', async (stage) => {
+    const none = at(stage);
+    await expect(none.verify()).rejects.toThrow('The learning plan is not ready. English: no learning plan yet. Set the end date.');
+    expect(none.db.rows('mentoringActivation')[0].currentStage).toBe(stage);
+    const draft = at(stage);
+    seedLearningPlan(draft.db, { status: 'DRAFT' });
+    await expect(draft.verify()).rejects.toThrow('The learning plan is not ready. Approve the plan.');
+  });
+
+  it('stage 5 is completed once the plan is approved', async () => {
+    const w = at(5);
+    seedLearningPlan(w.db);
+    await w.verify();
+    expect(w.db.rows('mentoringActivation')[0].currentStage).toBe(6);
+  });
+});
+
 describe('Activation on the final stage', () => {
   /** All seven stages complete except stage 7, which is ready for the Mentor's verification. */
   function readyForFinal(db: FakeDb) {
@@ -254,6 +288,7 @@ describe('Activation on the final stage', () => {
     seedActivationAtStage(db, 7, 'PENDING_REVIEW');
     db.seed('enrollmentHandoverField', { handoverId: 'ho-1', fieldKey: 'timetable.schedule', value: { version: 2, subjects: [{ subjectId: 'sub-en', subjectName: 'English', gradeId: 'g-8', gradeName: 'Grade 8', frequency: 'WEEKLY', totalMinutes: 60, distribution: 'EQUAL', sessions: [{ day: 'Monday', durationMinutes: 60, start: '15:00', end: '16:00' }] }] } });
     db.seed('mentoringTutorAssignment', { id: 'as-1', activationId: 'act-1', subjectId: 'sub-en', tutorProfileId: 'tp-1', status: 'ACTIVE', scheduleSnapshot: {} });
+    seedLearningPlan(db);
   }
 
   it('completing stage 7 activates the student straight away, with no approval step', async () => {

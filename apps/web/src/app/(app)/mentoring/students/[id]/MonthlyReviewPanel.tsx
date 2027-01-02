@@ -231,7 +231,7 @@ export function GoalEvaluation({ d, busy, call }: { d: ReviewData; busy: boolean
             <h4 className="mr-auto text-sm font-medium text-slate-900">{s.subjectName}</h4>
             <span className="text-xs text-slate-600" data-testid="subject-tally">{tallyText(s.tally)}{s.tally.result ? `. Subject result: ${resultLabel(s.tally.result)}` : ''}</span>
           </div>
-          <p className="text-xs text-slate-600">Planned: {s.plan.description}</p>
+          <p className="text-xs text-slate-600">Planned: {s.plan.objectives || s.plan.description || s.plan.topics || 'Not written'}</p>
           {s.goals.length === 0 && <p className="text-xs text-slate-500">No goal to evaluate for this subject yet.</p>}
           <ul className="space-y-2">
             {s.goals.map((g) => <GoalCard key={`${g.id}-${g.evaluatedAt ?? ''}`} g={g} canWork={d.canWork} busy={busy} onSave={(draft) => call('goal', `/mentoring/review-goals/${g.id}`, 'PUT', payloadOfGoal(draft), 'The goal is saved.')} onRemove={() => call('goal', `/mentoring/review-goals/${g.id}/remove`, 'POST', {}, 'The goal was removed.')} />)}
@@ -322,10 +322,9 @@ export function NextPlanSubject({ s, canWork, busy, onSave }: { s: ReviewSubject
       <div className="flex flex-wrap items-center gap-2"><h4 className="mr-auto text-sm font-medium text-slate-900">{s.subjectName}</h4><Badge variant={s.nextPlan ? 'success' : 'warning'}>{s.nextPlan ? 'Written' : 'Not written'}</Badge></div>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="block text-xs"><span className="mb-1 block text-slate-700">Goals are</span><Select disabled={!canWork} value={draft.kind} onChange={(e) => set('kind', e.target.value)}>{NEXT_PLAN_KIND_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
-        <label className="block text-xs"><span className="mb-1 block text-slate-700">Description <span className="text-red-600">required</span></span><textarea className={AREA} rows={2} disabled={!canWork} value={draft.description} onChange={(e) => set('description', e.target.value)} /></label>
-        <label className="block text-xs"><span className="mb-1 block text-slate-700">Subject-specific objectives</span><textarea className={AREA} rows={2} disabled={!canWork} value={draft.objectives} onChange={(e) => set('objectives', e.target.value)} /></label>
-        <label className="block text-xs"><span className="mb-1 block text-slate-700">Planned topics</span><textarea className={AREA} rows={2} disabled={!canWork} value={draft.topics} onChange={(e) => set('topics', e.target.value)} /></label>
-        <label className="block text-xs sm:col-span-2"><span className="mb-1 block text-slate-700">Expected outcomes</span><textarea className={AREA} rows={2} disabled={!canWork} value={draft.outcomes} onChange={(e) => set('outcomes', e.target.value)} /></label>
+        <label className="block text-xs"><span className="mb-1 block text-slate-700">Objectives</span><textarea className={AREA} rows={2} disabled={!canWork} value={draft.objectives} onChange={(e) => set('objectives', e.target.value)} /></label>
+        <label className="block text-xs"><span className="mb-1 block text-slate-700">Topics</span><textarea className={AREA} rows={2} disabled={!canWork} value={draft.topics} onChange={(e) => set('topics', e.target.value)} /></label>
+        <label className="block text-xs"><span className="mb-1 block text-slate-700">Expected outcome</span><textarea className={AREA} rows={2} disabled={!canWork} value={draft.outcomes} onChange={(e) => set('outcomes', e.target.value)} /></label>
       </div>
       {canWork && <div className="flex flex-wrap items-center gap-2"><Button type="button" size="sm" variant="outline" disabled={busy || problems.length > 0} onClick={() => onSave(draft)}>Save the next plan for {s.subjectName}</Button>{problems.length > 0 && <p className="text-xs text-slate-500">Still needed: {problems.join(', ')}.</p>}</div>}
     </div>
@@ -338,7 +337,7 @@ export function NextPlan({ d, busy, call }: { d: ReviewData; busy: boolean; call
   return (
     <Section title="Next month learning plan" tip={`Starts on ${longDayLabel(dayAfter(m.date))}, once this review is completed. To add a new subject, change the schedule first.`}>
       {d.canWork && written === 0 && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => call('next', `/mentoring/reviews/${m.id}/next-plan/from-current`, 'POST', {}, 'The next plan was started from the current plan, as continued goals.')}>Start from the current plan</Button>}
-      {d.subjects.map((s) => <NextPlanSubject key={`${s.subjectId}-${s.nextPlan?.description ?? ''}-${s.nextPlan?.kind ?? ''}`} s={s} canWork={d.canWork} busy={busy} onSave={(draft) => call('next', `/mentoring/reviews/${m.id}/subjects/${s.subjectId}/next-plan`, 'PUT', draft, `Saved the next plan for ${s.subjectName}.`)} />)}
+      {d.subjects.map((s) => <NextPlanSubject key={`${s.subjectId}-${s.nextPlan?.objectives ?? ''}-${s.nextPlan?.kind ?? ''}`} s={s} canWork={d.canWork} busy={busy} onSave={(draft) => call('next', `/mentoring/reviews/${m.id}/subjects/${s.subjectId}/next-plan`, 'PUT', draft, `Saved the next plan for ${s.subjectName}.`)} />)}
       <div className="flex flex-wrap items-center gap-2">
         {m.nextPlanApproved ? <Badge variant="success" data-testid="next-plan-approved">Next plan approved {when(m.nextPlanApproved.at)}</Badge> : <Badge variant="warning">Next plan not approved</Badge>}
         {d.canWork && !m.nextPlanApproved && <Button type="button" size="sm" disabled={busy} blockedReason={(written < d.subjects.length || d.subjects.length === 0) && 'Save the next plan for every subject first.'} onClick={() => call('approve', `/mentoring/reviews/${m.id}/next-plan/approve`, 'POST', {}, 'The next plan is approved.')}>Approve the next plan</Button>}
@@ -419,7 +418,6 @@ export function MonthlyReviewPanel({ activationId }: { activationId: string }) {
       {data && m && cancelling !== null && (
         <section aria-label="Cancel the review meeting" className="rounded-md border border-slate-200 bg-slate-50 p-3" data-testid="review-cancel">
           <label className="block text-sm"><span className="mb-1 block text-slate-700">Why is the meeting being cancelled? <span className="text-red-600">required</span></span><textarea className={AREA} rows={2} value={cancelling} onChange={(e) => setCancelling(e.target.value)} /></label>
-          <p className="mt-1 text-xs text-slate-600">The learning plan loses its end date until a new meeting is scheduled.</p>
           <div className="mt-2 flex gap-2">
             <Button type="button" size="sm" disabled={busy !== null} blockedReason={!cancelling.trim() && 'Write a reason first.'} onClick={() => call('cancel', `/mentoring/reviews/${m.id}/cancel`, 'POST', { reason: cancelling }, 'The meeting was cancelled.', () => setCancelling(null))}>Cancel the meeting</Button>
             <Button type="button" size="sm" variant="ghost" onClick={() => setCancelling(null)}>Keep the meeting</Button>

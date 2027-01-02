@@ -547,7 +547,7 @@ export function AssignedTutor({ subjectId, subjectName, tools, saved, draft, onU
               </div>
             )}
           </div>
-          {tools.canAssign && <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={remove}>Remove tutor</Button>}
+          {tools.canAssign && !tools.lockedSubjectIds?.includes(subjectId) && <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={remove}>Remove tutor</Button>}
         </div>
       ) : (
         <p className="mt-2 text-sm text-slate-500">No tutor selected for {subjectName}.</p>

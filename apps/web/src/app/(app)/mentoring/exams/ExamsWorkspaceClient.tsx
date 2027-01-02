@@ -574,6 +574,7 @@ export function ExamsWorkspaceClient() {
           <div className="p-1">
             <ExamRescheduleForm
               e={rescheduleExam}
+              inPopup
               busy={actionBusy}
               error={actionError}
               onCancel={() => setRescheduleExam(null)}

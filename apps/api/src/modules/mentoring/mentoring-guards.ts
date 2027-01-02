@@ -29,10 +29,9 @@ export function assertSubjectsOpen(activation: { status: string; stages: Array<{
 }
 
 /**
- * The subjects of an activated student whose classes have already started. Their past classes are worked out from the schedule and the
- * tutor, so changing the schedule would make classes nobody has verified disappear. It is left alone here. Another tutor can still be
- * chosen: the earlier one keeps the classes up to that day. A subject whose tutor no longer fits can have its schedule corrected once every
- * class taught so far is settled.
+ * The subjects of an activated student whose classes have already started. Their past classes are worked out from the tutor's booking, so the
+ * subject and that booking cannot be removed. Another tutor or other times can be chosen: the earlier booking keeps the classes up to that
+ * day and a new one starts the next day. A subject whose tutor no longer fits is released once every class taught so far is settled.
  */
 export async function runningSubjectIds(db: PrismaTxClient, activation: { id: string; activatedAt?: Date | null }): Promise<Set<string>> {
   if (!activation.activatedAt) return new Set();
@@ -48,7 +47,7 @@ export async function runningSubjectIds(db: PrismaTxClient, activation: { id: st
   return new Set(started.filter((a) => a.status === 'ACTIVE' || unsettled.some((s) => s.assignmentId === a.id)).map((a) => a.subjectId));
 }
 
-export const SUBJECT_RUNNING_MESSAGE = 'has classes that already started, so it cannot be removed and its schedule cannot be changed here. Move single classes from the Classes tab.';
+export const SUBJECT_RUNNING_MESSAGE = 'has classes that already started, so it cannot be removed. Change the tutor or the times instead.';
 
 export function assertWorkable(activation: { status: string }) {
   if (activation.status === 'STUDENT_PAUSED' || activation.status === 'STUDENT_STOPPED') {
