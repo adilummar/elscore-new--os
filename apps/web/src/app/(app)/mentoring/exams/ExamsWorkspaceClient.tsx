@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 
-import { EXAM_TONE, ExamDraft, ExamItem, emptyExamDraft, examTime, payloadOfExam } from '../exam-view';
+import { EXAM_TONE, ExamDraft, ExamItem, emptyExamDraft, examTime, examTitle, payloadOfExam } from '../exam-view';
 import { ExamDetailDrawer } from '../ExamDetailDrawer';
 import {
   DUE_STATUS_TEXT,
@@ -185,7 +185,7 @@ export function ExamsWorkspaceClient() {
     const tomorrowIso = tomorrow.toISOString().slice(0, 10);
     setScheduleDraft({
       ...emptyExamDraft(r.subjectId, tomorrowIso, 60),
-      title: `${r.subjectName} Assessment`,
+      title: examTitle(r.subjectName),
     });
   };
 

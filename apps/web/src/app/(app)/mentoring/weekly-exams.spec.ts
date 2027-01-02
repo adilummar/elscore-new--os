@@ -31,7 +31,7 @@ describe('the exam form', () => {
   const full = { ...emptyExamDraft('sub-en', '2026-11-12'), title: 'Unit test 1', chaptersText: 'Tenses\nNouns, Articles', start: '10:00', end: '11:00' };
 
   it('says what is still needed before asking the server, and nothing once it is complete', () => {
-    expect(examProblems(emptyExamDraft())).toEqual(['a title', 'the subject', 'at least one chapter', 'the date', 'the start and end times']);
+    expect(examProblems(emptyExamDraft())).toEqual(['the subject', 'at least one chapter', 'the date', 'the start and end times']);
     expect(examProblems(full)).toEqual([]);
     expect(examProblems({ ...full, end: '09:00' })).toEqual(['an end time after the start time']);
     expect(examProblems({ ...full, responsibleType: 'PARENT' })).toEqual([]);
@@ -66,7 +66,7 @@ describe('the exam form', () => {
     const subjects = [{ subjectId: 'sub-en', subjectName: 'English' }, { subjectId: 'sub-ma', subjectName: 'Mathematics' }];
     const html = renderToStaticMarkup(React.createElement(ExamForm, { subjects, draft: emptyExamDraft(), heading: 'Schedule an exam', submitLabel: 'Schedule the exam', onChange: noop, onSubmit: noop, onCancel: noop }));
     expect(text(html)).toContain('One exam a day for each student.');
-    expect(text(html)).toContain('Still needed: a title, the subject');
+    expect(text(html)).toContain('Still needed: the subject');
     expect(html).toMatch(/<button[^>]*\sdisabled=""[^>]*>[^<]*Schedule the exam/);
     expect(text(html)).toContain('Mathematics');
   });

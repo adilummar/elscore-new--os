@@ -17,6 +17,7 @@ import {
   RemarksDraft,
   draftOfExam,
   emptyExamDraft,
+  examTitle,
   examProblems,
   examTime,
   marksPreview,
@@ -68,7 +69,13 @@ export function ExamForm({
   const set = <K extends keyof ExamDraft>(k: K, v: ExamDraft[K]) => onChange({ ...draft, [k]: v });
   const problems = examProblems(draft);
 
-  // Auto-calculate end time when start or duration changes
+  /** The form asks for no title: an exam is named after its subject. An exam that exists keeps its own title, because its subject is locked. */
+  const chooseSubject = (id: string) => {
+    const name = subjects.find((s) => s.subjectId === id)?.subjectName;
+    onChange({ ...draft, subjectId: id, title: name ? examTitle(name) : '' });
+  };
+
+  // Choosing the start fills the end: one hour later at first, and after that the same length as was chosen.
   const handleStartChange = (newStart: string) => {
     if (newStart && draft.durationMinutes) {
       const [h, m] = newStart.split(':').map(Number);
@@ -80,19 +87,6 @@ export function ExamForm({
       }
     }
     set('start', newStart);
-  };
-
-  const handleDurationChange = (minutes: number) => {
-    if (draft.start && minutes > 0) {
-      const [h, m] = draft.start.split(':').map(Number);
-      if (!Number.isNaN(h) && !Number.isNaN(m)) {
-        const total = h * 60 + m + minutes;
-        const newEnd = `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
-        onChange({ ...draft, durationMinutes: minutes, end: newEnd });
-        return;
-      }
-    }
-    set('durationMinutes', minutes);
   };
 
   const handleEndChange = (newEnd: string) => {
@@ -113,12 +107,8 @@ export function ExamForm({
       <h3 className="mb-3 text-sm font-bold text-slate-900">{heading}</h3>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block text-sm">
-          <span className="mb-1 block font-medium text-slate-700">Exam title <span className="text-red-600">required</span></span>
-          <Input placeholder="e.g. Weekly Assessment: Algebra" value={draft.title} onChange={(e) => set('title', e.target.value)} />
-        </label>
-        <label className="block text-sm">
           <span className="mb-1 block font-medium text-slate-700">Subject <span className="text-red-600">required</span></span>
-          <Select value={draft.subjectId} disabled={lockSubject} onChange={(e) => set('subjectId', e.target.value)}>
+          <Select value={draft.subjectId} disabled={lockSubject} onChange={(e) => chooseSubject(e.target.value)}>
             <option value="">Choose a subject</option>
             {subjects.map((s) => (
               <option key={s.subjectId} value={s.subjectId}>{s.subjectName}</option>
@@ -135,10 +125,6 @@ export function ExamForm({
             onChange={(e) => set('chaptersText', e.target.value)}
           />
         </label>
-        <label className="block text-sm sm:col-span-2">
-          <span className="mb-1 block font-medium text-slate-700">Portion</span>
-          <textarea className={AREA} rows={2} placeholder="Optional syllabus or portion details" value={draft.portion} onChange={(e) => set('portion', e.target.value)} />
-        </label>
         <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2" data-testid="exam-when">
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-slate-700">Date <span className="text-red-600">required</span></span>
@@ -147,19 +133,6 @@ export function ExamForm({
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-slate-700">Start</span>
             <Input type="time" value={draft.start} onChange={(e) => handleStartChange(e.target.value)} />
-          </label>
-          <label className="block text-sm">
-            <span className="mb-1 block font-medium text-slate-700">Duration</span>
-            <Select
-              value={String(draft.durationMinutes || 60)}
-              onChange={(e) => handleDurationChange(Number(e.target.value))}
-            >
-              <option value="30">30 min</option>
-              <option value="45">45 min</option>
-              <option value="60">60 min (1 h)</option>
-              <option value="90">90 min (1.5 h)</option>
-              <option value="120">120 min (2 h)</option>
-            </Select>
           </label>
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-slate-700">End</span>
@@ -724,16 +697,13 @@ export function ExamsPanel({ activationId }: { activationId: string }) {
 
   return (
     <section aria-label="Weekly exams" className="space-y-4" data-testid="exams-panel">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="mr-auto text-base font-semibold text-slate-900">
-          {data ? `${data.student.name}, weekly exams` : 'Weekly exams'}
-        </h2>
-        {canWork && !creating && (
+      {canWork && !creating && (
+        <div className="flex justify-end">
           <Button type="button" size="sm" onClick={() => { setActionError(null); setCreating(emptyExamDraft()); }}>
             Schedule an exam
           </Button>
-        )}
-      </div>
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filters">
         <label className="text-sm">

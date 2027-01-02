@@ -70,16 +70,21 @@ export interface ExamDraft {
   title: string;
   subjectId: string;
   chaptersText: string;
+  /** No longer on the form (owner decision 2027-01-01). Kept as it is while an older exam is edited. */
   portion: string;
   date: string;
   start: string;
   end: string;
+  /** Not on the form: how long after the start the end is filled in. */
   durationMinutes?: number;
   responsibleType: string;
   /** Only on exams saved before the name was dropped from the form (owner decision 2026-12-28). Kept as it is while the exam is edited. */
   responsibleName: string;
   instructions: string;
 }
+
+/** The name an exam gets from its subject. */
+export const examTitle = (subjectName: string) => `${subjectName} Assessment`;
 
 export const emptyExamDraft = (subjectId = '', date = '', duration = 60): ExamDraft => ({
   title: '',
@@ -118,22 +123,15 @@ export function draftOfExam(e: ExamItem): ExamDraft {
 /** What is plainly missing, so the button can say so before asking the server. The server still decides. */
 export function examProblems(d: ExamDraft): string[] {
   const out: string[] = [];
-  if (!d.title.trim()) out.push('a title');
   if (!d.subjectId) out.push('the subject');
   if (chaptersOf(d.chaptersText).length === 0) out.push('at least one chapter');
   if (!d.date) out.push('the date');
-  if (!d.start || (!d.end && !d.durationMinutes)) out.push('the start and end times');
-  else if (d.end && d.end <= d.start) out.push('an end time after the start time');
+  if (!d.start || !d.end) out.push('the start and end times');
+  else if (d.end <= d.start) out.push('an end time after the start time');
   return out;
 }
 
 export function payloadOfExam(d: ExamDraft): Record<string, unknown> {
-  let end = d.end;
-  if (!end && d.start && d.durationMinutes) {
-    const [h, m] = d.start.split(':').map(Number);
-    const total = h * 60 + m + d.durationMinutes;
-    end = `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
-  }
   return {
     title: d.title,
     subjectId: d.subjectId,
@@ -141,8 +139,7 @@ export function payloadOfExam(d: ExamDraft): Record<string, unknown> {
     portion: d.portion || undefined,
     date: d.date,
     start: d.start,
-    end,
-    durationMinutes: d.durationMinutes || undefined,
+    end: d.end,
     responsibleType: d.responsibleType,
     responsibleName: conductsInApp(d.responsibleType) ? undefined : d.responsibleName.trim() || undefined,
     instructions: d.instructions || undefined,
