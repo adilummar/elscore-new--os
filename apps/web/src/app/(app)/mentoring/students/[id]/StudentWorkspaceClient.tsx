@@ -36,13 +36,15 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
   const [ws, setWs] = React.useState<any>(initialWorkspace ?? null);
   const [counselors, setCounselors] = React.useState<any[]>([]);
   const [stageNo, setStageNo] = React.useState<number | null>(null);
-  const [panel, setPanel] = React.useState<Panel>(initialPanel ?? 'checklist');
+  // Tasks are shown under the checklist, so an older ?panel=tasks link opens the checklist.
+  const panelOf = (p?: Panel): Panel => (!p || p === 'tasks' ? 'checklist' : p);
+  const [panel, setPanel] = React.useState<Panel>(panelOf(initialPanel));
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [form, setForm] = React.useState<null | 'pause' | 'block' | 'return' | 'task'>(null);
   const [handoverOpen, setHandoverOpen] = React.useState(false);
   // The sections of a student are links in the sidebar (?panel=), so the address decides which one shows.
-  React.useEffect(() => { setPanel(initialPanel ?? 'checklist'); }, [initialPanel]);
+  React.useEffect(() => { setPanel(panelOf(initialPanel)); }, [initialPanel]);
 
   const load = React.useCallback(async () => {
     try {
@@ -149,7 +151,10 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
               <p className="text-sm text-slate-600">{student.grade?.name ?? student.currentGrade ?? 'Grade n/a'} · {student.curriculum?.name ?? 'Curriculum n/a'}</p>
             </div>
           </div>
-          {activation.status && <Badge variant={statusVariant(activation.status)}>{pretty(activation.status)}</Badge>}
+          <div className="flex flex-wrap items-center gap-2">
+            {activation.status && <Badge variant={statusVariant(activation.status)}>{pretty(activation.status)}</Badge>}
+            <Link href={`/mentoring/students/${activationId}`} className="inline-flex min-h-[2.75rem] items-center rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">Full student page</Link>
+          </div>
         </div>
         <dl className="mt-4 grid gap-x-6 gap-y-3 border-t border-slate-100 pt-4 text-sm sm:grid-cols-2">
           <div><dt className="text-xs font-medium uppercase tracking-wide text-slate-500">Mentor</dt><dd className="mt-0.5 text-slate-900">{activation.currentMentorName ?? <em>unallocated</em>}</dd></div>
@@ -195,7 +200,7 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
         </ol>
       </nav>
 
-      {/* The sections of a student (Checklist, Daily classes, Weekly exams, Monthly review, Complaints, Tasks, History) are in the sidebar. */}
+      {/* The checklist of the chosen stage, with the student's tasks below it. The full student page is linked from the header. */}
 
       {panel === 'checklist' && stage && (
         <div className="space-y-4">
@@ -357,6 +362,11 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
               onAuthorizeException={authorizeException}
             />
           )}
+
+          <section id="tasks" aria-labelledby="tasks-heading" className="space-y-3 rounded-xl bg-white p-4 shadow-card ring-1 ring-slate-200/70" data-testid="tasks-section">
+            <h2 id="tasks-heading" className="text-sm font-semibold text-slate-900">Tasks</h2>
+            <TaskPanel ws={view} stage={stage} counselors={counselors} busy={busy} run={run} showForm={form === 'task'} setShowForm={(v: boolean) => setForm(v ? 'task' : null)} />
+          </section>
         </div>
       )}
 
@@ -367,10 +377,6 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
       {panel === 'review' && <MonthlyReviewPanel activationId={activation.id} />}
 
       {panel === 'complaints' && <ComplaintsPanel activationId={activation.id} parentName={parent?.name ?? ''} />}
-
-      {panel === 'tasks' && (
-        <TaskPanel ws={view} stage={stage ?? { number: 1, checklist: [] }} counselors={counselors} busy={busy} run={run} showForm={form === 'task'} setShowForm={(v: boolean) => setForm(v ? 'task' : null)} />
-      )}
 
       {panel === 'history' && (
         <div className="rounded-lg border border-slate-200 bg-white divide-y divide-slate-100 text-sm">

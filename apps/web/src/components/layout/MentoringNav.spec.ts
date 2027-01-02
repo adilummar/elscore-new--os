@@ -4,7 +4,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { MentoringNav, isMentoringRoute, openStudentId } from './MentoringNav';
+import { MentoringNav, isMentoringRoute } from './MentoringNav';
 
 let mockPath = '/mentoring/students';
 let mockQuery = '';
@@ -57,25 +57,14 @@ describe('the Mentoring group in the sidebar', () => {
     expect(isMentoringRoute('/dashboard')).toBe(false);
   });
 
-  it('links the parts of a student\'s onboarding page, which has no tabs of its own, and nothing for an activated student\'s page', () => {
-    mockPath = '/mentoring/students/abc-123'; mockQuery = 'panel=checklist';
-    let html = render(MENTOR);
-    expect(html).toContain('aria-label="This student"');
-    for (const label of ['Onboarding checklist', 'Onboarding tasks', 'Full student page']) expect(html).toContain(label);
-    expect(html).toMatch(/href="\/mentoring\/students\/abc-123\?panel=checklist"[^>]*aria-current="page"/);
-    expect(html).toContain('href="/mentoring/students/abc-123"');
-    mockQuery = 'panel=tasks';
-    html = render(MENTOR);
-    expect(html).toMatch(/href="\/mentoring\/students\/abc-123\?panel=tasks"[^>]*aria-current="page"/);
-    // The activated student's page has its own tab bar, so the sidebar adds nothing.
-    for (const q of ['', 'tab=classes', 'panel=classes']) {
+  it('adds no links for one student: the onboarding page links the full student page from its header and shows tasks under the checklist', () => {
+    mockPath = '/mentoring/students/abc-123';
+    for (const q of ['panel=checklist', 'panel=tasks', '', 'tab=classes']) {
       mockQuery = q;
-      expect(render(MENTOR)).not.toContain('This student');
+      const html = render(MENTOR);
+      for (const label of ['This student', 'Onboarding checklist', 'Onboarding tasks', 'Full student page']) expect(html).not.toContain(label);
     }
-    mockPath = '/mentoring/classes'; mockQuery = '';
-    expect(render(MENTOR)).not.toContain('This student');
-    expect(openStudentId('/mentoring/students/abc-123')).toBe('abc-123');
-    expect(openStudentId('/mentoring/students')).toBeNull();
+    mockQuery = '';
   });
 
   it('the page itself no longer carries the tabs and links, and the sidebar mounts the group', () => {
