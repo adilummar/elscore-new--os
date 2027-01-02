@@ -59,27 +59,11 @@ interface PanelProps {
   onDirtyChange: (id: string, dirty: boolean) => void;
   /** Group and overall completion from the API. Without it the page counts from the items it shows. */
   summary?: ChecklistSummaryView | null;
-  /** The student's history, so each requirement can show what happened to it. */
-  events?: HistoryEvent[];
   /** Set for the assigned Mentor while the stage has not been started: the group checkboxes show, turned off, with this reason. */
   startHint?: string | null;
 }
 
-/** One entry of the student's history, as far as a requirement needs it. */
-export interface HistoryEvent {
-  id: string;
-  type: string;
-  fromStatus?: string | null;
-  toStatus?: string | null;
-  reason?: string | null;
-  actorName?: string | null;
-  createdAt: string;
-  payload?: { itemKey?: string; newReason?: string | null } | null;
-}
-
-const STATUS_WORDS: Record<string, string> = { PENDING_COLLECTION: 'Pending', COLLECTED: 'Collected', VERIFIED: 'Completed', UNAVAILABLE: 'Unavailable', NOT_APPLICABLE: 'Not applicable' };
-
-function ItemRow({ item, editable, canAuthorizeException, busy, onUpdate, onAuthorizeException, onDirtyChange, events }: Omit<PanelProps, 'items' | 'summary'> & { item: ChecklistItemView }) {
+function ItemRow({ item, editable, canAuthorizeException, busy, onUpdate, onAuthorizeException, onDirtyChange }: Omit<PanelProps, 'items' | 'summary'> & { item: ChecklistItemView }) {
   const [open, setOpen] = React.useState(false);
   const [exceptionOpen, setExceptionOpen] = React.useState(false);
   const [state, setState] = React.useState(item.state);
@@ -102,7 +86,6 @@ function ItemRow({ item, editable, canAuthorizeException, busy, onUpdate, onAuth
   // An action cannot be marked unavailable. Only the Mentoring Head can excuse it, with an authorised exception.
   const choices = item.allowsUnavailable === false ? STATE_CHOICES.filter(([value]) => value !== 'UNAVAILABLE' && value !== 'NOT_APPLICABLE') : STATE_CHOICES;
   const collectedInfo = (item.requires ?? []).filter((r) => r.collected).map((r) => r.label);
-  const history = (events ?? []).filter((e) => e.payload?.itemKey === item.key && (e.type === 'CHECKLIST_UPDATED' || e.type === 'EXCEPTION_AUTHORIZED'));
   const detailsDirty = state !== item.state || note !== (item.note ?? '') || reason !== (item.reason ?? '') || evidence !== (item.evidenceRef ?? '');
   React.useEffect(() => {
     onDirtyChange(`item:${item.key}`, open && detailsDirty);
@@ -210,20 +193,6 @@ function ItemRow({ item, editable, canAuthorizeException, busy, onUpdate, onAuth
         </div>
       )}
       {!open && !exceptionOpen && error && <p role="alert" className="ml-7 text-xs font-medium text-red-600">{error}</p>}
-      {history.length > 0 && (
-        <details className="ml-7 text-xs text-slate-600" data-testid="item-history">
-          <summary className="min-h-[1.75rem] cursor-pointer py-1 text-slate-700 hover:underline">History ({history.length})</summary>
-          <ul role="list" className="space-y-1 pb-1">
-            {history.map((e) => (
-              <li key={e.id} className="break-words [overflow-wrap:anywhere]">
-                {fmt(e.createdAt)}{e.actorName ? `, ${e.actorName}` : ''}:{' '}
-                {e.type === 'EXCEPTION_AUTHORIZED' ? 'exception authorised' : `${STATUS_WORDS[e.fromStatus ?? ''] ?? e.fromStatus ?? 'Pending'} to ${STATUS_WORDS[e.toStatus ?? ''] ?? e.toStatus ?? ''}`}
-                {e.reason ? `. Reason: ${e.reason}` : ''}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
     </li>
   );
 }

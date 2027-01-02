@@ -326,7 +326,6 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
                   <ChecklistPanel
                     items={checklist}
                     summary={stage.summary ?? null}
-                    events={events}
                     editable={Boolean(stageOpen)}
                     canAuthorizeException={Boolean(can.authorizeException) && activation.status !== 'ACTIVATED' && activation.status !== 'CANCELLED'}
                     busy={busy}
@@ -347,7 +346,6 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
             <ChecklistPanel
               items={checklist}
               summary={stage.summary ?? null}
-              events={events}
               editable={Boolean(stageOpen)}
               startHint={canWork && stage.status === 'NOT_STARTED' ? (stages.find((p: any) => p.number === stage.number - 1)?.status === 'COMPLETED' ? `Start stage ${stage.number} above to tick requirements.` : `Finish stage ${stage.number - 1} first.`) : null}
               canAuthorizeException={Boolean(can.authorizeException) && activation.status !== 'ACTIVATED' && activation.status !== 'CANCELLED'}

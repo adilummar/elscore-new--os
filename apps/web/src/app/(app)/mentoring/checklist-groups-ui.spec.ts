@@ -117,20 +117,12 @@ describe('the requirements inside a group', () => {
     expect(text(row('c1'))).toContain('Reason: Parent was unreachable');
   });
 
-  it('shows the history of a requirement when there is some, and not when there is none', () => {
-    const events = [
-      { id: 'e1', type: 'CHECKLIST_UPDATED', fromStatus: 'PENDING_COLLECTION', toStatus: 'VERIFIED', actorName: 'Mina Mentor', createdAt: '2026-11-03T09:00:00Z', payload: { itemKey: 'a1' } },
-      { id: 'e2', type: 'EXCEPTION_AUTHORIZED', reason: 'Parent was unreachable', actorName: 'Hari Head', createdAt: '2026-11-04T10:00:00Z', payload: { itemKey: 'c1' } },
-      { id: 'e3', type: 'MENTOR_ALLOCATED', createdAt: '2026-11-01T09:00:00Z', payload: {} },
-    ];
-    const withHistory = html({ events });
-    const a1 = new RegExp('<li[^>]*data-item="a1".*?</li>', 's').exec(withHistory)![0];
-    expect(a1).toContain('data-testid="item-history"');
-    expect(text(a1)).toContain('History (1)');
-    expect(text(a1)).toContain('Mina Mentor: Pending to Completed');
-    expect(text(new RegExp('<li[^>]*data-item="c1".*?</li>', 's').exec(withHistory)![0])).toContain('exception authorised. Reason: Parent was unreachable');
-    expect(new RegExp('<li[^>]*data-item="a2".*?</li>', 's').exec(withHistory)![0]).not.toContain('item-history');
-    expect(row('a1')).not.toContain('item-history');
+  it('says once who completed a requirement and when, in India time only, with no history line', () => {
+    expect(text(row('a1')).match(/Mina Mentor/g)).toHaveLength(1);
+    expect(text(row('a1'))).toContain('Completed by Mina Mentor, 3 Nov 2026, 2:30 PM IST');
+    expect(text(row('c1'))).toContain('Exception authorised by Hari Head, 4 Nov 2026, 3:30 PM IST');
+    expect(out).not.toContain('UAE');
+    expect(out).not.toContain('History');
   });
 
   it('an action cannot be marked unavailable: the status list leaves out unavailable and not applicable, and says why', () => {

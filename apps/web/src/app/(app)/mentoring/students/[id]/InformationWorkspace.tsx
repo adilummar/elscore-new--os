@@ -257,11 +257,7 @@ const SUBSECTIONS: Record<string, ReadonlyArray<{ label: string; fields: readonl
     { label: 'A. Previous academic performance', fields: ['academic.previousPerformance', 'academic.previousPerformanceReason', 'academic.previousMarks'] },
     { label: 'B. Upcoming examination details', fields: ['examination.upcoming', 'examination.upcomingReason'] },
   ],
-  EXPECTATIONS_ENGAGEMENT: [
-    { label: 'A. Parent expectations', fields: ['parentExpectations'] },
-    { label: 'B. Student engagement', fields: ['studentEngagement'] },
-    { label: 'C. Learning difficulties and concerns', fields: ['student.learningConcerns'] },
-  ],
+  // EXPECTATIONS_ENGAGEMENT has no parts: each part would hold one field and only repeat its name.
 };
 
 /** A short line under a field that is only filled in when something is missing. */

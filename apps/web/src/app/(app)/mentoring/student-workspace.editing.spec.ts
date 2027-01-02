@@ -525,7 +525,7 @@ describe('the fields of each step are in named parts', () => {
 
   it('names the parts of every step', () => {
     const parts = Array.from(html.matchAll(/<h4[^>]*>([^<]+)<\/h4>/g)).map((m) => m[1]);
-    for (const expected of ['Student profile', 'Parent and contact information', 'A. Academic requirements', 'B. Tutor preferences', 'C. Preferred timetable', 'A. Previous academic performance', 'B. Upcoming examination details', 'A. Parent expectations', 'B. Student engagement', 'C. Learning difficulties and concerns']) {
+    for (const expected of ['Student profile', 'Parent and contact information', 'A. Academic requirements', 'B. Tutor preferences', 'C. Preferred timetable', 'A. Previous academic performance', 'B. Upcoming examination details']) {
       expect(parts).toContain(expected);
     }
     expect(part('x').length).toBe(parts.length);
@@ -533,6 +533,11 @@ describe('the fields of each step are in named parts', () => {
 
   it('the Student Learning Profile keeps its three fields separate', () => {
     for (const key of ['parentExpectations', 'studentEngagement', 'student.learningConcerns']) expect(html).toContain('data-field="' + key + '"');
+  });
+
+  it('the Student Learning Profile names each field once, with no heading above it', () => {
+    for (const heading of ['A. Parent expectations', 'B. Student engagement', 'C. Learning difficulties and concerns']) expect(html).not.toContain(heading);
+    for (const label of ['Parent Expectations', 'Student Engagement', 'Learning Difficulties or Concerns']) expect(html).toMatch(new RegExp('<label[^>]*>' + label + '</label>'));
   });
 
   it('the earlier note on marks is not asked for, and the two earlier examination lists are not offered', () => {
