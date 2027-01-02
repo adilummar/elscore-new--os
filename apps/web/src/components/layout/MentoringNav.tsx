@@ -21,7 +21,6 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isCurrent, navGroups, type NavItem } from "@/app/(app)/mentoring/shell-view";
-import { wantsActivationWorkflow } from "@/app/(app)/mentoring/student-hub-view";
 
 const ICONS: Record<string, LucideIcon> = {
   students: GraduationCap,
@@ -35,22 +34,6 @@ const ICONS: Record<string, LucideIcon> = {
   staff: UsersRound,
   overview: LayoutGrid,
 };
-
-/**
- * The onboarding page of one student (the activation checklist and its tasks) has no tabs of its own, so while it is open the sidebar
- * links its two parts and the full student page. An activated student's page has its own tab bar and needs nothing here.
- */
-export const STUDENT_SECTIONS: ReadonlyArray<{ panel: string | null; label: string }> = [
-  { panel: "checklist", label: "Onboarding checklist" },
-  { panel: "tasks", label: "Onboarding tasks" },
-  { panel: null, label: "Full student page" },
-];
-
-/** The student id when the path is one student's page (/mentoring/students/<id>), otherwise null. */
-export function openStudentId(pathname?: string | null): string | null {
-  const match = /^\/mentoring\/students\/([^/]+)\/?$/.exec(pathname ?? "");
-  return match ? match[1] : null;
-}
 
 /** True on any Mentoring page, including a student's workspace and the Mentoring work lists on the dashboard route. */
 export function isMentoringRoute(pathname?: string | null): boolean {
@@ -79,9 +62,6 @@ export function MentoringNav({ hasPermission, bare = false }: { hasPermission: (
   if (groups.length === 0) return null;
 
   const query = { status: params?.get("status"), card: params?.get("card") };
-  const studentId = openStudentId(pathname);
-  const panel = params?.get("panel") ?? null;
-  const onOnboardingPage = !!studentId && wantsActivationWorkflow(panel);
 
   const link = (n: NavItem) => {
     const Icon = ICONS[n.section] ?? Users;
@@ -95,27 +75,6 @@ export function MentoringNav({ hasPermission, bare = false }: { hasPermission: (
     );
   };
 
-  const studentGroup = onOnboardingPage && (
-    <div role="group" aria-label="This student" className="my-1 ml-5 flex flex-col gap-0.5 border-l border-primary-hover/60 pl-2" data-testid="student-sections">
-      {STUDENT_SECTIONS.map((s) => {
-        const active = s.panel !== null && panel === s.panel;
-        return (
-          <Link
-            key={s.label}
-            href={`/mentoring/students/${studentId}${s.panel ? `?panel=${s.panel}` : ""}`}
-            aria-current={active ? "page" : undefined}
-            className={cn(
-              "flex min-h-9 items-center rounded-md px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70",
-              active ? "bg-primary-hover font-semibold text-white" : "text-primary-soft hover:bg-primary-hover/50 hover:text-white",
-            )}
-          >
-            {s.label}
-          </Link>
-        );
-      })}
-    </div>
-  );
-
   const items = (
     <div id="mentoring-nav-items" className={cn("flex flex-col gap-3", bare ? "" : "mt-1 pl-2")}>
       {groups.map((g) => {
@@ -125,12 +84,7 @@ export function MentoringNav({ hasPermission, bare = false }: { hasPermission: (
             <p id={headingId} className="px-3 pb-1 pt-1 text-xs font-semibold uppercase tracking-wide text-primary-soft/80">
               {g.label}
             </p>
-            {g.items.map((n) => (
-              <React.Fragment key={n.href}>
-                {link(n)}
-                {n.section === "students" && studentGroup}
-              </React.Fragment>
-            ))}
+            {g.items.map(link)}
           </div>
         );
       })}
