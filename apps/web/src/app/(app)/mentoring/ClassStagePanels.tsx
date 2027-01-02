@@ -1,21 +1,23 @@
 "use client";
 
 import * as React from 'react';
-import { AlertTriangle, CalendarClock, Check, X } from 'lucide-react';
+import { AlertTriangle, CalendarClock } from 'lucide-react';
 
 import { Button } from '@/components/ui/Button';
 
 import { MeetLinkDisplay } from './ClassSections';
 import { afterChecklist, timingHistory } from './class-sections-view';
 import {
-  AFTER_ITEMS, ActualDraft, AfterDraft, RescheduleDraft, actualDraftOf, actualNoPayload, actualPayload, actualProblems, actualYesPayload, afterDraftOf, afterPayload, afterProblems, beforePayload, beforeProblems, evidenceLines, nextStep, reschedulePayload,
-  rescheduleDraftOf, rescheduleProblems, StepId, submissionNote, submissionOf, timeInputOf, timeLines, toggleCode, tutorUpdateFull, visibleChoices, BEFORE_ITEM, STEP_LABELS,
+  AFTER_ITEMS, ActualDraft, AfterDraft, RescheduleDraft, actualDraftOf, actualNoPayload, actualPayload, actualProblems, actualYesPayload, afterDraftOf, afterPayload, afterProblems, beforePayload, beforeProblems, nextStep, reschedulePayload,
+  rescheduleDraftOf, rescheduleProblems, StepId, submissionNote, submissionOf, timeInputOf, timeLines, toggleCode, tutorUpdateFull, verifyAfterTime, visibleChoices, BEFORE_ITEM, STEP_LABELS,
 } from './class-stepper-view';
 import { longDayLabel } from './timetable-view';
 import { hoursText, timeLabel } from './class-view';
 import { FOCUS, InfoTip, PANEL, StatusChip } from './mentoring-ui';
 import { mentoringApi } from './mentoring-client';
 import type { WorkspaceData } from './workspace-view';
+import { VerifyLocked, payloadOfVerify } from './VerifyForm';
+import { studentConsumptionText, tutorConsumptionText } from './consumption-view';
 import { TimeInput12 } from '@/components/ui/TimeInput12';
 
 export type Run = (label: string, fn: () => Promise<unknown>, done: string, then?: () => void) => void;
@@ -36,10 +38,10 @@ function Problems({ items }: { items: string[] }) {
 
 // ─── Before Class ────────────────────────────────────────────────────────────────────────────────────────────────
 /**
- * The Mentor's before-class checklist. The tick is their statement that the tutor sent the reminder; it is saved with who and when. It is kept
- * apart from the reminder message record below (prepared, copied, recorded as shared), which stays the evidence and is never changed by the tick.
+ * The Mentor's before-class checklist. The tick is their statement that the tutor sent the reminder; it is saved with who and when. It sits
+ * inside the Class details card. The reminder message itself is copied and recorded on the tutor's own class page.
  */
-export function BeforePanel({ w, classKey, busy, canWork, run, go, evidence, onReschedule }: PanelProps & { evidence: React.ReactNode; onReschedule: () => void }) {
+export function BeforePanel({ w, classKey, busy, canWork, run, go, onReschedule }: PanelProps & { onReschedule: () => void }) {
   const saved = submissionOf(w, 'BEFORE');
   const [ticked, setTicked] = React.useState(!!saved);
   React.useEffect(() => { setTicked(!!saved); }, [saved?.version, saved?.submittedAt]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -65,33 +67,26 @@ export function BeforePanel({ w, classKey, busy, canWork, run, go, evidence, onR
           <div><dt className="text-xs font-medium text-slate-600">Scheduled time</dt><dd className="font-medium text-slate-900" data-testid="scheduled-time">{timeLabel(w.class)}</dd></div>
         </dl>
         <div className="mt-3 border-t border-slate-100 pt-3"><MeetLinkDisplay link={w.before.meetLink} source={w.before.meetLinkSource ?? null} /></div>
-      </section>
-
-      <section aria-label="Before-class checklist" className={`${PANEL} p-4`} data-testid="before-checklist" data-submitted={!!saved}>
-        <div className="flex items-baseline justify-between gap-2">
-          <div className="flex items-center gap-1"><h3 className="text-sm font-semibold text-slate-900">Before-class checklist</h3><InfoTip about="the before-class checklist">Your statement that the tutor sent the reminder. It does not prove the student read it. You can correct it and submit again; earlier versions are kept.</InfoTip></div>
-          <StatusChip tone={saved ? 'success' : 'neutral'}>{saved ? 'Submitted' : 'Not submitted'}</StatusChip>
+        <div role="group" aria-label="Before-class checklist" className="mt-3 border-t border-slate-100 pt-3" data-testid="before-checklist" data-submitted={!!saved}>
+          <div className="flex items-baseline justify-between gap-2">
+            <div className="flex items-center gap-1"><h3 className="text-sm font-semibold text-slate-900">Before-class checklist</h3><InfoTip about="the before-class checklist">Your statement that the tutor sent the reminder. It does not prove the student read it. You can correct it and submit again; earlier versions are kept.</InfoTip></div>
+            <StatusChip tone={saved ? 'success' : 'neutral'}>{saved ? 'Submitted' : 'Not submitted'}</StatusChip>
+          </div>
+          <label htmlFor="reminder-sent" className={`mt-3 flex items-start gap-3 rounded-lg border p-3 transition-colors ${ticked ? 'border-brand-300 bg-brand-50/60' : 'border-slate-200'} ${can && !busy ? 'cursor-pointer hover:border-brand-300' : ''}`}>
+            <input id="reminder-sent" type="checkbox" className={BOX} checked={ticked} disabled={!can || busy} onChange={(e) => setTicked(e.target.checked)} />
+            <span className="block min-w-0 flex-1">
+              <span className="text-sm font-medium text-slate-900">{BEFORE_ITEM.label}</span>
+              {saved && <span className="mt-1 block text-sm text-slate-700">{submissionNote(saved)}</span>}
+            </span>
+          </label>
+          <div className="mt-4 space-y-2">
+            {can ? (
+              <Button type="button" disabled={busy || (!unchanged && problems.length > 0)} onClick={submit}>{unchanged ? 'Continue' : saved ? 'Save correction & Continue' : 'Submit & Continue'}</Button>
+            ) : (
+              <Button type="button" variant="outline" onClick={() => go('after')}>Continue to After Class</Button>
+            )}
+          </div>
         </div>
-        <label htmlFor="reminder-sent" className={`mt-3 flex items-start gap-3 rounded-lg border p-3 transition-colors ${ticked ? 'border-brand-300 bg-brand-50/60' : 'border-slate-200'} ${can && !busy ? 'cursor-pointer hover:border-brand-300' : ''}`}>
-          <input id="reminder-sent" type="checkbox" className={BOX} checked={ticked} disabled={!can || busy} onChange={(e) => setTicked(e.target.checked)} />
-          <span className="block min-w-0 flex-1">
-            <span className="text-sm font-medium text-slate-900">{BEFORE_ITEM.label}</span>
-            {saved && <span className="mt-1 block text-sm text-slate-700">{submissionNote(saved)}</span>}
-          </span>
-        </label>
-        <div className="mt-4 space-y-2">
-          {can ? (
-            <Button type="button" disabled={busy || (!unchanged && problems.length > 0)} onClick={submit}>{unchanged ? 'Continue' : saved ? 'Save correction & Continue' : 'Submit & Continue'}</Button>
-          ) : (
-            <Button type="button" variant="outline" onClick={() => go('after')}>Continue to After Class</Button>
-          )}
-        </div>
-      </section>
-
-      <section aria-label="Reminder message record" className="space-y-2" data-testid="reminder-evidence">
-        <div className="flex items-center gap-1"><h3 className="text-sm font-semibold text-slate-900">Reminder message</h3><InfoTip about="the reminder message">This record and the tick above are separate. Neither changes the other.</InfoTip></div>
-        {w.before.warning && <p role="alert" className={`flex items-start gap-2 rounded-md px-3 py-2 text-sm ${w.before.warning.level === 'red' ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-900'}`}><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{w.before.warning.text}</p>}
-        {evidence}
       </section>
     </div>
   );
@@ -171,6 +166,7 @@ export function AfterPanel({ w, classKey, busy, canWork, run, go, evidence }: Pa
 }
 
 // ─── Actual Time ─────────────────────────────────────────────────────────────────────────────────────────────────
+/** Records the time the class took and verifies the class with it, in one press. The server still refuses it until the earlier steps are done. */
 export function TimingPanel({ w, classKey, busy, canWork, run, go }: PanelProps) {
   const lines = timeLines(w);
   const mine = w.workflow?.mentorActual ?? null;
@@ -208,20 +204,17 @@ export function TimingPanel({ w, classKey, busy, canWork, run, go }: PanelProps)
   const history = timingHistory(w);
   const path = `/mentoring/class-workspace/${encodeURIComponent(classKey)}/actual-time`;
 
-  const submitNo = () => {
+  const [differs, setDiffers] = React.useState('');
+  const check = verifyAfterTime(w, choice, d, differs);
+  /** Saves the time first, then verifies with the same minutes. Pressing again after a failure is safe: the time is already saved. */
+  const submit = () => {
     run(
-      'actual-time-no',
-      () => mentoringApi(path, 'PUT', actualNoPayload()),
-      'Scheduled class time confirmed.',
-      () => go('verification')
-    );
-  };
-
-  const submitYes = () => {
-    run(
-      'actual-time-yes',
-      () => mentoringApi(path, 'PUT', actualYesPayload(d)),
-      'The actual time is recorded.',
+      'verify',
+      async () => {
+        const saved = (await mentoringApi(path, 'PUT', choice === 'YES' ? actualYesPayload(d) : actualNoPayload())) as { sessionId: string };
+        await mentoringApi(`/mentoring/classes/${saved.sessionId}/verify`, 'POST', payloadOfVerify(check.input));
+      },
+      'The class is verified.',
       () => go('verification')
     );
   };
@@ -241,7 +234,7 @@ export function TimingPanel({ w, classKey, busy, canWork, run, go }: PanelProps)
     <div className="space-y-4" data-testid="stage-timing">
       <StepHeading
         id="timing"
-        tip="Recording a time never changes the schedule. Verification decides the minutes that count."
+        tip="Confirming verifies the class for these minutes. It never changes the schedule."
       />
 
       <section aria-label="Scheduled and actual time" className={`${PANEL} p-4`} data-testid="timing">
@@ -275,6 +268,7 @@ export function TimingPanel({ w, classKey, busy, canWork, run, go }: PanelProps)
       {can && (
         <section aria-label="Record the actual time" className={`${PANEL} p-4`} data-testid="actual-form">
           <h3 className="text-sm font-semibold text-slate-900">Did the class time change?</h3>
+          {check.missing.length > 0 && <div className="mt-3"><VerifyLocked missing={check.missing} /></div>}
 
           <div className="mt-3 space-y-2">
             <label className={`flex cursor-pointer items-start gap-3 rounded-md border p-3 text-sm transition-colors ${choice === 'NO' ? 'border-brand-500 bg-brand-50/50' : 'border-slate-200 hover:bg-slate-50'}`}>
@@ -319,9 +313,15 @@ export function TimingPanel({ w, classKey, busy, canWork, run, go }: PanelProps)
                   </span>
                 )}
               </div>
+              {check.needsReason && (
+                <label className="mt-3 block text-sm">
+                  <span className="mb-1 block font-medium text-slate-800">Why does it differ from the tutor?</span>
+                  <textarea className={FIELD} rows={2} maxLength={1000} value={differs} onChange={(e) => setDiffers(e.target.value)} />
+                </label>
+              )}
               <div className="mt-4 flex flex-wrap gap-2">
-                <Button type="button" disabled={busy} onClick={submitNo}>
-                  Confirm & Continue to Verification
+                <Button type="button" disabled={busy || check.missing.length > 0} blockedReason={check.blocked} onClick={submit}>
+                  Confirm & Verify class
                 </Button>
                 {mine && (
                   <Button type="button" variant="outline" disabled={busy} onClick={removeMyActualTime}>
@@ -373,8 +373,8 @@ export function TimingPanel({ w, classKey, busy, canWork, run, go }: PanelProps)
               <div className="mt-3 space-y-2">
                 <Problems items={problems.length ? [`Still needed: ${problems.join(', ')}.`] : []} />
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" disabled={busy || problems.length > 0} onClick={submitYes}>
-                    {mine ? 'Save correction & Continue to Verification' : 'Save & Continue to Verification'}
+                  <Button type="button" disabled={busy || problems.length > 0 || check.missing.length > 0} blockedReason={check.blocked} onClick={submit}>
+                    Save & Verify class
                   </Button>
                   {mine && (
                     <Button type="button" variant="outline" disabled={busy} onClick={removeMyActualTime}>
@@ -398,37 +398,54 @@ export function TimingPanel({ w, classKey, busy, canWork, run, go }: PanelProps)
 }
 
 // ─── Verification ────────────────────────────────────────────────────────────────────────────────────────────────
-export function VerificationPanel({ w, busy, canWork, run, children }: Omit<PanelProps, 'go' | 'classKey'> & { children: React.ReactNode }) {
-  const lines = evidenceLines(w);
+/**
+ * The result of the verification, which happens in the Actual Time step. The rarer actions (send back to the tutor, exception, follow-up, cancel)
+ * have no other screen for an active student, so they stay here behind one closed line. It opens by itself when the Head has to decide.
+ */
+export function VerificationPanel({ w, busy, canWork, run, go, children }: Omit<PanelProps, 'classKey'> & { children: React.ReactNode }) {
   const [reason, setReason] = React.useState('');
   const sessionId = w.class.sessionId;
+  const status = w.class.status;
+  const verified = w.review.minutes.verified;
+  const toDecide = !!w.canDecideException && w.review.exception?.status === 'REQUESTED';
   const waiting = w.class.status === 'AWAITING_MENTOR_VERIFICATION';
   const send = (kind: 'CORRECTION' | 'INCOMPLETE') => run(`return-${kind}`, () => mentoringApi(`/mentoring/classes/${sessionId}/return`, 'POST', { reason: reason.trim(), kind }), kind === 'INCOMPLETE' ? 'The class is marked incomplete and returned to the tutor.' : 'The class is returned to the tutor for correction.', () => setReason(''));
   return (
     <div className="space-y-4" data-testid="stage-verification">
       <StepHeading id="verification" />
-      <section aria-label="Evidence" className={`${PANEL} p-4`} data-testid="evidence">
-        <h3 className="text-sm font-semibold text-slate-900">Evidence for this class</h3>
-        <ul className="mt-2 divide-y divide-slate-100">
-          {lines.map((l) => (
-            <li key={l.label} className="flex items-start gap-3 py-2 text-sm" data-ok={l.ok}>
-              <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${l.ok ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>{l.ok ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <X className="h-3.5 w-3.5" aria-hidden="true" />}</span>
-              <div><p className="font-medium text-slate-900">{l.label}</p><p className="text-slate-700">{l.ok ? 'Recorded' : 'Not recorded'}: {l.value}</p></div>
-            </li>
-          ))}
-        </ul>
+      <section aria-label="Result" className={`${PANEL} p-4`} data-testid="verification-result" data-status={status}>
+        {status === 'VERIFIED' ? (
+          <>
+            <StatusChip tone="success">Verified</StatusChip>
+            <p className="mt-2 text-base font-semibold text-slate-900">{verified == null ? timeLabel(w.class) : hoursText(verified)}</p>
+            <p className="mt-1 text-sm text-slate-700">{studentConsumptionText(w.review)}. {tutorConsumptionText(w.review)}.</p>
+          </>
+        ) : status === 'NOT_CONDUCTED' ? (
+          <p className="text-sm font-medium text-slate-900">The class did not take place.</p>
+        ) : status === 'CANCELLED' ? (
+          <p className="text-sm font-medium text-slate-900">Cancelled.</p>
+        ) : (
+          <>
+            <StatusChip tone="neutral">Not verified</StatusChip>
+            {canWork && <div className="mt-3"><Button type="button" onClick={() => go('timing')}>Go to Actual Time</Button></div>}
+          </>
+        )}
       </section>
-      {children}
-      {canWork && waiting && sessionId && (
-        <section aria-label="Return the update" className="space-y-2 rounded-md border border-slate-200 bg-white p-4" data-testid="return-actions">
-          <label className="block text-sm"><span className="mb-1 block font-medium text-slate-800">Send back to the tutor <span className="font-normal text-slate-600">(reason required)</span></span><textarea className={FIELD} rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" disabled={busy} blockedReason={!reason.trim() && 'Write a reason first.'} onClick={() => send('CORRECTION')}>Return for Correction</Button>
-            <Button type="button" variant="outline" disabled={busy || !reason.trim()} onClick={() => send('INCOMPLETE')}>Mark Incomplete</Button>
-          </div>
-          <p className="text-xs text-slate-600">The tutor is told and can resubmit.</p>
-        </section>
-      )}
+      <details open={toDecide} className={`${PANEL} p-4`} data-testid="other-actions">
+        <summary className="cursor-pointer text-sm font-medium text-slate-800">Other actions</summary>
+        <div className="mt-3 space-y-3">
+          {children}
+          {canWork && waiting && sessionId && (
+            <section aria-label="Return the update" className="space-y-2 rounded-md border border-slate-200 bg-white p-4" data-testid="return-actions">
+              <label className="block text-sm"><span className="mb-1 block font-medium text-slate-800">Send back to the tutor <span className="font-normal text-slate-600">(reason required)</span></span><textarea className={FIELD} rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" disabled={busy} blockedReason={!reason.trim() && 'Write a reason first.'} onClick={() => send('CORRECTION')}>Return for Correction</Button>
+                <Button type="button" variant="outline" disabled={busy || !reason.trim()} onClick={() => send('INCOMPLETE')}>Mark Incomplete</Button>
+              </div>
+            </section>
+          )}
+        </div>
+      </details>
     </div>
   );
 }

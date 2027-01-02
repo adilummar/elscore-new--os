@@ -138,20 +138,6 @@ export function PaymentTab({ data, activationId }: { data: PaymentData; activati
           </ul>
         )}
       </Section>
-
-      <details className={`${PANEL} p-4 text-sm text-slate-800`} data-testid="payment-how">
-        <summary className="cursor-pointer font-medium text-brand-700">How this is worked out</summary>
-        <ul className="mt-2 list-disc space-y-1 pl-5">
-          <li>Paid: payments received, less refunds. Reversed payments do not count.</li>
-          <li>The registration fee comes off first.</li>
-          <li>Class time paid for: tuition paid ÷ price per hour in the quotation.</li>
-          <li>Class time used: verified classes only. Held but not verified shows as waiting.</li>
-          <li>Low balance: 3 classes left, or from the 16th when the month is not covered.</li>
-          <li>3 extra classes are allowed, taken off the next payment.</li>
-          <li>Finish date: waiting classes first, then the timetable. After the last scheduled class it is an estimate.</li>
-          <li>As of {dateText(data.asOf)}, looking ahead to {dateText(data.horizonEnd)}.</li>
-        </ul>
-      </details>
     </div>
   );
 }

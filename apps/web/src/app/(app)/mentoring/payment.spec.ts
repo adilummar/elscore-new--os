@@ -65,8 +65,8 @@ describe('the Payment tab', () => {
     expect(t).toContain('Next payment: AED 500 due 15 Dec 2026.');
     expect(t).toContain('Reversed, not counted');
   });
-  it('explains the rules behind the figures', () => {
-    expect(t).toContain('How this is worked out');
+  it('does not explain how the figures are worked out', () => {
+    expect(t).not.toContain('How this is worked out');
   });
   it('marks an overdrawn student in words as well as colour', () => {
     const out = text(render({ ...base, balance: { ...balance, state: 'PENDING', usedClasses: 25, leftClasses: 0, extraClasses: 1 }, remainingMinutes: -90, runOut: { kind: 'OVERDRAWN', minutesOver: 90 } }));

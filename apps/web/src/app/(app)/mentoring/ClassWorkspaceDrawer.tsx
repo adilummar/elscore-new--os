@@ -170,7 +170,7 @@ function VoicePanel({ role, classKey, w, busy, run }: { role: WorkspaceRole; cla
 }
 
 // ─── The Mentor review ───────────────────────────────────────────────────────────────────────────────────────────
-export function ReviewPanel({ w, classKey, busy, run, canWork, onClosed, stepsHref }: { w: WorkspaceData; classKey: string; busy: boolean; canWork: boolean; run: (label: string, fn: () => Promise<unknown>, done: string) => void; onClosed: () => void; /** The class page, for layouts that do not show the steps themselves. */ stepsHref?: string }) {
+export function ReviewPanel({ w, classKey, busy, run, canWork, onClosed, stepsHref, actionsOnly = false }: { /** Only what can still be done, without the figures and the verify form. */ actionsOnly?: boolean; w: WorkspaceData; classKey: string; busy: boolean; canWork: boolean; run: (label: string, fn: () => Promise<unknown>, done: string) => void; onClosed: () => void; /** The class page, for layouts that do not show the steps themselves. */ stepsHref?: string }) {
   const r = w.review;
   const [reason, setReason] = React.useState('');
   const [cancelReason, setCancelReason] = React.useState('');
@@ -183,20 +183,22 @@ export function ReviewPanel({ w, classKey, busy, run, canWork, onClosed, stepsHr
   const verify = (v: VerifyInput) => run('verify', () => mentoringApi(`/mentoring/classes/${sessionId}/verify`, 'POST', payloadOfVerify(v)), v.conducted ? 'The class is verified.' : 'The class is closed as not conducted.');
   return (
     <div className="space-y-3" data-testid="review-panel">
-      <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
-        {([['Scheduled', hoursText(r.minutes.scheduled)], ['Reported by the tutor', r.minutes.reported == null ? 'Not reported' : hoursText(r.minutes.reported)], ['Verified', r.minutes.verified == null ? 'Not verified' : hoursText(r.minutes.verified)], ['Student consumed', hoursText(r.minutes.consumed)], ['Tutor consumed', hoursText(tutorConsumed(r) ? r.minutes.consumed : 0)]] as Array<[string, string]>).map(([k, v]) => <div key={k}><dt className="text-xs text-slate-600">{k}</dt><dd className="text-slate-900">{v}</dd></div>)}
-      </dl>
-      <p className="text-sm text-slate-700" data-testid="consumption">{studentConsumed(r) ? 'Consumed for the student' : 'Not consumed until the Mentor verifies it'}</p>
-      <ul className="space-y-0.5 text-sm" aria-label="Review checklist">{w.class.checklist.map((i) => <li key={i.key} data-done={i.done}><span className="font-medium">{i.label}</span>: {i.detail}</li>)}</ul>
-      {!paid && r.tutorPay !== 'NONE' && <p className={`rounded-md px-3 py-2 text-sm ${r.blockers.length ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'}`} data-testid="verify-hint">{verifyHint(r, w.class.update?.conducted === false)}</p>}
-      {r.tutorPay && r.tutorPay !== 'WAITING_FOR_MENTOR' && <p className="text-sm text-slate-700" data-testid="tutor-pay">{TUTOR_PAY_TEXT[r.tutorPay]}</p>}
+      {!actionsOnly && <>
+        <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
+          {([['Scheduled', hoursText(r.minutes.scheduled)], ['Reported by the tutor', r.minutes.reported == null ? 'Not reported' : hoursText(r.minutes.reported)], ['Verified', r.minutes.verified == null ? 'Not verified' : hoursText(r.minutes.verified)], ['Student consumed', hoursText(r.minutes.consumed)], ['Tutor consumed', hoursText(tutorConsumed(r) ? r.minutes.consumed : 0)]] as Array<[string, string]>).map(([k, v]) => <div key={k}><dt className="text-xs text-slate-600">{k}</dt><dd className="text-slate-900">{v}</dd></div>)}
+        </dl>
+        <p className="text-sm text-slate-700" data-testid="consumption">{studentConsumed(r) ? 'Consumed for the student' : 'Not consumed until the Mentor verifies it'}</p>
+        <ul className="space-y-0.5 text-sm" aria-label="Review checklist">{w.class.checklist.map((i) => <li key={i.key} data-done={i.done}><span className="font-medium">{i.label}</span>: {i.detail}</li>)}</ul>
+        {!paid && r.tutorPay !== 'NONE' && <p className={`rounded-md px-3 py-2 text-sm ${r.blockers.length ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'}`} data-testid="verify-hint">{verifyHint(r, w.class.update?.conducted === false)}</p>}
+        {r.tutorPay && r.tutorPay !== 'WAITING_FOR_MENTOR' && <p className="text-sm text-slate-700" data-testid="tutor-pay">{TUTOR_PAY_TEXT[r.tutorPay]}</p>}
+      </>}
       <FollowUps role="MENTOR" classKey={classKey} items={r.followUps ?? []} busy={busy} canWork={canWork} run={run} />
       {r.cancelled && <p className="rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-800">Cancelled by {r.cancelled.by ?? 'a user'} on {when(r.cancelled.at)}. Reason: {r.cancelled.reason}</p>}
 
-      {canWork && r.canVerify && sessionId && (
+      {!actionsOnly && canWork && r.canVerify && sessionId && (
         <VerifyForm c={{ ...w.class, blockers: r.blockers }} busy={busy} onVerify={verify} />
       )}
-      {canWork && r.canMarkNotHeld && !r.canVerify && missing.length > 0 && sessionId && <><VerifyLocked missing={missing} href={stepsHref} /><NotHeldForm c={w.class} busy={busy} onVerify={verify} /></>}
+      {!actionsOnly && canWork && r.canMarkNotHeld && !r.canVerify && missing.length > 0 && sessionId && <><VerifyLocked missing={missing} href={stepsHref} /><NotHeldForm c={w.class} busy={busy} onVerify={verify} /></>}
 
       {xs !== 'NONE' && (
         <p className="rounded-md border border-slate-200 px-3 py-2 text-sm" data-testid="exception-state">
@@ -395,11 +397,11 @@ export function ClassWorkspaceDrawer({ role, classKey, onClose, onChanged, layou
       {w && sections && mentor && step && (
         <div role="region" aria-label={`${STEP_LABELS[step]} step`} className="space-y-3" data-testid="stage-panel" data-step={step}>
           {cancelled && <p className="rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-800">This class was cancelled.</p>}
-          {step === 'before' && <BeforePanel w={w} {...panelProps} onReschedule={() => setRescheduling(true)} evidence={cancelled ? null : <MessageBlock role={role} classKey={classKey} m={w.before.message} busy={busy} canAct={canWork && !closedAfter} run={run} />} />}
+          {step === 'before' && <BeforePanel w={w} {...panelProps} onReschedule={() => setRescheduling(true)} />}
           {step === 'after' && <AfterPanel w={w} {...panelProps} evidence={afterEvidence} />}
           {step === 'timing' && <TimingPanel w={w} {...panelProps} />}
-          {step === 'verification' && <VerificationPanel w={w} busy={busy} canWork={canWork} run={run}><ReviewPanel w={w} classKey={classKey} busy={busy} run={run} canWork={canWork} onClosed={onClose} /></VerificationPanel>}
-          {step !== 'verification' && canWork && !cancelled && w.review.canMarkNotHeld && !w.review.canVerify && w.class.sessionId && (
+          {step === 'verification' && <VerificationPanel w={w} busy={busy} canWork={canWork} run={run} go={go}><ReviewPanel actionsOnly w={w} classKey={classKey} busy={busy} run={run} canWork={canWork} onClosed={onClose} /></VerificationPanel>}
+          {step !== 'verification' && canWork && !cancelled && w.review.canMarkNotHeld && w.class.sessionId && (
             <NotHeldForm c={w.class} busy={busy} onVerify={(v) => run('verify', () => mentoringApi(`/mentoring/classes/${w.class.sessionId}/verify`, 'POST', payloadOfVerify(v)), 'The class is closed as not conducted.')} />
           )}
         </div>

@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { ExamItem, emptyExamDraft, examProblems, payloadOfExam } from './exam-view';
+import { ExamItem, emptyExamDraft, examProblems, examTitle, payloadOfExam } from './exam-view';
 import { ExamDetailDrawer } from './ExamDetailDrawer';
 import { ExamForm } from './students/[id]/ExamsPanel';
 import { PRIMARY_EXAM_TABS, tabCount } from './exams-view';
@@ -125,14 +125,14 @@ describe('ExamDetailDrawer', () => {
   });
 });
 
-describe('ExamForm with duration and notification details', () => {
+describe('ExamForm fields and notification details', () => {
   it('supports duration in drafts and pre-fills durationMinutes', () => {
     const draft = emptyExamDraft('sub-math', '2026-11-20', 90);
     expect(draft.durationMinutes).toBe(90);
     expect(draft.subjectId).toBe('sub-math');
   });
 
-  it('renders duration selector and notification information card', () => {
+  it('asks for no title, portion or duration, and says who is told', () => {
     const draft = {
       ...emptyExamDraft('sub-math', '2026-11-20', 60),
       title: 'Unit Assessment',
@@ -152,24 +152,15 @@ describe('ExamForm with duration and notification details', () => {
       }),
     );
     const t = text(html);
-    expect(t).toContain('Duration');
-    expect(t).toContain('60 min (1 h)');
+    for (const gone of ['Exam title', 'Portion', 'Duration']) expect(t).not.toContain(gone);
     expect(t).toContain('Who is told');
     expect(t).toContain('is reminded at 7:00 AM on the day');
   });
 
-  it('calculates end time from start and durationMinutes in payload', () => {
-    const draft = {
-      ...emptyExamDraft('sub-math', '2026-11-20', 90),
-      title: 'Unit Assessment',
-      chaptersText: 'Vectors',
-      start: '14:30',
-      end: '',
-    };
-    const payload = payloadOfExam(draft);
-    expect(payload.start).toBe('14:30');
-    expect(payload.end).toBe('16:00');
-    expect(payload.durationMinutes).toBe(90);
+  it('needs an end time and sends it as it is shown', () => {
+    const draft = { ...emptyExamDraft('sub-math', '2026-11-20'), title: examTitle('Mathematics'), chaptersText: 'Vectors', start: '14:30', end: '' };
+    expect(examProblems(draft)).toEqual(['the start and end times']);
+    expect(payloadOfExam({ ...draft, end: '16:00' })).toMatchObject({ title: 'Mathematics Assessment', start: '14:30', end: '16:00' });
   });
 });
 
