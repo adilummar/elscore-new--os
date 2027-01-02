@@ -10,8 +10,8 @@ import { SubjectsPanel } from './SubjectsPanel';
 import { tutorToolsFor } from './tutor-tools';
 
 /**
- * The subjects of an Active student: each with its tutor and schedule, and a way to add another one. Subjects whose classes have started stay
- * as they are; a new subject gets its own days, times and tutor, and its classes begin tomorrow or on the date chosen.
+ * The subjects of an Active student: each with its tutor and schedule, and a way to add another one. A subject whose classes have
+ * started can get another tutor or other times from tomorrow; a new subject gets its own days, times and tutor, and its classes begin tomorrow or on the date chosen.
  */
 export function ActiveSubjects({ activationId, onChanged }: { activationId: string; onChanged: () => void }) {
   const [ws, setWs] = React.useState<any>(null);

@@ -128,7 +128,7 @@ export interface TutorTools {
   demoCoordinators?: DemoCoordinatorView[];
   /** The assigned Mentor, while the workflow runs and the meeting is open. */
   canAssign: boolean;
-  /** Subjects of an Active student whose classes have started: their schedule is shown, not changed. Another tutor can be chosen. */
+  /** Subjects of an Active student whose classes have started: they cannot be removed, and a new schedule or tutor starts tomorrow. */
   lockedSubjectIds?: string[];
   /** Subjects are added from the Subjects list with the hours the parent agreed, so the schedule does not offer a second way. */
   addFromListOnly?: boolean;

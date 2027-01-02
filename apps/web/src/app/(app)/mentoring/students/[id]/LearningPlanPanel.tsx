@@ -4,56 +4,38 @@ import * as React from 'react';
 import { CalendarClock } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
 import { mentoringApi } from '../../mentoring-client';
 import { linkButton } from '../../mentoring-ui';
-import {
-  Draft, HISTORY_LABELS, LearningPlanData, LearningPlanSubject, OVERALL_LABELS, SUBJECT_LABELS, draftOf, formatDate, formatDateTime, isDirty, missingFor, payloadOf,
-} from '../../learning-plan-view';
-import { plainWords } from '@/lib/plain-words';
+import { LearningPlanData, LearningPlanSubject, OVERALL_LABELS, PlanDraft, SubjectDraft, draftOf, formatDate, isDirty, payloadOf, saveProblem } from '../../learning-plan-view';
 
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-slate-50 disabled:text-slate-600';
 const OVERALL_TONE: Record<LearningPlanData['status'], 'default' | 'success' | 'warning' | 'danger' | 'info'> = {
   NOT_STARTED: 'default', DRAFT: 'warning', PENDING_REVIEW_DATE: 'info', READY_FOR_REVIEW: 'info', APPROVED: 'success',
 };
-const SUBJECT_TONE: Record<LearningPlanSubject['status'], 'default' | 'success' | 'warning' | 'danger' | 'info'> = {
-  NOT_STARTED: 'default', DRAFT: 'warning', PENDING_END_DATE: 'info', COMPLETE: 'success',
-};
 
-// ─── The summary at the top ──────────────────────────────────────────────────────────────────────────────────────
-export function PlanSummary({ data }: { data: LearningPlanData }) {
-  const s = data.summary;
-  const cards: Array<[string, string]> = [
-    ['Enrolled subjects', String(s.enrolledSubjects)],
-    ['Subject plans complete', `${s.completedSubjects} of ${s.enrolledSubjects}`],
-    ['Overall start date', s.overallStart ? formatDate(s.overallStart) : 'Not set'],
-    ['Next monthly review meeting', s.nextReviewMeeting ? formatDate(s.nextReviewMeeting) : 'Pending'],
-    ['Overall end date', s.endsOn ? formatDate(s.endsOn) : 'Pending'],
-  ];
+// ─── The one start and end date ──────────────────────────────────────────────────────────────────────────────────
+export function PlanDates({ draft, latest, canEdit, onChange }: { draft: PlanDraft; latest?: string | null; canEdit: boolean; onChange: (dates: Partial<Pick<PlanDraft, 'startsOn' | 'endsOn'>>) => void }) {
   return (
-    <div className="space-y-2" data-testid="plan-summary">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="mr-auto text-base font-semibold text-slate-900">{data.student.name}, learning plan</h2>
-        <Badge variant={OVERALL_TONE[data.status]} data-testid="plan-status">{OVERALL_LABELS[data.status]}</Badge>
-      </div>
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-        {cards.map(([label, value]) => (
-          <div key={label} className="rounded-md border border-slate-200 bg-white px-3 py-2">
-            <dt className="text-xs text-slate-500">{label}</dt>
-            <dd className="text-sm font-semibold text-slate-900">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      {data.pendingMessage && (
-        <div role="status" className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900" data-testid="review-date-pending">
-          <p className="font-medium">{data.pendingMessage}</p>
+    <div className="grid gap-3 rounded-md border border-slate-200 bg-white p-3 sm:grid-cols-2" data-testid="plan-dates">
+      {([['startsOn', 'Start date'], ['endsOn', 'End date']] as const).map(([key, label]) => (
+        <div key={key} className="text-sm">
+          {canEdit ? (
+            <label className="block" htmlFor={`plan-${key}`}>
+              <span className="mb-1 block font-medium text-slate-700">{label}</span>
+              <Input id={`plan-${key}`} type="date" value={draft[key]} min={key === 'endsOn' ? draft.startsOn || undefined : undefined} max={latest ?? undefined} onChange={(e) => onChange({ [key]: e.target.value })} />
+            </label>
+          ) : (
+            <><p className="text-xs text-slate-500">{label}</p><p className="font-semibold text-slate-900">{formatDate(draft[key]) || 'Not set'}</p></>
+          )}
         </div>
-      )}
+      ))}
     </div>
   );
 }
 
 // ─── The monthly review meeting ──────────────────────────────────────────────────────────────────────────────────
-/** The plans cannot be finished without the review meeting, so scheduling it is a section of its own, not a small link. */
+/** Scheduling the review meeting is a section of its own, not a small link, so it is not missed. */
 export function ReviewMeetingCard({ date, href }: { date: string | null; href: string }) {
   return (
     <section aria-labelledby="plan-review-meeting" data-testid="plan-review-meeting" data-scheduled={date ? 'true' : undefined}
@@ -61,7 +43,6 @@ export function ReviewMeetingCard({ date, href }: { date: string | null; href: s
       <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-100 text-brand-700"><CalendarClock className="h-6 w-6" /></span>
       <div className="min-w-0 flex-1">
         <h3 id="plan-review-meeting" className="text-base font-semibold text-slate-900">{date ? `Monthly review meeting: ${formatDate(date)}` : 'Schedule the monthly review meeting'}</h3>
-        <p className="mt-0.5 text-sm text-slate-700">{date ? 'Every plan runs until this date.' : 'The plans run until this meeting, so it is needed to finish them.'}</p>
       </div>
       <a href={href} className={`${linkButton(date ? 'secondary' : 'primary')} min-h-11 w-full px-5 text-base sm:w-auto`}>{date ? 'Open the meeting' : 'Schedule the meeting'}</a>
     </section>
@@ -69,102 +50,37 @@ export function ReviewMeetingCard({ date, href }: { date: string | null; href: s
 }
 
 // ─── One subject ─────────────────────────────────────────────────────────────────────────────────────────────────
-interface CardProps {
-  subject: LearningPlanSubject;
-  draft: Draft;
-  canEdit: boolean;
-  needsReason: boolean;
-  reason: string;
-  busy?: boolean;
-  error?: string | null;
-  onChange: (next: Draft) => void;
-  onReason: (reason: string) => void;
-  onSave: () => void;
-}
+const FIELDS: Array<[keyof SubjectDraft, string]> = [['objectives', 'Objectives'], ['topics', 'Topics'], ['outcomes', 'Expected outcome']];
 
-export function SubjectPlanCard({ subject, draft, canEdit, needsReason, reason, busy = false, error = null, onChange, onReason, onSave }: CardProps) {
-  const set = (k: keyof Draft) => (e: React.ChangeEvent<HTMLTextAreaElement>) => onChange({ ...draft, [k]: e.target.value });
-  const dirty = isDirty(draft, subject);
-  const missing = missingFor(draft);
-  const id = (k: string) => `plan-${subject.subjectId}-${k}`;
+export function SubjectPlanCard({ subject, draft, canEdit, onChange }: { subject: Pick<LearningPlanSubject, 'subjectId' | 'subjectName' | 'gradeName'>; draft: SubjectDraft; canEdit: boolean; onChange: (next: SubjectDraft) => void }) {
   return (
-    <section aria-label={`${subject.subjectName} learning plan`} className="rounded-md border border-slate-200 bg-white p-3" data-testid="subject-plan" data-subject={subject.subjectId} data-status={subject.status}>
-      <div className="mb-2 flex flex-wrap items-center gap-2">
-        <h3 className="mr-auto text-sm font-semibold text-slate-900">{subject.subjectName}<span className="ml-2 font-normal text-slate-500">{subject.gradeName}</span></h3>
-        <Badge variant={SUBJECT_TONE[subject.status]}>{SUBJECT_LABELS[subject.status]}</Badge>
+    <section aria-label={`${subject.subjectName} learning plan`} className="rounded-md border border-slate-200 bg-white p-3" data-testid="subject-plan" data-subject={subject.subjectId}>
+      <h3 className="mb-2 text-sm font-semibold text-slate-900">{subject.subjectName}<span className="ml-2 font-normal text-slate-500">{subject.gradeName}</span></h3>
+      <div className="grid gap-3 md:grid-cols-3">
+        {FIELDS.map(([key, label]) => (
+          <label key={key} className="block text-sm" htmlFor={`plan-${subject.subjectId}-${key}`}>
+            <span className="mb-1 block font-medium text-slate-700">{label}</span>
+            <textarea id={`plan-${subject.subjectId}-${key}`} rows={4} className={AREA} value={draft[key]} onChange={(e) => onChange({ ...draft, [key]: e.target.value })} disabled={!canEdit} />
+          </label>
+        ))}
       </div>
-      <div className="grid gap-3 md:grid-cols-2">
-        <label className="block text-sm md:col-span-2" htmlFor={id('description')}>
-          <span className="mb-1 block font-medium text-slate-700">Learning plan description <span className="text-red-600">required</span></span>
-          <textarea id={id('description')} rows={2} className={AREA} value={draft.description} onChange={set('description')} disabled={!canEdit} placeholder={`What this plan is for in ${subject.subjectName}`} />
-        </label>
-        <label className="block text-sm" htmlFor={id('objectives')}>
-          <span className="mb-1 block font-medium text-slate-700">Learning objectives</span>
-          <textarea id={id('objectives')} rows={3} className={AREA} value={draft.objectives} onChange={set('objectives')} disabled={!canEdit} />
-        </label>
-        <label className="block text-sm" htmlFor={id('topics')}>
-          <span className="mb-1 block font-medium text-slate-700">Topics or syllabus to cover</span>
-          <textarea id={id('topics')} rows={3} className={AREA} value={draft.topics} onChange={set('topics')} disabled={!canEdit} />
-        </label>
-        <label className="block text-sm md:col-span-2" htmlFor={id('outcomes')}>
-          <span className="mb-1 block font-medium text-slate-700">Expected learning outcomes</span>
-          <textarea id={id('outcomes')} rows={2} className={AREA} value={draft.outcomes} onChange={set('outcomes')} disabled={!canEdit} />
-        </label>
-      </div>
-      {needsReason && canEdit && (
-        <label className="mt-3 block text-sm" htmlFor={id('reason')}>
-          <span className="mb-1 block font-medium text-slate-700">Why is this approved plan changing? <span className="text-red-600">required</span></span>
-          <textarea id={id('reason')} rows={2} className={AREA} value={reason} onChange={(e) => onReason(e.target.value)} />
-        </label>
-      )}
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        {canEdit && <Button type="button" size="sm" isLoading={busy} disabled={busy || missing.length > 0} blockedReason={missing.length === 0 && (!dirty ? 'Nothing is changed yet.' : needsReason && !reason.trim() && 'Write a reason first.')} onClick={onSave}>Save {subject.subjectName} plan</Button>}
-        {canEdit && missing.length > 0 && <p className="text-xs text-slate-500">Add {missing.join(' and ')} to save.</p>}
-        {subject.plan && <p className="ml-auto text-xs text-slate-500">Created by {subject.createdBy ?? 'a user'}, last updated by {subject.updatedBy ?? subject.createdBy ?? 'a user'}{subject.updatedAt ? ` on ${formatDateTime(subject.updatedAt)}` : ''}</p>}
-      </div>
-      {error && <p role="alert" className="mt-2 text-xs font-medium text-red-600">{error}</p>}
-    </section>
-  );
-}
-
-// ─── History ─────────────────────────────────────────────────────────────────────────────────────────────────────
-export function PlanHistory({ data }: { data: LearningPlanData }) {
-  return (
-    <section aria-label="Learning plan history" className="rounded-md border border-slate-200 bg-white p-3" data-testid="plan-history">
-      <h3 className="mb-1 text-sm font-semibold text-slate-900">History</h3>
-      {data.history.length === 0 ? <p className="text-sm text-slate-500">Nothing has been saved yet.</p> : (
-        <ol className="space-y-1 text-sm">
-          {data.history.map((h) => (
-            <li key={h.version} className="flex flex-wrap gap-x-2">
-              <span className="font-medium">{HISTORY_LABELS[h.kind] ?? plainWords(h.kind)}</span>
-              <span className="text-slate-600">version {h.version}{h.changedBy ? `, ${h.changedBy}` : ''}, {formatDateTime(h.at)}</span>
-              {h.reason && <span className="w-full text-slate-600">{h.reason}</span>}
-            </li>
-          ))}
-        </ol>
-      )}
-      {data.approval.by && <p className="mt-2 text-xs text-slate-600">Approved by {data.approval.by}{data.approval.at ? ` on ${formatDateTime(data.approval.at)}` : ''}.</p>}
     </section>
   );
 }
 
 // ─── The page section ────────────────────────────────────────────────────────────────────────────────────────────
-/** Stage 5: a separate learning plan for every subject, all ending on the monthly review meeting date, above the checklist. */
-export function LearningPlanPanel({ activationId }: { activationId: string }) {
+/** The learning plan: one start and end date, and the objectives, topics and expected outcome of every subject. */
+export function LearningPlanPanel({ activationId, onChanged }: { activationId: string; onChanged?: () => void }) {
   const [data, setData] = React.useState<LearningPlanData | null>(null);
-  const [drafts, setDrafts] = React.useState<Record<string, Draft>>({});
-  const [reasons, setReasons] = React.useState<Record<string, string>>({});
-  const [errors, setErrors] = React.useState<Record<string, string | null>>({});
-  const [busy, setBusy] = React.useState<string | null>(null);
+  const [draft, setDraft] = React.useState<PlanDraft | null>(null);
+  const [busy, setBusy] = React.useState<'save' | 'approve' | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const base = `/mentoring/students/${activationId}/learning-plan`;
 
+  const show = (next: LearningPlanData) => { setData(next); setDraft(draftOf(next)); };
   const load = React.useCallback(async () => {
     try {
-      const next: LearningPlanData = await mentoringApi(base);
-      setData(next);
-      // Keep what is being typed; fill the subjects that have nothing typed yet.
-      setDrafts((cur) => Object.fromEntries(next.subjects.map((s) => [s.subjectId, cur[s.subjectId] && isDirty(cur[s.subjectId], s) ? cur[s.subjectId] : draftOf(s)])));
+      show(await mentoringApi(base));
       setError(null);
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : 'The learning plan could not be loaded.');
@@ -172,68 +88,60 @@ export function LearningPlanPanel({ activationId }: { activationId: string }) {
   }, [base]);
   React.useEffect(() => { void load(); }, [load]);
 
-  const act = async (key: string, run: () => Promise<unknown>) => {
+  const act = async (key: 'save' | 'approve', run: () => Promise<void>) => {
     setBusy(key);
-    setErrors((cur) => ({ ...cur, [key]: null }));
+    setError(null);
     try {
       await run();
-      setReasons((cur) => ({ ...cur, [key]: '' }));
-      setDrafts({});
-      await load();
+      onChanged?.();
     } catch (e) {
-      setErrors((cur) => ({ ...cur, [key]: e instanceof Error && e.message ? e.message : 'That could not be saved.' }));
+      setError(e instanceof Error && e.message ? e.message : 'That could not be saved.');
     }
     setBusy(null);
   };
+  const save = () => act('save', async () => show(await mentoringApi(base, 'PUT', payloadOf(draft as PlanDraft))));
+  const approve = () => act('approve', async () => {
+    if (data?.planStatus === 'DRAFT') await mentoringApi(`${base}/ready`, 'POST', {});
+    await mentoringApi(`${base}/approve`, 'POST', {});
+    show(await mentoringApi(base));
+  });
 
-  if (error && !data) return <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>;
-  if (!data) return <p className="text-sm text-slate-500">Loading the learning plan</p>;
-  const meetingDate = data.meeting?.date ?? null;
+  if (error && !draft) return <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>;
+  if (!data || !draft) return <p className="text-sm text-slate-500">Loading the learning plan</p>;
+  const dirty = isDirty(draft, data);
+  const problem = saveProblem(draft);
   return (
     <section aria-label="Individual learning plan" className="space-y-3" data-testid="stage-learning-plan">
-      <PlanSummary data={data.canEdit ? { ...data, pendingMessage: null } : data} />
-      {data.canEdit && data.subjects.length > 0 && <ReviewMeetingCard date={meetingDate} href={`/mentoring/students/${activationId}?panel=review`} />}
-      {!data.canEdit && data.stageStatus === 'COMPLETED' && (
-        <p className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900" data-testid="plan-next-month">
-          Each month’s plan is written in the monthly review.{' '}
-          <a href={`/mentoring/meetings/${encodeURIComponent(activationId)}`} className="font-medium text-brand-700 underline">Open the monthly review</a>
-        </p>
-      )}
-      {!data.canEdit && data.stageStatus !== 'COMPLETED' && <p className="text-xs text-slate-500">{data.stageStatus === 'NOT_STARTED' ? 'Start this stage to write the plans.' : 'View only. The assigned Mentor writes these plans.'}</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="mr-auto text-base font-semibold text-slate-900">{data.student.name}, learning plan</h2>
+        <Badge variant={OVERALL_TONE[data.status]} data-testid="plan-status">{OVERALL_LABELS[data.status]}</Badge>
+      </div>
+      {!data.canEdit && <p className="text-xs text-slate-500">{data.stageStatus === 'NOT_STARTED' ? 'Start this stage to write the plan.' : 'View only. The assigned Mentor writes this plan.'}</p>}
       {data.subjects.length === 0 ? (
         <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-700">No subject has a schedule yet. Set the days and times in the Meeting with Parents step first.</p>
       ) : (
-        <div className="space-y-3">
+        <>
+          <PlanDates draft={draft} latest={data.meeting?.date} canEdit={data.canEdit} onChange={(dates) => setDraft({ ...draft, ...dates })} />
           {data.subjects.map((s) => (
-            <SubjectPlanCard
-              key={s.subjectId}
-              subject={s}
-              draft={drafts[s.subjectId] ?? draftOf(s)}
-              canEdit={data.canEdit}
-              needsReason={data.planStatus === 'APPROVED'}
-              reason={reasons[s.subjectId] ?? ''}
-              busy={busy === s.subjectId}
-              error={errors[s.subjectId] ?? null}
-              onChange={(next) => setDrafts((cur) => ({ ...cur, [s.subjectId]: next }))}
-              onReason={(r) => setReasons((cur) => ({ ...cur, [s.subjectId]: r }))}
-              onSave={() => act(s.subjectId, () => mentoringApi(`${base}/subjects/${s.subjectId}`, 'PUT', payloadOf(drafts[s.subjectId] ?? draftOf(s), reasons[s.subjectId] ?? '')))}
-            />
+            <SubjectPlanCard key={s.subjectId} subject={s} draft={draft.subjects[s.subjectId]} canEdit={data.canEdit} onChange={(next) => setDraft({ ...draft, subjects: { ...draft.subjects, [s.subjectId]: next } })} />
           ))}
-        </div>
+        </>
       )}
-      {data.problems.length > 0 && data.status !== 'NOT_STARTED' && (
+      {data.canEdit && !dirty && data.status !== 'NOT_STARTED' && data.problems.length > 0 && (
         <ul role="list" aria-label="What is still needed" className="space-y-0.5 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="plan-problems">
           {data.problems.map((p) => <li key={p}>{p}</li>)}
         </ul>
       )}
-      {data.canEdit && (
-        <div className="flex flex-wrap items-center gap-2">
-          {data.planStatus === 'DRAFT' && <Button type="button" size="sm" isLoading={busy === 'ready'} disabled={busy !== null || data.problems.length > 0} onClick={() => act('ready', () => mentoringApi(`${base}/ready`, 'POST', {}))}>Mark ready for review</Button>}
-          {data.planStatus === 'READY_FOR_REVIEW' && <Button type="button" size="sm" isLoading={busy === 'approve'} disabled={busy !== null} onClick={() => act('approve', () => mentoringApi(`${base}/approve`, 'POST', {}))}>Approve plan</Button>}
-          {(errors.ready || errors.approve) && <p role="alert" className="text-xs font-medium text-red-600">{errors.ready ?? errors.approve}</p>}
+      {error && <p role="alert" className="text-sm font-medium text-red-600">{error}</p>}
+      {data.canEdit && data.subjects.length > 0 && (
+        <div className="flex flex-wrap items-start gap-2">
+          <Button type="button" isLoading={busy === 'save'} disabled={busy !== null} blockedReason={problem ?? (!dirty && data.planStatus !== null && 'Nothing is changed yet.')} onClick={save}>Save plan</Button>
+          {data.planStatus !== null && data.planStatus !== 'APPROVED' && (
+            <Button type="button" variant="outline" isLoading={busy === 'approve'} disabled={busy !== null} blockedReason={dirty ? 'Save the plan first.' : data.problems.length > 0 && 'Finish what is still needed first.'} onClick={approve}>Approve plan</Button>
+          )}
         </div>
       )}
-      <PlanHistory data={data} />
+      {data.canEdit && data.subjects.length > 0 && data.stageStatus !== 'COMPLETED' && <ReviewMeetingCard date={data.meeting?.date ?? null} href={`/mentoring/students/${activationId}?panel=review`} />}
     </section>
   );
 }

@@ -1,9 +1,9 @@
 /**
- * The Individual Learning Plan: one plan for every subject, all inside one learning period that ends on the date of the
- * next monthly review meeting. Pure rules, no database and no framework.
+ * The Individual Learning Plan: one plan for every subject, all inside one learning period with one start and one end date
+ * (owner request 2027-01-01). Pure rules, no database and no framework.
  *
- * The end date is never worked out here. It is the date of a scheduled review meeting, or it is empty. There is no
- * 30 day default and no end of month default, because a date nobody scheduled would later disagree with the meeting.
+ * The Mentor chooses both dates. A scheduled monthly review meeting is the latest the period may end, and its date is the end
+ * date when none was chosen. Nothing else decides it: there is no 30 day default and no end of month default.
  */
 import { isDateString, occursOn, datesBetween, addDays } from '../tutor/tutor-calendar';
 
@@ -13,10 +13,9 @@ export type OverallStatus = 'NOT_STARTED' | 'DRAFT' | 'PENDING_REVIEW_DATE' | 'R
 export type SubjectStatus = 'NOT_STARTED' | 'DRAFT' | 'PENDING_END_DATE' | 'COMPLETE';
 
 export const TEXT_LIMIT = 2000;
-export const PENDING_REVIEW_MESSAGE = 'Monthly review meeting date pending';
-export const PENDING_REVIEW_EXPLANATION = 'The learning plan end date will be confirmed when the next monthly review meeting is scheduled.';
 
 export interface SubjectPlanFields {
+  /** Plans written before 2027-01-01 had a description. It is no longer asked for, and is cleared when the plan is saved again. */
   description: string;
   objectives: string;
   topics: string;
@@ -51,59 +50,61 @@ export function enrolledFrom(subjects: readonly PlanSubject[]): EnrolledSubject[
 }
 
 // ─── Checking what the Mentor typed ──────────────────────────────────────────────────────────────────────────────
-export type Checked = { ok: true; value: SubjectPlanFields } | { ok: false; message: string };
+export interface PlanTexts { objectives: string; topics: string; outcomes: string }
+export interface CheckedPlan { startsOn: string; endsOn: string | null; subjects: Array<PlanTexts & { subjectId: string }> }
+export type Checked = { ok: true; value: CheckedPlan } | { ok: false; message: string };
 
 const text = (v: unknown): string | null => (v === undefined || v === null ? '' : typeof v === 'string' ? v.trim() : null);
 
 /**
- * Checks one subject's plan. `meetingDate` is the date of the scheduled monthly review meeting, or null when none is
- * scheduled. The end date is that date by default, may be earlier but never later, and cannot be given at all while no
- * meeting is scheduled.
+ * Checks the whole plan: the two dates of the learning period and the texts of each subject. Texts may still be empty, so the Mentor can
+ * save unfinished work; readinessProblems says what is missing before the plan can be approved.
  */
-export function checkSubjectPlan(raw: unknown, ctx: { scheduleStart: string | null; meetingDate: string | null }): Checked {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, message: 'Send the learning plan for the subject.' };
+export function checkPlan(raw: unknown, ctx: { enrolled: ReadonlyArray<Pick<EnrolledSubject, 'subjectId' | 'subjectName'>>; meetingDate: string | null }): Checked {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, message: 'Send the learning plan.' };
   const r = raw as Record<string, unknown>;
-  const description = text(r.description);
-  const objectives = text(r.objectives);
-  const topics = text(r.topics);
-  const outcomes = text(r.outcomes);
-  if (description === null || objectives === null || topics === null || outcomes === null) return { ok: false, message: 'The description, objectives, topics and outcomes must be text.' };
-  if (!description) return { ok: false, message: 'Write the learning plan description for this subject.' };
-  for (const [label, value] of [['description', description], ['objectives', objectives], ['topics', topics], ['outcomes', outcomes]] as const) {
-    if (value.length > TEXT_LIMIT) return { ok: false, message: `The ${label} must be ${TEXT_LIMIT} characters or fewer.` };
-  }
-
   const startsOn = r.startsOn;
-  if (typeof startsOn !== 'string' || !isDateString(startsOn)) return { ok: false, message: 'Choose a real start date for this subject, written like 2026-11-10.' };
-  if (ctx.scheduleStart && startsOn < ctx.scheduleStart) return { ok: false, message: `The plan cannot start before the classes start on ${ctx.scheduleStart}.` };
-  if (ctx.meetingDate && startsOn > ctx.meetingDate) return { ok: false, message: `The plan cannot start after the monthly review meeting on ${ctx.meetingDate}.` };
-
+  if (typeof startsOn !== 'string' || !isDateString(startsOn)) return { ok: false, message: 'Choose the start date of the plan.' };
   const given = r.endsOn === undefined || r.endsOn === null || r.endsOn === '' ? null : r.endsOn;
-  if (!ctx.meetingDate) {
-    if (given !== null) return { ok: false, message: 'The end date is the monthly review meeting date, and no meeting is scheduled yet. Leave it empty.' };
-    return { ok: true, value: { description, objectives, topics, outcomes, startsOn, endsOn: null } };
+  if (given !== null && (typeof given !== 'string' || !isDateString(given))) return { ok: false, message: 'Choose a real end date for the plan.' };
+  if (ctx.meetingDate && startsOn > ctx.meetingDate) return { ok: false, message: `The plan cannot start after the monthly review meeting on ${ctx.meetingDate}.` };
+  const endsOn = given ?? ctx.meetingDate;
+  if (endsOn && endsOn < startsOn) return { ok: false, message: 'The end date cannot be earlier than the start date.' };
+  if (endsOn && ctx.meetingDate && endsOn > ctx.meetingDate) return { ok: false, message: `The plan cannot end after the monthly review meeting on ${ctx.meetingDate}. Move the meeting first.` };
+
+  if (!Array.isArray(r.subjects)) return { ok: false, message: 'Send the subjects of the plan.' };
+  const subjects: CheckedPlan['subjects'] = [];
+  for (const item of r.subjects as unknown[]) {
+    const s = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    const known = ctx.enrolled.find((e) => e.subjectId === s.subjectId);
+    if (!known) return { ok: false, message: "A subject is not in the student's saved schedule, so it has no learning plan." };
+    if (subjects.some((x) => x.subjectId === known.subjectId)) return { ok: false, message: `${known.subjectName} was sent twice.` };
+    const objectives = text(s.objectives);
+    const topics = text(s.topics);
+    const outcomes = text(s.outcomes);
+    if (objectives === null || topics === null || outcomes === null) return { ok: false, message: 'The objectives, topics and expected outcome must be text.' };
+    for (const [label, value] of [['objectives', objectives], ['topics', topics], ['expected outcome', outcomes]] as const) {
+      if (value.length > TEXT_LIMIT) return { ok: false, message: `${known.subjectName}: the ${label} must be ${TEXT_LIMIT} characters or fewer.` };
+    }
+    subjects.push({ subjectId: known.subjectId, objectives, topics, outcomes });
   }
-  if (given !== null && (typeof given !== 'string' || !isDateString(given))) return { ok: false, message: 'Choose a real end date, written like 2026-12-10.' };
-  const endsOn = (given) ?? ctx.meetingDate;
-  if (endsOn < startsOn) return { ok: false, message: 'The end date cannot be earlier than the start date.' };
-  if (endsOn > ctx.meetingDate) return { ok: false, message: `The end date cannot be later than the monthly review meeting on ${ctx.meetingDate}.` };
-  return { ok: true, value: { description, objectives, topics, outcomes, startsOn, endsOn } };
+  return { ok: true, value: { startsOn, endsOn, subjects } };
 }
 
-/**
- * The dates of a subject's plan when the Mentor sends none, as the form no longer asks for them (owner request 2026-12-28). It starts with
- * the first class and ends on the review meeting. Dates already saved are kept while they still fit the schedule and the meeting.
- */
-export function plannedDates(
-  subject: Pick<EnrolledSubject, 'scheduleStart' | 'firstClass'>,
-  meetingDate: string | null,
-  saved: Pick<SubjectPlanFields, 'startsOn' | 'endsOn'> | null,
-  today: string,
-): { startsOn: string; endsOn: string | null } {
-  const keepStart = saved?.startsOn && (!subject.scheduleStart || saved.startsOn >= subject.scheduleStart) && (!meetingDate || saved.startsOn <= meetingDate);
-  const startsOn = keepStart ? (saved.startsOn as string) : (subject.firstClass ?? subject.scheduleStart ?? today);
-  const keepEnd = meetingDate && saved?.endsOn && saved.endsOn <= meetingDate && saved.endsOn >= startsOn;
-  return { startsOn, endsOn: keepEnd ? saved.endsOn : meetingDate };
+/** The one start and end date of the plan. Before anything is saved: the earliest first class, and the review meeting. */
+export function planPeriod(enrolled: readonly EnrolledSubject[], plans: ReadonlyMap<string, SubjectPlanFields>, meetingDate: string | null): { startsOn: string | null; endsOn: string | null } {
+  const sorted = (list: Array<string | null | undefined>) => list.filter((d): d is string => !!d).sort();
+  const rows = [...plans.values()];
+  return {
+    startsOn: sorted(rows.map((p) => p.startsOn))[0] ?? sorted(enrolled.map((s) => s.firstClass ?? s.scheduleStart))[0] ?? null,
+    endsOn: sorted(rows.map((p) => p.endsOn)).pop() ?? meetingDate,
+  };
+}
+
+/** What a subject plan still needs, in words. A plan from before the description was dropped counts as written. */
+export function missingTexts(plan: PlanTexts & { description?: string }): string[] {
+  if (plan.description?.trim()) return [];
+  return ([['objectives', plan.objectives], ['topics', plan.topics], ['expected outcome', plan.outcomes]] as const).filter(([, v]) => !v.trim()).map(([label]) => label);
 }
 
 /** Is this a date the next phase may schedule the meeting on? It cannot fall before a subject's plan has started. */
@@ -115,10 +116,10 @@ export function meetingDateProblem(date: unknown, plannedStarts: readonly string
 }
 
 // ─── Status ──────────────────────────────────────────────────────────────────────────────────────────────────────
-export function subjectStatus(plan: SubjectPlanFields | null | undefined, meetingDate: string | null): SubjectStatus {
-  if (!plan) return 'NOT_STARTED';
-  if (!plan.description.trim() || !plan.startsOn) return 'DRAFT';
-  if (!meetingDate || !plan.endsOn) return 'PENDING_END_DATE';
+export function subjectStatus(plan: SubjectPlanFields | null | undefined): SubjectStatus {
+  if (!plan || (!plan.description.trim() && missingTexts(plan).length === 3)) return 'NOT_STARTED';
+  if (missingTexts(plan).length > 0 || !plan.startsOn) return 'DRAFT';
+  if (!plan.endsOn) return 'PENDING_END_DATE';
   return 'COMPLETE';
 }
 
@@ -126,16 +127,15 @@ export interface OverallInput {
   enrolled: readonly EnrolledSubject[];
   plans: ReadonlyMap<string, SubjectPlanFields>;
   planStatus: 'DRAFT' | 'READY_FOR_REVIEW' | 'APPROVED' | null;
-  meetingDate: string | null;
 }
 
 /**
  * The status of the whole plan. It is not complete until every enrolled subject has its own complete plan: another
  * subject's plan never counts for it, and a subject added after approval takes the plan out of Approved.
  */
-export function overallStatus({ enrolled, plans, planStatus, meetingDate }: OverallInput): OverallStatus {
+export function overallStatus({ enrolled, plans, planStatus }: OverallInput): OverallStatus {
   if (enrolled.length === 0 || [...plans.keys()].length === 0) return 'NOT_STARTED';
-  const states = enrolled.map((s) => subjectStatus(plans.get(s.subjectId), meetingDate));
+  const states = enrolled.map((s) => subjectStatus(plans.get(s.subjectId)));
   if (states.some((s) => s === 'NOT_STARTED' || s === 'DRAFT')) return 'DRAFT';
   if (states.some((s) => s === 'PENDING_END_DATE')) return 'PENDING_REVIEW_DATE';
   if (planStatus === 'APPROVED') return 'APPROVED';
@@ -144,26 +144,27 @@ export function overallStatus({ enrolled, plans, planStatus, meetingDate }: Over
 }
 
 /** Why the plan cannot be marked ready or approved yet, in words. Empty when it can. */
-export function readinessProblems(enrolled: readonly EnrolledSubject[], plans: ReadonlyMap<string, SubjectPlanFields>, meetingDate: string | null): string[] {
+export function readinessProblems(enrolled: readonly EnrolledSubject[], plans: ReadonlyMap<string, SubjectPlanFields>): string[] {
   const out: string[] = [];
   if (enrolled.length === 0) return ['There are no subjects in the saved schedule yet.'];
   for (const s of enrolled) {
-    const st = subjectStatus(plans.get(s.subjectId), meetingDate);
-    if (st === 'NOT_STARTED') out.push(`${s.subjectName}: no learning plan yet.`);
-    else if (st === 'DRAFT') out.push(`${s.subjectName}: the description is required.`);
+    const plan = plans.get(s.subjectId);
+    if (!plan || subjectStatus(plan) === 'NOT_STARTED') out.push(`${s.subjectName}: no learning plan yet.`);
+    else if (missingTexts(plan).length > 0) out.push(`${s.subjectName}: write the ${missingTexts(plan).join(' and the ')}.`);
   }
-  if (!meetingDate) out.push(`${PENDING_REVIEW_MESSAGE}. ${PENDING_REVIEW_EXPLANATION}`);
+  const written = enrolled.map((s) => plans.get(s.subjectId)).filter((p): p is SubjectPlanFields => !!p);
+  if (written.some((p) => !p.startsOn)) out.push('Set the start date.');
+  if (written.length === 0 || written.some((p) => !p.endsOn)) out.push('Set the end date.');
   return out;
 }
 
 // ─── Following the meeting date ──────────────────────────────────────────────────────────────────────────────────
 /**
- * The end date of each subject after the meeting date changes. A subject that ended on the old meeting date, or that had
- * no end date, ends on the new one. A subject the Mentor chose to end earlier keeps that date unless it is now later than
- * the meeting. With no meeting, no subject has an end date.
+ * The end date after the meeting date changes. A plan that ended on the old meeting date, or that had no end date, ends on the new
+ * one. An earlier end the Mentor chose is kept unless it is now later than the meeting. Cancelling the meeting keeps the date.
  */
 export function syncedEndDate(current: string | null, previousMeeting: string | null, nextMeeting: string | null): string | null {
-  if (!nextMeeting) return null;
+  if (!nextMeeting) return current;
   if (current === null || current === previousMeeting || current > nextMeeting) return nextMeeting;
   return current;
 }

@@ -185,15 +185,11 @@ export class SlaQueryDto {
   @IsOptional() @IsString() limit?: string;
 }
 
-/** One subject's learning plan. Every field is checked by the learning plan service, which explains what is wrong. */
-export class SaveSubjectPlanDto {
-  @IsOptional() description?: unknown;
-  @IsOptional() objectives?: unknown;
-  @IsOptional() topics?: unknown;
-  @IsOptional() outcomes?: unknown;
+/** The whole learning plan. Every field is checked by the learning plan service, which explains what is wrong. */
+export class SaveLearningPlanDto {
   @IsOptional() startsOn?: unknown;
   @IsOptional() endsOn?: unknown;
-  @IsOptional() reason?: unknown;
+  @IsOptional() subjects?: unknown;
 }
 
 /** Choose the tutor for one subject of the student's schedule. The server checks every session again. */

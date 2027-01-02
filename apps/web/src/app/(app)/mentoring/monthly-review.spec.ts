@@ -234,13 +234,13 @@ describe('the next plan', () => {
     expect(NEXT_PLAN_KIND_CHOICES.map((k) => k[1])).toEqual(['New goals', 'Continued goals', 'Revised goals']);
     const d = data();
     const t = text(render(React.createElement(NextPlan, { d, busy: false, call: noop })));
-    for (const part of ['Next month learning plan', 'Starts on Friday, 11 December 2026', 'once this review is completed', 'To add a new subject, change the schedule first', 'Start from the current plan', 'Not written', 'Next plan not approved', 'Subject-specific objectives', 'Planned topics', 'Expected outcomes']) expect(t).toContain(part);
+    for (const part of ['Next month learning plan', 'Starts on Friday, 11 December 2026', 'once this review is completed', 'To add a new subject, change the schedule first', 'Start from the current plan', 'Not written', 'Next plan not approved', 'Objectives', 'Topics', 'Expected outcome']) expect(t).toContain(part);
   });
 
   it('does not offer approval until every subject has its next plan', () => {
     const none = render(React.createElement(NextPlan, { d: data(), busy: false, call: noop }));
     expect(none).toMatch(/<button[^>]*\sdisabled=""[^>]*>[^<]*Approve the next plan/);
-    const written = data({ subjects: [subject({ nextPlan: { kind: 'CONTINUED', description: 'Keep reading', objectives: '', topics: '', outcomes: '' } })] });
+    const written = data({ subjects: [subject({ nextPlan: { kind: 'CONTINUED', description: '', objectives: 'Keep reading', topics: 'Stories', outcomes: 'Reads alone' } })] });
     expect(render(React.createElement(NextPlan, { d: written, busy: false, call: noop }))).not.toMatch(/<button[^>]*\sdisabled=""[^>]*>[^<]*Approve the next plan/);
     expect(text(render(React.createElement(NextPlan, { d: written, busy: false, call: noop })))).not.toContain('Start from the current plan');
   });
@@ -251,12 +251,12 @@ describe('the next plan', () => {
     expect(text(render(React.createElement(NextPlan, { d, busy: false, call: noop })))).toContain('Next plan approved');
   });
 
-  it('starts a subject from the current plan or from what was written, and checks the description', () => {
+  it('starts a subject from the current plan or from what was written, and needs all three texts', () => {
     expect(draftOfNextPlan(subject())).toMatchObject({ kind: 'CONTINUED', description: '' });
-    expect(draftOfNextPlan(subject({ nextPlan: { kind: 'REVISED', description: 'Focus on essays', objectives: 'o', topics: 't', outcomes: 'x' } }))).toEqual({ kind: 'REVISED', description: 'Focus on essays', objectives: 'o', topics: 't', outcomes: 'x' });
-    expect(nextPlanProblems({ kind: 'NEW', description: ' ', objectives: '', topics: '', outcomes: '' })).toEqual(['the learning plan description']);
+    expect(draftOfNextPlan(subject({ nextPlan: { kind: 'REVISED', description: 'Focus on essays', objectives: 'o', topics: 't', outcomes: 'x' } }))).toEqual({ kind: 'REVISED', description: '', objectives: 'Focus on essays\no', topics: 't', outcomes: 'x' });
+    expect(nextPlanProblems({ kind: 'NEW', description: ' ', objectives: '', topics: '', outcomes: '' })).toEqual(['objectives', 'topics', 'expected outcome']);
     const t = text(render(React.createElement(NextPlanSubject, { s: subject(), canWork: true, busy: false, onSave: noop })));
-    expect(t).toContain('Still needed: the learning plan description');
+    expect(t).toContain('Still needed: objectives, topics, expected outcome');
   });
 
   it('works out the first day of the next period', () => {

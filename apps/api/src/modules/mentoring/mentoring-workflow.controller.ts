@@ -20,7 +20,7 @@ import {
   PauseDto,
   RemoveTutorDto,
   ResumeDto,
-  SaveSubjectPlanDto,
+  SaveLearningPlanDto,
   SetSectionVerificationDto,
   StudentListQueryDto,
   StudentStatusDto,
@@ -63,16 +63,16 @@ export class MentoringWorkflowController {
     return this.timetables.timetable(id, query, await this.access.scopeFor(user.id));
   }
 
-  /** The Individual Learning Plan: a plan for every subject, ending on the monthly review meeting date. */
+  /** The Individual Learning Plan: one start and end date, and a plan for every subject. */
   @Get(':activationId/learning-plan')
   async learningPlan(@Param('activationId') id: string, @CurrentUser() user: RequestUser) {
     return this.learningPlans.get(id, await this.access.scopeFor(user.id));
   }
 
-  @Put(':activationId/learning-plan/subjects/:subjectId')
+  @Put(':activationId/learning-plan')
   @RequirePermissions('mentoring.stage.work')
-  saveSubjectPlan(@Param('activationId') id: string, @Param('subjectId') subjectId: string, @Body() dto: SaveSubjectPlanDto, @CurrentUser() user: RequestUser) {
-    return this.learningPlans.saveSubject(id, subjectId, dto, user.id);
+  saveLearningPlan(@Param('activationId') id: string, @Body() dto: SaveLearningPlanDto, @CurrentUser() user: RequestUser) {
+    return this.learningPlans.savePlan(id, dto, user.id);
   }
 
   @Post(':activationId/learning-plan/ready')

@@ -56,7 +56,7 @@ function world() {
     // The learning plan is written during activation (stage 5); the monthly review runs once the student is Active.
     const activation = db.rows('mentoringActivation')[0];
     activation.status = 'ACTIVATION_IN_PROGRESS';
-    for (const [id, name] of [['sub-ma', 'Mathematics'], ['sub-en', 'English']]) await plans.saveSubject('act-1', id, plan(name), 'mentor-1');
+    await plans.savePlan('act-1', { startsOn: '2026-11-10', endsOn: null, subjects: [['sub-ma', 'Mathematics'], ['sub-en', 'English']].map(([subjectId, name]) => ({ subjectId, ...plan(name) })) }, 'mentor-1');
     activation.status = 'ACTIVATED';
   };
   const schedule = async (date = MEETING, extra: object = {}) => (await service.schedule('act-1', { date, ...extra }, 'mentor-1', NOW)).meetingId;
@@ -249,13 +249,13 @@ describe('rescheduling the meeting', () => {
     expect(w.events(id)).toEqual(expect.arrayContaining(['NOT_CONDUCTED', 'RESCHEDULED']));
   });
 
-  it('can be cancelled with a reason, which takes the end date off the plan', async () => {
+  it('can be cancelled with a reason, and the plan keeps its dates', async () => {
     const w = world();
     const id = await w.ready();
     await expect(w.service.cancel(id, ' ', 'mentor-1')).rejects.toThrow('Say why');
     await w.service.cancel(id, 'Family emergency', 'mentor-1');
     expect(w.meetingRow()).toMatchObject({ status: 'CANCELLED', currentKey: null });
-    expect(w.db.rows('mentoringLearningPlanSubject').every((r) => r.endsOn === null)).toBe(true);
+    expect(w.db.rows('mentoringLearningPlanSubject').every((r) => r.endsOn?.getTime() === day(MEETING).getTime())).toBe(true);
     expect((await w.view()).meeting).toBeNull();
     await expect(w.service.recordConducted(id, { conducted: true }, 'mentor-1', HELD)).rejects.toThrow('already completed or cancelled');
   });
@@ -414,22 +414,22 @@ describe('the next learning plan', () => {
   it('lets the Mentor revise a subject, with the same fields as the learning plan, and refuses a subject that is not in the saved schedule', async () => {
     const w = world();
     const id = await w.ready();
-    await w.service.saveNextPlan(id, 'sub-ma', { kind: 'REVISED', description: 'Focus on fractions', objectives: 'Add fractions', topics: 'Fractions', outcomes: 'Fluent fractions' }, 'mentor-1');
-    expect((await w.view()).subjects.find((s) => s.subjectName === 'Mathematics')?.nextPlan).toEqual({ kind: 'REVISED', description: 'Focus on fractions', objectives: 'Add fractions', topics: 'Fractions', outcomes: 'Fluent fractions' });
+    await w.service.saveNextPlan(id, 'sub-ma', { kind: 'REVISED', objectives: 'Add fractions', topics: 'Fractions', outcomes: 'Fluent fractions' }, 'mentor-1');
+    expect((await w.view()).subjects.find((s) => s.subjectName === 'Mathematics')?.nextPlan).toEqual({ kind: 'REVISED', description: '', objectives: 'Add fractions', topics: 'Fractions', outcomes: 'Fluent fractions' });
     await expect(w.service.saveNextPlan(id, 'sub-sc', { kind: 'NEW', description: 'Science' }, 'mentor-1')).rejects.toThrow('A new subject cannot be added from a review');
     await expect(w.service.saveNextPlan(id, 'sub-ma', { kind: 'OTHER', description: 'x' }, 'mentor-1')).rejects.toThrow('new, continued or revised');
-    await expect(w.service.saveNextPlan(id, 'sub-ma', { kind: 'NEW', description: ' ' }, 'mentor-1')).rejects.toThrow('description');
+    await expect(w.service.saveNextPlan(id, 'sub-ma', { kind: 'NEW', objectives: ' ', topics: 'Topics', outcomes: 'Outcome' }, 'mentor-1')).rejects.toThrow('objectives');
   });
 
   it('is approved only when every subject has its next plan, and any later change takes the approval away', async () => {
     const w = world();
     const id = await w.ready();
-    await w.service.saveNextPlan(id, 'sub-ma', { kind: 'NEW', description: 'Maths next' }, 'mentor-1');
+    await w.service.saveNextPlan(id, 'sub-ma', { kind: 'NEW', objectives: 'Maths next', topics: 'Topics', outcomes: 'Outcome' }, 'mentor-1');
     await expect(w.service.approveNextPlan(id, 'mentor-1', NOW)).rejects.toThrow('Write the next plan for English first');
-    await w.service.saveNextPlan(id, 'sub-en', { kind: 'CONTINUED', description: 'English next' }, 'mentor-1');
+    await w.service.saveNextPlan(id, 'sub-en', { kind: 'CONTINUED', objectives: 'English next', topics: 'Topics', outcomes: 'Outcome' }, 'mentor-1');
     await w.service.approveNextPlan(id, 'mentor-1', NOW);
     expect((await w.view()).meeting?.nextPlanApproved).toMatchObject({ at: NOW.toISOString() });
-    await expect(w.service.saveNextPlan(id, 'sub-en', { kind: 'REVISED', description: 'English changed' }, 'mentor-1')).resolves.toMatchObject({ approvalWithdrawn: true });
+    await expect(w.service.saveNextPlan(id, 'sub-en', { kind: 'REVISED', objectives: 'English changed', topics: 'Topics', outcomes: 'Outcome' }, 'mentor-1')).resolves.toMatchObject({ approvalWithdrawn: true });
     expect((await w.view()).meeting?.nextPlanApproved).toBeNull();
   });
 });
@@ -459,7 +459,7 @@ describe('completing the review', () => {
     expect(await missing()).toEqual(['GOALS_EVALUATED']);
     await w.service.updateGoal(goal.id, { goal: goal.goal, actualProgress: 'x', result: 'YES' }, 'mentor-1', HELD);
     // next plan: a change withdraws the approval
-    await w.service.saveNextPlan(id, 'sub-ma', { kind: 'REVISED', description: 'changed' }, 'mentor-1');
+    await w.service.saveNextPlan(id, 'sub-ma', { kind: 'REVISED', objectives: 'changed', topics: 'Topics', outcomes: 'Outcome' }, 'mentor-1');
     expect(await missing()).toEqual(['NEXT_PLAN_APPROVED']);
     await w.service.approveNextPlan(id, 'mentor-1', HELD);
     // parent communication and observations
@@ -502,7 +502,7 @@ describe('completing the review', () => {
     expect(old).toMatchObject({ status: 'SUPERSEDED', currentKey: null });
     const old_rows = w.db.rows('mentoringLearningPlanSubject').filter((r) => r.planId === oldPlanId);
     expect(old_rows).toHaveLength(2);
-    expect(old_rows.every((r) => r.endsOn?.getTime() === day(MEETING).getTime() && r.description.endsWith('plan'))).toBe(true); // exactly as it was
+    expect(old_rows.every((r) => r.endsOn?.getTime() === day(MEETING).getTime() && r.topics.endsWith('topics'))).toBe(true); // exactly as it was
 
     const next = plans.find((p) => p.id === done.nextPlanId)!;
     expect(next).toMatchObject({ status: 'APPROVED', currentKey: 'act-1', approvedByUserId: 'mentor-1', endsOn: null });
@@ -520,8 +520,7 @@ describe('completing the review', () => {
     await w.service.complete(id, 'mentor-1', HELD);
     const plan = await w.plans.get('act-1', MENTOR);
     expect(plan.status).toBe('PENDING_REVIEW_DATE');
-    expect(plan.pendingMessage).toBe('Monthly review meeting date pending');
-    expect(plan.summary.overallStart).toBe(NEXT_START);
+    expect(plan.period).toEqual({ startsOn: NEXT_START, endsOn: null });
     expect((await w.view(HELD)).meeting).toBeNull();
     // the next meeting is scheduled against the new plan, and its period starts after the last one
     w.exam('sub-en', '2026-12-05', { title: 'Old period exam' });

@@ -173,6 +173,13 @@ function coreOf(subject: Pick<SubjectSchedule, 'frequency' | 'gradeId' | 'startD
   return { frequency: subject.frequency, gradeId: subject.gradeId, sessions, ...(subject.startDate ? { startDate: subject.startDate } : {}) };
 }
 
+/** Was this booking made for the days and times the subject has now? */
+export function bookedAs(snapshot: unknown, subject: SubjectSchedule): boolean {
+  const core = (snapshot as { core?: unknown } | null)?.core;
+  const required = requiredSessions(subject);
+  return core === undefined || (required.ok && stableJson(core) === stableJson(coreOf(subject, toStoredSessions(required.sessions))));
+}
+
 const dayText = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
 const asDate = (day: string | undefined) => (day ? new Date(`${day}T00:00:00Z`) : null);
 
@@ -527,8 +534,8 @@ export class MentoringTutorService {
     const ranked = [...byFit.filter((t) => t.demoTutor), ...byFit.filter((t) => !t.demoTutor)];
     const best = ranked.find((t) => t.verdict === 'FULL' && t.canAssign);
     if (best) best.recommended = true;
-    // Nobody fits: look for a time at which somebody would. The times of running classes are not changed here, so none are offered for them.
-    const times = best || booking.running || ranked.some((t) => t.verdict === 'FULL') ? [] : await this.freeTimesFor(db, activation.handoverId, resolved.subject, booking.required, checker, ranked);
+    // Nobody fits: look for a time at which somebody would.
+    const times = best || ranked.some((t) => t.verdict === 'FULL') ? [] : await this.freeTimesFor(db, activation.handoverId, resolved.subject, booking.required, checker, ranked);
     return {
       ...base,
       ready: true,
@@ -665,7 +672,7 @@ export class MentoringTutorService {
    * The classes are running and another tutor takes over tomorrow. The earlier assignment keeps its booking up to today, so every class taught
    * so far stays with the tutor who taught it, verified or not. Classes after today, also ones already moved or cancelled, go to the new tutor.
    */
-  private async endRunning(tx: PrismaTxClient, assignmentId: string, today: string, userId: string, reason: string) {
+  private async endRunning(tx: PrismaTxClient, assignmentId: string, today: string, userId: string | null, reason: string) {
     await tx.mentoringTutorAssignment.update({
       where: { id: assignmentId },
       data: { status: 'ENDED', currentKey: null, endedAt: new Date(), endedByUserId: userId, endReason: reason, endDate: asDate(today) },
@@ -761,7 +768,7 @@ export class MentoringTutorService {
   }
 
   /** A stopped student is back. Their tutors may have taken other classes in the meantime, so each one is checked again. */
-  async recheckAfterRestart(tx: PrismaTxClient, activation: { id: string; handoverId: string | null; activatedAt?: Date | null }, userId: string): Promise<void> {
+  async recheckAfterRestart(tx: PrismaTxClient, activation: { id: string; studentId: string; handoverId: string | null; activatedAt?: Date | null }, userId: string): Promise<void> {
     const schedule = await this.storedSchedule(tx, activation.handoverId);
     const rows = await tx.mentoringTutorAssignment.findMany({ where: { activationId: activation.id, status: { in: LIVE } }, orderBy: { tutorProfileId: 'asc' } });
     for (const a of rows) if (schedule?.subjects.some((s) => s.subjectId === a.subjectId)) await this.reassess(tx, activation, a, schedule, userId, 'STUDENT_RESTARTED');
@@ -824,6 +831,7 @@ export class MentoringTutorService {
       const previous = current ? (await this.loadTutors(tx, [current.tutorProfileId])).get(current.tutorProfileId) : undefined;
       if (current && booking.today) {
         if (sameClasses) await this.passOnLaterClasses(tx, current, created.id, tutor, booking.today);
+        else if (booking.running) await this.dropOldTimes(tx, current.id, booking.today, userId);
         if (previous?.userId && previous.userId !== tutor.userId) {
           await this.passOnExams(tx, activationId, subjectId, previous.userId, tutor.userId, booking.today);
           await this.tellBothTutors(tx, activation, resolved.subject.subjectName, previous, tutor, dayText(booking.startDate) as string, created.id, userId);
@@ -912,7 +920,7 @@ export class MentoringTutorService {
    * A tutor who no longer fits is never dropped silently: the assignment is flagged for review with the sessions that
    * clash, the earlier booking stays in place, and the change goes into the history.
    */
-  private async reassess(tx: PrismaTxClient, activation: { id: string; activatedAt?: Date | null }, a: { id: string; subjectId: string; tutorProfileId: string; startDate: Date | null; status: MentoringTutorAssignmentStatus; scheduleSnapshot: Prisma.JsonValue; reviewDetail: Prisma.JsonValue | null }, schedule: ScheduleValue | null, actorUserId: string | null, trigger: string) {
+  private async reassess(tx: PrismaTxClient, activation: { id: string; studentId: string; activatedAt?: Date | null }, a: { id: string; activationId: string; subjectId: string; tutorProfileId: string; startDate: Date | null; status: MentoringTutorAssignmentStatus; scheduleSnapshot: Prisma.JsonValue; reviewDetail: Prisma.JsonValue | null; assignedByUserId: string; meetLink: string | null }, schedule: ScheduleValue | null, actorUserId: string | null, trigger: string) {
     const activationId = activation.id;
     await this.lockTutor(tx, a.tutorProfileId);
     const subject = schedule?.subjects.find((s) => s.subjectId === a.subjectId);
@@ -955,6 +963,7 @@ export class MentoringTutorService {
     const core = coreOf(subject, toStoredSessions(required.sessions));
     const sameClasses = stableJson(snap.core) === stableJson(core);
     if (a.status === 'ACTIVE' && sameClasses) return;
+    if (!sameClasses && booking.running) return this.startNewTimes(tx, activation, a, subject, required.sessions, booking, core, tutor, actorUserId);
     if (!sameClasses) {
       await tx.mentoringTutorAssignmentSession.deleteMany({ where: { assignmentId: a.id } });
       await this.writeSessions(tx, a.id, a.tutorProfileId, toStoredSessions(booking.required));
@@ -972,8 +981,52 @@ export class MentoringTutorService {
     await event(a.status === 'NEEDS_REVIEW' ? 'MENTORING_TUTOR_CONFIRMED' : 'MENTORING_TUTOR_SCHEDULE_UPDATED', { sessions: required.sessions.map((r) => r.label) });
   }
 
+  /**
+   * The days or times of a subject changed while its classes run, and the same tutor fits the new ones. The booking is split: the earlier one
+   * keeps every class up to today, and a new one with the new times starts tomorrow.
+   */
+  private async startNewTimes(tx: PrismaTxClient, activation: { id: string; studentId: string }, a: { id: string; subjectId: string; tutorProfileId: string; assignedByUserId: string; meetLink: string | null }, subject: SubjectSchedule, required: RequiredSession[], booking: Booking, core: unknown, tutor: TutorRecord, actorUserId: string | null) {
+    const today = booking.today as string;
+    const startsOn = dayText(booking.startDate) as string;
+    await this.endRunning(tx, a.id, today, actorUserId, 'New class times');
+    await this.dropOldTimes(tx, a.id, today, actorUserId);
+    const created = await tx.mentoringTutorAssignment.create({
+      data: {
+        activationId: activation.id, subjectId: a.subjectId, tutorProfileId: a.tutorProfileId, status: 'ACTIVE', currentKey: `${activation.id}:${a.subjectId}`,
+        scheduleSnapshot: { subjectName: subject.subjectName, gradeName: subject.gradeName, core, labels: required.map((r) => r.label) } as unknown as Prisma.InputJsonValue,
+        assignedByUserId: actorUserId ?? a.assignedByUserId, startDate: booking.startDate, meetLink: a.meetLink,
+      },
+    });
+    await this.writeSessions(tx, created.id, a.tutorProfileId, toStoredSessions(booking.required));
+    await this.history.record(tx, {
+      activationId: activation.id, type: 'MENTORING_TUTOR_SCHEDULE_UPDATED', actorUserId,
+      payload: { subjectId: a.subjectId, subjectName: subject.subjectName, tutorProfileId: a.tutorProfileId, trigger: 'SCHEDULE_CHANGED', startsOn, sessions: required.map((r) => r.label) },
+    });
+    if (!tutor.userId || tutor.userId === actorUserId) return;
+    const student = await tx.student.findUnique({ where: { id: activation.studentId } });
+    const name = student ? `${student.firstName} ${student.lastName ?? ''}`.trim() : 'a student';
+    await tx.notification.create({
+      data: { recipientUserId: tutor.userId, type: 'TUTOR_STUDENT_TUTOR_CHANGED', entityType: 'MentoringActivation', entityId: activation.id, action: '/tutor-portal', message: `${subject.subjectName} classes for ${name} have new times from ${describeDate(startsOn)}. Check your timetable.`, dedupeKey: `tutor-times:${created.id}:${tutor.userId}` },
+    });
+  }
+
+  /**
+   * The old times stop after today, so what was arranged for a later class at an old time goes with them. A class of today or before that was
+   * moved to a later day is still owed and stays.
+   */
+  private async dropOldTimes(tx: PrismaTxClient, assignmentId: string, today: string, userId: string | null) {
+    const after = { gt: asDate(today) as Date };
+    await tx.mentoringTutorAssignmentOverride.updateMany({ where: { assignmentId, kind: 'RESCHEDULED', date: after, newDate: after }, data: { kind: 'CANCELLED', newDate: null, newStartMinute: null, newEndMinute: null } });
+    const owed = (await tx.mentoringTutorAssignmentOverride.findMany({ where: { assignmentId, kind: 'RESCHEDULED' } })).map((o) => `${dayText(o.newDate)}~${o.newStartMinute}`);
+    const later = (await tx.mentoringClassSession.findMany({ where: { assignmentId, date: after, status: { in: ['SCHEDULED', 'RESCHEDULED'] } } })).filter((s) => !owed.includes(`${dayText(s.date)}~${s.startMinute}`));
+    if (later.length === 0) return;
+    const ids = later.map((s) => s.id);
+    await tx.mentoringClassSession.updateMany({ where: { id: { in: ids } }, data: { status: 'CANCELLED', cancelledAt: new Date(), cancelledByUserId: userId, cancelReason: 'The class times changed' } });
+    await tx.mentoringReminder.updateMany({ where: { entityType: CLASS_ENTITY, entityId: { in: ids }, status: 'PREPARED' }, data: { status: 'CANCELLED', currentKey: null } });
+  }
+
   /** Called inside the transaction that saves a schedule: every tutor of this student is checked against the new one. */
-  async revalidateForSchedule(tx: PrismaTxClient, activation: { id: string; handoverId: string | null; activatedAt?: Date | null }, schedule: ScheduleValue | null, userId: string): Promise<void> {
+  async revalidateForSchedule(tx: PrismaTxClient, activation: { id: string; studentId: string; handoverId: string | null; activatedAt?: Date | null }, schedule: ScheduleValue | null, userId: string): Promise<void> {
     const rows = await tx.mentoringTutorAssignment.findMany({ where: { activationId: activation.id, status: { in: LIVE } }, orderBy: { tutorProfileId: 'asc' } });
     for (const a of rows) await this.reassess(tx, activation, a, schedule, userId, 'SCHEDULE_CHANGED');
   }

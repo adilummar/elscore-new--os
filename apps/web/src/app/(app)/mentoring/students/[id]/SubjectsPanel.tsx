@@ -133,7 +133,7 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
                     {plan && tutorTools?.canAssign && (
                       <Button type="button" size="sm" variant={tutor && state.key !== 'needs-review' ? 'outline' : 'primary'} onClick={() => setPicking({ subjectId: l.subjectId!, subject: l.subject })}>{tutor ? 'Change tutor' : 'Select tutor'}</Button>
                     )}
-                    <p className="text-xs text-slate-600">Classes have started. Move a class from the Classes tab.</p>
+                    <Button type="button" size="sm" variant="outline" onClick={() => openSchedule(l.subjectId)}>Edit schedule</Button>
                   </div>
                 )}
                 {canAdd && !(l.subjectId && locked.has(l.subjectId)) && (

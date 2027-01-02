@@ -146,11 +146,71 @@ describe('changing the tutor of a subject whose classes are running', () => {
     expect(await w.on('2026-11-27')).toEqual(['Meera T 900']);
   });
 
-  it('still keeps the schedule of a running subject, also on the day of the change', async () => {
-    const w = await world(plan(english()));
+});
+
+describe('changing the days and times of a subject whose classes are running', () => {
+  const before = plan(english());
+  const save = (w: Awaited<ReturnType<typeof world>>, next: ScheduleValue, was: ScheduleValue = before) => w.workflow.updateHandoverField('act-1', KEY, next, 'mentor-1', was, PERMS);
+  const shown = async (w: Awaited<ReturnType<typeof world>>) => (await w.timetable.timetable('act-1', { view: 'biweekly', from: '2026-11-09', to: '2026-11-22' }, MENTOR)).events.map((e) => `${e.date} ${e.tutorName} ${e.startMinute}`);
+
+  it('keeps every class up to today and starts the new times tomorrow with the same tutor', async () => {
+    const w = await world(before);
+    w.db.rows('mentoringTutorAssignment')[0].meetLink = 'https://meet.google.com/abc-defg-hij';
+    await save(w, plan(english([session('Thursday', '17:00', '18:00')])));
+    const [old, now] = w.db.rows('mentoringTutorAssignment');
+    expect([old.status, iso(old.endDate), now.status, iso(now.startDate), now.tutorProfileId, now.meetLink]).toEqual(['ENDED', '2026-11-11', 'ACTIVE', '2026-11-12', 'tp-meera', 'https://meet.google.com/abc-defg-hij']);
+    for (const date of ['2026-10-05', '2026-11-09', '2026-11-11']) expect(await w.on(date)).toEqual(['Meera T 900']);
+    expect(await w.on('2026-11-12')).toEqual(['Meera T 1020']);
+    for (const date of ['2026-11-16', '2026-11-18']) expect(await w.on(date)).toEqual([]);
+    expect(await shown(w)).toEqual(['2026-11-09 Meera T 900', '2026-11-11 Meera T 900', '2026-11-12 Meera T 1020', '2026-11-19 Meera T 1020']);
+    expect(w.db.rows('notification').map((n) => [n.recipientUserId, n.message])).toEqual([['u-meera', 'English classes for Reon S have new times from Thursday, 12 November. Check your timetable.']]);
+  });
+
+  it('can be changed again the same day without losing a class', async () => {
+    const w = await world(before);
+    const second = plan(english([session('Thursday', '17:00', '18:00')]));
+    await save(w, second);
+    await save(w, plan(english([session('Friday', '17:00', '18:00')])), second);
+    expect(await shown(w)).toEqual(['2026-11-09 Meera T 900', '2026-11-11 Meera T 900', '2026-11-13 Meera T 1020', '2026-11-20 Meera T 1020']);
+    for (const [date, want] of [['2026-11-11', ['Meera T 900']], ['2026-11-12', []], ['2026-11-13', ['Meera T 1020']]] as const) expect(await w.on(date)).toEqual(want);
+  });
+
+  it('keeps a missed class that was moved to a later day, and drops what was arranged for the old later times', async () => {
+    const w = await world(before);
+    const id = w.db.rows('mentoringTutorAssignment')[0].id as string;
+    const move = (from: string, to: string) => w.classes.reschedule(`${id}~${from}~900`, { newDate: to, newStart: '18:00', newEnd: '19:00', reason: 'Travel' }, 'mentor-1', NOW);
+    await move('2026-11-11', '2026-11-13');
+    await move('2026-11-18', '2026-11-20');
+    await save(w, plan(english([session('Thursday', '17:00', '18:00')])));
+    expect(await w.on('2026-11-13')).toEqual(['Meera T 1080']);
+    const later = (await w.classes.daily('act-1', '2026-11-20', {}, MENTOR, NOW)).classes;
+    expect(later.every((c) => c.status === 'CANCELLED')).toBe(true);
+  });
+
+  it('keeps the old classes running when the tutor does not fit, until another tutor is chosen', async () => {
+    const w = await world(before);
+    w.db.seed('tutorAvailabilityException', { tutorProfileId: 'tp-meera', date: day('2026-11-19'), kind: 'BLOCKED', startMinute: 17 * 60, endMinute: 18 * 60, note: 'x', isActive: true });
+    await save(w, plan(english([session('Thursday', '17:00', '18:00')])));
+    expect(w.db.rows('mentoringTutorAssignment').map((a) => a.status)).toEqual(['NEEDS_REVIEW']);
+    expect(await w.on('2026-11-16')).toEqual(['Meera T 900']);
+    expect(await shown(w)).toEqual(['2026-11-09 Meera T 900', '2026-11-11 Meera T 900', '2026-11-16 Meera T 900', '2026-11-18 Meera T 900']);
     await w.assign('rahul');
-    const moved = plan(english([session('Tuesday', '15:00', '16:00')]));
-    await expect(w.workflow.updateHandoverField('act-1', KEY, moved, 'mentor-1', plan(english()), PERMS)).rejects.toThrow('classes that already started');
+    expect(await w.on('2026-11-09')).toEqual(['Meera T 900']);
+    expect(await shown(w)).toEqual(['2026-11-09 Meera T 900', '2026-11-11 Meera T 900', '2026-11-12 Rahul T 1020', '2026-11-19 Rahul T 1020']);
+  });
+
+  it('can turn a weekly subject into a bi-weekly one', async () => {
+    // Counted from 5 October, the week of 9 November is week 2.
+    const w = await world(before);
+    await save(w, plan(english([session('Friday', '17:00', '18:00', { week: 1 })], { frequency: 'BIWEEKLY' })));
+    expect(await shown(w)).toEqual(['2026-11-09 Meera T 900', '2026-11-11 Meera T 900', '2026-11-20 Meera T 1020']);
+    for (const [date, want] of [['2026-11-13', []], ['2026-11-20', ['Meera T 1020']], ['2026-11-27', []]] as const) expect(await w.on(date)).toEqual(want);
+  });
+
+  it('still refuses to remove the subject, its tutor or its start date', async () => {
+    const w = await world(before);
+    await expect(save(w, plan(maths([session('Monday', '18:00', '19:00')])))).rejects.toThrow('classes that already started');
+    await expect(save(w, plan(english(undefined, { startDate: '2026-11-20' })))).rejects.toThrow('start date stays');
     await expect(w.tutors.unassign('act-1', 'sub-en', null, 'mentor-1', PERMS)).rejects.toThrow('classes that already started');
   });
 });

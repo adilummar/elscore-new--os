@@ -138,9 +138,9 @@ export function checkNextPlan(raw: unknown): Checked<CheckedNextPlan> {
   if (!(NEXT_PLAN_KINDS as readonly unknown[]).includes(r.kind)) return { ok: false, message: 'Say whether these are new, continued or revised goals.' };
   const f = { description: text(r.description), objectives: text(r.objectives), topics: text(r.topics), outcomes: text(r.outcomes) };
   if (Object.values(f).some((v) => v === undefined)) return { ok: false, message: 'The description, objectives, topics and outcomes must be text.' };
-  if (!f.description) return { ok: false, message: 'Write the learning plan description for this subject.' };
+  if (!f.objectives || !f.topics || !f.outcomes) return { ok: false, message: 'Write the objectives, topics and expected outcome for this subject.' };
   if (Object.values(f).some((v) => tooLong(v as string))) return { ok: false, message: `The description, objectives, topics and outcomes must be ${TEXT_LIMIT} characters or fewer.` };
-  return { ok: true, value: { kind: r.kind as NextPlanKind, description: f.description, objectives: f.objectives as string, topics: f.topics as string, outcomes: f.outcomes as string } };
+  return { ok: true, value: { kind: r.kind as NextPlanKind, description: f.description as string, objectives: f.objectives as string, topics: f.topics as string, outcomes: f.outcomes as string } };
 }
 
 // ─── Adding goals up ─────────────────────────────────────────────────────────────────────────────────────────────

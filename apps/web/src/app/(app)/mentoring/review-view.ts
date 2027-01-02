@@ -116,8 +116,10 @@ export const payloadOfActual = (d: ActualDraft): Record<string, unknown> => ({ a
 
 // ─── The next plan of a subject, as it is being typed ───────────────────────────────────────────────────────────
 export interface NextPlanDraft { kind: string; description: string; objectives: string; topics: string; outcomes: string }
-export const draftOfNextPlan = (s: ReviewSubject): NextPlanDraft => ({ kind: s.nextPlan?.kind ?? 'CONTINUED', description: s.nextPlan?.description ?? '', objectives: s.nextPlan?.objectives ?? '', topics: s.nextPlan?.topics ?? '', outcomes: s.nextPlan?.outcomes ?? '' });
-export const nextPlanProblems = (d: NextPlanDraft) => (d.description.trim() ? [] : ['the learning plan description']);
+export const draftOfNextPlan = (s: ReviewSubject): NextPlanDraft => ({
+  kind: s.nextPlan?.kind ?? 'CONTINUED', description: '', objectives: [s.nextPlan?.description, s.nextPlan?.objectives].filter((t) => t?.trim()).join('\n'), topics: s.nextPlan?.topics ?? '', outcomes: s.nextPlan?.outcomes ?? '',
+});
+export const nextPlanProblems = (d: NextPlanDraft) => ([['objectives', d.objectives], ['topics', d.topics], ['expected outcome', d.outcomes]] as const).filter(([, v]) => !v.trim()).map(([label]) => label);
 
 /** The first day of the next learning period, shown before the review is completed. It is the day after the meeting date. */
 export function dayAfter(date: string): string {
