@@ -9,8 +9,8 @@ import { Input } from '@/components/ui/Input';
 import { mentoringApi } from '../../mentoring-client';
 import { formatRange } from '../../tutor-availability';
 import {
-  ASSIGNMENT_LABELS, CLASS_STATUS_LABELS, STATUS_LABELS, TimetableData, TimetableEvent, TimetableViewName, colourFor, countsAsClass, dayLabel, datesOf, eventsOn, hourSpan, hoursText,
-  longDayLabel, monthWeeks, periodTitle, placeDay, recordLabel, shiftDate, weekdayName,
+  ASSIGNMENT_LABELS, CLASS_STATUS_LABELS, STATUS_LABELS, TimetableData, TimetableEvent, TimetableViewName, colourFor, countsAsClass, dayLabel, datesOf, eventsOn, hoursText,
+  longDayLabel, monthWeeks, periodTitle, recordLabel, shiftDate, weekdayName,
 } from '../../timetable-view';
 
 const todayIso = () => {
@@ -72,48 +72,23 @@ function EventCard({ e, data, onOpen, compact, selected }: { e: TimetableEvent; 
   );
 }
 
-// ─── Weekly grid ─────────────────────────────────────────────────────────────────────────────────────────────────
-const HOUR_PX = 56;
-
+// ─── Weekly view ─────────────────────────────────────────────────────────────────────────────────────────────────
+/** Only the days that have a class, each with its classes in time order. Empty days and empty hours are not drawn. */
 export function WeekGrid({ data, days, onOpen, selectedId, today }: { data: TimetableData; days: string[]; onOpen: (e: TimetableEvent) => void; selectedId: string | null; today: string }) {
-  const { from, to } = hourSpan(data.events.filter((e) => days.includes(e.date)));
-  const hours = Array.from({ length: to - from }, (_, i) => from + i);
-  const height = (to - from) * HOUR_PX;
+  const classDays = days.map((date) => ({ date, classes: eventsOn(data.events, date) })).filter((d) => d.classes.length > 0);
+  if (classDays.length === 0) {
+    return <p className="rounded-md border border-slate-200 bg-white px-3 py-3 text-sm text-slate-500" data-testid="week-grid">No classes this week.</p>;
+  }
   return (
-    <div className="overflow-x-auto rounded-md border border-slate-200 bg-white" data-testid="week-grid">
-      <div className="grid min-w-[760px]" style={{ gridTemplateColumns: '56px repeat(7, minmax(0, 1fr))' }}>
-        <div className="border-b border-slate-200" />
-        {days.map((d) => (
-          <div key={d} className={`border-b border-l border-slate-200 px-2 py-1 text-center text-xs font-medium ${d === today ? 'bg-brand-50 text-brand-700' : 'text-slate-600'}`}>
-            {dayLabel(d)}
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] items-start gap-2" data-testid="week-grid">
+      {classDays.map(({ date, classes }) => (
+        <section key={date} aria-label={longDayLabel(date)} data-date={date} className={`overflow-hidden rounded-md border bg-white ${date === today ? 'border-brand-600' : 'border-slate-200'}`}>
+          <h3 className={`border-b border-slate-200 px-2 py-1 text-xs font-medium ${date === today ? 'bg-brand-50 text-brand-700' : 'text-slate-600'}`}>{dayLabel(date)}</h3>
+          <div className="space-y-1 p-1">
+            {classes.map((e) => <EventCard key={e.id} e={e} data={data} onOpen={onOpen} compact selected={selectedId === e.id} />)}
           </div>
-        ))}
-        <div className="relative" style={{ height }}>
-          {hours.map((h) => (
-            <div key={h} className="absolute right-1 -translate-y-2 text-[11px] text-slate-500" style={{ top: (h - from) * HOUR_PX }}>
-              {h % 12 === 0 ? 12 : h % 12} {h >= 12 ? 'PM' : 'AM'}
-            </div>
-          ))}
-        </div>
-        {days.map((d) => {
-          const placed = placeDay(eventsOn(data.events, d));
-          return (
-            <div key={d} className={`relative border-l border-slate-200 ${d === today ? 'bg-brand-50/30' : ''}`} style={{ height }} data-date={d}>
-              {hours.map((h) => <div key={h} className="absolute inset-x-0 border-t border-slate-100" style={{ top: (h - from) * HOUR_PX }} />)}
-              {placed.length === 0 && <span className="absolute inset-x-0 top-2 text-center text-[11px] text-slate-400">No classes</span>}
-              {placed.map(({ event, lane, lanes }) => (
-                <div
-                  key={event.id}
-                  className="absolute p-0.5"
-                  style={{ top: ((event.startMinute / 60) - from) * HOUR_PX, height: Math.max(((event.endMinute - event.startMinute) / 60) * HOUR_PX, 36), left: `${(lane / lanes) * 100}%`, width: `${100 / lanes}%` }}
-                >
-                  <EventCard e={event} data={data} onOpen={onOpen} compact selected={selectedId === event.id} />
-                </div>
-              ))}
-            </div>
-          );
-        })}
-      </div>
+        </section>
+      ))}
     </div>
   );
 }

@@ -1,4 +1,7 @@
-import { composeStudentNotes, emptyStudentNoteFields, parseStudentNotes } from './student-notes';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
+import { STUDENT_NOTE_SECTIONS, composeStudentNotes, emptyStudentNoteFields, parseStudentNotes } from './student-notes';
 
 describe('student notes', () => {
   it('round-trips every section including the new ones', () => {
@@ -16,5 +19,11 @@ describe('student notes', () => {
 
   it('returns undefined when everything is empty', () => {
     expect(composeStudentNotes(emptyStudentNoteFields())).toBeUndefined();
+  });
+
+  it('uses the titles the API reads for the Mentor learning profile', () => {
+    const api = readFileSync(join(__dirname, '../../../api/src/modules/mentoring/sales-student-notes.ts'), 'utf8');
+    const titles = /const TITLES = \[([^\]]+)\]/.exec(api)?.[1].match(/'([^']+)'/g)?.map((t) => t.slice(1, -1));
+    expect(titles).toEqual(STUDENT_NOTE_SECTIONS.map((x) => x.marker));
   });
 });

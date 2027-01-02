@@ -17,6 +17,9 @@ import { ScheduleSuggestion, SubjectScheduleView } from './SubjectScheduleEditor
 const ALL_FIELDS = 'ALL_FIELDS';
 const SUBJECTS_NOTE = 'Set by Sales. Add notes under Subject Requirement Details.';
 
+/** What Sales wrote about how the student learns. Shown as text first; Change opens the box. */
+const READ_FIRST: ReadonlySet<string> = new Set(['parentExpectations', 'studentEngagement', 'student.learningConcerns']);
+
 /** Saves this card's unsaved edit. Resolves true when the card is saved or had nothing to save, false when the save was refused. */
 type Saver = () => Promise<boolean>;
 
@@ -63,6 +66,7 @@ export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRe
   const [base, setBase] = React.useState<unknown>(row.rawValue ?? null);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [changing, setChanging] = React.useState(false);
 
   const isWhatsapp = row.fieldKey === 'parent.whatsappNumber';
   // "WhatsApp number is the same as primary contact number": the box follows the primary number while this is ticked.
@@ -97,6 +101,10 @@ export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRe
   const pending = row.collection === 'PENDING';
   const wide = meta?.type === 'TEXTAREA' || meta?.type === 'ROWS' || meta?.type === 'SCHEDULE';
   const inputId = `field-${row.fieldKey}`;
+  const readOnlyNow = READ_FIRST.has(row.fieldKey) && !pending && !dirty && !changing;
+  React.useEffect(() => {
+    if (changing) document.getElementById(inputId)?.focus();
+  }, [changing, inputId]);
 
   const saveNow = async (): Promise<boolean> => {
     if (!meta || !dirty) return true;
@@ -108,6 +116,7 @@ export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRe
       // What was just stored is the new starting point, so the card is clean even before the reload arrives.
       setBase(outcome.value);
       setValue(initialEditorValue(meta, outcome.value));
+      setChanging(false);
       return true;
     }
     setError(outcome.message); // the draft stays, so the Mentor can correct it and try again
@@ -140,7 +149,7 @@ export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRe
       </div>
 
       <div className="mt-2">
-        {editable && meta ? (
+        {editable && meta && !readOnlyNow ? (
           <FieldInput
             id={inputId}
             label={row.label}
@@ -178,8 +187,11 @@ export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRe
           {row.salesValue && <p className="break-words [overflow-wrap:anywhere]">Sales value: {row.salesValue}</p>}
           {row.fieldKey === 'academic.subjects' && <p>{SUBJECTS_NOTE}</p>}
         </div>
-        {dirty && editable && (
-          <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => { setValue(initialEditorValue(meta!, base)); setError(null); }}>Undo changes</Button>
+        {editable && readOnlyNow && (
+          <Button type="button" size="sm" variant="outline" aria-label={`Change ${row.label}`} onClick={() => setChanging(true)}>Change</Button>
+        )}
+        {editable && (dirty || changing) && (
+          <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => { setValue(initialEditorValue(meta!, base)); setError(null); setChanging(false); }}>{dirty ? 'Undo changes' : 'Cancel'}</Button>
         )}
       </div>
 

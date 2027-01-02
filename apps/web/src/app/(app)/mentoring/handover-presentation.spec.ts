@@ -28,8 +28,9 @@ const subject = { requirementId: 'req-1', subject: 'Mathematics', curriculum: 'C
 describe('field labels', () => {
   it('the backend reports the fields this test expects (guards the parser)', () => {
     expect(takenFields.length).toBeGreaterThanOrEqual(13);
-    // Preferred language moved to the Sales fields: Sales asks for it when booking a demo.
-    expect(notCollectedInSales).toHaveLength(7);
+    // Preferred language and the learning profile are Sales fields: Sales asks for them.
+    expect(notCollectedInSales).toHaveLength(5);
+    expect(takenFields).toEqual(expect.arrayContaining(['parentExpectations', 'studentEngagement', 'student.learningConcerns']));
     expect(takenFields).toContain('academic.preferredLanguage');
   });
 
