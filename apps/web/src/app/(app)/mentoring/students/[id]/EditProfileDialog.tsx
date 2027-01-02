@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { Button } from '@/components/ui/Button';
 import { mentoringApi } from '../../mentoring-client';
-import { Draft, GROUP_ORDER, GROUP_TITLES, ProfileField, SOURCE_LABELS, displayOf, draftOf, isDirty, problemsOf, submitProfile } from '../../profile-form';
+import { Draft, GROUP_ORDER, GROUP_TITLES, ProfileField, displayOf, draftOf, isDirty, problemsOf, submitProfile } from '../../profile-form';
 
 const INPUT = 'block w-full min-h-11 rounded-md border bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500';
 
@@ -98,7 +98,7 @@ export function EditProfileDialog({ activationId, fields, onClose, onSaved }: { 
                               autoComplete="off" value={draft[f.key] ?? ''} onChange={(e) => set(e.target.value)} maxLength={f.maxLength ?? undefined} min={f.type === 'DATE' ? f.minDate ?? undefined : undefined} max={f.type === 'DATE' && f.maxDate === 'TODAY' ? new Date().toISOString().slice(0, 10) : undefined} />}
                       {shown
                         ? <p id={`${id}-err`} role="alert" className="mt-1 text-xs text-red-700">{shown}</p>
-                        : <p id={`${id}-hint`} className="mt-1 text-xs text-slate-600">{SOURCE_LABELS[f.source] ?? f.source}{f.source !== 'SALES' && f.salesValue ? ` · Sales had: ${displayOf(f.salesValue)}` : ''}</p>}
+                        : f.source !== 'SALES' && f.salesValue ? <p id={`${id}-hint`} className="mt-1 text-xs text-slate-600">Sales value: {displayOf(f.salesValue)}</p> : null}
                     </div>
                   );
                 })}

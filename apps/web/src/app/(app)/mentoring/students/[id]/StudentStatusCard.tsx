@@ -126,7 +126,6 @@ export function StatusForm({ action, data, onCancel, onSubmit }: { action: Statu
       {action === 'PAUSE' && (
         <label className="block"><span className="mb-1 block font-medium text-slate-800">Expected back on <span className="font-normal text-slate-600">(optional)</span></span>
           <Input type="date" value={draft.expectedReturnOn} onChange={(e) => setDraft({ ...draft, expectedReturnOn: e.target.value })} />
-          <span className="mt-1 block text-xs text-slate-600">For your information only. Classes start again when you restart the student.</span>
         </label>
       )}
       {action !== 'RESTART' && <p className="text-xs text-slate-600">The tutors are told that classes {action === 'PAUSE' ? 'are paused' : 'have stopped'}. They do not see the reason.</p>}

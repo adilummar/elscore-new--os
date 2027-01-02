@@ -89,7 +89,6 @@ export function ScheduleForm({ busy = false, error = null, onSubmit }: { busy?: 
         <label className="block text-sm"><span className="mb-1 block text-slate-700">Meeting date</span><Input type="date" value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} /></label>
         <label className="block text-sm"><span className="mb-1 block text-slate-700">Start time</span><Input type="time" value={v.start} onChange={(e) => setV({ ...v, start: e.target.value })} /></label>
       </div>
-      <p className="mt-1 text-xs text-slate-600">The current learning plans end on this date.</p>
       <div className="mt-2"><Button type="button" size="sm" isLoading={busy} disabled={busy} blockedReason={(!v.date || !v.start) && 'Choose the date and time.'} onClick={() => onSubmit(v)}>Schedule the meeting</Button></div>
       {error && <p role="alert" className="mt-2 text-xs font-medium text-red-600">{error}</p>}
     </section>

@@ -17,7 +17,6 @@ import { TutorTools } from '../../tutor-types';
 import { ScheduleSuggestion, SubjectScheduleView } from './SubjectScheduleEditor';
 
 const ALL_FIELDS = 'ALL_FIELDS';
-const SUBJECTS_NOTE = 'Set by Sales. Add notes under Subject Requirement Details.';
 
 /** What Sales wrote about how the student learns. Shown as text first; Change opens the box. */
 const READ_FIRST: ReadonlySet<string> = new Set(['parentExpectations', 'studentEngagement', 'student.learningConcerns']);
@@ -199,12 +198,10 @@ export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRe
           <span>WhatsApp number is the same as primary contact number.</span>
         </label>
       )}
-      {FIELD_HINTS[row.fieldKey] && <p className="mt-1 text-xs text-slate-600">{FIELD_HINTS[row.fieldKey]}</p>}
 
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      {(row.salesValue || (editable && (readOnlyNow || dirty || changing))) && <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 space-y-0.5 text-xs text-slate-500">
           {row.salesValue && <p className="break-words [overflow-wrap:anywhere]">Sales value: {row.salesValue}</p>}
-          {row.fieldKey === 'academic.subjects' && <p>{SUBJECTS_NOTE}</p>}
         </div>
         {editable && readOnlyNow && (
           <Button type="button" size="sm" variant="outline" aria-label={`Change ${row.label}`} onClick={() => setChanging(true)}>Change</Button>
@@ -212,7 +209,7 @@ export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRe
         {editable && (dirty || changing) && (
           <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => { setValue(startFrom(base)); setError(null); setChanging(false); }}>{dirty ? 'Undo changes' : 'Cancel'}</Button>
         )}
-      </div>
+      </div>}
 
       {serverMoved && !error && <p className="mt-1 text-xs text-amber-700">Someone else changed this while you were editing.</p>}
       {error && (
@@ -289,13 +286,6 @@ const SUBSECTIONS: Record<string, ReadonlyArray<{ label: string; fields: readonl
     { label: 'B. Upcoming examination details', fields: ['examination.upcoming', 'examination.upcomingReason'] },
   ],
   // EXPECTATIONS_ENGAGEMENT has no parts: each part would hold one field and only repeat its name.
-};
-
-/** A short line under a field that is only filled in when something is missing. */
-const FIELD_HINTS: Readonly<Record<string, string>> = {
-  'academic.previousPerformanceReason': 'An older note. No reason is asked for any more.',
-  'examination.upcomingReason': 'An older note. No reason is asked for any more.',
-  'tutor.assignments': 'An older note. Tutors are chosen in each subject card above.',
 };
 
 /** "A. Previous academic performance" and "Previous Academic Performance" are the same title. */

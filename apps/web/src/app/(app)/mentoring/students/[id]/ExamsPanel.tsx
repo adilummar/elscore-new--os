@@ -153,21 +153,8 @@ export function ExamForm({
         </label>
       </div>
 
-      {/* Reminder & Notification Information */}
-      <div className="mt-3 rounded-lg border border-brand-100 bg-brand-50/50 p-3 text-xs text-brand-900">
-        <p className="font-semibold text-brand-950 mb-0.5">Who is told</p>
-        <p className="text-brand-800">
-          {draft.responsibleType === 'TUTOR'
-            ? 'The tutor and the Mentor. The tutor is reminded at 7:00 AM on the day.'
-            : draft.responsibleType === 'MENTOR'
-              ? 'The Mentor and the tutor. The Mentor is reminded at 7:00 AM on the day.'
-              : `The tutor and the Mentor. The Mentor tells ${draft.responsibleType === 'PARENT' ? 'the parent' : 'this person'} and records it here.`}
-        </p>
-      </div>
+      {!['TUTOR', 'MENTOR'].includes(draft.responsibleType) && <p className="mt-2 text-xs text-slate-600">Tell {draft.responsibleType === 'PARENT' ? 'the parent' : 'this person'} yourself.</p>}
 
-      <p className="mt-2 text-xs text-slate-500">
-        One exam a day for each student.
-      </p>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" isLoading={busy} disabled={busy || problems.length > 0} onClick={onSubmit}>
@@ -242,7 +229,7 @@ export function ExamRescheduleForm({
         />
       </label>
       <p className="mt-1 text-xs text-slate-600">
-        The tutor is told in the app. You tell the parent or anyone else.
+        Tell the parent yourself.
       </p>
       <div className="mt-3 flex gap-2">
         <Button type="button" size="sm" isLoading={busy} disabled={busy} blockedReason={same ? 'Choose a different time.' : !v.reason.trim() && 'Write a reason first.'} onClick={() => onSubmit(v)}>

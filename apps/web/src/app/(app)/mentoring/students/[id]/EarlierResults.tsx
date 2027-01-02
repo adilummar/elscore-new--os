@@ -37,7 +37,6 @@ export function EarlierResults({ items }: { items: EarlierItem[] }) {
   return (
     <details className="rounded-lg border border-slate-200 bg-white p-4 text-sm">
       <summary className="cursor-pointer font-medium text-slate-800">Earlier Stage 1 results ({items.length})</summary>
-      <p className="mt-2 text-xs text-slate-500">For reference only. They do not count towards any stage.</p>
       <ul role="list" className="mt-2 divide-y divide-slate-100">
         {items.map((item) => (
           <li key={item.key} className="py-2">

@@ -167,8 +167,8 @@ describe('ExamForm fields and notification details', () => {
     );
     const t = text(html);
     for (const gone of ['Exam title', 'Portion', 'Duration']) expect(t).not.toContain(gone);
-    expect(t).toContain('Who is told');
-    expect(t).toContain('is reminded at 7:00 AM on the day');
+    expect(t).not.toContain('Who is told');
+    expect(t).not.toContain('is reminded at 7:00 AM on the day');
   });
 
   it('needs an end time and sends it as it is shown', () => {

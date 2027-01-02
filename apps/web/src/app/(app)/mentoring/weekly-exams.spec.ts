@@ -65,7 +65,7 @@ describe('the exam form', () => {
   it('shows the one exam a day rule and what is missing, and disables saving until it is complete', () => {
     const subjects = [{ subjectId: 'sub-en', subjectName: 'English' }, { subjectId: 'sub-ma', subjectName: 'Mathematics' }];
     const html = renderToStaticMarkup(React.createElement(ExamForm, { subjects, draft: emptyExamDraft(), heading: 'Schedule an exam', submitLabel: 'Schedule the exam', onChange: noop, onSubmit: noop, onCancel: noop }));
-    expect(text(html)).toContain('One exam a day for each student.');
+    expect(text(html)).not.toContain('One exam a day for each student.');
     expect(text(html)).toContain('Still needed: the subject');
     expect(html).toMatch(/<button[^>]*\sdisabled=""[^>]*>[^<]*Schedule the exam/);
     expect(text(html)).toContain('Mathematics');
@@ -203,9 +203,8 @@ describe('rescheduling', () => {
     const html = renderToStaticMarkup(React.createElement(ExamRescheduleForm, { e: exam(), onSubmit: noop, onCancel: noop }));
     expect(html).toMatch(/<button[^>]*\sdisabled=""[^>]*>[^<]*Move the exam/);
     const t = text(html);
-    expect(t).toContain('The tutor is told in the app.');
-    expect(t).toContain('You tell the parent or anyone else.');
-    expect(t).toContain('tutor is told in the app');
+    expect(t).not.toContain('The tutor is told in the app.');
+    expect(t).toContain('Tell the parent yourself.');
   });
 });
 

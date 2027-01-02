@@ -10,7 +10,7 @@ import { DEPARTMENT_LABELS, OUTCOME_LABELS, formatDate, formatMonth, formatMoney
 import { followUpLabel } from '@/lib/finance/receivables';
 
 import { ReceivableActions } from '../../../components/ReceivableActions';
-import { StatusPill } from '../../../components/ReceivableBits';
+import { StatusPill, hoursText } from '../../../components/ReceivableBits';
 import { missingPage } from '@/lib/errors/refused';
 
 export default async function ReceivableDetailPage({ params }: { params: { kind: string; id: string } }) {
@@ -31,7 +31,7 @@ export default async function ReceivableDetailPage({ params }: { params: { kind:
   return (
     <div className="space-y-8">
       <div>
-        <Link href="/finance/receivables" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700">
+        <Link href={item.kind === 'UNBILLED' ? '/finance/receivables?kind=NOT_BILLED' : '/finance/receivables'} className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700">
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Receivables
         </Link>
@@ -84,6 +84,7 @@ export default async function ReceivableDetailPage({ params }: { params: { kind:
               <Link href={`/finance/money-in/bills/${item.id}`} className="font-medium text-brand-700 hover:underline">{item.reference}</Link>
             </Row>
             <Row label="Bill date">{item.billDate ? formatDate(item.billDate) : '—'}</Row>
+            {item.hours && <Row label="Hours">{hoursText(item.hours)}</Row>}
             <Row label="Billing month">{item.billingMonth ? formatMonth(item.billingMonth) : 'Not set'}</Row>
             {item.quotationNumber && <Row label="Quotation">{item.quotationNumber}</Row>}
             {item.waiting && <Row label="Waiting for Finance">{formatMoney(item.waiting, item.currency)}</Row>}

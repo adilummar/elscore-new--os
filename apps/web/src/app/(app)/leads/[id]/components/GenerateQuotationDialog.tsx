@@ -111,7 +111,7 @@ export function GenerateQuotationDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, studentId, currency, editingId]);
 
-  const useRate = (subjectId: string, rate: number) => {
+  const applyEarlierRate = (subjectId: string, rate: number) => {
     setOfferMode('subject');
     setSubjectOffers((prev) => ({ ...prev, [subjectId]: String(rate) }));
   };
@@ -411,7 +411,7 @@ export function GenerateQuotationDialog({
                         </div>
                       )}
                       {ticked && rates && (
-                        <EarlierRates rates={rates} subjectId={req.subjectId} currency={currency} normalRate={lineItem ? Number(lineItem.originalHourlyRate) : null} rate={lineItem ? Number(lineItem.appliedOfferHourlyRate ?? lineItem.originalHourlyRate) : null} onUse={(rate) => useRate(req.subjectId, rate)} />
+                        <EarlierRates rates={rates} subjectId={req.subjectId} currency={currency} normalRate={lineItem ? Number(lineItem.originalHourlyRate) : null} rate={lineItem ? Number(lineItem.appliedOfferHourlyRate ?? lineItem.originalHourlyRate) : null} onUse={(rate) => applyEarlierRate(req.subjectId, rate)} />
                       )}
                     </div>
                   );

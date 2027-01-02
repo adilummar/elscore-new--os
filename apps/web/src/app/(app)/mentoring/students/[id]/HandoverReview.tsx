@@ -74,7 +74,7 @@ export function HandoverReview({ item, stageStatus, completedAt, nextStageName =
   let detail: string;
   if (completed) detail = `Stage 1 completed${who}${when}. Active stage: ${nextStageName}.`;
   else if (editable && recorded) detail = `Review recorded${who}${when}.`;
-  else if (editable) detail = 'Read the Sales handover, then complete the stage. Missing fields can wait.';
+  else if (editable) detail = 'Not reviewed yet.';
   else if (recorded) detail = 'Waiting for the assigned Mentor to complete Stage 1.';
   else detail = 'Waiting for the assigned Mentor to review.';
 
@@ -104,9 +104,6 @@ export function HandoverReview({ item, stageStatus, completedAt, nextStageName =
             <li>what Sales handed over ({received} {received === 1 ? 'item' : 'items'} received)</li>
             <li>what is still required ({required} {required === 1 ? 'item' : 'items'})</li>
           </ul>
-          <p className="text-sm text-slate-700">
-            You collect missing information in the next stage, {nextStageName}.
-          </p>
           {error && <p role="alert" className="text-sm font-medium text-red-600">{error}</p>}
           <div className="flex justify-end gap-2 pt-1">
             <Button type="button" variant="ghost" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button>

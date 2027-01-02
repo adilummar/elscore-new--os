@@ -30,6 +30,8 @@ export interface ReceivableItem {
   waiting: string | null;
   /** Some of the bill is paid and a balance is left, late or not. */
   partPaid: boolean;
+  /** Bills only; null when the bill has no hours. */
+  hours: { billed: string; paid: string; pending: string } | null;
   quotationNumber: string | null;
   assignedTo: { userId: string | null; name: string | null; department: Department | null } | null;
   lastContact: { at: string; outcome: ContactOutcome | null; notes: string | null } | null;
@@ -45,11 +47,37 @@ export function followUpLabel(status: ReceivableItem['followUpStatus'], labels: 
 export interface ReceivablesPage {
   data: ReceivableItem[];
   pagination: { page: number; pageSize: number; total: number; hasNextPage: boolean };
-  totals: Array<{ currency: Currency; billedOutstanding: string; overdue: string; unbilled: string }>;
+  totals: Array<{ currency: Currency; billedOutstanding: string; overdue: string; unbilled: string; pendingHours: string }>;
 }
 
-/** A student who is taught although no bill was ever made. */
+export type ReceivableTab = 'BILLED' | 'NOT_BILLED';
+
+/** The two lists. Links made for the older, longer set of tabs still open the right one. */
+export function receivableTab(kind: string | undefined): ReceivableTab {
+  return ['NOT_BILLED', 'UNBILLED', 'NO_BILL'].includes(kind ?? '') ? 'NOT_BILLED' : 'BILLED';
+}
+
+/** Whether every word typed is found in the student, number, parent, Sales person or Mentor. */
+export function matchesSearch(row: Pick<ClassWithoutBill, 'student' | 'parentName' | 'salesOwner' | 'mentor'>, search: string | undefined): boolean {
+  const text = [row.student.name, row.student.businessId, row.parentName, row.salesOwner, row.mentor].filter(Boolean).join(' ').toLowerCase();
+  return (search ?? '').toLowerCase().split(/\s+/).every((w) => text.includes(w));
+}
+
+/** Hours and estimated money over the rows, each currency apart. */
+export function notBilledTotals(rows: ReadonlyArray<Pick<ClassWithoutBill, 'hours' | 'estimate'>>): { hours: number; estimates: Array<{ currency: Currency; amount: number }> } {
+  const money = new Map<Currency, number>();
+  for (const r of rows) if (r.estimate) money.set(r.estimate.currency, (money.get(r.estimate.currency) ?? 0) + Number(r.estimate.amount));
+  return { hours: Math.round(rows.reduce((sum, r) => sum + Number(r.hours), 0) * 100) / 100, estimates: [...money].map(([currency, amount]) => ({ currency, amount })) };
+}
+
+/** A student taught without a bill, or for more hours than their bills cover. */
 export interface ClassWithoutBill {
+  why: 'NO_BILL' | 'OVER_BILL';
+  /** OVER_BILL only. */
+  billedHours: string | null;
+  takenHours: string | null;
+  leadId: string;
+  canClear: boolean;
   student: { id: string; businessId: string; name: string };
   parentName: string | null;
   firstClass: string;
@@ -62,7 +90,7 @@ export interface ClassWithoutBill {
   mentor: string | null;
   quotation: { number: string; sentToFinance: boolean } | null;
   /** A guide only, never part of what is owed. */
-  estimate: { amount: string; currency: Currency; source: 'QUOTATION' | 'PRICE_LIST' } | null;
+  estimate: { amount: string; currency: Currency; source: 'BILL' | 'QUOTATION' | 'PRICE_LIST' } | null;
   recorded: { id: string; businessId: string } | null;
 }
 

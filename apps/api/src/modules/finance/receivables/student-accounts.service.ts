@@ -137,6 +137,19 @@ export class StudentAccountsService {
     return result;
   }
 
+  /** The hours of every student who has a bill. */
+  async billedHours(only?: string[]): Promise<Map<string, HoursSummary>> {
+    const students = await this.prisma.student.findMany({
+      where: {
+        ...(only ? { id: { in: only } } : {}),
+        // The same students the nightly check looks at, without those whose bill is still a draft.
+        invoices: { some: { billType: { not: null }, status: { notIn: [InvoiceStatus.DRAFT, InvoiceStatus.VOIDED] } } },
+      },
+      select: { id: true },
+    });
+    return this.hoursFor(this.prisma, students.map((s) => s.id));
+  }
+
   // ── List ────────────────────────────────────────────────────────────────────
 
   async list(query: ListStudentAccountsQueryDto, userId: string) {

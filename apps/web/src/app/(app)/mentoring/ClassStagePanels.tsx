@@ -484,7 +484,7 @@ export function RescheduleDialog({ w, classKey, open, onClose, onDone }: { w: Wo
     <dialog ref={ref} onClose={onClose} onCancel={onClose} aria-labelledby="reschedule-title" className="m-auto w-[calc(100%-2rem)] max-w-md rounded-lg p-0 shadow-xl backdrop:bg-slate-900/50" data-testid="reschedule-dialog">
       <form method="dialog" onSubmit={(e) => { e.preventDefault(); if (problems.length === 0 && !busy) void save(); }} className="space-y-3 p-5">
         <h2 id="reschedule-title" className="text-lg font-semibold text-slate-900">Reschedule class</h2>
-        <p className="text-sm text-slate-700">Current time: {longDayLabel(w.class.date)}, {timeLabel(w.class)}. The tutor is told about the change.</p>
+        <p className="text-sm text-slate-700">Current time: {longDayLabel(w.class.date)}, {timeLabel(w.class)}.</p>
         <label className="block text-sm"><span className="mb-1 block font-medium text-slate-800">New date</span><input type="date" min={today} className={FIELD} value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} /></label>
         <div className="grid grid-cols-2 gap-3">
           <label className="block text-sm"><span className="mb-1 block font-medium text-slate-800">New start</span><TimeInput12 aria-label="New start" value={d.start} onChange={(e) => setD({ ...d, start: e.target.value })} /></label>

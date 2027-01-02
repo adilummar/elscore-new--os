@@ -85,7 +85,6 @@ export function MentorCapacityCard({ capacity, compact = false }: { capacity: Ow
       </dl>
       <UsageBar percent={capacity.utilizationPercent} state={capacity.state} label="Monthly hours used" />
       {warning && <Banner tone={capacity.state === 'OVER' ? 'error' : 'warning'}>{warning}</Banner>}
-      <p className={`text-xs ${MUTED}`}>Only the Mentoring Head can change your limit.</p>
       <div>
         <h3 className="text-sm font-medium text-slate-800">Students using your hours ({capacity.students.length})</h3>
         {capacity.students.length === 0 ? <p className={`mt-1 text-sm ${MUTED}`}>No students are assigned to you.</p> : (
@@ -216,7 +215,7 @@ export function TeamCapacityView({ team, canManage, onChanged }: { team: TeamCap
                     <p className="text-sm text-slate-700">{capacitySentence(m)}</p>
                     {canManage ? (
                       <div><span className={FIELD_LABEL}>Monthly hour limit</span><LimitEditor mentor={m} onError={setError} onSaved={() => { setError(null); onChanged(); }} /></div>
-                    ) : <p className={`text-xs ${MUTED}`}>Only the Mentoring Head can change a limit.</p>}
+                    ) : null}
                     <HistoryPanel mentor={m} />
                   </td></tr>
                 )}

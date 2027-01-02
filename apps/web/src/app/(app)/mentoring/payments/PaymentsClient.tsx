@@ -62,7 +62,7 @@ export function StopSwitch({ data, onChange }: { data: BalanceList; onChange: (e
           <h2 className="text-base font-semibold text-slate-900">Stop classes after 3 extra: {data.stopEnabled ? 'on' : 'off'}</h2>
           <p className={`text-sm ${MUTED}`}>{data.stopEnabled
             ? 'Classes stop after 3 unpaid ones, until Finance confirms a payment.'
-            : 'Mentors are told, but no class is stopped.'} Students enrolled before payment always pause after 3 hours.</p>
+            : 'Mentors are told, but no class is stopped.'}</p>
         </div>
         {data.canConfigure && !asking && (data.stopEnabled
           ? <Button type="button" variant="outline" isLoading={busy} onClick={() => void change(false)}>Switch off</Button>

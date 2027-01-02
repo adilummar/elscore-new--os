@@ -212,7 +212,7 @@ describe('the Assigned tutor section of a subject card', () => {
     expect(t).toContain('Needs review');
     expect(t).toContain('This tutor no longer fits the schedule.');
     expect(t).toContain('Wednesday, 5:00 PM to 6:00 PM: Wednesday availability does not include 5:00 PM to 6:00 PM.');
-    expect(t).toContain('The booking stays until you change the tutor or the schedule.');
+    expect(t).not.toContain('The booking stays until you change the tutor or the schedule.');
     expect(markup).toContain('data-testid="tutor-review"');
     expect(t).not.toContain('Confirmed for every session');
   });

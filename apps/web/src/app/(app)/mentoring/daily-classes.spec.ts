@@ -139,7 +139,7 @@ describe('the Mentor review of a class', () => {
 describe('the reschedule form', () => {
   it('asks for the new date, times and a reason, and says what is checked and kept', () => {
     const t = text(renderToStaticMarkup(React.createElement(RescheduleForm, { c: item(), onSubmit: noop, onCancel: noop })));
-    for (const part of ['Reschedule English on Monday, 9 November 2026, 3:00 PM to 4:00 PM', 'New date', 'New start', 'New end', 'Reason required', 'The tutor is told in the app']) expect(t.toLowerCase()).toContain(part.toLowerCase());
+    for (const part of ['Reschedule English on Monday, 9 November 2026, 3:00 PM to 4:00 PM', 'New date', 'New start', 'New end', 'Reason required']) expect(t.toLowerCase()).toContain(part.toLowerCase());
     expect(renderToStaticMarkup(React.createElement(RescheduleForm, { c: item(), onSubmit: noop, onCancel: noop }))).toMatch(/<button[^>]*\sdisabled=""[^>]*>Move the class/);
   });
 });

@@ -80,9 +80,9 @@ export function ComplaintForm({ draft, busy = false, error = null, tutors = [], 
           <Select value={draft.channel} onChange={(e) => set('channel', e.target.value)}><option value="">Choose</option>{CHANNEL_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>}
         {!own && <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">When the {who} made it</span><Input type="datetime-local" value={draft.receivedAtLocal} onChange={(e) => set('receivedAtLocal', e.target.value)} /></label>}
         <label className="block text-sm sm:col-span-2"><span className="mb-1 block font-medium text-slate-700">{own ? 'What the complaint is about' : `What the ${who} complained about`} <span className="text-red-600">required</span></span><textarea className={AREA} rows={4} value={draft.description} onChange={(e) => set('description', e.target.value)} /></label>
-        <label className="block text-sm sm:col-span-2"><span className="mb-1 block font-medium text-slate-700">Supporting material, if any</span><Input value={draft.supportingNote} placeholder="For example, a screenshot you kept. Files are not stored here." onChange={(e) => set('supportingNote', e.target.value)} /></label>
+        <label className="block text-sm sm:col-span-2"><span className="mb-1 block font-medium text-slate-700">Supporting material, if any</span><Input value={draft.supportingNote} placeholder="Files are not stored here" onChange={(e) => set('supportingNote', e.target.value)} /></label>
       </div>
-      <p className="mt-1 text-xs text-slate-600">{own ? 'Goes to the Mentoring Head only. The parent and the tutor are not told.' : 'Leave the time empty if it is now.'}</p>
+      {own && <p className="mt-1 text-xs text-slate-600">Goes to the Mentoring Head only. The parent and the tutor are not told.</p>}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" isLoading={busy} disabled={busy || problems.length > 0} onClick={onSubmit}>{own ? 'Raise the complaint' : 'Log the complaint'}</Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
@@ -160,14 +160,13 @@ export function Steps({ c }: { c: ComplaintDetail }) {
 }
 
 /** Acknowledging, and telling the person how it was resolved, ask the same thing: how you told them, and a note. */
-function ToldForm({ title, hint, button, who, busy, testId, onSubmit, onDirty }: { title: string; hint?: string; button: string; who: string; busy: boolean; testId: string; onSubmit: (v: { channel: string; note: string }) => void; onDirty?: (dirty: boolean) => void }) {
+function ToldForm({ title, button, who, busy, testId, onSubmit, onDirty }: { title: string; button: string; who: string; busy: boolean; testId: string; onSubmit: (v: { channel: string; note: string }) => void; onDirty?: (dirty: boolean) => void }) {
   const [channel, setChannel] = React.useState('');
   const [note, setNote] = React.useState('');
   useDirty(!!(channel || note.trim()), onDirty);
   return (
     <section aria-label={title} className={STEP_BOX} data-testid={testId}>
       <h4 className="text-sm font-semibold text-slate-900">{title}</h4>
-      {hint && <p className="text-sm text-slate-700">{hint}</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">How you told the {who} {REQUIRED}</span><Select value={channel} onChange={(e) => setChannel(e.target.value)}><option value="">Choose</option>{CHANNEL_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
         <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Note, if any</span><Input value={note} onChange={(e) => setNote(e.target.value)} /></label>
@@ -192,7 +191,7 @@ export function ResolveForm({ who = 'parent', busy, onSubmit, onDirty }: { who?:
     <section aria-label="Resolve the complaint" className={STEP_BOX} data-testid="resolve-form">
       <h4 className="text-sm font-semibold text-slate-900">Resolve the complaint</h4>
       <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">How was it resolved? {REQUIRED}</span>
-        <textarea className={AREA} rows={3} value={d.how} placeholder={`Write it so you can tell the ${who}. Put staff-only details in a note.`} onChange={(e) => setD({ ...d, how: e.target.value })} /></label>
+        <textarea className={AREA} rows={3} value={d.how} onChange={(e) => setD({ ...d, how: e.target.value })} /></label>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Has the {who} been told? {REQUIRED}</span>
           <Select value={d.communication} onChange={(e) => setD({ ...d, communication: e.target.value })}><option value="">Choose</option>{COMMUNICATION_CHOICES.map(([v, l]) => <option key={v} value={v}>{l.replace('parent', who)}</option>)}</Select></label>
@@ -287,10 +286,10 @@ export function ComplaintDetailView({ c, handlers, busy, error, notice = null, c
           <p className="mt-1 text-xs text-emerald-800">Resolved on {c.resolution.date ? longDayLabel(c.resolution.date) : 'an unknown date'} by {c.resolution.resolvedByName ?? 'a user'}. {c.resolution.communicationLabel}.{c.resolution.communicationNote ? ` ${c.resolution.communicationNote}` : ''}</p>
         </section>
       )}
-      {a.canAcknowledge && <ToldForm testId="ack-form" title="Next: acknowledge the complaint" hint={`Tell the ${who} you received it, then record it here.`} button="Record the acknowledgement" who={who} busy={busy} onDirty={mark('step')} onSubmit={(v) => call('ack', `${base}/acknowledge`, v, 'The complaint is acknowledged.')} />}
+      {a.canAcknowledge && <ToldForm testId="ack-form" title="Next: acknowledge the complaint" button="Record the acknowledgement" who={who} busy={busy} onDirty={mark('step')} onSubmit={(v) => call('ack', `${base}/acknowledge`, v, 'The complaint is acknowledged.')} />}
       {a.canResolve && <ResolveForm who={who} busy={busy} onDirty={mark('step')} onSubmit={(d) => call('resolve', `${base}/resolve`, payloadOfResolution(d), d.communication === 'INFORMED' ? 'The complaint is resolved.' : `The complaint is resolved. The ${who} still has to be told.`)} />}
       {a.canTell && <ToldForm testId="tell-form" title={`Next: ${tell.charAt(0).toLowerCase()}${tell.slice(1)}`} button={`Record that the ${who} was told`} who={who} busy={busy} onDirty={mark('step')} onSubmit={(v) => call('told', `${base}/told`, v, `Recorded: the ${who} has been told.`)} />}
-      {(!resolved || c.stillToTell) && !a.canAcknowledge && !a.canResolve && !a.canTell && <p className="rounded-md bg-slate-50 p-3 text-sm text-slate-700" data-testid="who-answers">Only {c.answeredBy ?? 'the Mentoring Head'} can {resolved ? `record that the ${who} was told` : c.acknowledged ? 'resolve this complaint' : 'acknowledge and resolve this complaint'}.{a.canHandle ? ' You can still add a note.' : ''}</p>}
+      {(!resolved || c.stillToTell) && !a.canAcknowledge && !a.canResolve && !a.canTell && <p className="rounded-md bg-slate-50 p-3 text-sm text-slate-700" data-testid="who-answers">Only {c.answeredBy ?? 'the Mentoring Head'} can {resolved ? `record that the ${who} was told` : c.acknowledged ? 'resolve this complaint' : 'acknowledge and resolve this complaint'}.</p>}
 
       {/* One place for the form, open or folded, so a note being typed is not lost when the complaint is resolved. */}
       {a.canHandle && <Fold title="Add a note" testId="note-fold" open={!resolved}>{noteForm}</Fold>}

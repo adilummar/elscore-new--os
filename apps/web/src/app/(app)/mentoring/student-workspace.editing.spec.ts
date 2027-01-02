@@ -106,7 +106,7 @@ describe('Stage 2 shows every field, existing and pending, as an editable card',
     expect(text(row(html, 'parent.primaryPhone'))).not.toContain('Source:');
     expect(text(row(html, 'parent.primaryPhone'))).toContain('Sales value: +971500000000');
     expect(row(html, 'student.gender')).toMatch(/<option value="Female" selected/);
-    expect(text(row(html, 'student.gender'))).not.toContain('Source:');
+    for (const gone of ['Source:', 'Same as Preferred Language', 'Set by Sales']) expect(text(html)).not.toContain(gone);
     expect(text(html)).toMatch(/Mathematics\s+To set up\s+Grade 8, 8 h a month\s+Tutor/); // the Sales subject list is read-only, in the Subjects panel
   });
 
@@ -130,7 +130,8 @@ describe('Stage 2 shows every field, existing and pending, as an editable card',
     }
     expect(t).not.toContain('Reason Marks Are Unavailable');
     // The heading names the field, so the card does not repeat it on screen.
-    for (const key of ['academic.previousPerformance', 'examination.upcoming', 'parentExpectations']) expect(row(html, key)).toMatch(/<label[^>]*class="sr-only"/);
+    for (const key of ['academic.previousPerformance', 'examination.upcoming']) expect(row(html, key)).toMatch(/<label[^>]*class="sr-only"/);
+    expect(row(html, 'parentExpectations')).not.toMatch(/<label[^>]*class="sr-only"/); // no heading repeats this one
     expect(row(html, 'academic.weakAreas')).not.toContain('class="sr-only"');
   });
 
@@ -377,7 +378,7 @@ describe('earlier Stage 1 results are kept and shown read-only on Stage 2', () =
     const html = render(workspace(MENTOR, { legacyStage1Items: earlier }));
     const t = text(html);
     expect(t).toContain('Earlier Stage 1 results (2)');
-    expect(t).toContain('They do not count towards any stage');
+    expect(t).not.toContain('They do not count towards any stage');
     expect(t).toContain('Comment: Checked the admission form');
     expect(t).toContain('Evidence: ev-1');
     expect(t).toContain('Reason: School closed');

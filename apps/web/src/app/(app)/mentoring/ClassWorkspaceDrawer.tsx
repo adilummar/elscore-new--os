@@ -89,7 +89,6 @@ function ActivityForm({ initial, busy, onSave, onCancel, submitLabel, options, l
         <label className="block text-sm"><span className="mb-1 block text-slate-700">Due date, if any</span><Input type="date" value={d.dueDate} onChange={(e) => set('dueDate', e.target.value)} /></label>
       </div>
       {differs && <label className="block text-sm"><span className="mb-1 block text-slate-700">Why does this grade suit the student? <span className="text-red-600">required</span></span><textarea className={AREA} rows={2} value={d.suitabilityNote} onChange={(e) => set('suitabilityNote', e.target.value)} /></label>}
-      {d.optionGroupKey.trim() !== '' && <p className="text-xs text-slate-600">A group counts as one activity. Up to {options?.maxOptionsPerGroup ?? 3} options; share each one.</p>}
       <label className="block text-sm"><span className="mb-1 block text-slate-700">Instructions for the student</span><textarea className={AREA} rows={3} value={d.instructions} onChange={(e) => set('instructions', e.target.value)} /></label>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" disabled={busy || problems.length > 0} onClick={() => onSave(d)}>{submitLabel}</Button>

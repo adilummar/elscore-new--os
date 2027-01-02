@@ -165,7 +165,7 @@ describe('the subject schedule editor', () => {
     expect(t).toContain('Parent pays for 12 hours per month This schedule gives 16 hours per month');
     expect(t).toMatch(/4 hours per month too many\. Up to 3 hours per week fits\./);
     expect(t).toContain('Change to 3 hours');
-    expect(t).toContain('The saved schedule stays until you change it.');
+    expect(t).not.toContain('The saved schedule stays until you change it.');
     expect(t).not.toContain('Not ready to save');
   });
 
@@ -227,10 +227,11 @@ describe('the subject schedule editor', () => {
 });
 
 describe('the schedule card keeps the collection workflow', () => {
-  it('shows the collection status, and no tick of its own', () => {
+  it('shows the collection status, and no source line or tick of its own', () => {
     const t = text(render(handover(plan(english()))));
     expect(t).toContain('Preferred Timetable / Schedule');
     expect(t).toContain('Collected');
+    expect(t).not.toContain('Source:');
     expect(t).not.toContain('I have verified this information');
   });
 

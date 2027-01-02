@@ -18,6 +18,7 @@ import { paymentStatusOf } from '../income/income.util';
 
 import { DirectoryService } from './directory.service';
 import { AssignDto, CloseUnbilledDto, CreateUnbilledDto, ListReceivablesQueryDto, RecordContactDto } from './dto/receivables.dto';
+import { BillHours, HEAD_PERMISSION, OWNER_SELECT, ReceivableAccess as Access, billHours, isOwnStudent, receivableAccess } from './receivable-scope';
 
 export type ReceivableKind = 'BILLED' | 'UNBILLED';
 
@@ -44,6 +45,8 @@ export interface ReceivableItem {
   waiting: string | null;
   /** The parent paid some of the bill, verified or not, and a balance is left. Stays true when the balance is overdue. */
   partPaid: boolean;
+  /** Bills only: hours billed, paid and pending. */
+  hours: BillHours | null;
   quotationNumber: string | null;
   assignedTo: { userId: string | null; name: string | null; department: BillSourceDepartment | null } | null;
   lastContact: { at: Date; outcome: string | null; notes: string | null } | null;
@@ -52,23 +55,20 @@ export interface ReceivableItem {
   nextFollowUpDate: Date | null;
 }
 
-interface Access {
-  userId: string;
-  readAll: boolean;
-  work: boolean;
-  assign: boolean;
-  /** Departments this person heads: they pick who follows up what Finance gives the department. */
-  heads: BillSourceDepartment[];
-}
-
 /**
- * Whether someone may open a receivable. Finance sees all of them. Everyone else sees what is assigned to them; a department
- * head also what is given to their department, what they assigned to somebody, and an unbilled amount they recorded.
+ * Whether someone may open a receivable. Finance sees all of them. Sales and Mentors see those of their own students and what
+ * is assigned to them (owner decision 2027-01-01). A department head sees their department's, what is given to it, what they
+ * assigned to somebody, and an unbilled amount they recorded.
  */
-function canSee(access: Access, latest: { assignedUserId: string | null; assignedDepartment: BillSourceDepartment | null; createdBy: string } | null | undefined, recordedBy?: string): boolean {
+function canSee(
+  access: Access,
+  latest: { assignedUserId: string | null; assignedDepartment: BillSourceDepartment | null; createdBy: string } | null | undefined,
+  of: { own: boolean; department: BillSourceDepartment | null; recordedBy?: string },
+): boolean {
   if (access.readAll) return true;
   if (!access.work) return false;
-  if (recordedBy === access.userId || latest?.assignedUserId === access.userId) return true;
+  if (of.own || (of.department && access.heads.includes(of.department))) return true;
+  if (of.recordedBy === access.userId || latest?.assignedUserId === access.userId) return true;
   if (!latest || !access.assign) return false;
   return latest.createdBy === access.userId || (!!latest.assignedDepartment && access.heads.includes(latest.assignedDepartment));
 }
@@ -77,10 +77,6 @@ function canSee(access: Access, latest: { assignedUserId: string | null; assigne
 export function isPartPaid(bill: { amountPaid: Prisma.Decimal; outstanding: Prisma.Decimal }, waiting: Prisma.Decimal): boolean {
   return bill.amountPaid.add(waiting).gt(0) && bill.outstanding.sub(waiting).gt(0);
 }
-
-const DEPARTMENTS = [BillSourceDepartment.SALES, BillSourceDepartment.ACADEMICS];
-/** Reading a department's bills is what makes someone its head here. */
-const HEAD_PERMISSION: Record<BillSourceDepartment, string> = { SALES: 'finance.bill.read.sales', ACADEMICS: 'finance.bill.read.academics' };
 
 const DAY = 86_400_000;
 const startOfDay = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
@@ -101,25 +97,21 @@ export class ReceivablesService {
   ) {}
 
   private async access(userId: string): Promise<Access> {
-    const perms = await this.rbac.getPermissionsForUser(userId);
-    const assign = perms.has('finance.receivable.assign');
-    return {
-      userId,
-      readAll: perms.has('finance.receivable.read'),
-      work: perms.has('finance.receivable.work'),
-      assign,
-      heads: assign ? DEPARTMENTS.filter((d) => perms.has(HEAD_PERMISSION[d])) : [],
-    };
+    return receivableAccess(userId, await this.rbac.getPermissionsForUser(userId));
   }
 
   /** Stops anyone acting on a receivable they may not open. */
   private async assertCanSee(kind: ReceivableKind, id: string, access: Access) {
     if (access.readAll) return;
-    const [latest, unbilled] = await Promise.all([
+    const student = { select: OWNER_SELECT };
+    const [latest, bill, unbilled] = await Promise.all([
       this.latestAssignment(kind, id),
-      kind === 'UNBILLED' ? this.prisma.unbilledOutstanding.findUnique({ where: { id }, select: { createdBy: true } }) : null,
+      kind === 'BILLED' ? this.prisma.invoice.findUnique({ where: { id }, select: { sourceDepartment: true, student } }) : null,
+      kind === 'UNBILLED' ? this.prisma.unbilledOutstanding.findUnique({ where: { id }, select: { createdBy: true, responsibleDepartment: true, student } }) : null,
     ]);
-    if (!canSee(access, latest, unbilled?.createdBy)) throw new NotFoundException('Receivable not found');
+    const target = bill ?? unbilled;
+    const of = { own: !!target && isOwnStudent(access.userId, target.student), department: bill?.sourceDepartment ?? unbilled?.responsibleDepartment ?? null, recordedBy: unbilled?.createdBy };
+    if (!canSee(access, latest, of)) throw new NotFoundException('Receivable not found');
   }
 
   private latestAssignment(kind: ReceivableKind, id: string) {
@@ -139,13 +131,14 @@ export class ReceivablesService {
     const pageSize = query.pageSize ?? 25;
     const page = query.page ?? 1;
 
-    const totals = new Map<Currency, { billed: Prisma.Decimal; overdue: Prisma.Decimal; unbilled: Prisma.Decimal }>();
+    const totals = new Map<Currency, { billed: Prisma.Decimal; overdue: Prisma.Decimal; unbilled: Prisma.Decimal; hours: Prisma.Decimal }>();
     for (const item of all) {
-      const t = totals.get(item.currency) ?? { billed: new Prisma.Decimal(0), overdue: new Prisma.Decimal(0), unbilled: new Prisma.Decimal(0) };
+      const t = totals.get(item.currency) ?? { billed: new Prisma.Decimal(0), overdue: new Prisma.Decimal(0), unbilled: new Prisma.Decimal(0), hours: new Prisma.Decimal(0) };
       const amount = new Prisma.Decimal(item.amountOwed);
       if (item.kind === 'UNBILLED') t.unbilled = t.unbilled.add(amount);
       else {
         t.billed = t.billed.add(amount);
+        t.hours = t.hours.add(item.hours?.pending ?? 0);
         if (item.status === 'OVERDUE') t.overdue = t.overdue.add(amount);
       }
       totals.set(item.currency, t);
@@ -159,6 +152,7 @@ export class ReceivablesService {
         billedOutstanding: t.billed.toFixed(2),
         overdue: t.overdue.toFixed(2),
         unbilled: t.unbilled.toFixed(2),
+        pendingHours: t.hours.toFixed(2),
       })),
     };
   }
@@ -203,7 +197,8 @@ export class ReceivablesService {
               ...searchWhere,
             },
             include: {
-              student: { select: { id: true, businessId: true, firstName: true, lastName: true, lead: { select: { firstName: true, lastName: true } } } },
+              student: { select: { id: true, businessId: true, firstName: true, lastName: true, ...OWNER_SELECT } },
+              lineItems: { where: { type: 'REGISTRATION_FEE' }, select: { totalAmount: true } },
               quotation: { select: { quotationNumber: true } },
               paymentSubmissions: { where: { verification: VerificationStatus.PENDING_VERIFICATION }, select: { amountReceived: true } },
             },
@@ -216,7 +211,7 @@ export class ReceivablesService {
               ...(query.department ? { responsibleDepartment: query.department } : {}),
               ...searchWhere,
             },
-            include: { student: { select: { id: true, businessId: true, firstName: true, lastName: true, lead: { select: { firstName: true, lastName: true } } } } },
+            include: { student: { select: { id: true, businessId: true, firstName: true, lastName: true, ...OWNER_SELECT } } },
           }),
       this.latestFollowUps(),
     ]);
@@ -247,7 +242,7 @@ export class ReceivablesService {
     for (const b of bills) {
       const status = paymentStatusOf(b);
       if (status === 'PAID' || status === 'CANCELLED') continue;
-      if (!canSee(access, assignments.assignment.get(b.id))) continue;
+      if (!canSee(access, assignments.assignment.get(b.id), { own: isOwnStudent(access.userId, b.student), department: b.sourceDepartment })) continue;
       const waiting = b.paymentSubmissions.reduce((sum, s) => sum.add(s.amountReceived), new Prisma.Decimal(0));
       items.push({
         kind: 'BILLED',
@@ -268,12 +263,13 @@ export class ReceivablesService {
         collected: b.amountPaid.toFixed(2),
         waiting: waiting.gt(0) ? waiting.toFixed(2) : null,
         partPaid: isPartPaid(b, waiting),
+        hours: billHours(b, b.lineItems.reduce((sum, l) => sum.add(l.totalAmount), new Prisma.Decimal(0))),
         quotationNumber: b.quotation?.quotationNumber ?? null,
         ...follow(b.id),
       });
     }
     for (const u of unbilled) {
-      if (!canSee(access, assignments.assignment.get(u.id), u.createdBy)) continue;
+      if (!canSee(access, assignments.assignment.get(u.id), { own: isOwnStudent(access.userId, u.student), department: u.responsibleDepartment, recordedBy: u.createdBy })) continue;
       items.push({
         kind: 'UNBILLED',
         id: u.id,
@@ -293,6 +289,7 @@ export class ReceivablesService {
         collected: null,
         waiting: null,
         partPaid: false,
+        hours: null,
         quotationNumber: null,
         ...follow(u.id),
       });
@@ -484,7 +481,7 @@ export class ReceivablesService {
           type: 'COLLECTION_DEPARTMENT_ASSIGNED',
           entityType: kind === 'BILLED' ? 'Invoice' : 'UnbilledOutstanding',
           entityId: id,
-          action: '/finance/receivables',
+          action: kind === 'UNBILLED' ? '/finance/receivables?kind=NOT_BILLED' : '/finance/receivables',
           message: named ? `Your department was asked to follow up on ${target.label}. ${named} will handle it.` : `Please follow up on ${target.label}. Choose someone in your team to handle it.`,
         })),
       });
@@ -581,7 +578,7 @@ export class ReceivablesService {
         type: 'COLLECTION_ASSIGNED',
         entityType: kind === 'BILLED' ? 'Invoice' : 'UnbilledOutstanding',
         entityId: id,
-        action: '/finance/receivables',
+        action: kind === 'UNBILLED' ? '/finance/receivables?kind=NOT_BILLED' : '/finance/receivables',
         message: `You were asked to follow up on ${label}.`,
       },
     });

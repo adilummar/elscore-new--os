@@ -38,7 +38,7 @@ describe('the Meet link on a class', () => {
   });
 
   it('says so when the link was saved on the single class earlier', () => {
-    expect(html(React.createElement(MeetLinkDisplay, { link: LINK, source: 'CLASS' }))).toContain('Saved on this class only');
+    expect(html(React.createElement(MeetLinkDisplay, { link: LINK, source: 'CLASS' }))).not.toContain('Saved on this class only');
     expect(html(React.createElement(MeetLinkDisplay, { link: LINK, source: 'STUDENT' }))).not.toContain('Saved on this class only');
   });
 

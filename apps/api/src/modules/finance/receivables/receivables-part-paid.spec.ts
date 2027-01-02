@@ -18,7 +18,9 @@ const bill = (id: string, total: number, paid: number, waiting: number, dueDate:
   issuedAt: new Date('2026-12-01'),
   createdAt: new Date('2026-12-01'),
   billingMonth: null,
-  student: { id: 's', businessId: 'STU-1', firstName: 'Adhila', lastName: null, lead: { firstName: 'Test', lastName: 'Parent' } },
+  student: { id: 's', businessId: 'STU-1', firstName: 'Adhila', lastName: null, lead: { firstName: 'Test', lastName: 'Parent', assignedToUserId: null }, mentoringActivation: null },
+  hoursPurchased: null,
+  lineItems: [],
   quotation: { quotationNumber: `QT-${id}` },
   paymentSubmissions: waiting ? [{ amountReceived: D(waiting) }] : [],
 });

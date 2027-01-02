@@ -69,6 +69,12 @@ export class DemoController {
     return this.demoService.searchTutors(search);
   }
 
+  @Get('tutors/:tutorId/details')
+  @RequirePermissions('demo.assign_tutor')
+  async getTutorDetails(@Param('tutorId') tutorId: string) {
+    return this.demoService.getTutorDetails(tutorId);
+  }
+
   @Get(':id')
   async getDemoById(
     @Param('id') id: string,

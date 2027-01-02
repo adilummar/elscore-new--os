@@ -219,14 +219,12 @@ function AgreedHoursMeter({ subject, agreed, saved, disabled, onFit, fits }: { s
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2" data-testid="agreed-hours-problem">
           <p role="alert" className="min-w-0 flex-1 basis-56 text-sm text-amber-900">
             <span className="font-semibold">{formatMinutes(given - agreed.minutes)} {period} too many.</span> Up to {formatMinutes(fit)} {PERIOD_LABELS[subject.frequency]} fits.
-            {saved && <span className="mt-0.5 block text-xs">The saved schedule stays until you change it.</span>}
           </p>
           {fits(fit) && <Button type="button" size="sm" variant="outline" className="h-10" disabled={disabled} onClick={() => onFit(fit)}>Change to {formatMinutes(fit)}</Button>}
         </div>
       ) : (
         <p className="mt-1.5 text-xs text-slate-600">
           {given === 0 ? 'Choose the days below.' : free > 0 ? `${formatMinutes(free)} ${period} still to schedule.` : 'Matches the agreed hours.'}
-          {subject.frequency !== agreed.period && ' A month counts as four weeks.'}
         </p>
       )}
     </div>

@@ -77,6 +77,15 @@ Owner decision, 2026-12-23. Receivables has a list, **Classes, no bill**, that f
 - The student leaves the list when a bill is made, or when Finance presses **No bill needed** with a reason. That covers only the classes held so far, so a later class brings the student back.
 - Everyone with `finance.receivable.read` sees the list. **No bill needed** also needs `finance.receivable.unbilled`. No migration and no new permission.
 
+## Receivables: Billed and Not billed
+
+Owner decision, 2027-01-01. Receivables has two lists. They replace All, Billed, Part paid, Not billed yet and Classes, no bill.
+
+- **Billed**: bills with money still to come. Each shows the hours billed, paid and pending. Hours paid come from the money paid after the registration fee, so a part payment can give part of an hour. A bill without hours shows none.
+- **Not billed**: students with no bill, as described above, and students who took more hours than all their bills cover. Hours inside a bill that is not paid stay under Billed, so nothing is counted twice. Classes held but not verified yet count. Amounts added by hand are listed below.
+- Finance and the CEO see everyone. A Sales person sees the students whose lead they have, a Mentor their current students, and a department head what their department billed or has to bill. Anything assigned to a person still shows for them.
+- For hours over a bill, **No bill needed** needs `finance.hours-exception.create`, the same as on the student's Finance page. No migration and no new permission.
+
 ## Releasing it
 
 1. Back up the database.

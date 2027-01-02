@@ -499,7 +499,6 @@ export function AssignedTutor({ subjectId, subjectName, tools, saved, draft, onU
                 <p className="font-medium">This tutor no longer fits the schedule.</p>
                 {current.reviewDetail?.reason && <p>{current.reviewDetail.reason}</p>}
                 {(current.reviewDetail?.sessions ?? []).map((s) => <p key={s.key}>{s.label}: {s.reason}</p>)}
-                <p className="mt-1">The booking stays until you change the tutor or the schedule.</p>
               </div>
             )}
           </div>

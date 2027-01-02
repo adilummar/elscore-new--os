@@ -80,7 +80,6 @@ export function changesOf(fields: readonly ProfileField[], draft: Draft): { chan
 
 export const isDirty = (fields: readonly ProfileField[], draft: Draft): boolean => Object.keys(changesOf(fields, draft).changes).length > 0;
 
-export const SOURCE_LABELS: Record<string, string> = { SALES: 'From Sales', MENTORING_UPDATED: 'Edited by a Mentor', MENTOR_COLLECTED: 'Collected by a Mentor', NONE: 'Not recorded' };
 
 /** A value as the audit history shows it: phone numbers keep only their last three digits, a date of birth only its year, long text is cut. */
 export function auditValue(fieldKey: string, v: unknown): string {

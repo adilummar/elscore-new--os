@@ -577,7 +577,7 @@ describe('Stage 1: activities with grade, level and option groups', () => {
     expect(drawer).toContain('Learning level');
     expect(drawer).toContain('Grade it suits');
     expect(drawer).toContain('Option group, if this is one of several options');
-    expect(drawer).toContain('A group counts as one activity.');
+    expect(drawer).not.toContain('A group counts as one activity.');
   });
 });
 
