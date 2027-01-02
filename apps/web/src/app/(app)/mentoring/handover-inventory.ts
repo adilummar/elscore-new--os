@@ -42,7 +42,7 @@ export const FIELD_SECTIONS: readonly FieldSection[] = [
     label: 'Subjects, tutor and timetable',
     fields: [
       'academic.subjects', 'academic.weakAreas', 'academic.learningRequirements', 'academic.examPreparation', 'academic.subjectNotes',
-      'tutor.preferredQualifications', 'tutor.preferredLanguage', 'tutor.requirements', 'tutor.assignments', 'timetable.schedule',
+      'tutor.preferredQualifications', 'tutor.requirements', 'tutor.assignments', 'timetable.schedule',
     ],
   },
   {
@@ -64,9 +64,11 @@ const RETIRED_FIELD_KEYS: ReadonlySet<string> = new Set([
   'parent.altPhone2',
   'examination.upcomingDates',
   'examination.syllabusPortions',
+  // One language per student: it is shown once, as Preferred Language, and the API keeps this copy the same.
+  'tutor.preferredLanguage',
 ]);
 /** Kept only to show what an earlier version saved: never asked for, and shown only when it holds a value. */
-const SHOWN_ONLY_WHEN_FILLED: ReadonlySet<string> = new Set(['academic.previousMarks', 'examination.upcomingReason']);
+const SHOWN_ONLY_WHEN_FILLED: ReadonlySet<string> = new Set(['academic.previousMarks', 'academic.previousPerformanceReason', 'examination.upcomingReason', 'tutor.requirements']);
 
 export const ALL_FIELD_KEYS: readonly string[] = FIELD_SECTIONS.flatMap((s) => s.fields);
 

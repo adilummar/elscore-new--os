@@ -35,6 +35,11 @@ function services(db: FakeDb) {
 
 const SALES_PHONE = '+971500000000';
 
+async function fillMarksAndExams(w: { workflow: MentoringWorkflowService }) {
+  await w.workflow.updateHandoverField('act-1', 'academic.previousPerformance', [{ subject: 'Maths', marks: '78%' }], 'mentor-1');
+  await w.workflow.updateHandoverField('act-1', 'examination.upcoming', [{ subject: 'Maths', date: '2026-12-01', portions: 'Chapters 1 to 4' }], 'mentor-1');
+}
+
 /**
  * `at: 2` (default) is a student whose Admission Handover is complete and whose Meeting with Parents is open, which is
  * where information is collected. `at: 1` is a student still in Stage 1.
@@ -305,8 +310,8 @@ describe('Stage 1 and Stage 2 checklist definitions', () => {
     expect(groupsOf('academic_tutor_requirements')).toEqual([
       'Tutor and subject requirements confirmed',
       'Academic requirements and subject details recorded',
-      'Previous academic marks collected, or marked unavailable with a reason',
-      'Examination details recorded, or marked pending or unavailable with a reason, including examination dates and syllabus / portions',
+      'Previous academic marks collected for every subject',
+      'Examination details recorded for every subject, including examination dates and syllabus / portions',
     ]);
     expect(groupsOf('expectations_learning_assessment')).toEqual([
       'Parent expectations and concerns documented',
@@ -378,10 +383,11 @@ describe('Meeting checklist persistence, progress and blocking (Stage 2)', () =>
   const withoutFields = def.filter((d) => !d.fields);
   const complete = (w: ReturnType<typeof world>, key: string, input: Parameters<MentoringWorkflowService['updateChecklistItem']>[3] = { state: 'VERIFIED' }, user = 'mentor-1') => w.workflow.updateChecklistItem('act-1', 2, key, input, user);
   const stage2 = (w: ReturnType<typeof world>) => w.db.rows('mentoringStage').find((s) => s.stageNumber === 2)!;
-  /** Resolves every item: those that depend on information are marked unavailable with a reason. */
+  /** Resolves every item: those that depend on information are marked unavailable with a reason, the compulsory ones get marks and examinations. */
   const resolveAll = async (w: ReturnType<typeof world>, except: string[] = []) => {
     for (const d of def.filter((x) => !except.includes(x.key))) {
-      await complete(w, d.key, d.fields ? { state: 'UNAVAILABLE', reason: 'Parent could not provide it' } : { state: 'VERIFIED' });
+      if (d.compulsory) await fillMarksAndExams(w);
+      await complete(w, d.key, d.fields && !d.compulsory ? { state: 'UNAVAILABLE', reason: 'Parent could not provide it' } : { state: 'VERIFIED' });
     }
   };
 
@@ -407,8 +413,8 @@ describe('Meeting checklist persistence, progress and blocking (Stage 2)', () =>
 
   it('marking unavailable or not applicable needs a reason', async () => {
     const w = world();
-    await expect(complete(w, 'previous_marks_collected', { state: 'UNAVAILABLE' })).rejects.toBeInstanceOf(BadRequestException);
-    await expect(complete(w, 'previous_marks_collected', { state: 'UNAVAILABLE', reason: 'School has not issued reports' })).resolves.toBeDefined();
+    await expect(complete(w, 'preferred_language_collected', { state: 'UNAVAILABLE' })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(complete(w, 'preferred_language_collected', { state: 'UNAVAILABLE', reason: 'School has not issued reports' })).resolves.toBeDefined();
   });
 
   it('a requirement that depends on information cannot be completed while that information is missing', async () => {
@@ -1121,6 +1127,7 @@ describe('Section-based activation verification', () => {
 
   it('editing a field inside a verified section returns only that section to Not Verified, and audits the invalidation', async () => {
     const w = world();
+    await fillMarksAndExams(w);
     for (const id of ['STUDENT_PARENT_INFO', 'MARKS_EXAMINATIONS', 'EXPECTATIONS_ENGAGEMENT']) await w.workflow.setSectionVerification('act-1', id, { verified: true }, 'mentor-1');
     await w.workflow.updateHandoverField('act-1', 'parent.relationship', 'Mother', 'mentor-1');
     expect(await statusOf(w, 'STUDENT_PARENT_INFO')).toBe('NOT_VERIFIED');
@@ -1144,6 +1151,7 @@ describe('Section-based activation verification', () => {
 
   it('changing the subject hours of a student invalidates Subjects, Tutors & Timetable only', async () => {
     const w = world();
+    await fillMarksAndExams(w);
     await w.workflow.setSectionVerification('act-1', 'SUBJECTS_TUTORS_TIMETABLE', { verified: true }, 'mentor-1');
     await w.workflow.setSectionVerification('act-1', 'MARKS_EXAMINATIONS', { verified: true }, 'mentor-1');
     w.db.seed('requirement', { studentId: 'stu-1', subjectId: 'sub-en', monthlyHours: 8 });
@@ -1153,6 +1161,7 @@ describe('Section-based activation verification', () => {
 
   it('withdrawing a verification is recorded; only the assigned Mentor can verify; unknown sections and a held workflow are refused', async () => {
     const w = world();
+    await fillMarksAndExams(w);
     await w.workflow.setSectionVerification('act-1', 'MARKS_EXAMINATIONS', { verified: true }, 'mentor-1');
     await expect(w.workflow.setSectionVerification('act-1', 'MARKS_EXAMINATIONS', { verified: false }, 'mentor-1')).resolves.toMatchObject({ verified: false, changed: true });
     expect(events(w).map((e) => e.status)).toEqual(['VERIFIED', 'UNVERIFIED']);
@@ -1230,13 +1239,23 @@ describe('Contact numbers and languages', () => {
 describe('Unavailable information and earlier examination lists', () => {
   const item = (view: any, key: string) => view.stages[1].checklist.find((i: any) => i.key === key);
 
-  it('previous marks cannot be completed without marks or a reason, and a reason is enough', async () => {
+  it('marks and examinations are compulsory for every subject: a reason is not enough, and the message names the subjects', async () => {
     const w = world();
-    await expect(w.workflow.updateChecklistItem('act-1', 2, 'previous_marks_collected', { state: 'VERIFIED' }, 'mentor-1')).rejects.toBeInstanceOf(ConflictException);
+    w.db.rows('requirement').forEach((r, i) => { if (i > 1) r.removedAt = new Date(); else r.subject = { name: ['English', 'Mathematics'][i] }; });
     await w.workflow.updateHandoverField('act-1', 'academic.previousPerformanceReason', 'The school has not issued marks yet', 'mentor-1');
+    const tick = () => w.workflow.updateChecklistItem('act-1', 2, 'previous_marks_collected', { state: 'VERIFIED' }, 'mentor-1');
+    const verify = () => w.workflow.setSectionVerification('act-1', 'MARKS_EXAMINATIONS', { verified: true }, 'mentor-1');
+    await expect(tick()).rejects.toThrow('Previous Academic Performance is required for English, Mathematics.');
+    await w.workflow.updateHandoverField('act-1', 'academic.previousPerformance', [{ subject: 'English', marks: 'A' }], 'mentor-1');
+    await expect(tick()).rejects.toThrow('Previous Academic Performance is required for Mathematics.');
     const before: any = await w.workflow.getWorkspace('act-1', await w.scope('mentor-1'));
-    expect(item(before, 'previous_marks_collected').requires.every((r: any) => r.collected)).toBe(true);
-    await expect(w.workflow.updateChecklistItem('act-1', 2, 'previous_marks_collected', { state: 'VERIFIED' }, 'mentor-1')).resolves.toBeDefined();
+    expect(item(before, 'previous_marks_collected').requires[0].collected).toBe(false);
+    await w.workflow.updateHandoverField('act-1', 'academic.previousPerformance', [{ subject: 'English', marks: 'A' }, { subject: 'mathematics', marks: '78%' }], 'mentor-1');
+    await expect(tick()).resolves.toBeDefined();
+    await expect(verify()).rejects.toThrow('Upcoming Examination Details is required for English, Mathematics.');
+    // Only the Mentoring Head can excuse it.
+    await w.workflow.authorizeException('act-1', 2, 'examination_details_recorded', 'School has not announced the dates', 'head-1');
+    await expect(verify()).resolves.toMatchObject({ verified: true });
   });
 
   it('examination details are completed with the table or with a pending / unavailable reason', async () => {
@@ -1293,12 +1312,14 @@ describe('Checklist groups on the server', () => {
 
   it('an unavailable status needs a meaningful reason, and only information requirements allow it', async () => {
     const w = world();
-    await expect(w.workflow.updateChecklistItem('act-1', 2, 'previous_marks_collected', { state: 'UNAVAILABLE' }, 'mentor-1')).rejects.toBeInstanceOf(BadRequestException);
-    await expect(w.workflow.updateChecklistItem('act-1', 2, 'previous_marks_collected', { state: 'UNAVAILABLE', reason: 'no' }, 'mentor-1')).rejects.toBeInstanceOf(BadRequestException);
-    await expect(w.workflow.updateChecklistItem('act-1', 2, 'previous_marks_collected', { state: 'UNAVAILABLE', reason: 'The school has not issued marks' }, 'mentor-1')).resolves.toBeDefined();
+    await expect(w.workflow.updateChecklistItem('act-1', 2, 'preferred_language_collected', { state: 'UNAVAILABLE' }, 'mentor-1')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(w.workflow.updateChecklistItem('act-1', 2, 'preferred_language_collected', { state: 'UNAVAILABLE', reason: 'no' }, 'mentor-1')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(w.workflow.updateChecklistItem('act-1', 2, 'preferred_language_collected', { state: 'UNAVAILABLE', reason: 'The parent did not say' }, 'mentor-1')).resolves.toBeDefined();
     // an action cannot be marked unavailable: it needs an authorised exception
     await expect(w.workflow.updateChecklistItem('act-1', 2, 'methodology_explained', { state: 'UNAVAILABLE', reason: 'Parent was in a hurry' }, 'mentor-1')).rejects.toBeInstanceOf(ConflictException);
     await expect(w.workflow.updateChecklistItem('act-1', 2, 'methodology_explained', { state: 'NOT_APPLICABLE', reason: 'Parent was in a hurry' }, 'mentor-1')).rejects.toBeInstanceOf(ConflictException);
+    // marks and examinations are compulsory
+    await expect(w.workflow.updateChecklistItem('act-1', 2, 'previous_marks_collected', { state: 'UNAVAILABLE', reason: 'The school has not issued marks' }, 'mentor-1')).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('an authorised exception completes a requirement, needs a meaningful reason, and is recorded with who and when', async () => {

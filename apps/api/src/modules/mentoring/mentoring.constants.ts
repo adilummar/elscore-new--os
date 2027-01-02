@@ -21,8 +21,8 @@ export interface ChecklistItemDefinition {
    * a real value; otherwise the Mentor marks it unavailable with a reason. Having a value never completes the item.
    */
   fields?: readonly string[];
-  /** A handover field in which the Mentor records why the information is unavailable. A reason there stands in for the missing fields. */
-  reasonField?: string;
+  /** The information is compulsory: the item cannot be marked unavailable. Only the Mentoring Head can excuse it, with an exception. */
+  compulsory?: boolean;
 }
 
 /**
@@ -47,14 +47,14 @@ export const STAGES: readonly StageDefinition[] = [
 
 const m = (key: string, label: string): ChecklistItemDefinition => ({ key, label, mandatory: true });
 /** Mandatory item that belongs to a named requirement group. */
-const g = (group: string, groupLabel: string) => (key: string, label: string, fields?: readonly string[], reasonField?: string): ChecklistItemDefinition => ({
+const g = (group: string, groupLabel: string) => (key: string, label: string, fields?: readonly string[], compulsory?: boolean): ChecklistItemDefinition => ({
   key,
   label,
   mandatory: true,
   group,
   groupLabel,
   ...(fields ? { fields } : {}),
-  ...(reasonField ? { reasonField } : {}),
+  ...(compulsory ? { compulsory } : {}),
 });
 
 // The sixteen requirements are shown as four groups. Item keys do not change, so rows saved earlier keep counting.
@@ -109,8 +109,8 @@ export const CHECKLIST: Record<number, readonly ChecklistItemDefinition[]> = {
     studentParent('preferred_language_collected', 'Preferred language collected', ['academic.preferredLanguage']),
     academicTutor('tutor_subject_requirements_confirmed', 'Tutor and subject requirements confirmed', ['academic.subjects']),
     academicTutor('academic_requirements_recorded', 'Academic requirements and subject details recorded', ['academic.weakAreas', 'academic.learningRequirements', 'academic.examPreparation']),
-    academicTutor('previous_marks_collected', 'Previous academic marks collected, or marked unavailable with a reason', ['academic.previousPerformance'], 'academic.previousPerformanceReason'),
-    academicTutor('examination_details_recorded', 'Examination details recorded, or marked pending or unavailable with a reason, including examination dates and syllabus / portions', ['examination.upcoming'], 'examination.upcomingReason'),
+    academicTutor('previous_marks_collected', 'Previous academic marks collected for every subject', ['academic.previousPerformance'], true),
+    academicTutor('examination_details_recorded', 'Examination details recorded for every subject, including examination dates and syllabus / portions', ['examination.upcoming'], true),
     expectationsLearning('parent_expectations_documented', 'Parent expectations and concerns documented', ['parentExpectations']),
     expectationsLearning('student_engagement_discussed', 'Student engagement and learning concerns discussed, including learning difficulties', ['studentEngagement', 'student.learningConcerns']),
     meetingFollowUp('additional_info_collected', 'Additional student information collected'),

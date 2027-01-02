@@ -237,7 +237,8 @@ describe('Stage engine', () => {
     await expect(workflow.authorizeException('act-1', 2, 'parent_acknowledgement', ' ', 'head-1')).rejects.toBeInstanceOf(BadRequestException);
     for (const d of getChecklistDefinition(2).filter((x) => x.key !== 'parent_acknowledgement')) {
       // The handover in this scenario has no collected information, so items that depend on it are marked unavailable.
-      await workflow.updateChecklistItem('act-1', 2, d.key, d.fields ? { state: 'UNAVAILABLE', reason: 'Parent could not provide it' } : { state: 'VERIFIED' }, 'mentor-1');
+      if (d.compulsory) await workflow.authorizeException('act-1', 2, d.key, 'Parent could not provide it', 'head-1');
+      else await workflow.updateChecklistItem('act-1', 2, d.key, d.fields ? { state: 'UNAVAILABLE', reason: 'Parent could not provide it' } : { state: 'VERIFIED' }, 'mentor-1');
     }
     expect(db.rows('mentoringStage').find((s) => s.stageNumber === 2)!.status).toBe('IN_PROGRESS');
 

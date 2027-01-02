@@ -1,4 +1,5 @@
 import { EditableFieldMeta } from './handover-presentation';
+import { SUBJECT_ROW_FIELDS } from './subject-rows';
 import { ScheduleValue, isScheduleValue, parseSchedule } from './subject-schedule';
 
 /**
@@ -81,7 +82,8 @@ export function validateEditorValue(meta: EditableFieldMeta, value: EditorValue,
       const row: EditorRow = {};
       for (const column of columns) {
         const cell = (value[i][column.key] ?? '').trim();
-        const at = `Row ${i + 1}: ${column.label}`;
+        // The marks and examination lists have one fixed row per subject, so the message names the subject.
+        const at = `${(SUBJECT_ROW_FIELDS.has(meta.key) && value[i].subject?.trim()) || `Row ${i + 1}`}: ${column.label}`;
         if (!cell) {
           if (column.required) return fail(`${at} is required`);
           continue;

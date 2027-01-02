@@ -7,6 +7,7 @@ import { Select } from '@/components/ui/Select';
 import { EditorRow, EditorValue, emptyRow } from '../../handover-editing';
 import { EditableFieldMeta } from '../../handover-presentation';
 import { isScheduleValue } from '../../subject-schedule';
+import { isExtraRow } from '../../subject-rows';
 import { TutorTools } from '../../tutor-types';
 import { ScheduleSuggestion, SubjectScheduleEditor } from './SubjectScheduleEditor';
 
@@ -27,6 +28,8 @@ interface Props {
   studentGrade?: string | null;
   onCreateSubject?: (name: string) => Promise<void>;
   tutorTools?: TutorTools;
+  /** Marks and examinations only: the student's subjects. Each one is a fixed row. */
+  subjects?: readonly string[];
 }
 
 const OTHER_VALUE = '__other_language__';
@@ -49,7 +52,7 @@ export function placeholderFor(label: string, meta: EditableFieldMeta): string {
  * The control that suits the field: a date picker for dates, a select for fixed choices, a phone input, a text area
  * for notes, a small table for lists. Nothing is turned into a generic text input.
  */
-export function FieldInput({ id, label, meta, value, onChange, disabled = false, previous, suggestions, studentGrade, onCreateSubject, tutorTools }: Props) {
+export function FieldInput({ id, label, meta, value, onChange, disabled = false, previous, suggestions, studentGrade, onCreateSubject, tutorTools, subjects }: Props) {
   const text = typeof value === 'string' ? value : '';
   const rows = Array.isArray(value) ? value : [];
   const setRow = (index: number, key: string, cell: string) => onChange(rows.map((row, i) => (i === index ? { ...row, [key]: cell } : row)));
@@ -106,6 +109,33 @@ export function FieldInput({ id, label, meta, value, onChange, disabled = false,
         <SubjectScheduleEditor id={id} label={label} meta={meta} value={value} onChange={onChange} disabled={disabled} previous={previous} suggestions={suggestions} studentGrade={studentGrade} onCreateSubject={onCreateSubject} tutorTools={tutorTools} />
       ) : null;
     case 'ROWS':
+      if (subjects) {
+        return (
+          <div className="space-y-3 sm:space-y-2" id={id}>
+            {rows.length === 0 && <p className="text-sm text-slate-600">No subjects added yet.</p>}
+            {rows.map((row: EditorRow, index: number) => (
+              <div key={index} className="flex flex-col gap-2 sm:flex-row sm:items-center" data-subject-row={row.subject}>
+                <p className="min-w-0 break-words text-sm font-medium text-slate-900 sm:w-40 sm:shrink-0">{row.subject}</p>
+                {(meta.columns ?? []).filter((c) => c.key !== 'subject').map((column) => (
+                  <div key={column.key} className="min-w-0 sm:flex-1">
+                    <Input
+                      aria-label={`${row.subject}: ${column.label}`}
+                      type={column.type === 'date' ? 'date' : 'text'}
+                      placeholder={column.required ? column.label : `${column.label} (optional)`}
+                      disabled={disabled}
+                      value={row[column.key] ?? ''}
+                      onChange={(e) => setRow(index, column.key, e.target.value)}
+                    />
+                  </div>
+                ))}
+                {isExtraRow(rows, index, subjects) && (
+                  <Button type="button" size="sm" variant="ghost" aria-label={`Remove ${row.subject}`} disabled={disabled} onClick={() => onChange(rows.filter((_, i) => i !== index))}>Remove</Button>
+                )}
+              </div>
+            ))}
+          </div>
+        );
+      }
       return (
         <div className="space-y-2" id={id}>
           {rows.map((row: EditorRow, index: number) => (

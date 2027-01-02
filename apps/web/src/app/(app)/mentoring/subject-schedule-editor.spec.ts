@@ -225,10 +225,10 @@ describe('the subject schedule editor', () => {
 });
 
 describe('the schedule card keeps the collection workflow', () => {
-  it('shows the source and the collection status, and no tick of its own', () => {
+  it('shows the collection status, and no tick of its own', () => {
     const t = text(render(handover(plan(english()))));
     expect(t).toContain('Preferred Timetable / Schedule');
-    expect(t).toContain('Source: Collected by Mina Mentor');
+    expect(t).toContain('Collected');
     expect(t).not.toContain('I have verified this information');
   });
 

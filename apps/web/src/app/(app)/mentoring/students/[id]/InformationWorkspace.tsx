@@ -8,6 +8,7 @@ import { InventoryRow, buildInventory } from '../../handover-inventory';
 import { isStaleMessage, saveField } from '../../field-actions';
 import { EditorValue, initialEditorValue, isEditorDirty } from '../../handover-editing';
 import { isScheduleValue } from '../../subject-schedule';
+import { SUBJECT_ROW_FIELDS, isMissingSubjects, withSubjectRows } from '../../subject-rows';
 import { SubjectsPanel } from './SubjectsPanel';
 import { SectionView, resetNotice, resetSections, sectionsOf, verifiedCount, verifiedLine } from '../../section-verification-view';
 import { FieldInput } from './FieldInput';
@@ -36,13 +37,22 @@ interface CardProps {
   suggestions: ScheduleSuggestion[];
   onCreateSubject?: (name: string) => Promise<void>;
   tutorTools?: TutorTools;
+  /** The student's subjects, one fixed row each in the marks and examination lists. */
+  subjects?: readonly string[];
+  /** The heading above already names this field, so its own title is kept for screen readers only. */
+  titleShown?: boolean;
 }
 
-function StatusText({ row, dirty }: { row: InventoryRow; dirty: boolean }) {
-  if (row.collection === 'PENDING' && row.optional) {
+/** Still to collect: empty, or a marks or examination list without a complete row for every subject. */
+function isPending(row: InventoryRow, subjects: readonly string[] = []): boolean {
+  return row.collection === 'PENDING' || (!!row.editor && isMissingSubjects(row.editor, row.rawValue, subjects));
+}
+
+function StatusText({ row, pending, dirty }: { row: InventoryRow; pending: boolean; dirty: boolean }) {
+  if (pending && row.optional) {
     return dirty ? <span className="text-xs font-medium text-amber-700">Unsaved changes</span> : <span className="text-xs font-medium text-slate-600">Optional</span>;
   }
-  if (row.collection === 'PENDING') {
+  if (pending) {
     return (
       <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-800">
         <span aria-hidden className="inline-block h-1.5 w-1.5 rounded-full bg-amber-500" />
@@ -53,11 +63,14 @@ function StatusText({ row, dirty }: { row: InventoryRow; dirty: boolean }) {
   return dirty ? <span className="text-xs font-medium text-amber-700">Unsaved changes</span> : <span className="text-xs text-slate-600">Collected</span>;
 }
 
-export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRegister, studentGrade, onPrimaryPhone, primaryPhone, suggestions, onCreateSubject, tutorTools }: CardProps) {
+export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRegister, studentGrade, onPrimaryPhone, primaryPhone, suggestions, onCreateSubject, tutorTools, subjects, titleShown = false }: CardProps) {
   const meta = row.editor;
+  const subjectRows = meta && subjects && SUBJECT_ROW_FIELDS.has(meta.key) ? subjects : undefined;
+  const subjectsSig = JSON.stringify(subjectRows ?? null);
+  const startFrom = (stored: unknown): EditorValue => (subjectRows ? withSubjectRows(initialEditorValue(meta!, stored), subjectRows) : initialEditorValue(meta!, stored));
   const editable = canEdit && meta !== null;
   const serverSig = JSON.stringify(row.rawValue ?? null);
-  const initial = React.useMemo<EditorValue>(() => (meta ? initialEditorValue(meta, row.rawValue) : ''), [meta, serverSig]); // eslint-disable-line react-hooks/exhaustive-deps
+  const initial = React.useMemo<EditorValue>(() => (meta ? startFrom(row.rawValue) : ''), [meta, serverSig, subjectsSig]); // eslint-disable-line react-hooks/exhaustive-deps
   const [value, setValue] = React.useState<EditorValue>(initial);
   // The stored value this draft started from. A save is checked against it, so a change made by someone else is caught.
   const [base, setBase] = React.useState<unknown>(row.rawValue ?? null);
@@ -76,7 +89,7 @@ export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sameAsPrimary, primaryPhone]);
 
-  const dirty = meta ? isEditorDirty(meta, initialEditorValue(meta, base), value) : false;
+  const dirty = meta ? isEditorDirty(meta, startFrom(base), value) : false;
   const serverMoved = dirty && serverSig !== JSON.stringify(base ?? null);
 
   // Follow the stored value after a save or a reload, unless the Mentor has an unsaved draft.
@@ -87,6 +100,11 @@ export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRe
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverSig]);
+  // A subject added or removed while this card is open changes its rows; what the Mentor typed stays.
+  React.useEffect(() => {
+    if (subjectRows) setValue((cur) => withSubjectRows(cur, subjectRows));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subjectsSig]);
 
   React.useEffect(() => {
     onDirtyChange(row.fieldKey, dirty);
@@ -94,7 +112,8 @@ export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dirty]);
 
-  const pending = row.collection === 'PENDING';
+  const empty = row.collection === 'PENDING';
+  const pending = isPending(row, subjects);
   const wide = meta?.type === 'TEXTAREA' || meta?.type === 'ROWS' || meta?.type === 'SCHEDULE';
   const inputId = `field-${row.fieldKey}`;
 
@@ -107,7 +126,7 @@ export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRe
     if (outcome.kind === 'saved') {
       // What was just stored is the new starting point, so the card is clean even before the reload arrives.
       setBase(outcome.value);
-      setValue(initialEditorValue(meta, outcome.value));
+      setValue(startFrom(outcome.value));
       return true;
     }
     setError(outcome.message); // the draft stays, so the Mentor can correct it and try again
@@ -124,7 +143,7 @@ export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRe
 
   const loadLatest = async () => {
     setError(null);
-    setValue(initialEditorValue(meta!, base)); // dropping the draft lets the stored value replace it after the reload
+    setValue(startFrom(base)); // dropping the draft lets the stored value replace it after the reload
     await onRefresh();
   };
 
@@ -135,8 +154,8 @@ export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRe
       data-status={pending ? (row.optional ? 'optional' : 'pending') : 'collected'}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <label htmlFor={inputId} className="text-sm font-medium text-slate-800">{row.label}</label>
-        <StatusText row={row} dirty={dirty} />
+        <label htmlFor={inputId} className={titleShown ? 'sr-only' : 'text-sm font-medium text-slate-800'}>{row.label}</label>
+        <span className="ml-auto"><StatusText row={row} pending={pending} dirty={dirty} /></span>
       </div>
 
       <div className="mt-2">
@@ -153,8 +172,9 @@ export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRe
             studentGrade={studentGrade}
             onCreateSubject={onCreateSubject ? async (name) => { await onCreateSubject(name); await onRefresh(); } : undefined}
             tutorTools={tutorTools}
+            subjects={subjectRows}
           />
-        ) : pending ? null : isScheduleValue(row.rawValue) ? (
+        ) : empty ? null : isScheduleValue(row.rawValue) ? (
           <SubjectScheduleView value={row.rawValue} assignments={tutorTools?.assignments} tools={tutorTools} />
         ) : row.fieldKey === 'student.notes' && row.value ? (
           <StudentNoteParts notes={row.value} />
@@ -173,13 +193,11 @@ export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRe
 
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 space-y-0.5 text-xs text-slate-500">
-          {/* A field still to collect has no source worth naming: the Pending badge already says it. */}
-          {row.sourceText && !pending && <p>Source: {row.sourceText}</p>}
           {row.salesValue && <p className="break-words [overflow-wrap:anywhere]">Sales value: {row.salesValue}</p>}
           {row.fieldKey === 'academic.subjects' && <p>{SUBJECTS_NOTE}</p>}
         </div>
         {dirty && editable && (
-          <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => { setValue(initialEditorValue(meta!, base)); setError(null); }}>Undo changes</Button>
+          <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => { setValue(startFrom(base)); setError(null); }}>Undo changes</Button>
         )}
       </div>
 
@@ -248,7 +266,7 @@ const SUBSECTIONS: Record<string, ReadonlyArray<{ label: string; fields: readonl
   ],
   SUBJECTS_TUTORS_TIMETABLE: [
     { label: 'A. Academic requirements', fields: ['academic.subjects', 'academic.weakAreas', 'academic.learningRequirements', 'academic.examPreparation', 'academic.subjectNotes'] },
-    { label: 'B. Tutor preferences', fields: ['tutor.preferredQualifications', 'tutor.preferredLanguage', 'tutor.requirements'] },
+    { label: 'B. Preferred tutor qualifications / experience', fields: ['tutor.preferredQualifications', 'tutor.requirements'] },
     { label: 'C. Preferred timetable', fields: ['timetable.schedule'] },
     // Tutors are chosen for each subject above. This holds only notes typed before that, so it shows only when there is something saved.
     { label: 'Earlier tutor notes', fields: ['tutor.assignments'] },
@@ -266,11 +284,13 @@ const SUBSECTIONS: Record<string, ReadonlyArray<{ label: string; fields: readonl
 
 /** A short line under a field that is only filled in when something is missing. */
 const FIELD_HINTS: Readonly<Record<string, string>> = {
-  'academic.previousPerformanceReason': 'Only if the marks cannot be collected.',
+  'academic.previousPerformanceReason': 'An older note. No reason is asked for any more.',
   'examination.upcomingReason': 'An older note. No reason is asked for any more.',
   'tutor.assignments': 'An older note. Tutors are chosen in each subject card above.',
-  'tutor.preferredLanguage': 'Same as Preferred Language.',
 };
+
+/** "A. Previous academic performance" and "Previous Academic Performance" are the same title. */
+const sameTitle = (heading: string, label: string) => heading.replace(/^[A-Z]\. /, '').toLowerCase() === label.toLowerCase();
 
 function groupRows(sectionId: string, rows: InventoryRow[]): Array<{ label: string | null; rows: InventoryRow[] }> {
   const plan = SUBSECTIONS[sectionId];
@@ -321,6 +341,7 @@ export function InformationWorkspace({ handover, canEdit = false, onSave, onVeri
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [handover]);
   const suggestions = React.useMemo(() => salesSuggestions(handover), [handover]);
+  const subjects = React.useMemo(() => suggestions.map((s) => s.subject), [suggestions]);
   const save = onSave ?? (async () => undefined);
   const verifySection = onVerifySection ?? (async () => undefined);
   const refresh = onRefresh ?? (async () => undefined);
@@ -409,7 +430,7 @@ export function InformationWorkspace({ handover, canEdit = false, onSave, onVeri
           {sections.map((s, i) => {
             // Progress counts the fields the Mentor has to fill. Optional fields never hold a step back.
             const required = (bySection.get(s.sectionId) ?? []).filter((r) => !r.optional);
-            const collected = required.filter((r) => r.collection !== 'PENDING').length;
+            const collected = required.filter((r) => !isPending(r, subjects)).length;
             const verified = s.status === 'VERIFIED';
             const pct = verified ? 100 : required.length ? Math.round((collected / required.length) * 100) : 0;
             const isCurrent = i === active;
@@ -442,7 +463,7 @@ export function InformationWorkspace({ handover, canEdit = false, onSave, onVeri
         // The subject list has its own panel, so its read-only card is not repeated here.
         const rows = (bySection.get(s.sectionId) ?? []).filter((r) => !(isSubjects && r.fieldKey === 'academic.subjects') && !(isSubjects && r.fieldKey === 'tutor.assignments' && r.collection === 'PENDING'));
         const requiredRows = rows.filter((r) => !r.optional);
-        const pending = requiredRows.filter((r) => r.collection === 'PENDING').length;
+        const pending = requiredRows.filter((r) => isPending(r, subjects)).length;
         const unsaved = rows.filter((r) => dirtyKeys.has(r.fieldKey)).length;
         const verified = s.status === 'VERIFIED';
         const shown = s.sectionId === current.sectionId;
@@ -471,7 +492,7 @@ export function InformationWorkspace({ handover, canEdit = false, onSave, onVeri
                 {part.label && <h4 className="border-b border-slate-100 pb-1 text-sm font-semibold text-slate-800">{part.label}</h4>}
                 <ul role="list" className="mt-2 grid gap-2 sm:grid-cols-2 2xl:grid-cols-3">
                   {part.rows.map((row) => (
-                    <FieldCard key={row.fieldKey} row={row} canEdit={canEdit || (canManageSubjects && row.fieldKey === 'timetable.schedule')} onSave={save} onRefresh={refresh} onDirtyChange={dirty} onRegister={register} studentGrade={studentGrade} onPrimaryPhone={setPrimaryDraft} primaryPhone={primaryDraft ?? primarySaved} suggestions={suggestions} onCreateSubject={onCreateSubject} tutorTools={tutorTools} />
+                    <FieldCard key={row.fieldKey} row={row} canEdit={canEdit || (canManageSubjects && row.fieldKey === 'timetable.schedule')} onSave={save} onRefresh={refresh} onDirtyChange={dirty} onRegister={register} studentGrade={studentGrade} onPrimaryPhone={setPrimaryDraft} primaryPhone={primaryDraft ?? primarySaved} suggestions={suggestions} onCreateSubject={onCreateSubject} tutorTools={tutorTools} subjects={subjects} titleShown={!!part.label && (part.rows.length === 1 || sameTitle(part.label, row.label))} />
                   ))}
                 </ul>
               </div>

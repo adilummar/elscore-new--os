@@ -249,7 +249,8 @@ describe('The Sales handover is never changed by the new workflow', () => {
     await w.workflow.updateHandoverField('act-1', 'parent.primaryPhone', '9876543210', 'mentor-1');
     await w.workflow.setSectionVerification('act-1', 'STUDENT_PARENT_INFO', { verified: true }, 'mentor-1');
     for (const d of getChecklistDefinition(2)) {
-      await w.workflow.updateChecklistItem('act-1', 2, d.key, d.fields ? { state: 'UNAVAILABLE', reason: 'Not provided' } : { state: 'VERIFIED' }, 'mentor-1');
+      if (d.compulsory) await w.workflow.authorizeException('act-1', 2, d.key, 'Not provided', 'head-1');
+      else await w.workflow.updateChecklistItem('act-1', 2, d.key, d.fields ? { state: 'UNAVAILABLE', reason: 'Not provided' } : { state: 'VERIFIED' }, 'mentor-1');
     }
     await w.workflow.verifyStage('act-1', 2, 'mentor-1');
 
