@@ -8,7 +8,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Stars } from '@/components/ui/StarRating';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
-import { canUpdateParentStatus, isDemoTeamFor, isSalesHeadDemoViewer } from '@/lib/demo/demo-access';
+import { canOpenDemo, canUpdateParentStatus, isDemoTeamFor, isSalesHeadDemoViewer } from '@/lib/demo/demo-access';
+import { demoTutorName } from '@/lib/demo/student-demo-view';
 import { canBookDemoForLead, DEMO_BOOKABLE_LEAD_STATUS_TEXT } from '@/lib/demo/booking-rules';
 import { Calendar, Video, Plus, Share2, CheckCircle, AlertCircle, ExternalLink } from 'lucide-react';
 
@@ -150,7 +151,8 @@ export function DemosTab({
       sessions,
       coordinatorId: b.coordinatorId,
       coordinatorName,
-      tutorName: undefined,
+      // With several sessions each one names its own tutor below.
+      tutorName: sessions.length > 1 ? undefined : demoTutorName(sessions, (lead?.students || []).flatMap((s: any) => s.demos || []).find((d: any) => d.id === b.legacyDemoId)?.tutor),
       remarks: b.cancelReason,
       feedbackRecord: b.feedbackRecord,
       roadmap: b.roadmap,
@@ -238,10 +240,18 @@ export function DemosTab({
           const canSalesOutreach = Boolean(isLeadOwner || isBooker || canManageSales || isDemoTeamFor(effectiveUser?.roles, demo.coordinatorId, currentUserId));
           const canUpdateParent = canUpdateParentStatus(hasPermission, effectiveUser?.roles, { ownerId: leadOwnerId, bookedById: demo.bookedByUserId }, currentUserId);
           const stage = demo.stage || 'VALID_DEMO';
+          const details = canOpenDemo(hasPermission, effectiveUser?.roles, { ownerId: leadOwnerId, coordinatorId: demo.coordinatorId, bookedById: demo.bookedByUserId }, currentUserId) && (
+            <Link href={`/demos/${demo.legacyDemoId || demo.id}`}>
+              <Button variant="outline" size="sm" className="flex items-center gap-1 text-slate-700">
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Details</span>
+              </Button>
+            </Link>
+          );
 
           return (
-            <Card key={demo.id} className="p-4 flex flex-col sm:flex-row justify-between sm:items-start gap-4">
-              <div className="space-y-2 flex-1">
+            <Card key={demo.id} className={`p-4 flex flex-col justify-between gap-4 ${isTerminal ? "sm:flex-row sm:items-start" : "xl:flex-row xl:items-start"}`}>
+              <div className="min-w-0 space-y-2 flex-1">
                 <div className="flex items-center gap-2 mb-1 flex-wrap">
                   <h4 className="font-semibold text-slate-900">{demo.title}</h4>
                   <OperationalStageBadge stage={stage} isRescheduled={demo.isRescheduled} />
@@ -357,11 +367,13 @@ export function DemosTab({
 
                       {demo.roadmap && (
                         <div className="bg-indigo-50/50 p-2.5 rounded-lg border border-indigo-100 space-y-1">
-                          <p className="font-semibold text-indigo-900">Academic Roadmap (4-Week Plan)</p>
-                          <p className="text-indigo-800 font-medium">{demo.roadmap.recommendationPlan}</p>
-                          <p className="text-indigo-700">
-                            {demo.roadmap.recommendedClassCount} classes &bull; {plainWords(demo.roadmap.recommendedFrequency)}
-                          </p>
+                          <p className="font-semibold text-indigo-900">Suggested classes</p>
+                          {demo.roadmap.recommendationPlan && <p className="text-indigo-800 font-medium">{demo.roadmap.recommendationPlan}</p>}
+                          {(demo.roadmap.recommendedClassCount > 0 || demo.roadmap.recommendedFrequency) && (
+                            <p className="text-indigo-700">
+                              {[demo.roadmap.recommendedClassCount > 0 && `${demo.roadmap.recommendedClassCount} classes`, plainWords(demo.roadmap.recommendedFrequency)].filter(Boolean).join(', ')}
+                            </p>
+                          )}
                           {demo.roadmap.preferredTiming && (
                             <p className="text-indigo-600">Timing: {demo.roadmap.preferredTiming}</p>
                           )}
@@ -371,7 +383,9 @@ export function DemosTab({
                       {demo.academicPlan && (
                         <div className="bg-amber-50/50 p-2.5 rounded-lg border border-amber-100 space-y-1 sm:col-span-2">
                           <p className="font-semibold text-amber-900">Academic Plan & Milestones</p>
-                          <p className="text-amber-800"><strong className="text-amber-900">Goal:</strong> {demo.academicPlan.learningGoal}</p>
+                          {demo.academicPlan.learningGoal && (
+                            <p className="text-amber-800"><strong className="text-amber-900">Goal:</strong> {demo.academicPlan.learningGoal}</p>
+                          )}
                           {demo.academicPlan.targetChapters && (
                             <p className="text-amber-700"><strong className="text-amber-900">Chapters:</strong> {demo.academicPlan.targetChapters}</p>
                           )}
@@ -385,8 +399,9 @@ export function DemosTab({
                 )}
               </div>
 
+              {isTerminal && details}
               {!isTerminal && (
-                <div className="flex flex-wrap gap-2 mt-2 sm:mt-0 items-center">
+                <div className="flex flex-wrap gap-2 items-center">
                   {/* Sales Outreach Actions for LINK_SHARED */}
                   {!viewOnly && stage === 'LINK_SHARED' && canSalesOutreach && (
                     <>
@@ -413,12 +428,7 @@ export function DemosTab({
                     </Button>
                   )}
 
-                  <Link href={`/demos/${demo.legacyDemoId || demo.id}`}>
-                    <Button variant="outline" size="sm" className="flex items-center gap-1 text-slate-700">
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      <span>Details</span>
-                    </Button>
-                  </Link>
+                  {details}
 
                   {!viewOnly && (hasPermission('demo.reschedule') || hasPermission('demo.reschedule_own') || hasPermission('demo.manage_team') || hasPermission('demo.manage_all')) && (
                     <>

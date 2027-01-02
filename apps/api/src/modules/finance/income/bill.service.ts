@@ -51,7 +51,7 @@ const BILL_INCLUDE = {
   lineItems: true,
   student: { select: { id: true, businessId: true, firstName: true, lastName: true, leadId: true } },
   creator: { select: { id: true, email: true } },
-  quotation: { select: { id: true, quotationNumber: true } },
+  quotation: { select: { id: true, quotationNumber: true, quotationNotes: true, offerReason: true } },
 } satisfies Prisma.InvoiceInclude;
 
 type BillRow = Prisma.InvoiceGetPayload<{ include: typeof BILL_INCLUDE }>;
@@ -337,8 +337,9 @@ export class BillService {
 
   /** A bill typed by hand must not go around the Sales Head's check of the quotation (owner decision 2026-12-29). */
   private async assertHeadCleared(tx: Prisma.TransactionClient, studentId: string) {
-    const waiting = await tx.quotation.findFirst({ where: { studentId, headCheck: { in: ['PENDING', 'REJECTED'] } }, orderBy: { createdAt: 'desc' }, select: { quotationNumber: true } });
-    if (!waiting || (await tx.quotation.count({ where: { studentId, headCheck: 'APPROVED' } })) > 0) return;
+    const waiting = await tx.quotation.findFirst({ where: { studentId, headCheck: { in: ['PENDING', 'REJECTED'] } }, orderBy: { createdAt: 'desc' }, select: { quotationNumber: true, createdAt: true } });
+    // A Mentor's newer quotation at the agreed rate needs no check, so it replaces the one that waits.
+    if (!waiting || (await tx.quotation.count({ where: { studentId, OR: [{ headCheck: 'APPROVED' }, { headCheck: null, createdAt: { gt: waiting.createdAt } }] } })) > 0) return;
     throw new ConflictException(`The Sales Head has not verified ${waiting.quotationNumber}. Wait for that, then press Parent paid on it.`);
   }
 

@@ -34,6 +34,7 @@ const UNIQUE: Record<string, string[][]> = {
 };
 
 const DEFAULTS: Record<string, () => Row> = {
+  mentoringActivation: () => ({ meetLink: null }),
   tutorAvailabilityException: () => ({ isActive: true, deactivatedAt: null }),
   mentoringReminder: () => ({ status: 'PREPARED', preparedAt: new Date(), scheduledFor: null, sentAt: null, sentByUserId: null, notificationId: null, acknowledgedAt: null }),
   mentoringSlaItem: () => ({ status: 'OPEN', firstResponseAt: null, completedAt: null }),

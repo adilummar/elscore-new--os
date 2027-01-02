@@ -4,7 +4,7 @@ import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { MeetLinkDisplay } from './ClassSections';
-import { SubjectMeetLink } from './students/[id]/TutorPanel';
+import { StudentMeetLink } from './students/[id]/StudentMeetLink';
 import type { TutorTools } from './tutor-types';
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
@@ -16,7 +16,7 @@ const tools = (over: Partial<TutorTools> = {}): TutorTools => ({
 
 describe('the Meet link on a class', () => {
   it('is a link that opens in a new tab, safely', () => {
-    const out = html(React.createElement(MeetLinkDisplay, { link: LINK, source: 'SUBJECT' }));
+    const out = html(React.createElement(MeetLinkDisplay, { link: LINK, source: 'STUDENT' }));
     expect(out).toContain(`href="${LINK}"`);
     expect(out).toContain('target="_blank"');
     expect(out).toContain('rel="noopener noreferrer"');
@@ -39,7 +39,7 @@ describe('the Meet link on a class', () => {
 
   it('says so when the link was saved on the single class earlier', () => {
     expect(html(React.createElement(MeetLinkDisplay, { link: LINK, source: 'CLASS' }))).toContain('Saved on this class only');
-    expect(html(React.createElement(MeetLinkDisplay, { link: LINK, source: 'SUBJECT' }))).not.toContain('Saved on this class only');
+    expect(html(React.createElement(MeetLinkDisplay, { link: LINK, source: 'STUDENT' }))).not.toContain('Saved on this class only');
   });
 
   it('has no input and no Save link button anywhere in the Before class tab or the reminder card', () => {
@@ -52,25 +52,29 @@ describe('the Meet link on a class', () => {
   });
 });
 
-describe('the Meet link of a subject', () => {
-  it('is an input with a Save link button for the assigned Mentor', () => {
-    const out = html(React.createElement(SubjectMeetLink, { subjectId: 'sub-en', link: LINK, tools: tools({ canEditMeetLink: true, setMeetLink: jest.fn() }) }));
+describe('the Meet link of a student', () => {
+  const show = (over: Partial<TutorTools>) => html(React.createElement(StudentMeetLink, { tools: tools(over) }));
+
+  it('is a required input with a Save link button for the assigned Mentor', () => {
+    const out = show({ meetLink: LINK, canEditMeetLink: true, setMeetLink: jest.fn() });
     expect(out).toContain('type="url"');
+    expect(out).toContain('required=""');
+    expect(out).toContain('(required)');
     expect(out).toContain(`value="${LINK}"`);
     expect(out).toContain('Save link');
-    expect(out).toContain('for="subject-meet-link-sub-en"');
-    expect(out).toContain('Used for every class and reminder.');
+    expect(out).toContain('for="student-meet-link"');
+    expect(out).not.toMatch(/subject/i);
   });
 
   it('is only a link, with no input, for anyone who may not change it', () => {
-    const out = html(React.createElement(SubjectMeetLink, { subjectId: 'sub-en', link: LINK, tools: tools({ canEditMeetLink: false }) }));
+    const out = show({ meetLink: LINK, canEditMeetLink: false });
     expect(out).not.toContain('<input');
     expect(out).not.toContain('Save link');
     expect(out).toContain(`href="${LINK}"`);
     expect(out).toContain('target="_blank"');
   });
 
-  it('says there is none for a subject without a link', () => {
-    expect(html(React.createElement(SubjectMeetLink, { subjectId: 'sub-en', link: null, tools: tools() }))).toContain('Not added yet');
+  it('says there is none when it was not added', () => {
+    expect(show({})).toContain('Not added yet');
   });
 });

@@ -22,6 +22,7 @@ import { PaidBalanceStrip } from '../../PaidBalanceCard';
 import { PaidBalance } from '../../paid-balance-view';
 import { PaymentData } from '../../payment-view';
 import { ActiveSubjects } from './ActiveSubjects';
+import { DemosPanel } from './DemosPanel';
 import { StudentStatusCard } from './StudentStatusCard';
 import { StudentTabs, tabLabelId } from './StudentTabs';
 import { StudentWorkspaceClient } from './StudentWorkspaceClient';
@@ -128,6 +129,7 @@ export function StudentHubWorkspace({ activationId, initialTab, initialPanel }: 
         {tab === 'exams' && <ExamsPanel activationId={activationId} />}
         {tab === 'complaints' && <ComplaintsPanel activationId={activationId} parentName={h.parent?.name ?? ''} />}
         {tab === 'profile' && <ProfileDetails activationId={activationId} editing={editing} setEditing={setEditing} saved={saved} onSaved={(changed) => { setEditing(false); setSaved(`Profile saved. ${changed.length} field${changed.length === 1 ? '' : 's'} changed and recorded in the audit history.`); setReload((n) => n + 1); }} />}
+        {tab === 'demos' && <DemosPanel activationId={activationId} />}
         {tab === 'tutors' && <ActiveSubjects activationId={activationId} onChanged={() => setReload((n) => n + 1)} />}
         {tab === 'plan' && <div className="space-y-6"><LearningPlanPanel activationId={activationId} /><MonthlyReviewPanel activationId={activationId} /></div>}
         {tab === 'payment' && <Payment activationId={activationId} />}

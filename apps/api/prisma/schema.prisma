@@ -3651,6 +3651,10 @@ model Quotation {
   registrationFee    Decimal  @default(0) @map("registration_fee") @db.Decimal(10, 2)
   /// Why the Sales Head left the fee out for a second child. The creator of the quotation decided it.
   feeRemovedReason   String?  @map("fee_removed_reason") @db.Text
+  /// Why the offer was given. For staff (Finance, Sales Head, Mentor), never on the PDF.
+  offerReason        String?  @map("offer_reason") @db.Text
+  /// It moves away from the rate agreed with the family, so the Sales Head checks it even after enrolment.
+  rateChanged        Boolean  @default(false) @map("rate_changed")
   totalAmountDue     Decimal  @map("total_amount_due") @db.Decimal(10, 2)
 
   // Send to Finance (owner decision 2026-12-14): Finance sees only quotations Sales has sent.
@@ -3717,6 +3721,8 @@ model QuotationLineItem {
   appliedOfferHourlyRate Decimal? @map("applied_offer_hourly_rate") @db.Decimal(10, 2)
   normalMonthlyAmount    Decimal  @map("normal_monthly_amount") @db.Decimal(10, 2)
   offerMonthlyAmount     Decimal? @map("offer_monthly_amount") @db.Decimal(10, 2)
+  /// EVERY_MONTH or ONCE. Staff only, never on the PDF. Empty without an offer and on older quotations.
+  offerDuration          String?  @map("offer_duration") @db.VarChar(20)
 
   quotation Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
   subject   Subject   @relation(fields: [subjectId], references: [id], onDelete: Restrict)
@@ -4634,6 +4640,8 @@ model MentoringActivation {
   activatedAt            DateTime?                 @map("activated_at")
   cancelledAt            DateTime?                 @map("cancelled_at")
   cancelReason           String?                   @map("cancel_reason") @db.Text
+  /// The student's one Google Meet link, used for the classes of every subject.
+  meetLink               String?                   @map("meet_link")
   createdAt              DateTime                  @default(now()) @map("created_at")
   updatedAt              DateTime                  @updatedAt @map("updated_at")
 

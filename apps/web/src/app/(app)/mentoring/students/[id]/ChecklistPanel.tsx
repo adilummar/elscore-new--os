@@ -17,7 +17,7 @@ import {
   itemStatus,
   missingInformation,
 } from '../../checklist-progress';
-import { fmt } from '../../labels';
+import { fmtIstDateTime } from '@/lib/time';
 import { plainError } from '@/lib/errors/plain-error';
 
 const AREA_CLASS =
@@ -59,27 +59,27 @@ interface PanelProps {
   onDirtyChange: (id: string, dirty: boolean) => void;
   /** Group and overall completion from the API. Without it the page counts from the items it shows. */
   summary?: ChecklistSummaryView | null;
-  /** The student's history, so each requirement can show what happened to it. */
-  events?: HistoryEvent[];
   /** Set for the assigned Mentor while the stage has not been started: the group checkboxes show, turned off, with this reason. */
   startHint?: string | null;
 }
 
-/** One entry of the student's history, as far as a requirement needs it. */
-export interface HistoryEvent {
-  id: string;
-  type: string;
-  fromStatus?: string | null;
-  toStatus?: string | null;
-  reason?: string | null;
-  actorName?: string | null;
-  createdAt: string;
-  payload?: { itemKey?: string; newReason?: string | null } | null;
-}
+/** Short names for what was collected. The form above the checklist keeps the full field names. */
+const SHORT_NAMES: Record<string, string> = {
+  'student.firstName': 'student name',
+  'parent.name': 'parent name',
+  'parent.relationship': 'relationship',
+  'parent.primaryPhone': 'contact number',
+  'academic.preferredLanguage': 'language',
+  'academic.subjects': 'subjects',
+  'academic.weakAreas': 'weak areas',
+  'academic.learningRequirements': 'learning requirements',
+  'academic.examPreparation': 'exam preparation',
+  'academic.previousPerformance': 'previous marks',
+  'timetable.schedule': 'timetable',
+  'examination.upcoming': 'upcoming exams',
+};
 
-const STATUS_WORDS: Record<string, string> = { PENDING_COLLECTION: 'Pending', COLLECTED: 'Collected', VERIFIED: 'Completed', UNAVAILABLE: 'Unavailable', NOT_APPLICABLE: 'Not applicable' };
-
-function ItemRow({ item, editable, canAuthorizeException, busy, onUpdate, onAuthorizeException, onDirtyChange, events }: Omit<PanelProps, 'items' | 'summary'> & { item: ChecklistItemView }) {
+function ItemRow({ item, editable, canAuthorizeException, busy, onUpdate, onAuthorizeException, onDirtyChange }: Omit<PanelProps, 'items' | 'summary'> & { item: ChecklistItemView }) {
   const [open, setOpen] = React.useState(false);
   const [exceptionOpen, setExceptionOpen] = React.useState(false);
   const [state, setState] = React.useState(item.state);
@@ -101,8 +101,10 @@ function ItemRow({ item, editable, canAuthorizeException, busy, onUpdate, onAuth
   const needsReason = state === 'UNAVAILABLE' || state === 'NOT_APPLICABLE';
   // An action cannot be marked unavailable. Only the Mentoring Head can excuse it, with an authorised exception.
   const choices = item.allowsUnavailable === false ? STATE_CHOICES.filter(([value]) => value !== 'UNAVAILABLE' && value !== 'NOT_APPLICABLE') : STATE_CHOICES;
-  const collectedInfo = (item.requires ?? []).filter((r) => r.collected).map((r) => r.label);
-  const history = (events ?? []).filter((e) => e.payload?.itemKey === item.key && (e.type === 'CHECKLIST_UPDATED' || e.type === 'EXCEPTION_AUTHORIZED'));
+  const collectedInfo = (item.requires ?? []).filter((r) => r.collected).map((r) => SHORT_NAMES[r.key] ?? r.label.toLowerCase());
+  const byWord = item.state !== 'VERIFIED' ? 'Updated' : collectedInfo.length > 0 ? 'Collected' : 'Completed';
+  // Who and when show once, on this line, in India time only.
+  const shownTime = item.updatedAt ? fmtIstDateTime(item.updatedAt) : '';
   const detailsDirty = state !== item.state || note !== (item.note ?? '') || reason !== (item.reason ?? '') || evidence !== (item.evidenceRef ?? '');
   React.useEffect(() => {
     onDirtyChange(`item:${item.key}`, open && detailsDirty);
@@ -160,12 +162,12 @@ function ItemRow({ item, editable, canAuthorizeException, busy, onUpdate, onAuth
           </p>
           {collectedInfo.length > 0 && <p className="break-words text-xs text-slate-600 [overflow-wrap:anywhere]">Collected: {collectedInfo.join(', ')}</p>}
           {blocked && <p className="text-xs text-amber-800">Waiting for {waitingFor.join(', ')}</p>}
-          {(item.updatedByName || item.updatedAt) && item.state !== 'PENDING_COLLECTION' && (
-            <p className="text-xs text-slate-500">{item.state === 'VERIFIED' ? 'Completed' : 'Updated'}{item.updatedByName ? ` by ${item.updatedByName}` : ''}{item.updatedAt ? `, ${fmt(item.updatedAt)}` : ''}</p>
+          {(item.updatedByName || shownTime) && item.state !== 'PENDING_COLLECTION' && (
+            <p className="text-xs text-slate-600">{byWord}{item.updatedByName ? ` by ${item.updatedByName}` : ''}{shownTime ? `, ${shownTime}` : ''}</p>
           )}
           {item.exceptionDetail && (
             <p className="break-words text-xs text-amber-800 [overflow-wrap:anywhere]">
-              Exception authorised{item.exceptionDetail.authorizedByName ? ` by ${item.exceptionDetail.authorizedByName}` : ''}, {fmt(item.exceptionDetail.at)}. Reason: {item.exceptionDetail.reason}
+              Exception authorised{item.exceptionDetail.authorizedByName ? ` by ${item.exceptionDetail.authorizedByName}` : ''}, {fmtIstDateTime(item.exceptionDetail.at)}. Reason: {item.exceptionDetail.reason}
             </p>
           )}
           {item.reason && (item.state === 'UNAVAILABLE' || item.state === 'NOT_APPLICABLE') && <p className="break-words text-xs text-slate-600 [overflow-wrap:anywhere]">Reason: {item.reason}</p>}
@@ -210,20 +212,6 @@ function ItemRow({ item, editable, canAuthorizeException, busy, onUpdate, onAuth
         </div>
       )}
       {!open && !exceptionOpen && error && <p role="alert" className="ml-7 text-xs font-medium text-red-600">{error}</p>}
-      {history.length > 0 && (
-        <details className="ml-7 text-xs text-slate-600" data-testid="item-history">
-          <summary className="min-h-[1.75rem] cursor-pointer py-1 text-slate-700 hover:underline">History ({history.length})</summary>
-          <ul role="list" className="space-y-1 pb-1">
-            {history.map((e) => (
-              <li key={e.id} className="break-words [overflow-wrap:anywhere]">
-                {fmt(e.createdAt)}{e.actorName ? `, ${e.actorName}` : ''}:{' '}
-                {e.type === 'EXCEPTION_AUTHORIZED' ? 'exception authorised' : `${STATUS_WORDS[e.fromStatus ?? ''] ?? e.fromStatus ?? 'Pending'} to ${STATUS_WORDS[e.toStatus ?? ''] ?? e.toStatus ?? ''}`}
-                {e.reason ? `. Reason: ${e.reason}` : ''}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
     </li>
   );
 }

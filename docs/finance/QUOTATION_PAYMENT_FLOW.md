@@ -114,3 +114,16 @@ Owner decision, 2026-12-30.
 - The bill, the payment and the account it is paid into keep the currency of the quotation.
 - A money target has an AED part, an INR part, or both, for a person and for the team. Each counts only verified payments in its own currency, without the registration fee.
 - Migration `20261230100000_rupee_prices_and_targets` adds the columns and gives the rupee payments their target credit back, in rupees.
+
+## The rate agreed with a family
+
+Owner decision, 2027-01-01. Parents asked why a new quotation did not have the rate they got before.
+
+- A new offer needs a length (every month, or this quotation only) and a reason. Both are for staff. The PDF never shows them.
+- An every-month offer becomes the agreed rate of that child and subject once the quotation is sent to Finance. The next quotation starts with it, for Sales and for the Mentor.
+- Leaving the agreed rate needs a reason and the Sales Head's check, after enrolment too. A Mentor's offer that the family did not have before also goes to the Sales Head.
+- The builder shows the agreed rate, the last rate and the offers of brothers and sisters on the same lead. Those of other children are applied only with "Use this rate".
+- Offers made before this rule have no length. They show as the last rate and are never applied automatically.
+- The reason and the note to the family show on Finance's quotation list, the payment check, the bill page, the bill form, the Sales Head's list, the lead and the Mentor's Payment tab.
+- A Mentor can quote fewer hours than the timetable holds. The builder warns, and the paid hours balance stops the classes.
+- Migration `20270101120000_quotation_agreed_rates`. No new permissions.

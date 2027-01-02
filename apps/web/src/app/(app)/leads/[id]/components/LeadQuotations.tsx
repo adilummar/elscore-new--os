@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Button } from '@/components/ui/Button';
 import { usePermissions } from '@/components/providers/AuthProvider';
 import { fmtIstDate } from '@/lib/time';
+import { QuotationReasons } from '@/components/quotations/QuotationReasons';
 import { QuotationStateChip } from '@/components/quotations/QuotationStateChip';
 import { needsHead, amountDueLabel, canGenerateQuotation, canSendToFinance, quotationState, senderName } from '@/lib/leads/quotation-rules';
 import Link from 'next/link';
@@ -248,6 +249,7 @@ export function StudentQuotationList({
                 </Button>
               </div>
 
+              <QuotationReasons quotation={q} className="sm:col-span-4" />
               {pending && mine && <PendingPaymentBar billId={bill.id} currency={q.currency} pending={pending} onDone={load} />}
             </li>
           );

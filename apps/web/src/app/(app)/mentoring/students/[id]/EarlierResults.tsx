@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from 'react';
-import { fmt, pretty } from '../../labels';
+import { fmtIstDateTime } from '@/lib/time';
+import { pretty } from '../../labels';
 
 export interface EarlierItem {
   key: string;
@@ -44,7 +45,7 @@ export function EarlierResults({ items }: { items: EarlierItem[] }) {
             <p className="text-xs text-slate-500">
               {item.group}. {pretty(item.state)}
               {item.updatedByName ? `, ${item.updatedByName}` : ''}
-              {item.updatedAt ? `, ${fmt(item.updatedAt)}` : ''}
+              {item.updatedAt ? `, ${fmtIstDateTime(item.updatedAt)}` : ''}
             </p>
             {item.reason && <p className="break-words text-xs text-slate-600 [overflow-wrap:anywhere]">Reason: {item.reason}</p>}
             {item.note && <p className="break-words text-xs text-slate-600 [overflow-wrap:anywhere]">Comment: {item.note}</p>}

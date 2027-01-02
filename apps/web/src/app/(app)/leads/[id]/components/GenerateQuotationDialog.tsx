@@ -7,8 +7,10 @@ import { Badge } from '@/components/ui/Badge';
 import { AgreedHoursInput } from '@/components/AgreedHoursInput';
 import { HoursPeriod, periodOf, toAgreed, toMonthly } from '@/lib/agreed-hours';
 import { usePermissions } from '@/components/providers/AuthProvider';
-import { editQuotationAction, previewQuotationAction, generateQuotationAction } from '../../actions';
+import { editQuotationAction, knownRatesAction, previewQuotationAction, generateQuotationAction } from '../../actions';
 import { useDebounce } from '@/hooks/use-debounce';
+import { OFFER_DURATION_LABELS, familyOffers, startingOffers, type KnownRates, type OfferDuration } from '@/lib/leads/agreed-rates';
+import { fmtIstDate } from '@/lib/time';
 import { plainError } from '@/lib/errors/plain-error';
 
 export function GenerateQuotationDialog({
@@ -50,6 +52,14 @@ export function GenerateQuotationDialog({
   const [subjectOffers, setSubjectOffers] = React.useState<Record<string, string>>(() =>
     allOffer ? {} : Object.fromEntries(offered.map((l) => [l.subjectId, String(Number(l.appliedOfferHourlyRate))])),
   );
+  // Staff only: what the family was quoted before, how long a new offer lasts, and why it is given.
+  const [rates, setRates] = React.useState<KnownRates | null>(null);
+  const [ratesError, setRatesError] = React.useState<string | null>(null);
+  const [offerDuration, setOfferDuration] = React.useState<OfferDuration | ''>(() => {
+    const chosen = offered.map((l) => l.offerDuration).filter(Boolean);
+    return chosen.includes('ONCE') ? 'ONCE' : (chosen[0] ?? '');
+  });
+  const [offerReason, setOfferReason] = React.useState<string>(quotation?.offerReason ?? '');
   // A second child of the family: the Sales Head may leave the registration fee out, with a reason.
   const [removeFee, setRemoveFee] = React.useState(isHead && !!quotation?.feeRemovedReason);
   const [feeReason, setFeeReason] = React.useState<string>(quotation?.feeRemovedReason ?? '');
@@ -74,6 +84,37 @@ export function GenerateQuotationDialog({
       setSubjectPeriods(periods);
     }
   }, [student, quotation]);
+
+  const studentId: string | undefined = student?.id;
+  const editingId: string | undefined = quotation?.id;
+  React.useEffect(() => {
+    if (!isOpen || !studentId) return;
+    let live = true;
+    setRates(null);
+    setRatesError(null);
+    knownRatesAction(studentId, currency, editingId).then((res) => {
+      if (!live) return;
+      if (!res.ok) {
+        setRatesError(res.error);
+        return;
+      }
+      setRates(res.data);
+      // An agreed rate goes on by itself. An edited quotation keeps what it says, unless its currency was switched.
+      if (editingId && currency === quotation?.currency) return;
+      const start = startingOffers(res.data, requirements.map((r) => r.subjectId));
+      if (Object.keys(start).length === 0) return;
+      setOfferMode('subject');
+      setSubjectOffers((typed) => ({ ...start, ...typed }));
+    }).catch((e) => { if (live) setRatesError(plainError(e, 'Could not load the earlier rates.')); });
+    return () => { live = false; };
+    // Once per student and currency: the offers typed since must stay.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, studentId, currency, editingId]);
+
+  const useRate = (subjectId: string, rate: number) => {
+    setOfferMode('subject');
+    setSubjectOffers((prev) => ({ ...prev, [subjectId]: String(rate) }));
+  };
 
   const debouncedOfferRate = useDebounce(offerRateInput, 500);
   const debouncedNotes = useDebounce(quotationNotes, 500);
@@ -134,7 +175,7 @@ export function GenerateQuotationDialog({
     try {
       const subjectHoursList = hoursMap ? buildSubjectList(hoursMap, debouncedSubjectOffers) : undefined;
 
-      const res = await previewQuotationAction(studentId, offerRate, notes, subjectHoursList, removeFee, excluded, currency);
+      const res = await previewQuotationAction(studentId, offerRate, notes, subjectHoursList, removeFee, excluded, currency, editingId);
       if (request !== latestPreview.current) return;
       if (res.error) {
         setError(res.error);
@@ -151,11 +192,26 @@ export function GenerateQuotationDialog({
     }
   };
 
+  const rateChanges: string[] = previewData?.changedFrom ?? [];
+  const needsReason = !!previewData?.newOffer || rateChanges.length > 0;
+
   const handleGenerate = async () => {
     if (removeFee && !feeReason.trim()) {
       setError('Say why the registration fee is removed.');
       return;
     }
+    if (previewData?.newOffer && !offerDuration) {
+      setError('Choose how long the offer lasts.');
+      return;
+    }
+    if (needsReason && !offerReason.trim()) {
+      setError(rateChanges.length > 0 ? 'Say why the rate changes.' : 'Say why this offer is given.');
+      return;
+    }
+    const offer = {
+      ...(previewData?.newOffer && offerDuration ? { offerDuration } : {}),
+      ...(needsReason ? { offerReason: offerReason.trim() } : {}),
+    };
     setLoading(true);
     setError(null);
     try {
@@ -166,7 +222,7 @@ export function GenerateQuotationDialog({
         const saved = await editQuotationAction(
           quotation.id,
           quotation.updatedAt,
-          { studentId: student.id, currency, offerHourlyRate: rate, quotationNotes, subjectHours: subjectHoursList, ...(excluded.length ? { excludedSubjectIds: excluded } : {}), ...(removeFee ? { removeFee: true, feeRemovedReason: feeReason.trim() } : {}) },
+          { studentId: student.id, currency, offerHourlyRate: rate, quotationNotes, subjectHours: subjectHoursList, ...(excluded.length ? { excludedSubjectIds: excluded } : {}), ...(removeFee ? { removeFee: true, feeRemovedReason: feeReason.trim() } : {}), ...offer },
           lead?.id ?? quotation.leadId,
         );
         if (saved.ok) onSuccess(quotation.id);
@@ -174,7 +230,7 @@ export function GenerateQuotationDialog({
         return;
       }
 
-      const res = await generateQuotationAction(student.id, rate, quotationNotes, subjectHoursList, removeFee ? feeReason.trim() : undefined, excluded, currency);
+      const res = await generateQuotationAction(student.id, rate, quotationNotes, subjectHoursList, removeFee ? feeReason.trim() : undefined, excluded, currency, offer);
       if (res.error) {
         setError(res.error);
       } else if (res.data && res.data.id) {
@@ -228,6 +284,12 @@ export function GenerateQuotationDialog({
       {!error && !hoursComplete && (
         <div className="mb-4 p-3 bg-amber-50 text-amber-800 border border-amber-200 rounded-md text-sm">
           Enter the agreed hours for {subjectsMissingHours.join(', ')} to see the price.
+        </div>
+      )}
+
+      {!error && previewData?.overTimetable?.length > 0 && (
+        <div role="status" className="mb-4 p-3 bg-amber-50 text-amber-800 border border-amber-200 rounded-md text-sm">
+          The timetable has more {previewData.overTimetable.join(', ')} classes than these hours. You can still make the quotation.
         </div>
       )}
 
@@ -348,6 +410,9 @@ export function GenerateQuotationDialog({
                           </div>
                         </div>
                       )}
+                      {ticked && rates && (
+                        <EarlierRates rates={rates} subjectId={req.subjectId} currency={currency} normalRate={lineItem ? Number(lineItem.originalHourlyRate) : null} rate={lineItem ? Number(lineItem.appliedOfferHourlyRate ?? lineItem.originalHourlyRate) : null} onUse={(rate) => useRate(req.subjectId, rate)} />
+                      )}
                     </div>
                   );
                 })
@@ -397,12 +462,44 @@ export function GenerateQuotationDialog({
                   <p className="text-xs text-slate-500">It cannot be more than the lowest normal rate.</p>
                 </div>
               )}
+              {ratesError && <p role="alert" className="mt-2 text-xs text-red-700">{ratesError}</p>}
+              {rateChanges.length > 0 && (
+                <p role="status" className="mt-3 text-sm font-medium text-amber-800">Rate changes: {rateChanges.join('; ')}.{!isHead && ' The Sales Head must verify it.'}</p>
+              )}
+              {needsReason && (
+                <div className="mt-3 space-y-3 rounded-md border border-slate-200 bg-slate-50 p-3" data-testid="offer-team-only">
+                  <p className="text-xs font-medium text-slate-600">Team only, not on the quotation</p>
+                  {previewData?.newOffer && (
+                    <fieldset>
+                      <legend className="text-sm font-medium text-slate-700">How long does the offer last?</legend>
+                      {(Object.keys(OFFER_DURATION_LABELS) as OfferDuration[]).map((d) => (
+                        <label key={d} className="flex min-h-[36px] cursor-pointer items-center gap-2 text-sm text-slate-800">
+                          <input type="radio" name="offer-duration" className="h-4 w-4 accent-brand-600" checked={offerDuration === d} onChange={() => setOfferDuration(d)} />
+                          {OFFER_DURATION_LABELS[d]}
+                        </label>
+                      ))}
+                    </fieldset>
+                  )}
+                  <div>
+                    <label htmlFor="offer-reason" className="text-sm font-medium text-slate-700">{rateChanges.length > 0 ? 'Why does the rate change?' : 'Why this offer?'}</label>
+                    <textarea
+                      id="offer-reason"
+                      rows={2}
+                      maxLength={500}
+                      className="mt-1 w-full rounded-md border border-slate-300 bg-white p-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500"
+                      value={offerReason}
+                      onChange={(e) => setOfferReason(e.target.value)}
+                      placeholder="e.g. More than 40 classes a month"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-4">
               <h3 className="font-semibold text-slate-800 mb-3">Customer Notes</h3>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-700">Quotation Notes (Customer Facing)</label>
+                <label className="text-sm font-medium text-slate-700">Quotation Notes (the parent sees this)</label>
                 <textarea
                   className="w-full h-[68px] p-2 border border-slate-300 rounded-md text-sm focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none transition-all"
                   value={quotationNotes}
@@ -526,5 +623,47 @@ export function GenerateQuotationDialog({
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** What this subject was quoted at before, and what the family has. Staff only. */
+export function EarlierRates({ rates, subjectId, currency, normalRate, rate, onUse }: {
+  rates: KnownRates;
+  subjectId: string;
+  currency: string;
+  normalRate: number | null;
+  rate: number | null;
+  onUse: (rate: number) => void;
+}) {
+  const { agreed = null, last = null } = rates.subjects[subjectId] ?? {};
+  const family = familyOffers(rates, subjectId);
+  if (!agreed && !last && family.length === 0) return null;
+  // An offer above today's normal rate is refused, so there is nothing to use.
+  const use = (value: number, whose: string) =>
+    normalRate !== null && value < normalRate && value !== rate && (
+      <Button type="button" variant="outline" size="sm" className="h-8 px-2 text-xs" aria-label={`Use ${whose}, ${currency} ${value}`} onClick={() => onUse(value)}>Use this rate</Button>
+    );
+  const showLast = last && (!agreed || last.quotationNumber !== agreed.quotationNumber);
+  return (
+    <ul className="mt-3 space-y-1 border-t border-slate-200 pt-2 text-xs text-slate-700" data-testid="earlier-rates">
+      {agreed && (
+        <li className="flex flex-wrap items-center gap-2">
+          <span><span className="font-semibold text-slate-900">Agreed rate {currency} {agreed.rate}</span>, {agreed.quotationNumber}, {fmtIstDate(agreed.date)}{agreed.reason ? `. ${agreed.reason}` : ''}</span>
+          {use(agreed.rate, 'the agreed rate')}
+        </li>
+      )}
+      {showLast && (
+        <li className="flex flex-wrap items-center gap-2">
+          <span>Last rate {currency} {last.rate}{last.offered ? (last.duration === 'ONCE' ? ' (one-time offer)' : ' (offer)') : ''}, {last.quotationNumber}, {fmtIstDate(last.date)}</span>
+          {use(last.rate, 'the last rate')}
+        </li>
+      )}
+      {family.map((f) => (
+        <li key={`${f.studentId}:${f.subjectId}`} className="flex flex-wrap items-center gap-2">
+          <span>{f.studentName} pays {currency} {f.rate} for {f.subjectName}, {f.gradeName}{f.duration === 'ONCE' ? ' (one-time offer)' : ''}</span>
+          {use(f.rate, `the rate of ${f.studentName}`)}
+        </li>
+      ))}
+    </ul>
   );
 }

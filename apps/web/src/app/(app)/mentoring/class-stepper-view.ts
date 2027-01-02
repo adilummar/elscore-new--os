@@ -194,6 +194,24 @@ export const actualYesPayload = (d: { start: string; end: string; reason: string
 });
 export const actualPayload = (d: { start: string; end: string; reason: string }) => actualYesPayload(d);
 
+// ─── What can be done with the whole class ───────────────────────────────────────────────────────────────────────
+/** Which of the three class buttons show. A class is moved only before it is reported, and cancelled only before it is verified; the server checks both. */
+export function classActions(w: Pick<WorkspaceData, 'class' | 'review'>, canWork: boolean): { followUp: boolean; reschedule: boolean; cancel: boolean } {
+  const s = w.class.status;
+  return {
+    followUp: canWork || (w.review.followUps ?? []).length > 0,
+    reschedule: canWork && ['SCHEDULED', 'RESCHEDULED'].includes(s),
+    cancel: canWork && ['SCHEDULED', 'RESCHEDULED', 'RETURNED_FOR_CORRECTION'].includes(s),
+  };
+}
+
+/** Whether the Mentor may ask the Head to excuse the tutor's missing steps, as the review shows it. */
+export function canAskException(w: Pick<WorkspaceData, 'class' | 'review'>, canWork: boolean): boolean {
+  const r = w.review;
+  const x = r.exception?.status ?? null;
+  return canWork && r.blockers.length > 0 && (w.class.status === 'VERIFIED' ? r.tutorPay === 'WAITING_FOR_TUTOR' : !['NOT_CONDUCTED', 'CANCELLED'].includes(w.class.status)) && (x === null || x === 'REJECTED');
+}
+
 // ─── Edit Schedule / Reschedule ──────────────────────────────────────────────────────────────────────────────────
 export interface RescheduleDraft { date: string; start: string; end: string; reason: string; confirmed: boolean }
 export const rescheduleDraftOf = (c: Pick<WorkspaceData['class'], 'date' | 'startMinute' | 'endMinute'>): RescheduleDraft => ({ date: c.date, start: timeInputOf(c.startMinute), end: timeInputOf(c.endMinute), reason: '', confirmed: false });
@@ -215,36 +233,23 @@ export function rescheduleProblems(d: RescheduleDraft, c: Pick<WorkspaceData['cl
 export const reschedulePayload = (key: string, d: RescheduleDraft) => ({ key, newDate: d.date, newStart: d.start, newEnd: d.end, reason: d.reason.trim() });
 
 // ─── Verification ────────────────────────────────────────────────────────────────────────────────────────────────
-export interface EvidenceLine { label: string; value: string; ok: boolean }
-
-/** What the Mentor is verifying against, in one list. Each line says what was recorded and what was not. */
-export function evidenceLines(w: Pick<WorkspaceData, 'class' | 'before' | 'after' | 'review' | 'workflow'>): EvidenceLine[] {
-  const b = submissionOf(w, 'BEFORE');
-  const a = submissionOf(w, 'AFTER');
+/**
+ * What confirming the time sends to verify the class: the minutes, and a reason when the tutor reported something else (the server asks for
+ * one). `missing` names the Mentor's earlier steps still to do; the time itself is saved by the same press, so it is not one of them.
+ */
+export function verifyAfterTime(w: Pick<WorkspaceData, 'class' | 'review'>, choice: 'NO' | 'YES', d: { start: string; end: string; reason: string }, differs: string) {
+  const s = minutesOfInput(d.start);
+  const e = minutesOfInput(d.end);
+  const minutes = choice === 'NO' ? w.class.scheduledMinutes : s !== null && e !== null ? e - s : 0;
   const u = w.class.update;
-  const given = a?.checklist.activities?.length ? a.checklist.activities.map((x) => (x.code === 'OTHER' && a.checklist.otherDescription ? `Other: ${a.checklist.otherDescription}` : x.label)).join(', ') : null;
-  const mentor = w.workflow?.mentorActual ?? null;
-  const confirmed = w.workflow?.confirmedSchedule ?? null;
-  return [
-    { label: 'Before-class checklist', ok: !!b, value: b ? (submissionNote(b) as string) : 'Not submitted by the Mentor' },
-    { label: 'Reminder shared in the group', ok: !!w.before.message.share?.confirmedAt, value: w.before.message.share?.confirmedAt ? `Recorded by ${w.before.message.share.confirmedBy ?? 'a user'}` : w.before.message.share ? 'Prepared or copied, not recorded as shared' : 'No reminder message prepared' },
-    { label: 'After-class checklist', ok: !!a, value: a ? (submissionNote(a) as string) : 'Not submitted by the Mentor' },
-    { label: 'Activities given', ok: !!given, value: given ?? 'None recorded' },
-    { label: 'Tutor update', ok: !!u?.submittedAt, value: u?.submittedAt ? `Submitted ${u.submittedAt.slice(0, 10)}` : 'The tutor has not submitted it' },
-    { label: 'Voice recording', ok: !!w.after.voiceSharedAt, value: w.after.voiceSharedAt ? 'Shared by the tutor' : 'Not shared yet' },
-    { label: 'Scheduled time', ok: true, value: `${timeLabel(w.class)}, ${hoursText(w.class.scheduledMinutes)}` },
-    {
-      label: 'Actual time',
-      ok: !!mentor || !!confirmed || (!!u && u.actualStartMinute != null),
-      value: mentor
-        ? `Recorded by the Mentor: ${range(mentor.startMinute, mentor.endMinute)}`
-        : confirmed
-        ? `Confirmed by the Mentor: Followed schedule (${timeLabel(w.class)})`
-        : u && u.actualStartMinute != null && u.actualEndMinute != null
-        ? `Reported by the tutor: ${range(u.actualStartMinute, u.actualEndMinute)}`
-        : 'No actual time recorded',
-    },
-  ];
+  const needsReason = choice === 'NO' && !!u?.submittedAt && (u.conducted !== true || u.actualMinutes !== minutes);
+  const reason = choice === 'YES' ? d.reason : needsReason ? differs : '';
+  return {
+    input: { conducted: true, verifiedMinutes: minutes, reason },
+    needsReason,
+    missing: (w.review.stagesMissing ?? []).filter((x) => x !== STEP_LABELS.timing),
+    blocked: w.review.canMarkNotHeld === false ? 'This class has not started yet.' : needsReason && !differs.trim() ? 'Write a reason first.' : null,
+  };
 }
 
 // ─── The tutor update, read-only for the Mentor ──────────────────────────────────────────────────────────────────

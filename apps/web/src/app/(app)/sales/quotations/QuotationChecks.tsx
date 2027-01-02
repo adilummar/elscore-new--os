@@ -7,11 +7,13 @@ import { Download } from 'lucide-react';
 import { getQuotationBuilderAction, quotationsToVerifyAction, type HeadCheckState } from '@/app/(app)/leads/actions';
 import { GenerateQuotationDialog } from '@/app/(app)/leads/[id]/components/GenerateQuotationDialog';
 import { HeadCheckActions } from '@/app/(app)/leads/[id]/components/HeadCheckActions';
+import { QuotationReasons } from '@/components/quotations/QuotationReasons';
 import { QuotationStateChip } from '@/components/quotations/QuotationStateChip';
 import { Button } from '@/components/ui/Button';
 import { Pagination } from '@/components/ui/Pagination';
 import { plainError } from '@/lib/errors/plain-error';
 import { lastPage, usePage } from '@/lib/pagination';
+import { OFFER_DURATION_LABELS, type OfferDuration } from '@/lib/leads/agreed-rates';
 import { needsHead, amountDueLabel, quotationState, senderName } from '@/lib/leads/quotation-rules';
 import { fmtIstDate } from '@/lib/time';
 import { cn } from '@/lib/utils';
@@ -62,7 +64,8 @@ export function QuotationChecks({ own = false }: { own?: boolean }) {
   const edit = async (quotation: any) => {
     setError(null);
     try {
-      const { student, lead } = await getQuotationBuilderAction(quotation.studentId);
+      const { student, lead, handedOver } = await getQuotationBuilderAction(quotation.studentId);
+      if (handedOver) return setError('This student is with Mentoring. Reject the quotation with a reason, so the Mentor makes a new one.');
       setEditing({ quotation, student, lead });
     } catch {
       setError('Could not open the quotation. Try again.');
@@ -110,12 +113,13 @@ export function QuotationChecks({ own = false }: { own?: boolean }) {
                         <li key={l.id}>
                           {l.subjectName}: {Number(l.monthlyHours)} h a month at{' '}
                           {l.appliedOfferHourlyRate != null ? (
-                            <><span className="font-medium text-emerald-700">{money(q.currency, l.appliedOfferHourlyRate)}</span> (normal {money(q.currency, l.originalHourlyRate)})</>
+                            <><span className="font-medium text-emerald-700">{money(q.currency, l.appliedOfferHourlyRate)}</span> (normal {money(q.currency, l.originalHourlyRate)}){l.offerDuration && `, ${OFFER_DURATION_LABELS[l.offerDuration as OfferDuration].toLowerCase()}`}</>
                           ) : money(q.currency, l.originalHourlyRate)}
                         </li>
                       ))}
                     </ul>
-                    {q.quotationNotes && <p className="mt-2 text-sm text-slate-700">Note to the family: {q.quotationNotes}</p>}
+                    {q.rateChanged && <p className="mt-2 text-sm font-medium text-amber-800">Changes the agreed rate</p>}
+                    <QuotationReasons quotation={q} className="mt-2" />
                     {q.feeRemovedReason && <p className="mt-2 text-sm text-slate-700">Registration fee removed: {q.feeRemovedReason}</p>}
                     {q.headCheck === 'REJECTED' && q.headCheckReason && <p className="mt-2 text-sm text-red-800">{q.headCheckReason}</p>}
                   </div>

@@ -67,6 +67,21 @@ export function isSalesOnlyDemoViewer(
   return isSales && !canRunDemoOperations(isDemoCompanyWide(hasPermission, roles), coordinatorId, userId);
 }
 
+/**
+ * Who the demo page opens for. Mirrors getDemoById on the API: demo staff and the Sales Head, the lead's counsellor, and
+ * the demo's coordinator or booker. Without this a button could lead to a refusal.
+ */
+export function canOpenDemo(
+  hasPermission: (code: string) => boolean,
+  roles: readonly string[] | null | undefined,
+  demo: { ownerId?: string | null; coordinatorId?: string | null; bookedById?: string | null },
+  userId: string | null | undefined,
+): boolean {
+  if (isDemoCompanyWide(hasPermission, roles) || hasPermission('lead.manage_team')) return true;
+  if ((roles ?? []).some((r) => r === 'SALES_HEAD' || r === 'SALES_MANAGER')) return true;
+  return Boolean(userId && [demo.ownerId, demo.coordinatorId, demo.bookedById].includes(userId));
+}
+
 /** A person's name without "null" or "undefined" when a part is missing. */
 export function personName(first: string | null | undefined, last: string | null | undefined, fallback = 'Unknown Student'): string {
   const name = [first, last].map((p) => (typeof p === 'string' ? p.trim() : '')).filter(Boolean).join(' ');

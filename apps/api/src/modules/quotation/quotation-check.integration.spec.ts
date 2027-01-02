@@ -64,7 +64,7 @@ describeDb('Sales Head check of a quotation (real database)', () => {
   const versionOf = (q: { updatedAt: Date } | null) => q!.updatedAt.toISOString();
 
   it('goes from the counsellor to the head and back, with the To do list following', async () => {
-    const made = await service.generateQuotation({ studentId, offerHourlyRate: 40 }, sales);
+    const made = await service.generateQuotation({ studentId, offerHourlyRate: 40, offerDuration: 'EVERY_MONTH', offerReason: 'Two children' }, sales);
     expect(made).toMatchObject({ headCheck: 'PENDING' });
     expect((await service.listForHead('PENDING')).rows.map((r) => r.id)).toContain(made.id);
     expect(await todo(head.id)).toEqual(['QUOTATION_TO_VERIFY']);
@@ -73,7 +73,7 @@ describeDb('Sales Head check of a quotation (real database)', () => {
     expect(rejected).toMatchObject({ headCheck: 'REJECTED', headCheckReason: 'Offer is too low' });
     expect([await todo(head.id), await todo(sales.id)]).toEqual([[], ['QUOTATION_REJECTED']]);
 
-    const corrected = await service.edit(made.id, { studentId, offerHourlyRate: 45, version: versionOf(rejected) }, sales);
+    const corrected = await service.edit(made.id, { studentId, offerHourlyRate: 45, offerDuration: 'EVERY_MONTH', offerReason: 'Two children', version: versionOf(rejected) }, sales);
     expect(corrected).toMatchObject({ headCheck: 'PENDING', headCheckReason: null, quotationNumber: made.quotationNumber });
     expect(Number(corrected!.totalAmountDue)).toBe(8 * 45 + 200);
     expect(corrected!.lineItems).toHaveLength(1);

@@ -3,9 +3,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import { ClassStepper } from './ClassStepper';
 import { AfterPanel, BeforePanel, TimingPanel, VerificationPanel } from './ClassStagePanels';
-import { ReviewPanel } from './ClassWorkspaceDrawer';
+import { ClassActions } from './ClassActions';
+import { ReviewPanel, VoicePanel } from './ClassWorkspaceDrawer';
 import {
-  actualDraftOf, actualNoPayload, actualPayload, actualProblems, actualYesPayload, afterDraftOf, afterPayload, afterProblems, beforeProblems, emptyAfter, evidenceLines, minutesOfInput, nextStep, openingStep, rescheduleDraftOf, rescheduleProblems, stepViews, submissionNote, timeLines, toggleCode, tutorUpdateFull,
+  actualDraftOf, actualNoPayload, actualPayload, actualProblems, actualYesPayload, afterDraftOf, afterPayload, afterProblems, beforeProblems, classActions, emptyAfter, minutesOfInput, nextStep, openingStep, rescheduleDraftOf, rescheduleProblems, stepViews, submissionNote, timeLines, toggleCode, tutorUpdateFull, verifyAfterTime,
 } from './class-stepper-view';
 import { ActivityOption, labelProblem, sortedOptions } from './activity-options-view';
 
@@ -80,7 +81,7 @@ describe('which step opens', () => {
 
 describe('Before Class', () => {
   it('has one real, unticked checkbox with its label, and Submit & Continue is off until it is ticked', () => {
-    const out = html(React.createElement(BeforePanel, { ...props(w()), evidence: null, onReschedule: noop }));
+    const out = html(React.createElement(BeforePanel, { ...props(w())}));
     expect(out).toContain('type="checkbox"');
     expect(out).toContain('for="reminder-sent"');
     expect(out).toContain('Tutor has sent the class reminder to the student');
@@ -92,33 +93,47 @@ describe('Before Class', () => {
   });
   it('shows the saved tick with who and when, and the button simply continues', () => {
     const saved = { stage: 'BEFORE', version: 1, submittedAt: '2026-11-09T08:30:00Z', submittedBy: 'Mira Staff', checklist: { items: { reminderSent: true } } };
-    const out = html(React.createElement(BeforePanel, { ...props(w({ top: { workflow: flow([step('BEFORE', 'COMPLETE'), step('AFTER', 'CURRENT'), step('TIMING', 'PENDING', false), step('VERIFICATION', 'PENDING', false)], [saved]) } })), evidence: null, onReschedule: noop }));
+    const out = html(React.createElement(BeforePanel, { ...props(w({ top: { workflow: flow([step('BEFORE', 'COMPLETE'), step('AFTER', 'CURRENT'), step('TIMING', 'PENDING', false), step('VERIFICATION', 'PENDING', false)], [saved]) } }))}));
     expect(out).toMatch(/<input[^>]*checked=""/);
     expect(out).toContain('Submitted by Mira Staff on 9 Nov 2026, 12:30 PM UAE (2:00 PM IST)');
     expect(out).toContain('>Continue</button>');
     expect(submissionNote({ ...saved, version: 3 })).toContain('corrected 2 times');
   });
   it('shows the scheduled time and the subject Meet link read-only, with no link editor', () => {
-    const out = html(React.createElement(BeforePanel, { ...props(w()), evidence: null, onReschedule: noop }));
+    const out = html(React.createElement(BeforePanel, { ...props(w())}));
     expect(out).toContain('data-testid="scheduled-time"');
     expect(out).toContain('https://meet.google.com/abc-defg-hij');
     expect(out).not.toMatch(/type="url"|Save link|Change link/i);
   });
-  it('keeps the reminder message record apart from the tick, and says neither changes the other', () => {
-    const out = html(React.createElement(BeforePanel, { ...props(w()), evidence: React.createElement('div', { 'data-testid': 'ev' }, 'Prepared, not copied'), onReschedule: noop }));
-    expect(out).toContain('data-testid="reminder-evidence"');
-    expect(out).toContain('Neither changes the other');
+  it('has the checklist inside the Class details card and no reminder message section', () => {
+    const out = html(React.createElement(BeforePanel, { ...props(w())}));
+    expect(out.match(/<section/g)).toHaveLength(1);
+    expect(out.indexOf('data-testid="before-checklist"')).toBeLessThan(out.indexOf('</section>'));
+    expect(out).not.toContain('Reminder message');
+    expect(out).not.toContain('I shared it in the group');
     expect(out).toContain('does not prove the student read it');
   });
-  it('offers Edit Schedule / Reschedule only to someone who may, and only when the API allows it', () => {
-    expect(html(React.createElement(BeforePanel, { ...props(w()), evidence: null, onReschedule: noop }))).toContain('Edit Schedule / Reschedule');
-    expect(html(React.createElement(BeforePanel, { ...props(w(), { canWork: false }), evidence: null, onReschedule: noop }))).not.toContain('Edit Schedule / Reschedule');
-    expect(html(React.createElement(BeforePanel, { ...props(w({ top: { workflow: flow([step('BEFORE', 'CURRENT')], [], { canReschedule: false }) } })), evidence: null, onReschedule: noop }))).not.toContain('Edit Schedule / Reschedule');
-  });
   it('is read-only for someone who may not act: the box is disabled and there is no submit', () => {
-    const out = html(React.createElement(BeforePanel, { ...props(w(), { canWork: false }), evidence: null, onReschedule: noop }));
+    const out = html(React.createElement(BeforePanel, { ...props(w(), { canWork: false })}));
     expect(out).toMatch(/<input[^>]*disabled=""/);
     expect(out).not.toContain('Submit &amp; Continue');
+  });
+});
+
+describe('the class buttons', () => {
+  const bar = (ww: any, canWork = true) => html(React.createElement(ClassActions, { w: ww, classKey: 'k', busy: false, canWork, error: null, run: noop, onReschedule: noop }));
+  it('has Follow up, Reschedule and Cancel class, with the forms hidden until a button is pressed', () => {
+    const out = bar(w());
+    for (const label of ['Follow up', 'Reschedule', 'Cancel class']) expect(out).toContain(`${label}</button>`);
+    expect(out).not.toContain('<textarea');
+    expect(out).not.toContain('follow-up-form');
+  });
+  it('leaves only Follow up once the class is reported or verified', () => {
+    for (const status of ['AWAITING_MENTOR_VERIFICATION', 'VERIFIED', 'CANCELLED']) expect(classActions(w({ class: { status } }), true)).toEqual({ followUp: true, reschedule: false, cancel: false });
+    expect(classActions(w({ class: { status: 'RETURNED_FOR_CORRECTION' } }), true)).toEqual({ followUp: true, reschedule: false, cancel: true });
+  });
+  it('shows nothing to someone who may not act', () => {
+    expect(bar(w(), false)).toBe('');
   });
 });
 
@@ -144,6 +159,16 @@ describe('After Class', () => {
     const rows = tutorUpdateFull({ class: cls({ update, stateLabel: 'Waiting' }) } as any);
     expect(rows[0]).toEqual({ label: 'Class status', value: 'Waiting' });
     expect(rows[rows.length - 1].label).toBe('Voice update');
+  });
+  it('counts the saved Mentor ticks: no "Not shared yet" beside them, while the tutor still sees their own state', () => {
+    const saved = { stage: 'AFTER', version: 1, submittedAt: '2026-11-09T11:30:00Z', submittedBy: 'Mira Staff', checklist: { items: { checklistShared: true, voiceShared: true, activitiesGiven: true }, activities: [{ code: 'QUIZ', label: 'Quiz' }] } };
+    const done = w({ top: { workflow: flow([step('AFTER', 'COMPLETE')], [saved]) } });
+    expect(html(React.createElement(AfterPanel, { ...props(w()), evidence: null }))).toContain('On file: Not shared yet');
+    expect(html(React.createElement(AfterPanel, { ...props(done), evidence: null }))).not.toContain('On file');
+    const voice = (role: 'MENTOR' | 'TUTOR') => html(React.createElement(VoicePanel, { role, classKey: 'k', w: done, busy: false, run: noop }));
+    expect(voice('MENTOR')).toContain('Ticked by Mira Staff on');
+    expect(voice('MENTOR')).not.toContain('Not shared yet');
+    expect(voice('TUTOR')).toContain('Not shared yet');
   });
   it('says the tutor has not submitted when there is no update, and invents nothing', () => {
     expect(html(React.createElement(AfterPanel, { ...props(w()), evidence: null }))).toContain('Not submitted yet.');
@@ -203,7 +228,7 @@ describe('Actual Time', () => {
     expect(out).toContain('Did the class time change?');
     expect(out).toContain('No, it was at the scheduled time');
     expect(out).toContain('Yes, the time was different');
-    expect(out).toContain('Confirm &amp; Continue to Verification');
+    expect(out).toContain('Confirm &amp; Verify class');
     expect(out).toContain('data-testid="no-change-panel"');
   });
   it('shows the time inputs, reason, and explicit confirmation checkbox when actual time differed', () => {
@@ -212,7 +237,7 @@ describe('Actual Time', () => {
     expect(out).toContain('data-time12');
     expect(out).toContain('Reason for the difference');
     expect(out).toContain('I confirm this actual time is correct');
-    expect(out).toContain('Save correction &amp; Continue to Verification');
+    expect(out).toContain('Save &amp; Verify class');
   });
   it('has no form for someone who may not act', () => {
     expect(html(React.createElement(TimingPanel, props(w({ class: { update } }), { canWork: false })))).not.toContain('data-testid="actual-form"');
@@ -259,25 +284,49 @@ describe('rescheduling', () => {
 
 describe('Verification', () => {
   const upd = { submittedAt: '2026-11-09T11:00:00Z', conducted: true, actualStartMinute: 900, actualEndMinute: 960, actualMinutes: 60, voice: null, activities: [] };
-  it('lists the evidence, saying what is not recorded', () => {
-    const lines = evidenceLines(w());
-    expect(lines.map((l) => l.label)).toEqual(['Before-class checklist', 'Reminder shared in the group', 'After-class checklist', 'Activities given', 'Tutor update', 'Voice recording', 'Scheduled time', 'Actual time']);
-    expect(lines.find((l) => l.label === 'Before-class checklist')).toMatchObject({ ok: false, value: 'Not submitted by the Mentor' });
-    expect(lines.find((l) => l.label === 'Voice recording')).toMatchObject({ ok: false, value: 'Not shared yet' });
+  const draft = { start: '15:00', end: '16:30', reason: 'Ran over' };
+  it('verifies with the scheduled minutes when the time did not change, and the actual minutes when it did', () => {
+    expect(verifyAfterTime(w(), 'NO', draft, '').input).toEqual({ conducted: true, verifiedMinutes: 60, reason: '' });
+    expect(verifyAfterTime(w(), 'YES', draft, '').input).toEqual({ conducted: true, verifiedMinutes: 90, reason: 'Ran over' });
+  });
+  it('asks for a reason when the tutor reported other minutes, or that the class did not happen', () => {
+    for (const over of [{ actualMinutes: 45 }, { conducted: false, actualMinutes: null }]) {
+      const ww = w({ class: { update: { ...upd, ...over } } });
+      expect(verifyAfterTime(ww, 'NO', draft, '')).toMatchObject({ needsReason: true, blocked: 'Write a reason first.' });
+      expect(verifyAfterTime(ww, 'NO', draft, 'Checked').blocked).toBeNull();
+      expect(verifyAfterTime(ww, 'NO', draft, 'Checked').input.reason).toBe('Checked');
+    }
+    expect(verifyAfterTime(w({ class: { update: upd } }), 'NO', draft, '').needsReason).toBe(false);
+  });
+  it('waits for the earlier steps and for the class to start', () => {
+    const review = { ...w().review, canMarkNotHeld: false, stagesMissing: ['After Class', 'Actual Time'] };
+    expect(verifyAfterTime(w({ top: { review } }), 'NO', draft, '')).toMatchObject({ missing: ['After Class'], blocked: 'This class has not started yet.' });
+    expect(html(React.createElement(TimingPanel, props(w({ top: { review } }))))).toContain('Finish After Class first.');
+  });
+  it('shows only the result, with the other actions closed', () => {
+    const done = w({ class: { status: 'VERIFIED' }, top: { review: { ...w().review, minutes: { scheduled: 60, reported: null, verified: 60, consumed: 60 }, consumption: 'CONSUMED', tutorPay: 'WAITING_FOR_TUTOR' } } });
+    const out = html(React.createElement(VerificationPanel, { w: done, busy: false, canWork: true, run: noop, go: noop }, null));
+    expect(out).toContain('Verified');
+    expect(out).toContain('Student: consumed. Tutor: steps pending.');
+    expect(out).not.toContain('Evidence for this class');
+    expect(out).not.toMatch(/<details[^>]*open/);
+  });
+  it('opens the other actions when the Head has an exception to decide', () => {
+    const asked = w({ top: { canDecideException: true, review: { ...w().review, exception: { status: 'REQUESTED' } } } });
+    expect(html(React.createElement(VerificationPanel, { w: asked, busy: false, canWork: false, run: noop, go: noop }, null))).toMatch(/<details[^>]*open/);
   });
   it('offers Return for Correction and Mark Incomplete only to the Mentor while the class waits, each needing a reason', () => {
     const waiting = w({ class: { status: 'AWAITING_MENTOR_VERIFICATION', update: upd } });
-    const out = html(React.createElement(VerificationPanel, { w: waiting, busy: false, canWork: true, run: noop }, React.createElement('div', { 'data-testid': 'review' })));
+    const out = html(React.createElement(VerificationPanel, { w: waiting, busy: false, canWork: true, run: noop, go: noop }, React.createElement('div', { 'data-testid': 'review' })));
     expect(out).toContain('Return for Correction');
     expect(out).toContain('Mark Incomplete');
     expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Return for Correction/);
     expect(out).toContain('data-testid="review"');
-    expect(out).toContain('The tutor is told and can resubmit');
-    expect(html(React.createElement(VerificationPanel, { w: waiting, busy: false, canWork: false, run: noop }, null))).not.toContain('Return for Correction');
-    expect(html(React.createElement(VerificationPanel, { w: w(), busy: false, canWork: true, run: noop }, null))).not.toContain('Return for Correction');
+    expect(html(React.createElement(VerificationPanel, { w: waiting, busy: false, canWork: false, run: noop, go: noop }, null))).not.toContain('Return for Correction');
+    expect(html(React.createElement(VerificationPanel, { w: w(), busy: false, canWork: true, run: noop, go: noop }, null))).not.toContain('Return for Correction');
   });
   it('does not verify anything by being opened', () => {
-    const out = html(React.createElement(VerificationPanel, { w: w(), busy: false, canWork: true, run: noop }, null));
+    const out = html(React.createElement(VerificationPanel, { w: w(), busy: false, canWork: true, run: noop, go: noop }, null));
     expect(out).not.toContain('Verify class');
   });
 });

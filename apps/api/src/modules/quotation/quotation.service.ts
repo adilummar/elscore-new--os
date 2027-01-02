@@ -17,7 +17,8 @@ import { FAMILY_EXCEPTION_PERMISSION, familyHasFeeForAnotherChild } from '../men
 import { AlertsService } from '../notification/alerts.service';
 import { financeSettingCode, PricingService } from '../pricing/pricing.service';
 
-import { EditQuotationDto, GenerateQuotationDto } from './dto/quotation.dto';
+import { compareRate, loadRates, PastRate } from './agreed-rates';
+import { EditQuotationDto, GenerateQuotationDto, KnownRatesQueryDto } from './dto/quotation.dto';
 
 
 const MIXED_CURRICULUM_GRADE_MESSAGE =
@@ -259,17 +260,25 @@ export class QuotationService {
     return this.prisma.quotation.findUnique({ where: { id }, include: QuotationService.LIST_INCLUDE });
   }
 
-  private async tellSales(q: { id: string; leadId: string; createdBy: string; lead: { assignedToUserId: string | null } }, actorUserId: string, alert: { type: string; message: string }) {
-    await this.alerts.safely('quotation answer', () =>
-      this.alerts.deliver({ ...alert, entityType: 'Quotation', entityId: q.id, action: `/leads/${q.leadId}?tab=finance`, to: [q.createdBy, q.lead.assignedToUserId], except: actorUserId }));
+  private async tellSales(q: { id: string; leadId: string; createdBy: string; studentId: string; lead: { assignedToUserId: string | null } }, actorUserId: string, alert: { type: string; message: string }) {
+    await this.alerts.safely('quotation answer', async () => {
+      // A Mentor cannot open the lead: their own quotation opens on the student's Payment tab.
+      const mentored = await this.prisma.mentoringActivation.findFirst({ where: { studentId: q.studentId, currentMentorUserId: q.createdBy, status: { not: 'CANCELLED' } }, select: { id: true } });
+      await this.alerts.deliver({
+        ...alert, entityType: 'Quotation', entityId: q.id,
+        action: mentored ? `/mentoring/students/${mentored.id}?tab=payment` : `/leads/${q.leadId}?tab=finance`,
+        to: mentored ? [q.createdBy] : [q.createdBy, q.lead.assignedToUserId],
+        except: actorUserId,
+      });
+    });
   }
 
-  private async askHead(q: { id: string; quotationNumber: string; studentName: string; currency: string; totalAmountDue: unknown }, actorUserId: string, corrected: boolean) {
+  private async askHead(q: { id: string; quotationNumber: string; studentName: string; currency: string; totalAmountDue: unknown; rateChanged?: boolean; offerReason?: string | null }, actorUserId: string, corrected: boolean) {
     await this.alerts.safely('quotation to verify', async () => {
       const heads = await this.alerts.usersWithRole('SALES_HEAD');
       await this.alerts.deliver({
         type: 'QUOTATION_TO_VERIFY', entityType: 'Quotation', entityId: q.id, action: '/sales/quotations',
-        message: `${corrected ? 'Corrected quotation' : 'New quotation'} to verify: ${q.quotationNumber} for ${q.studentName}, ${q.currency} ${Number(q.totalAmountDue).toFixed(2)}.`,
+        message: `${corrected ? 'Corrected quotation' : 'New quotation'} to verify: ${q.quotationNumber} for ${q.studentName}, ${q.currency} ${Number(q.totalAmountDue).toFixed(2)}.${q.rateChanged ? ` The agreed rate changes: ${q.offerReason}` : ''}`,
         to: heads.length > 0 ? heads : await this.alerts.usersWithRole('CEO'),
         except: actorUserId,
       });
@@ -291,7 +300,8 @@ export class QuotationService {
       await tx.$executeRaw`SELECT 1 FROM leads WHERE id = ${q.leadId} FOR UPDATE`;
       if (await this.mentoringHandover.isPastFirstSale(tx, q.studentId)) throw new BadRequestException('This student is with Mentoring now, so this quotation cannot be changed.');
 
-      const calc = await this._calculateQuotation({ ...dto, currency: dto.currency ?? (q.currency as Currency) }, tx, currentUser.id);
+      const calc = await this._calculateQuotation({ ...dto, currency: dto.currency ?? (q.currency as Currency) }, tx, currentUser.id, id);
+      this.assertOfferExplained(calc, dto);
       await this.saveAgreedHours(tx, q.studentId, dto.subjectHours);
       await tx.quotationLineItem.deleteMany({ where: { quotationId: id } });
       const updated = await tx.quotation.update({
@@ -343,6 +353,14 @@ export class QuotationService {
     }
   }
 
+  /** Asked when a quotation is saved, not while the price is still being worked out. */
+  private assertOfferExplained(calc: Awaited<ReturnType<QuotationService['_calculateQuotation']>>, dto: GenerateQuotationDto) {
+    if (calc.newOffer && !dto.offerDuration) throw new BadRequestException('Choose how long the offer lasts: every month, or this quotation only.');
+    if (calc.offerReason) return;
+    if (calc.changedFrom.length > 0) throw new BadRequestException(`Say why the rate changes (${calc.changedFrom.join('; ')}).`);
+    if (calc.newOffer) throw new BadRequestException('Say why this offer is given.');
+  }
+
   /** What a quotation says: the same for a new one and a changed one. */
   private priceData(calc: Awaited<ReturnType<QuotationService['_calculateQuotation']>>, feeRemovedReason: string | null) {
     return {
@@ -368,6 +386,8 @@ export class QuotationService {
       savingPercentage: calc.savingPercentage,
       registrationFee: calc.registrationFee,
       feeRemovedReason,
+      offerReason: calc.offerReason,
+      rateChanged: calc.changedFrom.length > 0,
       totalAmountDue: calc.totalAmountDue,
       lineItems: { create: calc.lineItems },
     };
@@ -415,6 +435,13 @@ export class QuotationService {
     const { assignedToUserId: _owner, ...leadView } = lead;
     void _owner;
     return { student: rest, lead: leadView, handedOver: await this.mentoringHandover.isPastFirstSale(this.prisma, student.id) };
+  }
+
+  async knownRates(studentId: string, query: KnownRatesQueryDto, currentUser: RequestUser) {
+    const student = await this.prisma.student.findUnique({ where: { id: studentId }, include: { lead: true } });
+    if (!student) throw new NotFoundException('Student not found');
+    await this.assertCanWorkOnStudent(this.prisma, student, currentUser, 'You do not have permission to view quotations for this student');
+    return loadRates(this.prisma, student, query.currency ?? Currency.AED, query.quotationId);
   }
 
   async getQuotationsByStudent(studentId: string, currentUser: RequestUser) {
@@ -528,7 +555,7 @@ export class QuotationService {
     return familyHasFeeForAnotherChild(tx, student.leadId, student.id);
   }
 
-  private async _calculateQuotation(dto: GenerateQuotationDto, tx: PrismaTxClient | PrismaService, userId: string) {
+  private async _calculateQuotation(dto: GenerateQuotationDto, tx: PrismaTxClient | PrismaService, userId: string, editingId?: string) {
     const currency = dto.currency ?? Currency.AED;
     const student = await tx.student.findUnique({
       where: { id: dto.studentId },
@@ -569,6 +596,11 @@ export class QuotationService {
     const header = this.resolveAuthoritativeCurriculumGrade(quoted);
     const parent = this.snapshotParent(student.lead);
 
+    const known = await loadRates(tx, student, currency, editingId);
+    const changedFrom: string[] = [];
+    let newOffer = false;
+    let keptOffer: PastRate | null = null;
+
     const lineItems = [];
     let totalMonthlyHours = 0;
     let normalMonthlyTotal = 0;
@@ -607,6 +639,11 @@ export class QuotationService {
       }
       const appliedOfferRate = globalOffer || subjectOffer;
 
+      const past = compareRate(known.subjects[req.subjectId], { normalRate, offer: appliedOfferRate }, handedOver);
+      if (past.newOffer) newOffer = true;
+      if (past.kept) keptOffer ??= past.agreed;
+      if (past.changed) changedFrom.push(past.agreed ? `${req.subject.name}, agreed at ${currency} ${past.agreed.rate}` : req.subject.name);
+
       const monthlyAmount = hours * normalRate;
       const offerAmount = appliedOfferRate ? hours * appliedOfferRate : null;
       if (subjectOffer) anySubjectOffer = true;
@@ -626,6 +663,7 @@ export class QuotationService {
         appliedOfferHourlyRate: appliedOfferRate || null,
         normalMonthlyAmount: monthlyAmount,
         offerMonthlyAmount: offerAmount,
+        offerDuration: !appliedOfferRate ? null : past.kept ? 'EVERY_MONTH' : (dto.offerDuration ?? null),
       });
     }
 
@@ -677,6 +715,10 @@ export class QuotationService {
       savingPercentage,
       totalAmountDue,
       quotationNotes: dto.quotationNotes,
+      changedFrom,
+      newOffer,
+      // A rate that simply goes on keeps the reason it was given for.
+      offerReason: newOffer || changedFrom.length > 0 ? dto.offerReason?.trim() || null : (keptOffer?.reason ?? null),
       lineItems,
     };
   }
@@ -691,12 +733,12 @@ export class QuotationService {
     await this.assertCanWorkOnStudent(this.prisma, studentCheck, currentUser, 'You do not have permission to view quotations for this student');
 
     const { changes } = await this.hoursChangesAfterHandover(this.prisma, dto.studentId, dto.subjectHours, currentUser.id);
-    if (changes.length > 0) await assertMentorHoursFit(this.prisma, dto.studentId, changes);
+    const overTimetable = changes.length > 0 ? (await assertMentorHoursFit(this.prisma, dto.studentId, changes)).overTimetable : [];
 
-    const result = await this._calculateQuotation(dto, this.prisma, currentUser.id);
+    const result = await this._calculateQuotation(dto, this.prisma, currentUser.id, dto.editingId);
     const { student: _student, ...preview } = result;
     void _student;
-    return preview;
+    return { ...preview, overTimetable };
   }
 
   async generateQuotation(dto: GenerateQuotationDto, currentUser: RequestUser) {
@@ -716,6 +758,7 @@ export class QuotationService {
       const { handedOver, changes } = await this.hoursChangesAfterHandover(tx, studentCheck.id, dto.subjectHours, currentUser.id);
 
       const calc = await this._calculateQuotation(dto, tx, currentUser.id);
+      this.assertOfferExplained(calc, dto);
 
       // After handover only the Mentor or the Mentoring Head gets here with a change; it becomes the student's agreed hours.
       if (changes.length > 0) await saveMentorHours(tx, this.audit, studentCheck.id, changes, currentUser.id);
@@ -732,8 +775,8 @@ export class QuotationService {
           status: 'GENERATED',
           ...this.priceData(calc, feeRemovedReason),
           createdBy: currentUser.id,
-          // After enrolment the Mentor quotes and Sales has no part in it.
-          ...(handedOver ? {} : this.headCheckFor(isHead, currentUser.id)),
+          // After enrolment the Mentor quotes and the Sales Head looks only at a change of the agreed rate.
+          ...(handedOver && calc.changedFrom.length === 0 ? {} : this.headCheckFor(isHead, currentUser.id)),
         },
         include: { lineItems: true },
       });

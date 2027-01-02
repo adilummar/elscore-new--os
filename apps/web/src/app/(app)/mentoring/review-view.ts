@@ -60,6 +60,8 @@ export const MEETING_TONE: Record<MeetingState, 'default' | 'success' | 'warning
 export const RESULT_CHOICES: Array<[GoalResult, string]> = [['YES', 'Yes'], ['PARTIALLY', 'Partially'], ['NO', 'No']];
 export const resultLabel = (r: GoalResult | null) => (r === null ? 'Not evaluated' : RESULT_CHOICES.find((c) => c[0] === r)?.[1] ?? r);
 export const PARTICIPATION_CHOICES: Array<[string, string]> = [['FULL', 'Parent attended the whole meeting'], ['PARTIAL', 'Parent attended part of the meeting'], ['NONE', 'Parent did not attend']];
+/** The same answers, short enough for buttons under the words "Parent attended". */
+export const PARTICIPATION_SHORT: Array<[string, string]> = [['FULL', 'Whole meeting'], ['PARTIAL', 'Part of it'], ['NONE', 'Did not attend']];
 export const NEXT_PLAN_KIND_CHOICES: Array<[string, string]> = [['NEW', 'New goals'], ['CONTINUED', 'Continued goals'], ['REVISED', 'Revised goals']];
 
 export const REMARK_FIELDS: Array<[string, string]> = [['whatImproved', 'What improved'], ['mentorObservations', 'Mentor observations']];
@@ -97,27 +99,70 @@ export function goalProblems(d: GoalDraft): string[] {
 }
 
 // ─── The meeting details, as they are being typed ───────────────────────────────────────────────────────────────
-export interface ActualDraft { actualDate: string; start: string; end: string; attendeesText: string; participation: string; participationNote: string }
-export const attendeesOf = (text: string) => text.split(/[\n,]/).map((a) => a.trim()).filter(Boolean);
+export interface ActualDraft { actualDate: string; start: string; end: string; who: string[]; others: string; participation: string; participationNote: string }
+/** The people who can be ticked. The parent is not among them: the answer about the parent adds them. */
+export const ATTENDEE_CHOICES: readonly string[] = ['Mentor', 'Student', 'Tutor'];
+const PARENT = 'Parent';
+export function attendeesOf(d: Pick<ActualDraft, 'who' | 'others' | 'participation'>): string[] {
+  const others = d.others.split(/[\n,]/).map((a) => a.trim()).filter(Boolean);
+  const parentCame = d.participation === 'FULL' || d.participation === 'PARTIAL';
+  const named = others.some((o) => /\b(parent|mother|father|guardian)\b/i.test(o));
+  return [...ATTENDEE_CHOICES.filter((a) => d.who.includes(a)), ...(parentCame && !named ? [PARENT] : []), ...others];
+}
 const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 export const draftOfActual = (m: NonNullable<ReviewData['meeting']>): ActualDraft => ({
-  actualDate: m.actual?.date ?? '', start: m.actual ? clock(m.actual.startMinute) : '', end: m.actual ? clock(m.actual.endMinute) : '', attendeesText: m.attendees.join('\n'), participation: m.participation ?? '', participationNote: m.participationNote ?? '',
+  // Before anything is recorded the scheduled day and times are filled in, and the Mentor is ticked. The Mentor checks them and saves.
+  actualDate: m.actual?.date ?? m.date, start: m.actual ? clock(m.actual.startMinute) : m.startMinute === null ? '' : clock(m.startMinute), end: m.actual ? clock(m.actual.endMinute) : m.endMinute === null ? '' : clock(m.endMinute),
+  who: m.attendees.length > 0 ? ATTENDEE_CHOICES.filter((a) => m.attendees.includes(a)) : ['Mentor'], others: m.attendees.filter((a) => !ATTENDEE_CHOICES.includes(a) && a !== PARENT).join(', '),
+  participation: m.participation ?? '', participationNote: m.participationNote ?? '',
 });
+/** One press for the usual lengths. Nothing is filled in until the Mentor presses one. */
+export const MEETING_LENGTHS: Array<[number, string]> = [[15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 hour']];
+/** The end time so many minutes after the start, or null when that is past midnight. */
+export function endAfter(start: string, minutes: number): string | null {
+  const [h, m] = start.split(':').map(Number);
+  const end = h * 60 + m + minutes;
+  return Number.isFinite(end) && end < 24 * 60 ? clock(end) : null;
+}
 export function actualProblems(d: ActualDraft): string[] {
   const out: string[] = [];
   if (!d.actualDate) out.push('the date the meeting was held');
   if (!d.start || !d.end) out.push('the start and end times');
   else if (d.end <= d.start) out.push('an end time after the start time');
-  if (attendeesOf(d.attendeesText).length === 0) out.push('who attended');
+  if (attendeesOf(d).length === 0) out.push('who attended');
   if (!d.participation) out.push('whether the parent took part');
   return out;
 }
-export const payloadOfActual = (d: ActualDraft): Record<string, unknown> => ({ actualDate: d.actualDate, start: d.start, end: d.end, attendees: attendeesOf(d.attendeesText), participation: d.participation, participationNote: d.participationNote });
+export const payloadOfActual = (d: ActualDraft): Record<string, unknown> => ({ actualDate: d.actualDate, start: d.start, end: d.end, attendees: attendeesOf(d), participation: d.participation, participationNote: d.participationNote });
 
 // ─── The next plan of a subject, as it is being typed ───────────────────────────────────────────────────────────
 export interface NextPlanDraft { kind: string; description: string; objectives: string; topics: string; outcomes: string }
 export const draftOfNextPlan = (s: ReviewSubject): NextPlanDraft => ({ kind: s.nextPlan?.kind ?? 'CONTINUED', description: s.nextPlan?.description ?? '', objectives: s.nextPlan?.objectives ?? '', topics: s.nextPlan?.topics ?? '', outcomes: s.nextPlan?.outcomes ?? '' });
 export const nextPlanProblems = (d: NextPlanDraft) => (d.description.trim() ? [] : ['the learning plan description']);
+
+// ─── The parts of the review, one line each ─────────────────────────────────────────────────────────────────────
+export type ReviewPart = 'exams' | 'goals' | 'areas' | 'parent' | 'observations' | 'next';
+export interface ReviewPartRow { key: ReviewPart; title: string; done: boolean; note: string | null }
+const PARTS: Array<[ReviewPart, string, string[]]> = [
+  ['exams', 'Exams', ['EXAMS_REVIEWED']], ['goals', 'Goals', ['GOALS_EVALUATED']], ['areas', 'Areas to improve', ['IMPROVEMENT_AREAS']], ['parent', 'Parent', ['PARENT_RECORDED']],
+  ['observations', 'Observations', ['OBSERVATIONS']], ['next', 'Next learning plan', ['NEXT_PLAN', 'NEXT_PLAN_APPROVED']],
+];
+/** The server's completion checklist as the lines of the page. A line is done only when the server says all of it is. */
+export function reviewParts(d: Pick<ReviewData, 'checklist' | 'exams' | 'overall'>): ReviewPartRow[] {
+  const row = (key: string) => d.checklist.find((c) => c.key === key);
+  return PARTS.map(([key, title, keys]) => {
+    const open = keys.filter((k) => !row(k)?.done);
+    const count = d.exams.items.length;
+    const doneNote = key === 'exams' ? (count === 0 ? 'No exams' : `${count} ${count === 1 ? 'exam' : 'exams'}`) : key === 'goals' ? tallyText(d.overall) : null;
+    return { key, title, done: open.length === 0, note: open.length === 0 ? doneNote : row(open[0])?.detail ?? null };
+  });
+}
+/** The meeting was held and its details are saved. */
+export const meetingRecorded = (d: Pick<ReviewData, 'checklist'>) => ['CONDUCTED', 'ACTUAL_TIME'].every((k) => d.checklist.find((c) => c.key === k)?.done === true);
+
+/** Only what was changed, so a save never touches the other texts. */
+export const changedFields = (before: Record<string, string>, after: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(after).filter(([k, v]) => v.trim() !== (before[k] ?? '').trim()));
+export const sameDraft = <T extends object>(a: T, b: T) => (Object.keys(a) as Array<keyof T>).every((k) => String(a[k]).trim() === String(b[k]).trim());
 
 /** The first day of the next learning period, shown before the review is completed. It is the day after the meeting date. */
 export function dayAfter(date: string): string {

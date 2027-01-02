@@ -140,11 +140,10 @@ export function TabBar({ label, tabs, value, onChange, idPrefix = 'ws' }: { labe
 
 // ─── The Meet link, shown and never edited here ──────────────────────────────────────────────────────────────────
 /**
- * The class's Google Meet link, read-only. It comes from the subject's schedule (the student's tutor assignment for this subject), so a class
- * only ever shows its own subject's link. A link saved on the single class before the schedule had one is shown too, and says so. Changing a
- * link is done in the student's tutor schedule, not here.
+ * The class's Google Meet link, read-only. It is the student's one link, the same for every subject. A link saved on a single class earlier is
+ * shown when the student has none, and says so. It is changed in the student's Subjects tab, not here.
  */
-export function MeetLinkDisplay({ link, source }: { link: string | null; source?: 'SUBJECT' | 'CLASS' | null }) {
+export function MeetLinkDisplay({ link, source }: { link: string | null; source?: 'STUDENT' | 'CLASS' | null }) {
   const safe = link && /^https:\/\//i.test(link) ? link : null;
   return (
     <div className="text-sm" data-testid="meet-link">

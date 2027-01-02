@@ -2,6 +2,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 
+import { QuotationReasons } from '@/components/quotations/QuotationReasons';
 import { getSession } from '@/lib/api/auth';
 import { financeAccess } from '@/lib/finance/access';
 import { financeApi } from '@/lib/finance/api';
@@ -83,6 +84,8 @@ export default async function BillPage({ params }: { params: { id: string } }) {
           <p className="mt-1 whitespace-pre-line text-sm text-slate-800">{bill.notes}</p>
         </section>
       )}
+
+      <QuotationReasons quotation={bill.quotation} className="rounded-lg border border-slate-200 bg-surface px-4 py-3" />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Tile label="Bill total" value={formatMoney(bill.total, bill.currency)} />

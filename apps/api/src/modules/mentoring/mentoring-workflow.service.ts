@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { ChecklistItemState, MentoringStageStatus, Prisma } from '@prisma/client';
 
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
+import { StudentDemoView, studentDemos } from '../demo/student-demos';
 
 import { ChecklistSummary, canBeUnavailable, isMeaningfulReason, summarizeChecklist } from './checklist-groups';
 import { LANGUAGE_KEY, TEACHING_LANGUAGE_KEY, withLegacyRows, withLegacyValues } from './handover-legacy';
@@ -663,6 +664,7 @@ export class MentoringWorkflowService {
       this.assertMentor(activation, userId);
       this.assertWorkable(activation);
       this.assertMeetingStarted(activation);
+      if (input.verified && sectionId === 'SUBJECTS_TUTORS_TIMETABLE') this.assertMeetLink(activation);
       return setSectionVerificationInTx(tx, activation, sectionId, input.verified, userId);
     });
   }
@@ -722,6 +724,11 @@ export class MentoringWorkflowService {
     return { GRADES: grades.map((g) => g.name), CURRICULA: curricula.map((c) => c.name) };
   }
 
+  /** Classes need the student's Google Meet link, so the subjects and the stages after the handover cannot be finished without it. */
+  private assertMeetLink(activation: { meetLink?: string | null }) {
+    if (!activation.meetLink) throw new ConflictException('Add the student\'s Google Meet link first. It is under Subjects, Tutors & Timetable.');
+  }
+
   async verifyStage(activationId: string, stageNumber: number, userId: string) {
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const activation = await this.loadLocked(tx, activationId);
@@ -749,6 +756,8 @@ export class MentoringWorkflowService {
       if (submittedTasks > 0) {
         throw new ConflictException('Counselor tasks for this stage are waiting for your verification');
       }
+      // Stage 1 is the handover, before the Mentor has met the family. Every later stage needs the link, so nobody becomes Active without one.
+      if (stageNumber > 1) this.assertMeetLink(activation);
 
       await tx.mentoringStage.update({
         where: { id: stage.id },
@@ -1341,6 +1350,7 @@ export class MentoringWorkflowService {
         currentMentorName: mentor ? `${mentor.firstName} ${mentor.lastName}` : null,
         submittedForApprovalAt: activation.submittedForApprovalAt,
         activatedAt: activation.activatedAt,
+        meetLink: activation.meetLink ?? null,
       },
       // Grade and curriculum as the handover reads them (Mentoring value, else Sales value, which comes from the subjects when the student record has none).
       student: {
@@ -1427,12 +1437,23 @@ export class MentoringWorkflowService {
         canManageSubjects: (activation.status === 'ACTIVATED' || (activation.status === 'ACTIVATION_IN_PROGRESS' && meetingStarted)) && ((activation.currentMentorUserId === scope.userId && scope.perms.has('mentoring.stage.work')) || (scope.perms.has('mentoring.student.read-all') && scope.perms.has('mentoring.allocation.manage'))),
         /** Subjects of an Active student whose classes have started: shown, but not changed here. */
         lockedSubjectIds: [...(await runningSubjectIds(this.prisma, activation))],
-        // The subject's Meet link is also kept up once the student is Active, because that is when the classes run.
+        // The student's Meet link is also kept up once the student is Active, because that is when the classes run.
         canEditMeetLink: activation.currentMentorUserId === scope.userId && scope.perms.has('mentoring.stage.work') && (activation.status === 'ACTIVATION_IN_PROGRESS' || activation.status === 'ACTIVATED'),
         // Changing a tutor's working hours is for HR and the tutor, under the existing tutor profile permissions.
         canManageTutorAvailability: scope.perms.has('tutor.profile.manage'),
       },
     };
+  }
+
+  /** Every demo of the student, for the assigned Mentor and the department, so they know how each one went. */
+  async demos(activationId: string, scope: MentoringScope): Promise<StudentDemoView[]> {
+    const visible = await this.prisma.mentoringActivation.findFirst({
+      where: { AND: [{ id: activationId }, this.access.visibilityWhere(scope)] },
+      select: { studentId: true, currentMentorUserId: true },
+    });
+    if (!visible) throw new NotFoundException('Student not found');
+    if (!scope.all && visible.currentMentorUserId !== scope.userId) throw new ForbiddenException('Demos are visible to the Mentor and the Mentoring Head');
+    return studentDemos(this.prisma, visible.studentId);
   }
 
   async events(activationId: string, scope: MentoringScope) {

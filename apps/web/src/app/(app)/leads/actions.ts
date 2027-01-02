@@ -3,6 +3,7 @@
 import { fetchApi } from '@/lib/api/client';
 import { revalidatePath } from 'next/cache';
 import { toActionResult } from '@/lib/api/action-result';
+import type { KnownRates, OfferDuration } from '@/lib/leads/agreed-rates';
 import { plainError } from '@/lib/errors/plain-error';
 import type { ImportRow } from '@/lib/leads/import/lead-rows';
 
@@ -308,11 +309,13 @@ export async function previewQuotationAction(
   /** Subjects left out of this quotation only. */
   excludedSubjectIds: string[] = [],
   currency: 'AED' | 'INR' = 'AED',
+  /** The quotation being edited is not its own past. */
+  editingId?: string,
 ) {
   try {
     const res = await fetchApi<any>('/quotations/preview', {
       method: 'POST',
-      body: JSON.stringify({ studentId, currency, offerHourlyRate, quotationNotes, subjectHours, ...(removeFee ? { removeFee } : {}), ...(excludedSubjectIds.length ? { excludedSubjectIds } : {}) }),
+      body: JSON.stringify({ studentId, currency, offerHourlyRate, quotationNotes, subjectHours, ...(removeFee ? { removeFee } : {}), ...(excludedSubjectIds.length ? { excludedSubjectIds } : {}), ...(editingId ? { editingId } : {}) }),
     });
     return { data: res, error: null };
   } catch (err: any) {
@@ -330,11 +333,13 @@ export async function generateQuotationAction(
   /** Subjects left out of this quotation only. */
   excludedSubjectIds: string[] = [],
   currency: 'AED' | 'INR' = 'AED',
+  /** Staff only: how long a new offer lasts, and why. */
+  offer: { offerDuration?: OfferDuration; offerReason?: string } = {},
 ) {
   try {
     const res = await fetchApi<any>('/quotations/generate', {
       method: 'POST',
-      body: JSON.stringify({ studentId, currency, offerHourlyRate, quotationNotes, subjectHours, ...(feeRemovedReason ? { removeFee: true, feeRemovedReason } : {}), ...(excludedSubjectIds.length ? { excludedSubjectIds } : {}) }),
+      body: JSON.stringify({ studentId, currency, offerHourlyRate, quotationNotes, subjectHours, ...(feeRemovedReason ? { removeFee: true, feeRemovedReason } : {}), ...(excludedSubjectIds.length ? { excludedSubjectIds } : {}), ...offer }),
     });
     return { data: res, error: null };
   } catch (err: any) {
@@ -351,6 +356,8 @@ type QuotationInput = {
   removeFee?: boolean;
   feeRemovedReason?: string;
   excludedSubjectIds?: string[];
+  offerDuration?: OfferDuration;
+  offerReason?: string;
 };
 
 /** `version` is the quotation's updatedAt on the screen: the API refuses when it changed since. */
@@ -397,6 +404,16 @@ export async function enrolBeforePaymentAction(studentId: string, leadId: string
 /** Student, requirements and parent for the Quotation Builder, for people who cannot open the lead (Mentors). */
 export async function getQuotationBuilderAction(studentId: string) {
   return fetchApi<{ student: any; lead: any; handedOver: boolean }>(`/quotations/student/${encodeURIComponent(studentId)}/builder`);
+}
+
+/** Earlier rates of this child and the family, for the builder. */
+export async function knownRatesAction(studentId: string, currency: 'AED' | 'INR', quotationId?: string): Promise<{ ok: true; data: KnownRates } | { ok: false; error: string }> {
+  try {
+    const query = new URLSearchParams({ currency, ...(quotationId ? { quotationId } : {}) });
+    return { ok: true, data: await fetchApi<KnownRates>(`/quotations/student/${encodeURIComponent(studentId)}/rates?${query}`) };
+  } catch (e) {
+    return { ok: false, error: plainError(e, 'Could not load the earlier rates.') };
+  }
 }
 
 export async function getStudentQuotationsAction(studentId: string) {

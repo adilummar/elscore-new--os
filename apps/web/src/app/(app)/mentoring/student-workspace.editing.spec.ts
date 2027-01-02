@@ -293,7 +293,8 @@ describe('the meeting verification checklist', () => {
     expect(count(checklistOf(html), 'type="checkbox"')).toBe(6 + count(checklistOf(html), 'data-testid="group-master"')); // one per requirement, plus a group checkbox where the group has plain confirmations
     expect(html).toMatch(/aria-label="Student and parent details verified: completed"[^>]*checked/);
     const t = text(html);
-    expect(t).toContain('Completed by Mina Mentor');
+    expect(t).toContain('Collected by Mina Mentor');
+    expect(t).toContain('Collected: student name');
     expect(t).toContain('Comment: Checked against the form');
     expect(t).toContain('Evidence: https://files.example/form');
     expect(t).toContain('Reason: School has not issued marks');

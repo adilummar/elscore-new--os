@@ -28,7 +28,7 @@ describe('QuotationService', () => {
     },
     quotation: {
       create: jest.fn(),
-      findMany: jest.fn(),
+      findMany: jest.fn().mockResolvedValue([]),
       count: jest.fn().mockResolvedValue(0),
       findFirst: jest.fn().mockResolvedValue(null),
     },
@@ -77,6 +77,7 @@ describe('QuotationService', () => {
     mockPrisma.requirement.findMany.mockResolvedValue([]);
     mockPrisma.enrollmentHandover.findMany.mockResolvedValue([]);
     mockPrisma.quotation.count.mockResolvedValue(0);
+    mockPrisma.quotation.findMany.mockResolvedValue([]);
     mockPrisma.mentoringActivation.findFirst.mockResolvedValue(null);
 
     const module: TestingModule = await Test.createTestingModule({
@@ -260,7 +261,7 @@ describe('QuotationService', () => {
         { subjectId: 'subj2', curriculumId: 'c1', gradeId: 'grade1', monthlyHours: 5, subject: { name: 'Science' }, curriculum: { name: 'CBSE' }, grade: { name: 'Grade 5', sortOrder: 6 } },
       ] });
       const result: any = await service.generateQuotation(
-        { studentId: 's1', subjectHours: [{ subjectId: 'subj1', monthlyHours: 10, offerHourlyRate: 40 }, { subjectId: 'subj2', monthlyHours: 5 }] },
+        { studentId: 's1', offerDuration: 'EVERY_MONTH' as const, offerReason: 'Two children', subjectHours: [{ subjectId: 'subj1', monthlyHours: 10, offerHourlyRate: 40 }, { subjectId: 'subj2', monthlyHours: 5 }] },
         testUser('u1'),
       );
       // Normal: 10*50 + 5*50 = 750. Offer: 10*40 + 5*50 = 650.
@@ -287,7 +288,7 @@ describe('QuotationService', () => {
         { subjectId: 'subj2', curriculumId: 'c1', gradeId: 'grade1', monthlyHours: 5, subject: { name: 'Science' }, curriculum: { name: 'CBSE' }, grade: { name: 'Grade 5', sortOrder: 6 } },
       ] });
       const result: any = await service.generateQuotation(
-        { studentId: 's1', offerHourlyRate: 45, subjectHours: [{ subjectId: 'subj1', monthlyHours: 10, offerHourlyRate: 40 }, { subjectId: 'subj2', monthlyHours: 5 }] },
+        { studentId: 's1', offerDuration: 'EVERY_MONTH' as const, offerReason: 'Two children', offerHourlyRate: 45, subjectHours: [{ subjectId: 'subj1', monthlyHours: 10, offerHourlyRate: 40 }, { subjectId: 'subj2', monthlyHours: 5 }] },
         testUser('u1'),
       );
       expect(Number(result.offerMonthlyTotal)).toBe(15 * 45);
@@ -475,13 +476,13 @@ describe('QuotationService', () => {
 
   it('should resolve pricing through the transaction client', async () => {
     setupMockStudent('DEMO_COMPLETED');
-    await service.generateQuotation({ studentId: 's1', offerHourlyRate: 40 }, testUser('u1'));
+    await service.generateQuotation({ studentId: 's1', offerHourlyRate: 40, offerDuration: 'EVERY_MONTH' as const, offerReason: 'Two children' }, testUser('u1'));
     expect(mockPricingService.resolveHourlyRate).toHaveBeenCalledWith('c1', 6, 'subj1', expect.anything(), mockPrisma, 'AED');
   });
 
   it('should apply offer totals from the shared calculation engine', async () => {
     setupMockStudent('DEMO_COMPLETED');
-    const result: any = await service.generateQuotation({ studentId: 's1', offerHourlyRate: 40 }, testUser('u1'));
+    const result: any = await service.generateQuotation({ studentId: 's1', offerHourlyRate: 40, offerDuration: 'EVERY_MONTH' as const, offerReason: 'Two children' }, testUser('u1'));
 
     expect(result.normalMonthlyTotal).toBe(500);
     expect(result.offerMonthlyTotal).toBe(400);
@@ -498,8 +499,8 @@ describe('QuotationService', () => {
 
   it('preview and generate must use the same totals', async () => {
     setupMockStudent('DEMO_COMPLETED');
-    const preview: any = await service.previewQuotation({ studentId: 's1', offerHourlyRate: 40 }, testUser('u1'));
-    const generated: any = await service.generateQuotation({ studentId: 's1', offerHourlyRate: 40 }, testUser('u1'));
+    const preview: any = await service.previewQuotation({ studentId: 's1', offerHourlyRate: 40, offerDuration: 'EVERY_MONTH' as const, offerReason: 'Two children' }, testUser('u1'));
+    const generated: any = await service.generateQuotation({ studentId: 's1', offerHourlyRate: 40, offerDuration: 'EVERY_MONTH' as const, offerReason: 'Two children' }, testUser('u1'));
     expect(preview.normalMonthlyTotal).toBe(generated.normalMonthlyTotal);
     expect(preview.offerMonthlyTotal).toBe(generated.offerMonthlyTotal);
     expect(preview.totalAmountDue).toBe(generated.totalAmountDue);
@@ -663,7 +664,7 @@ describe('QuotationService', () => {
       mockPricingService.resolveHourlyRate.mockResolvedValue({ rate: 50, source: 'SLAB' });
 
       const result: any = await service.generateQuotation(
-        { studentId: 's1', offerHourlyRate: 40, quotationNotes: 'Sibling discount' },
+        { studentId: 's1', offerHourlyRate: 40, quotationNotes: 'Sibling discount', offerDuration: 'EVERY_MONTH' as const, offerReason: 'Two children' },
         testUser('u1'),
       );
 
@@ -750,11 +751,75 @@ describe('QuotationService', () => {
       expect(mockPrisma.quotation.create).not.toHaveBeenCalled();
     });
 
-    it('refuses to go below the classes in the timetable, and allows it when they fit', async () => {
+    it('warns below the classes in the timetable, but still makes the quotation (owner decision 2027-01-01)', async () => {
       mentorOf(16, { minutes: 240 });
-      await expect(service.generateQuotation(quote(8), testUser('mentor-1'))).rejects.toThrow(/The timetable gives Math more class time/);
-      mentorOf(16, { minutes: 120 });
+      await expect(service.previewQuotation(quote(8), testUser('mentor-1'))).resolves.toMatchObject({ overTimetable: ['Math'] });
       await expect(service.generateQuotation(quote(8), testUser('mentor-1'))).resolves.toBeDefined();
+      mentorOf(16, { minutes: 120 });
+      await expect(service.previewQuotation(quote(8), testUser('mentor-1'))).resolves.toMatchObject({ overTimetable: [] });
+    });
+  });
+
+  describe('the rate agreed with the family (owner decision 2027-01-01)', () => {
+    const past = (over: Record<string, unknown> = {}, line: Record<string, unknown> = {}) => ({
+      studentId: 's1', studentName: 'Jane Doe', quotationNumber: 'QUO-9', quotationDate: new Date('2026-12-01'), sentToFinanceAt: new Date('2026-12-02'), headCheck: 'APPROVED', rateChanged: false, offerReason: 'Three children',
+      lineItems: [{ subjectId: 'subj1', subjectName: 'Math', gradeName: 'Grade 5', originalHourlyRate: 50, appliedOfferHourlyRate: 40, offerDuration: 'EVERY_MONTH', ...line }], ...over,
+    });
+    const asMentor = () => {
+      setupMockStudent('ENROLLED');
+      mockHandover.isPastFirstSale.mockResolvedValue(true);
+      mockAuthzService.hasPermissions.mockImplementation((_id: string, codes: string[]) => Promise.resolve(!codes.includes('lead.reassign')));
+      mockPrisma.quotation.findMany.mockResolvedValue([past()]);
+    };
+    const data = () => mockPrisma.quotation.create.mock.calls[0][0].data;
+
+    it('goes on without a question, keeps its reason and needs no check', async () => {
+      asMentor();
+      await service.generateQuotation({ studentId: 's1', offerHourlyRate: 40 }, testUser('mentor'));
+      expect(data()).toMatchObject({ rateChanged: false, offerReason: 'Three children' });
+      expect(data().headCheck).toBeUndefined();
+      expect(data().lineItems.create[0].offerDuration).toBe('EVERY_MONTH');
+    });
+
+    it('going back to the normal rate needs a reason and the Sales Head, for a Mentor too', async () => {
+      asMentor();
+      await expect(service.generateQuotation({ studentId: 's1' }, testUser('mentor'))).rejects.toThrow('Say why the rate changes (Math, agreed at AED 40).');
+      expect(mockPrisma.quotation.create).not.toHaveBeenCalled();
+      await service.generateQuotation({ studentId: 's1', offerReason: 'Only one child now' }, testUser('mentor'));
+      expect(data()).toMatchObject({ headCheck: 'PENDING', rateChanged: true, offerReason: 'Only one child now' });
+      expect(mockAlerts.deliver).toHaveBeenCalledWith(expect.objectContaining({ type: 'QUOTATION_TO_VERIFY', message: expect.stringContaining('Only one child now') }));
+    });
+
+    it('a new offer asks how long it lasts and why', async () => {
+      setupMockStudent('DEMO_COMPLETED');
+      await expect(service.generateQuotation({ studentId: 's1', offerHourlyRate: 40 }, testUser('u1'))).rejects.toThrow('Choose how long the offer lasts');
+      await expect(service.generateQuotation({ studentId: 's1', offerHourlyRate: 40, offerDuration: 'ONCE', offerReason: ' ' }, testUser('u1'))).rejects.toThrow('Say why this offer is given.');
+      await service.generateQuotation({ studentId: 's1', offerHourlyRate: 40, offerDuration: 'ONCE', offerReason: 'More than 40 classes' }, testUser('u1'));
+      expect(data()).toMatchObject({ offerReason: 'More than 40 classes', rateChanged: false });
+      expect(data().lineItems.create[0].offerDuration).toBe('ONCE');
+    });
+
+    it('a Mentor offer the family never had goes to the Sales Head; an older offer may be used again', async () => {
+      asMentor();
+      mockPrisma.quotation.findMany.mockResolvedValue([past({}, { offerDuration: null })]);
+      const dto = { studentId: 's1', offerDuration: 'EVERY_MONTH' as const, offerReason: 'As before' };
+      await service.generateQuotation({ ...dto, offerHourlyRate: 40 }, testUser('mentor'));
+      expect(data().headCheck).toBeUndefined();
+      mockPrisma.quotation.create.mockClear();
+      await service.generateQuotation({ ...dto, offerHourlyRate: 35 }, testUser('mentor'));
+      expect(data().headCheck).toBe('PENDING');
+    });
+
+    it('the answer opens the Payment tab for a Mentor', async () => {
+      const at = new Date();
+      const q = { id: 'q1', studentId: 's1', leadId: 'lead-1', quotationNumber: 'QUO-1', studentName: 'Jane', createdBy: 'mentor', updatedAt: at, sentToFinanceAt: null, headCheck: 'PENDING', lead: { assignedToUserId: 'u1' } };
+      mockPrisma.quotation.findUnique = jest.fn().mockResolvedValue(q);
+      mockPrisma.quotation.findUniqueOrThrow = jest.fn().mockResolvedValue(q);
+      mockPrisma.quotation.update = jest.fn();
+      mockPrisma.$queryRaw = jest.fn().mockResolvedValue([]);
+      mockPrisma.mentoringActivation.findFirst.mockResolvedValue({ id: 'act1' });
+      await service.verify('q1', at.toISOString(), testUser('head'));
+      expect(mockAlerts.deliver).toHaveBeenCalledWith(expect.objectContaining({ action: '/mentoring/students/act1?tab=payment', to: ['mentor'] }));
     });
   });
 

@@ -1,7 +1,7 @@
 import { getTutorAvailability, mentoringApi, saveTutorAvailability } from '../../mentoring-client';
 import { AssignmentView, CandidateList, DemoCoordinatorView, DemoTutorView, TutorTools } from '../../tutor-types';
 
-interface WorkspaceLike { tutorAssignments?: unknown; demoTutors?: unknown; demoCoordinators?: unknown; viewer?: { canManageSubjects?: boolean; canEditHandover?: boolean; canEditMeetLink?: boolean; canManageTutorAvailability?: boolean; lockedSubjectIds?: string[] } }
+interface WorkspaceLike { activation?: { meetLink?: string | null }; tutorAssignments?: unknown; demoTutors?: unknown; demoCoordinators?: unknown; viewer?: { canManageSubjects?: boolean; canEditHandover?: boolean; canEditMeetLink?: boolean; canManageTutorAvailability?: boolean; lockedSubjectIds?: string[] } }
 
 /** Choosing a tutor for each subject. Every call goes to the API, which checks availability again before it saves. */
 export function tutorToolsFor(base: string, ws: WorkspaceLike, load: () => Promise<void>, setNotice: (text: string) => void): TutorTools {
@@ -13,9 +13,10 @@ export function tutorToolsFor(base: string, ws: WorkspaceLike, load: () => Promi
     canAssign: Boolean(viewer.canManageSubjects ?? viewer.canEditHandover),
     lockedSubjectIds: viewer.lockedSubjectIds ?? [],
     canEditMeetLink: Boolean(viewer.canEditMeetLink),
-    setMeetLink: async (subjectId, link) => {
-      await mentoringApi(`${base}/schedule/subjects/${subjectId}/meet-link`, 'PUT', { link });
-      setNotice(link.trim() ? 'Meet link saved.' : 'Meet link removed.');
+    meetLink: ws.activation?.meetLink ?? null,
+    setMeetLink: async (link) => {
+      await mentoringApi(`${base}/meet-link`, 'PUT', { link });
+      setNotice('Meet link saved.');
       await load();
     },
     canManageAvailability: Boolean(viewer.canManageTutorAvailability),

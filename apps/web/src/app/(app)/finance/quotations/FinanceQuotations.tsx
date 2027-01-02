@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Download } from 'lucide-react';
 
 import { Button } from '@/components/ui/Button';
+import { QuotationReasons } from '@/components/quotations/QuotationReasons';
 import { QuotationStateChip } from '@/components/quotations/QuotationStateChip';
 import { amountDueLabel, quotationState, senderName } from '@/lib/leads/quotation-rules';
 import { fmtDate } from '@/lib/time';
@@ -139,6 +140,7 @@ export function FinanceQuotations({ canVerify }: { canVerify: boolean }) {
                       <Download className="h-4 w-4" aria-hidden="true" /> PDF
                     </Button>
                   </div>
+                  <QuotationReasons quotation={q} className="md:col-span-5" />
                 </li>
               );
             })}

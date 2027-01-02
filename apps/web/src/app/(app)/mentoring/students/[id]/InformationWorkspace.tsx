@@ -8,6 +8,7 @@ import { InventoryRow, buildInventory } from '../../handover-inventory';
 import { isStaleMessage, saveField } from '../../field-actions';
 import { EditorValue, initialEditorValue, isEditorDirty } from '../../handover-editing';
 import { isScheduleValue } from '../../subject-schedule';
+import { StudentMeetLink } from './StudentMeetLink';
 import { SubjectsPanel } from './SubjectsPanel';
 import { SectionView, resetNotice, resetSections, sectionsOf, verifiedCount, verifiedLine } from '../../section-verification-view';
 import { FieldInput } from './FieldInput';
@@ -155,7 +156,7 @@ export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRe
             tutorTools={tutorTools}
           />
         ) : pending ? null : isScheduleValue(row.rawValue) ? (
-          <SubjectScheduleView value={row.rawValue} assignments={tutorTools?.assignments} tools={tutorTools} />
+          <SubjectScheduleView value={row.rawValue} assignments={tutorTools?.assignments} />
         ) : row.fieldKey === 'student.notes' && row.value ? (
           <StudentNoteParts notes={row.value} />
         ) : (
@@ -215,8 +216,6 @@ interface Props {
   canApproveOverCapacity?: boolean;
   /** Adds a subject the parent asked for. The API counts its hours toward the Mentor's capacity and refuses it when they would not fit. */
   onAddSubject?: (subjectId: string, hours: { monthlyHours: number; hoursPeriod: string }, overCapacityReason?: string) => Promise<void>;
-  /** Removes a subject the student no longer takes, with a reason. Its history is kept. */
-  onRemoveSubject?: (subjectId: string, reason: string) => Promise<void>;
 }
 
 /** The `academic.subjects` list as the API sent it: Sales lines plus the ones the Mentor added. */
@@ -303,7 +302,7 @@ function rowsOfSection(sections: SectionView[], rows: InventoryRow[]): Map<strin
  * its own fields, which are edited in place with no save button of their own; one button at the bottom of the section saves every edited
  * field and then verifies the section. Editing a verified section returns that section, and only that one, to Not Verified (the API does this).
  */
-export function InformationWorkspace({ handover, canEdit = false, onSave, onVerifySection, onRefresh, onDirtyChange, onCreateSubject, tutorTools, onAddSubject, onRemoveSubject, canManageSubjects = canEdit, canApproveOverCapacity = false }: Props) {
+export function InformationWorkspace({ handover, canEdit = false, onSave, onVerifySection, onRefresh, onDirtyChange, onCreateSubject, tutorTools, onAddSubject, canManageSubjects = canEdit, canApproveOverCapacity = false }: Props) {
   const inventory = buildInventory(handover);
   // A response without the four sections (an older API) still shows every field, in one group with nothing to verify.
   const fromApi = sectionsOf(handover);
@@ -359,6 +358,7 @@ export function InformationWorkspace({ handover, canEdit = false, onSave, onVeri
   const current = sections[Math.min(active, sections.length - 1)];
   const done = verifiedCount(sections);
 
+  const meetLinkSaver = React.useRef<(() => Promise<void>) | null>(null);
   const completeSection = async (s: SectionView, index: number) => {
     setBusy(true);
     setError(null);
@@ -371,6 +371,8 @@ export function InformationWorkspace({ handover, canEdit = false, onSave, onVeri
           return;
         }
       }
+      // A pasted link that was not saved yet is saved too, like the fields above.
+      if (s.sectionId === 'SUBJECTS_TUTORS_TIMETABLE') await meetLinkSaver.current?.();
       await verifySection(s.sectionId, true);
       if (index < sections.length - 1) setActive(index + 1);
     } catch (e) {
@@ -463,7 +465,6 @@ export function InformationWorkspace({ handover, canEdit = false, onSave, onVeri
                 canApproveOverCapacity={canApproveOverCapacity}
                 tutorTools={tutorTools}
                 onAdd={onAddSubject ? async (subjectId, hours, reason) => { await onAddSubject(subjectId, hours, reason); await refresh(); } : undefined}
-                onRemove={onRemoveSubject ? async (subjectId, reason) => { await onRemoveSubject(subjectId, reason); await refresh(); } : undefined}
               />
             )}
             {groupRows(s.sectionId, rows).map((part, partIndex) => (
@@ -476,6 +477,8 @@ export function InformationWorkspace({ handover, canEdit = false, onSave, onVeri
                 </ul>
               </div>
             ))}
+
+            {isSubjects && tutorTools && <StudentMeetLink tools={tutorTools} saverRef={meetLinkSaver} />}
 
             {verifiable && <footer className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4" data-testid="section-footer">
               <div className="min-w-0 text-xs">

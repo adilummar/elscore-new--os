@@ -15,6 +15,7 @@ import { PRIORITY_LABELS, REASON_LABELS, fmt, pretty, statusVariant } from '../.
 import { WorkspacePanel, initialsOf } from '../../student-hub-view';
 import { ChecklistPanel, ItemUpdate } from './ChecklistPanel';
 import { EarlierResults } from './EarlierResults';
+import { DemosPanel } from './DemosPanel';
 import { HandoverOverview } from './HandoverOverview';
 import { Check } from 'lucide-react';
 import { COMPLETE_STAGE_1_LABEL, HandoverReview } from './HandoverReview';
@@ -247,6 +248,10 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
           {stage.number === 1 && (
             <>
               {ws.handover && <HandoverOverview handover={ws.handover} demoTutors={ws.demoTutors} demoCoordinators={ws.demoCoordinators} />}
+              <section aria-labelledby="student-demos" className="space-y-2">
+                <h2 id="student-demos" className="text-base font-semibold text-slate-900">Demos</h2>
+                <DemosPanel activationId={activationId} />
+              </section>
               <HandoverReview
                 item={checklist[0]}
                 stageStatus={stage.status}
@@ -308,11 +313,6 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
                       const r = (await mentoringApi(`${base}/subjects`, 'POST', { subjectId, ...hours, ...(overCapacityReason ? { overCapacityReason } : {}) })) as { subjectName?: string; monthlyHours?: number; sectionsReset?: string[] };
                       setNotice(`${r.subjectName ?? 'The subject'} added, ${agreedLabel(hours.monthlyHours, hours.hoursPeriod)}. That is ${r.monthlyHours ?? hours.monthlyHours} hours a month, added to the Mentor's monthly capacity.${r.sectionsReset && r.sectionsReset.length > 0 ? ' The Subjects section needs to be verified again.' : ''}`);
                     }}
-                    onRemoveSubject={async (subjectId, reason) => {
-                      const r = (await mentoringApi(`${base}/subjects/${subjectId}/remove`, 'POST', { reason })) as { subjectName?: string; sectionsReset?: string[] };
-                      setNotice(`${r.subjectName || 'The subject'} removed.${r.sectionsReset && r.sectionsReset.length > 0 ? ' The Subjects section needs to be verified again.' : ''}`);
-                      await load();
-                    }}
                     // Adds a subject to the shared subject list. The API allows it only for people who manage reference data.
                     onCreateSubject={async (name) => {
                       await addSubjectToList(name);
@@ -326,7 +326,6 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
                   <ChecklistPanel
                     items={checklist}
                     summary={stage.summary ?? null}
-                    events={events}
                     editable={Boolean(stageOpen)}
                     canAuthorizeException={Boolean(can.authorizeException) && activation.status !== 'ACTIVATED' && activation.status !== 'CANCELLED'}
                     busy={busy}
@@ -347,7 +346,6 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
             <ChecklistPanel
               items={checklist}
               summary={stage.summary ?? null}
-              events={events}
               editable={Boolean(stageOpen)}
               startHint={canWork && stage.status === 'NOT_STARTED' ? (stages.find((p: any) => p.number === stage.number - 1)?.status === 'COMPLETED' ? `Start stage ${stage.number} above to tick requirements.` : `Finish stage ${stage.number - 1} first.`) : null}
               canAuthorizeException={Boolean(can.authorizeException) && activation.status !== 'ACTIVATED' && activation.status !== 'CANCELLED'}

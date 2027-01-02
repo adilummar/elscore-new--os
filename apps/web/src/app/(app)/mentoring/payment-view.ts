@@ -43,6 +43,9 @@ export interface QuotationPrice {
   currency: string;
   normalMonthly: number;
   offerMonthly: number | null;
+  /** Staff only. */
+  offerReason?: string | null;
+  quotationNotes?: string | null;
   lines: Array<{ subjectName: string; monthlyHours: number; normalRate: number; offerRate: number | null; normalMonthly: number; offerMonthly: number | null }>;
 }
 

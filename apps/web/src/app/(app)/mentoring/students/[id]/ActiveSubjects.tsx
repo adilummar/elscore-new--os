@@ -6,6 +6,7 @@ import { agreedLabel } from '@/lib/agreed-hours';
 import { buildInventory } from '../../handover-inventory';
 import { addSubjectToList, mentoringApi } from '../../mentoring-client';
 import { FieldCard, salesSuggestions, subjectEntry } from './InformationWorkspace';
+import { StudentMeetLink } from './StudentMeetLink';
 import { SubjectsPanel } from './SubjectsPanel';
 import { tutorToolsFor } from './tutor-tools';
 
@@ -48,7 +49,7 @@ export function ActiveSubjectsView({ ws, base, load, setNotice }: { ws: any; bas
   const gradeRow = rows.find((r) => r.fieldKey === 'student.grade');
   const studentGrade = gradeRow && gradeRow.collection !== 'PENDING' && typeof gradeRow.rawValue === 'string' ? gradeRow.rawValue : null;
   const suggestions = React.useMemo(() => salesSuggestions(ws.handover), [ws.handover]);
-  const tools = { ...tutorToolsFor(base, ws, load, setNotice), addFromListOnly: true };
+  const tools = tutorToolsFor(base, ws, load, setNotice);
   const saver = React.useRef<(() => Promise<boolean>) | null>(null);
   const [dirty, setDirty] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
@@ -103,6 +104,7 @@ export function ActiveSubjectsView({ ws, base, load, setNotice }: { ws: any; bas
           )}
         </div>
       )}
+      <StudentMeetLink tools={tools} />
     </div>
   );
 }

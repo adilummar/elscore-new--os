@@ -21,7 +21,7 @@ import { v5 as uuidv5 } from 'uuid';
 import { AuditService } from '../../common/audit/audit.service';
 import { ValidatedUser } from '../../common/auth/auth.service';
 import { IdGeneratorService } from '../../common/id-generator/id-generator.service';
-import { DEMO_LEAD_WORK_PERMISSION } from '../../common/lead-access/demo-lead-access';
+import { DEMO_LEAD_WORK_PERMISSION, demoTeamWorksOnLead } from '../../common/lead-access/demo-lead-access';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 import { QUEUES } from '../../common/queue/queue.constants';
 import { RbacService } from '../../common/rbac/rbac.service';
@@ -35,6 +35,7 @@ import { loadCalendars, localMoment } from '../tutor/tutor-calendar.data';
 import { DEMO_BACKFILL_NAMESPACE } from './backfill/demo-backfill.service';
 import { DemoMultiSessionService } from './demo-multisession.service';
 import { onlyWritten, readyMadePlan, readyMadeRoadmap } from './demo-report-written';
+import { CanOpenDemo, studentDemos } from './student-demos';
 import {
   CreateDemoDto,
   RescheduleDemoDto,
@@ -1584,7 +1585,30 @@ export class DemoService {
     }
 
     if (this.hidesTutorReview(actor)) return this.stripTutorReview(result);
+
+    // What happened in the student's other demos. Not for a tutor, who sees only the demos they teach.
+    const studentId: string | undefined = demo?.studentId ?? booking?.studentId;
+    if (studentId) {
+      const ownerId = demo?.student?.lead?.assignedToUserId ?? booking?.lead?.assignedToUserId;
+      const all = await studentDemos(this.prisma, studentId, this.opensDemosAs(actor, ownerId, user.id));
+      result.otherDemos = all.filter((d) => ![demo?.id, booking?.id, booking?.legacyDemoId].includes(d.id));
+    }
+    const leadId: string | undefined = booking?.lead?.id ?? demo?.student?.lead?.id;
+    result.canOpenLead = Boolean(leadId) && (await this.opensLead(leadId as string, actor, demo?.student?.lead?.assignedToUserId ?? booking?.lead?.assignedToUserId, user.id));
     return result;
+  }
+
+  /** The same people getDemoById lets in, for each demo of one student. */
+  private opensDemosAs(actor: Awaited<ReturnType<typeof this.getDemoActorContext>>, ownerId: string | null | undefined, userId: string): CanOpenDemo {
+    if (actor.isCompanyWide || actor.isSalesHead || ownerId === userId) return () => true;
+    return (d) => d.coordinatorId === userId || d.bookedByUserId === userId || (actor.isTutor && d.tutorIds.includes(userId));
+  }
+
+  /** Whether the lead page would open: its counsellor, whoever reads every lead, or the Demo team on a family it works with. */
+  private async opensLead(leadId: string, actor: Awaited<ReturnType<typeof this.getDemoActorContext>>, ownerId: string | null | undefined, userId: string): Promise<boolean> {
+    if (!actor.perms.has('lead.read')) return false;
+    if (ownerId === userId || actor.perms.has('lead.read-all')) return true;
+    return demoTeamWorksOnLead(this.prisma, leadId, userId, actor.perms);
   }
 
   async rescheduleDemo(id: string, dto: RescheduleDemoDto, user: ValidatedUser) {
