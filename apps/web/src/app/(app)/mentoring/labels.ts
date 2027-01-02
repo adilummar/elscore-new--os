@@ -1,4 +1,4 @@
-import { fmtDateTimeMedium } from '@/lib/time';
+import { fmtIstDateTime } from '@/lib/time';
 export type BadgeVariant = 'default' | 'success' | 'warning' | 'danger' | 'info';
 
 export const ACTIVATION_LABELS: Record<string, string> = {
@@ -120,10 +120,11 @@ export function pretty(value: string | null | undefined): string {
   return ACTIVATION_LABELS[value] ?? STAGE_LABELS[value] ?? EVENT_TYPE_LABELS[value] ?? REASON_LABELS[value] ?? value.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 }
 
+/** When something was done: "30 Dec 2026, 12:13 PM IST". India time only (owner decision 2027-01-01). */
 export function fmt(value: string | Date | null | undefined): string {
   if (!value) return '—';
   const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? '—' : fmtDateTimeMedium(d);
+  return Number.isNaN(d.getTime()) ? '—' : fmtIstDateTime(d);
 }
 
 /** A calendar date without the time, for lines such as "Verified by Mina Mentor, 7 Nov 2026". */
