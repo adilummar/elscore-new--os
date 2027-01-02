@@ -4,10 +4,7 @@ import * as React from 'react';
 import {
   AlertCircle,
   Calendar,
-  Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Clock,
   FileText,
   RotateCcw,
@@ -20,9 +17,9 @@ import {
   EXAM_TONE,
   ExamDraft,
   ExamItem,
-  ITEM_STATUS_LABELS,
   REMARK_FIELDS,
   RemarksDraft,
+  conductsInApp,
   emptyExamDraft,
   examTime,
   marksPreview,
@@ -35,7 +32,6 @@ import { Overlay, StatusChip, chipTone } from './mentoring-ui';
 import { dayLabel, longDayLabel } from './timetable-view';
 import { fmtDateTime } from '@/lib/time';
 import { showLoadError } from '@/lib/errors/notify';
-import { plainWords } from '@/lib/plain-words';
 
 const AREA = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-slate-50';
 /** A moment in business time, 12-hour, with India time beside it. */
@@ -81,17 +77,12 @@ export function ExamDetailDrawer({
     e ? remarksDraftOf(e.remarks) : { weaknesses: '', topicsToImprove: '', tutorSuggestions: '', mentorRemarks: '' },
   );
 
-  // Conducted / Informed state
-  const [notConducted, setNotConducted] = React.useState('');
+  // Informed state
   const [informed, setInformed] = React.useState('');
 
   // Re-exam state
   const [reExamReason, setReExamReason] = React.useState('');
   const [reExamDraft, setReExamDraft] = React.useState<ExamDraft>(() => emptyExamDraft());
-
-  // Collapsible sections
-  const [expandedItems, setExpandedItems] = React.useState<Record<string, boolean>>({});
-  const [itemNotes, setItemNotes] = React.useState<Record<string, { remarks: string; responsible: string; evidenceRef: string }>>({});
 
   // Sync with prop changes
   React.useEffect(() => {
@@ -122,6 +113,8 @@ export function ExamDetailDrawer({
   const base = `/mentoring/exams/${current.id}`;
   const notSat = current.conducted === null;
   const sat = current.conducted === true;
+  /** From the exam date the Mentor goes straight to what follows the exam. The first thing saved records that it was sat. */
+  const recording = sat || (notSat && canWork && current.happened === true);
   const preview = marksPreview(obtained, max);
 
   const reloadExam = async () => {
@@ -154,33 +147,6 @@ export function ExamDetailDrawer({
       setBusy(false);
     }
   };
-
-  // Checklist quick toggle (tick / untick)
-  const toggleItem = (kind: string, currentlyDone: boolean) => {
-    const nextStatus = currentlyDone ? 'PENDING' : 'DONE';
-    const note = itemNotes[kind] ?? { remarks: '', responsible: '', evidenceRef: '' };
-    const payload = nextStatus === 'DONE' && (note.remarks || note.responsible || note.evidenceRef)
-      ? { status: 'DONE', remarks: note.remarks || null, responsible: note.responsible || null, evidenceRef: note.evidenceRef || null }
-      : { status: nextStatus };
-    const label = current.items.find((i) => i.kind === kind)?.label ?? kind;
-    void call(
-      `${base}/items/${kind}`,
-      'PUT',
-      payload,
-      nextStatus === 'DONE' ? `Recorded: ${label}.` : `Marked pending: ${label}.`,
-    );
-  };
-
-  const toggleExpand = (kind: string) => {
-    setExpandedItems((prev) => ({ ...prev, [kind]: !prev[kind] }));
-  };
-
-  const noteOf = (k: string) => itemNotes[k] ?? { remarks: '', responsible: '', evidenceRef: '' };
-  const setNote = (k: string, v: Partial<{ remarks: string; responsible: string; evidenceRef: string }>) =>
-    setItemNotes((n) => ({ ...n, [k]: { ...noteOf(k), ...v } }));
-
-  const postItems = current.items.filter((i) => i.list === 'POST_EXAM');
-  const reItems = current.items.filter((i) => i.list === 'RE_EXAM');
 
   return (
     <Overlay
@@ -294,16 +260,11 @@ export function ExamDetailDrawer({
               )}
             </section>
 
-            {/* Conducted Confirmation Section */}
-            {canWork && notSat && (
-              <section aria-label="Exam Conducted Confirmation" className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
-                <h3 className="text-sm font-semibold text-slate-900">Exam Attendance & Sitting</h3>
-                <p className="text-xs text-slate-600">
-                  Confirm whether the exam was sat on {longDayLabel(current.date)}.
-                </p>
-
-                {current.responsible.type !== 'TUTOR' && !current.informed && (
-                  <div className="rounded-lg bg-slate-50 p-3 space-y-2">
+            {/* A parent or another person is told by the Mentor, before the exam. */}
+            {canWork && notSat && !recording && !conductsInApp(current.responsible.type) && (
+              <section aria-label="Told about the exam" className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+                {!current.informed && (
+                  <div className="space-y-2">
                     <label className="block text-sm">
                       <span className="font-medium text-slate-700 block mb-1">
                         How and when you told {current.responsible.name ?? 'them'} about the exam:
@@ -338,55 +299,6 @@ export function ExamDetailDrawer({
                     Notification recorded: {current.informed.note} ({when(current.informed.at)})
                   </p>
                 )}
-
-                <div className="space-y-2 pt-1">
-                  <label className="block text-sm">
-                    <span className="text-xs font-medium text-slate-600 block mb-1">
-                      If the exam was NOT conducted, state the reason:
-                    </span>
-                    <textarea
-                      className={AREA}
-                      rows={2}
-                      placeholder="e.g., Student unwell, parent requested postponement"
-                      value={notConducted}
-                      onChange={(x) => setNotConducted(x.target.value)}
-                    />
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() =>
-                        call(
-                          `${base}/conducted`,
-                          'POST',
-                          { conducted: true },
-                          'Recorded that the exam was conducted.',
-                        )
-                      }
-                    >
-                      <Check className="h-3.5 w-3.5 mr-1" />
-                      The exam was conducted
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={busy} blockedReason={!notConducted.trim() && 'Write why it was not conducted first.'}
-                      onClick={() =>
-                        call(
-                          `${base}/conducted`,
-                          'POST',
-                          { conducted: false, reason: notConducted },
-                          'Recorded that the exam was not conducted.',
-                        )
-                      }
-                    >
-                      The exam was not conducted
-                    </Button>
-                  </div>
-                </div>
               </section>
             )}
 
@@ -397,159 +309,9 @@ export function ExamDetailDrawer({
               </div>
             )}
 
-            {/* Post-Exam Workflow: Checklist, Marks, Remarks */}
-            {sat && (
+            {/* After the exam: marks, remarks and re-exam */}
+            {recording && (
               <>
-                {/* Simplified Post-Exam Checklist */}
-                <section aria-label="Post-Exam Checklist" className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="text-sm font-semibold text-slate-900">After the Exam Checklist</h3>
-                      <p className="text-xs text-slate-600">
-                        Your name and the time are saved with each tick.
-                      </p>
-                    </div>
-                    <span className="text-xs font-medium text-slate-600">
-                      {postItems.filter((i) => i.status === 'DONE').length} of {postItems.length} completed
-                    </span>
-                  </div>
-
-                  <ul className="space-y-2" aria-label="Post-exam checklist">
-                    {postItems.map((i) => {
-                      const isDone = i.status === 'DONE';
-                      const isNotApplicable = i.status === 'NOT_APPLICABLE';
-                      const isExpanded = !!expandedItems[i.kind];
-
-                      return (
-                        <li
-                          key={i.kind}
-                          className="rounded-lg border border-slate-200 bg-white p-3 hover:border-slate-300 transition-colors"
-                          data-testid="exam-item"
-                          data-status={i.status}
-                        >
-                          <div className="flex items-start gap-3">
-                            <input
-                              type="checkbox"
-                              checked={isDone}
-                              disabled={!canWork || busy}
-                              onChange={() => toggleItem(i.kind, isDone)}
-                              id={`exam-item-${i.kind}`}
-                              className="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-400 text-brand-600 focus:ring-brand-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
-                            />
-                            <div className="flex-1 min-w-0">
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                {/* The title is the checkbox's label, so a click on the words ticks it too. */}
-                                <label htmlFor={`exam-item-${i.kind}`} className={`text-sm font-medium ${canWork && !busy ? 'cursor-pointer' : ''} ${isDone ? 'text-slate-900 line-through' : 'text-slate-800'}`}>
-                                  {i.label}
-                                </label>
-                                <StatusChip tone={isDone ? "success" : isNotApplicable ? "neutral" : "warning"}>
-                                  {ITEM_STATUS_LABELS[i.status] ?? plainWords(i.status)}
-                                </StatusChip>
-                              </div>
-
-                              {i.doneAt && (
-                                <p className="text-xs text-slate-600 mt-1">
-                                  Done {when(i.doneAt)}
-                                  {i.responsible ? `, ${i.responsible}` : ''}
-                                  {i.evidenceRef ? `, ${i.evidenceRef}` : ''}
-                                  {i.remarks ? `. ${i.remarks}` : ''}
-                                </p>
-                              )}
-                            </div>
-
-                            {canWork && (
-                              <button
-                                type="button"
-                                onClick={() => toggleExpand(i.kind)}
-                                className="text-slate-600 hover:text-slate-600 p-1 rounded"
-                                title="Add notes or mark not applicable"
-                              >
-                                {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                              </button>
-                            )}
-                          </div>
-
-                          {/* Optional details expansion for non-routine items */}
-                          {canWork && isExpanded && (
-                            <div className="mt-3 pt-3 border-t border-slate-100 grid gap-2 sm:grid-cols-3">
-                              <Input
-                                aria-label={`${i.label}, person`}
-                                placeholder="Done by"
-                                value={noteOf(i.kind).responsible}
-                                onChange={(x) => setNote(i.kind, { responsible: x.target.value })}
-                              />
-                              <Input
-                                aria-label={`${i.label}, evidence`}
-                                placeholder="Evidence reference"
-                                value={noteOf(i.kind).evidenceRef}
-                                onChange={(x) => setNote(i.kind, { evidenceRef: x.target.value })}
-                              />
-                              <Input
-                                aria-label={`${i.label}, remarks`}
-                                placeholder="Remarks"
-                                value={noteOf(i.kind).remarks}
-                                onChange={(x) => setNote(i.kind, { remarks: x.target.value })}
-                              />
-                              <div className="flex flex-wrap gap-2 sm:col-span-3 pt-1">
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={busy}
-                                  onClick={() =>
-                                    call(
-                                      `${base}/items/${i.kind}`,
-                                      'PUT',
-                                      { status: 'DONE', ...noteOf(i.kind) },
-                                      `Recorded: ${i.label}.`,
-                                    )
-                                  }
-                                >
-                                  Mark done
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={busy} blockedReason={!noteOf(i.kind).remarks.trim() && 'Write a remark first.'}
-                                  onClick={() =>
-                                    call(
-                                      `${base}/items/${i.kind}`,
-                                      'PUT',
-                                      { status: 'NOT_APPLICABLE', ...noteOf(i.kind) },
-                                      `Recorded as not applicable: ${i.label}.`,
-                                    )
-                                  }
-                                >
-                                  Not applicable
-                                </Button>
-                                {i.status !== 'PENDING' && (
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="ghost"
-                                    disabled={busy}
-                                    onClick={() =>
-                                      call(
-                                        `${base}/items/${i.kind}`,
-                                        'PUT',
-                                        { status: 'PENDING' },
-                                        `Taken back: ${i.label}.`,
-                                      )
-                                    }
-                                  >
-                                    Back to pending
-                                  </Button>
-                                )}
-                              </div>
-                            </div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </section>
-
                 {/* Marks and Evaluation Section */}
                 <section aria-label="Marks Evaluation" className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
                   <h3 className="text-sm font-semibold text-slate-900">Marks and Evaluation</h3>
@@ -719,20 +481,6 @@ export function ExamDetailDrawer({
                         <p className="text-sm text-red-700 font-medium">
                           A re-exam is required: {current.reExam.reason}
                         </p>
-                        {reItems.length > 0 && (
-                          <div className="space-y-2">
-                            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-600">Re-exam checklist</h4>
-                            <ul className="space-y-1.5" aria-label="Re-exam checklist">
-                              {reItems.map((i) => (
-                                <li key={i.kind} className="flex items-center justify-between text-xs p-2 rounded border border-slate-200" data-testid="exam-item" data-status={i.status}>
-                                  <span>{i.label}</span>
-                                  <StatusChip tone={i.status === "DONE" ? "success" : "warning"}>{ITEM_STATUS_LABELS[i.status] ?? plainWords(i.status)}</StatusChip>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-
                         {canWork && !current.reExam.examId && (
                           <div className="pt-2">
                             <Button

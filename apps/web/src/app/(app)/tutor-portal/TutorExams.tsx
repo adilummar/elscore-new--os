@@ -46,10 +46,9 @@ export function EvaluationForm({ e, draft, busy = false, error = null, onChange,
   );
 }
 
-export function MyExamCard({ e, busy = false, onReceipt, onEvaluate }: { e: ExamItem; busy?: boolean; onReceipt: () => void; onEvaluate: () => void }) {
-  const sat = e.conducted === true;
-  const receipt = e.items.find((i) => i.kind === 'TUTOR_RECEIPT');
-  const evaluation = e.items.find((i) => i.kind === 'TUTOR_EVALUATION');
+export function MyExamCard({ e, busy = false, onEvaluate }: { e: ExamItem; busy?: boolean; onEvaluate: () => void }) {
+  /** From the exam date the tutor can evaluate it. Nobody has to confirm the paper first. */
+  const open = e.conducted === true || (e.conducted === null && e.happened === true);
   return (
     <article aria-label={`${e.subjectName} exam ${e.date}`} className="rounded-md border border-slate-200 bg-white p-3" data-testid="my-exam" data-state={e.state}>
       <div className="flex flex-wrap items-center gap-2">
@@ -65,11 +64,10 @@ export function MyExamCard({ e, busy = false, onReceipt, onEvaluate }: { e: Exam
       <p className="mt-1 text-sm text-slate-700">{e.studentName}. Chapters: {e.chapters.join(', ')}.{e.portion ? ` Portion: ${e.portion}.` : ''}</p>
       {e.instructions && <p className="text-sm text-slate-700">Instructions: {e.instructions}</p>}
       {e.marks && <p className="mt-1 text-sm text-slate-900" data-testid="my-exam-marks">Marks: {e.marks.obtained} of {e.marks.max}, {e.marks.percentage}%</p>}
-      {sat && (
+      {open && (
         <div className="mt-2 flex flex-wrap gap-2">
-          {receipt?.status !== 'DONE' && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onReceipt}>Confirm I received the paper</Button>}
-          {receipt?.status === 'DONE' && evaluation?.status !== 'DONE' && <Button type="button" size="sm" disabled={busy} onClick={onEvaluate}>Evaluate the exam</Button>}
-          {evaluation?.status === 'DONE' && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onEvaluate}>Correct the evaluation</Button>}
+          {!e.marks && <Button type="button" size="sm" disabled={busy} onClick={onEvaluate}>Evaluate the exam</Button>}
+          {e.marks && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onEvaluate}>Correct the evaluation</Button>}
         </div>
       )}
     </article>
@@ -120,7 +118,6 @@ export function MyExams({ from, to }: { from: string; to: string }) {
       {exams?.map((e) => (
         <div key={e.id} className="space-y-2">
           <MyExamCard e={e} busy={busy}
-            onReceipt={() => void run(() => tutorPortalApi(`/tutor-portal/exams/${e.id}/receipt`, 'POST', {}), 'Your confirmation was sent to the Mentor.')}
             onEvaluate={() => { setFormError(null); setNotice(null); setDraft(draftOf(e)); setOpen(e.id); }} />
           {open === e.id && draft && (
             <EvaluationForm e={e} draft={draft} busy={busy} error={formError} onChange={setDraft} onCancel={() => setOpen(null)}

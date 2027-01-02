@@ -112,7 +112,7 @@ export class MentoringOverviewService {
     const attention = [
       { key: 'classes_awaiting_verification', label: 'Classes waiting for verification', count: waiting.length },
       { key: 'classes_awaiting_update', label: 'Tutor updates missing', count: n('classes_awaiting_update') },
-      { key: 'exams_awaiting_evaluation', label: 'Exams waiting for evaluation', count: n('exams_awaiting_evaluation') + n('exams_marks_pending') },
+      { key: 'exams_marks_pending', label: 'Exams with marks pending', count: n('exams_marks_pending') },
       { key: 'meetings_overdue', label: 'Monthly meetings overdue', count: n('meetings_overdue') + n('meetings_not_conducted') },
       { key: 'plans_awaiting_date', label: 'Learning plans without a meeting date', count: n('plans_awaiting_date') },
       { key: 'complaints_new', label: 'New complaints', count: n('complaints_new') },

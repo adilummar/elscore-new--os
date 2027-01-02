@@ -130,63 +130,53 @@ describe('the state of an exam', () => {
     date: '2026-11-16', originalDate: '2026-11-16', conducted: null, reExamRequired: false, hasReExam: false, marksRecorded: false, informed: false,
     remarks: { weaknesses: null, topicsToImprove: null, tutorSuggestions: null, mentorRemarks: null }, ...over,
   });
-  const done = (...kinds: string[]) => Object.fromEntries(kinds.map((k) => [k, 'DONE']));
   const ALL_REMARKS = { weaknesses: 'a', topicsToImprove: 'b', tutorSuggestions: 'c', mentorRemarks: 'd' };
-  const upToEvaluation = ['COLLECT_PAPER', 'SHARE_WITH_TUTOR', 'TUTOR_RECEIPT', 'COLLECT_CHECKED', 'TUTOR_EVALUATION'];
   const TODAY = '2026-11-16';
 
   it('is scheduled, then reminder pending, then ready for the exam, from the reminder or the Mentor having informed the person', () => {
-    expect(examState(facts(), {}, null, TODAY)).toBe('SCHEDULED');
-    expect(examState(facts(), {}, 'PREPARED', TODAY)).toBe('REMINDER_PENDING');
-    expect(examState(facts(), {}, 'SENT', TODAY)).toBe('READY_FOR_EXAM');
-    expect(examState(facts(), {}, 'ACKNOWLEDGED', TODAY)).toBe('READY_FOR_EXAM');
-    expect(examState(facts({ informed: true }), {}, null, TODAY)).toBe('READY_FOR_EXAM');
+    expect(examState(facts(), null, TODAY)).toBe('SCHEDULED');
+    expect(examState(facts(), 'PREPARED', TODAY)).toBe('REMINDER_PENDING');
+    expect(examState(facts(), 'SENT', TODAY)).toBe('READY_FOR_EXAM');
+    expect(examState(facts(), 'ACKNOWLEDGED', TODAY)).toBe('READY_FOR_EXAM');
+    expect(examState(facts({ informed: true }), null, TODAY)).toBe('READY_FOR_EXAM');
   });
 
   it('shows rescheduled until a reminder goes out for the new date', () => {
-    expect(examState(facts({ date: '2026-11-18' }), {}, null, TODAY)).toBe('RESCHEDULED');
-    expect(examState(facts({ date: '2026-11-18' }), {}, 'PREPARED', TODAY)).toBe('RESCHEDULED');
-    expect(examState(facts({ date: '2026-11-18' }), {}, 'SENT', TODAY)).toBe('READY_FOR_EXAM');
+    expect(examState(facts({ date: '2026-11-18' }), null, TODAY)).toBe('RESCHEDULED');
+    expect(examState(facts({ date: '2026-11-18' }), 'PREPARED', TODAY)).toBe('RESCHEDULED');
+    expect(examState(facts({ date: '2026-11-18' }), 'SENT', TODAY)).toBe('READY_FOR_EXAM');
   });
 
-  it('follows the paper through collection, evaluation, marks and the parent, never skipping a step', () => {
+  it('waits for the marks and every remark, and then it is complete: there is no checklist', () => {
     const c = { conducted: true as const };
-    expect(examState(facts(c), {}, 'SENT', TODAY)).toBe('EXAM_COMPLETED'); // the exam was today
-    expect(examState(facts(c), {}, 'SENT', '2026-11-17')).toBe('AWAITING_PAPER_COLLECTION');
-    expect(examState(facts(c), done('COLLECT_PAPER'), null, TODAY)).toBe('AWAITING_EVALUATION');
-    expect(examState(facts(c), done(...upToEvaluation.slice(0, 4)), null, TODAY)).toBe('AWAITING_EVALUATION');
-    expect(examState(facts(c), done(...upToEvaluation), null, TODAY)).toBe('MARKS_PENDING');
-    expect(examState(facts({ ...c, marksRecorded: true }), done(...upToEvaluation), null, TODAY)).toBe('MARKS_PENDING'); // remarks still missing
-    expect(examState(facts({ ...c, marksRecorded: true, remarks: ALL_REMARKS }), done(...upToEvaluation), null, TODAY)).toBe('AWAITING_PARENT_SHARING');
-    expect(examState(facts({ ...c, marksRecorded: true, remarks: ALL_REMARKS }), done(...upToEvaluation, 'SHARE_WITH_PARENT'), null, TODAY)).toBe('AWAITING_PARENT_SHARING');
-    expect(examState(facts({ ...c, marksRecorded: true, remarks: ALL_REMARKS }), done(...upToEvaluation, 'SHARE_WITH_PARENT', 'PARENT_RECEIPT'), null, TODAY)).toBe('COMPLETED');
+    expect(examState(facts(c), 'SENT', TODAY)).toBe('MARKS_PENDING');
+    expect(examState(facts({ ...c, marksRecorded: true }), null, TODAY)).toBe('MARKS_PENDING'); // remarks still missing
+    expect(examState(facts({ ...c, remarks: ALL_REMARKS }), null, TODAY)).toBe('MARKS_PENDING');
+    expect(examState(facts({ ...c, marksRecorded: true, remarks: ALL_REMARKS }), null, TODAY)).toBe('COMPLETED');
   });
 
-  it('a step marked not applicable counts as settled, with a reason on record', () => {
-    const items = { ...done(...upToEvaluation, 'SHARE_WITH_PARENT'), PARENT_RECEIPT: 'NOT_APPLICABLE' };
-    expect(examState(facts({ conducted: true, marksRecorded: true, remarks: ALL_REMARKS }), items, null, TODAY)).toBe('COMPLETED');
+  it('waits for its marks from the day after the exam, also when nobody recorded anything yet', () => {
+    expect(examState(facts(), 'PREPARED', '2026-11-17')).toBe('MARKS_PENDING');
+    expect(examState(facts({ originalDate: '2026-11-14' }), null, '2026-11-17')).toBe('MARKS_PENDING');
   });
 
   it('an exam formally recorded as not conducted is closed', () => {
-    expect(examState(facts({ conducted: false }), {}, null, TODAY)).toBe('COMPLETED');
-    expect(completionProblems(facts({ conducted: false }), {})).toEqual([]);
+    expect(examState(facts({ conducted: false }), null, TODAY)).toBe('COMPLETED');
+    expect(completionProblems(facts({ conducted: false }), TODAY)).toEqual([]);
   });
 
   it('needs a re-exam to be scheduled when one is required, and shows the original as done once it is', () => {
     const f = { conducted: true as const, marksRecorded: true, remarks: ALL_REMARKS, reExamRequired: true };
-    const items = done(...upToEvaluation, 'SHARE_WITH_PARENT', 'PARENT_RECEIPT');
-    expect(examState(facts(f), items, null, TODAY)).toBe('RE_EXAM_REQUIRED');
-    expect(examState(facts({ ...f, hasReExam: true }), items, null, TODAY)).toBe('COMPLETED');
+    expect(examState(facts(f), null, TODAY)).toBe('RE_EXAM_REQUIRED');
+    expect(examState(facts({ ...f, hasReExam: true }), null, TODAY)).toBe('COMPLETED');
   });
 
   it('lists in words what is still needed, and nothing when the exam is complete', () => {
-    expect(completionProblems(facts(), {})).toEqual(['Record whether the exam was conducted.']);
-    const problems = completionProblems(facts({ conducted: true }), done('COLLECT_PAPER'));
-    expect(problems).toEqual([
-      'Share the paper with the assigned tutor for evaluation.', 'Tutor confirms the paper was received.', 'Collect the checked paper from the tutor.', 'Tutor evaluation completed.', 'Record the marks.',
-      'Record the areas of weakness, topics to improve, tutor suggestions, Mentor remarks.', 'Share the evaluated paper with the parent.', 'Parent delivery or receipt confirmed.',
-    ]);
-    expect(completionProblems(facts({ conducted: true, marksRecorded: true, remarks: ALL_REMARKS }), done(...upToEvaluation, 'SHARE_WITH_PARENT', 'PARENT_RECEIPT'))).toEqual([]);
-    expect(completionProblems(facts({ conducted: true, reExamRequired: true, marksRecorded: true, remarks: ALL_REMARKS }), done(...upToEvaluation, 'SHARE_WITH_PARENT', 'PARENT_RECEIPT'))).toEqual(['Schedule the re-exam.']);
+    expect(completionProblems(facts(), '2026-11-01')).toEqual([]); // before the exam nothing is needed yet
+    const none = 'Record the areas of weakness, topics to improve, tutor suggestions, Mentor remarks.';
+    expect(completionProblems(facts(), TODAY)).toEqual(['Record the marks.', none]); // from the day itself, without asking first whether it was conducted
+    expect(completionProblems(facts({ conducted: true, marksRecorded: true }), TODAY)).toEqual([none]);
+    expect(completionProblems(facts({ conducted: true, marksRecorded: true, remarks: ALL_REMARKS }), TODAY)).toEqual([]);
+    expect(completionProblems(facts({ conducted: true, reExamRequired: true, marksRecorded: true, remarks: ALL_REMARKS }), TODAY)).toEqual(['Schedule the re-exam.']);
   });
 });

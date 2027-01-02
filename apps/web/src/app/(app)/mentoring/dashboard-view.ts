@@ -55,8 +55,8 @@ export const CLASS_STATES: Array<[string, string]> = [
   ['RETURNED_FOR_CORRECTION', 'Returned for correction'], ['VERIFIED', 'Verified'], ['NOT_CONDUCTED', 'Not conducted'], ['RESCHEDULED', 'Rescheduled'], ['CANCELLED', 'Cancelled'],
 ];
 export const EXAM_STATES: Array<[string, string]> = [
-  ['SCHEDULED', 'Scheduled'], ['REMINDER_PENDING', 'Reminder pending'], ['READY_FOR_EXAM', 'Ready for exam'], ['RESCHEDULED', 'Rescheduled'], ['AWAITING_PAPER_COLLECTION', 'Awaiting paper collection'], ['AWAITING_EVALUATION', 'Awaiting evaluation'],
-  ['MARKS_PENDING', 'Marks pending'], ['AWAITING_PARENT_SHARING', 'Awaiting parent sharing'], ['RE_EXAM_REQUIRED', 'Re-exam required'], ['COMPLETED', 'Completed'],
+  ['SCHEDULED', 'Scheduled'], ['REMINDER_PENDING', 'Reminder pending'], ['READY_FOR_EXAM', 'Ready for exam'], ['RESCHEDULED', 'Rescheduled'],
+  ['MARKS_PENDING', 'Marks pending'], ['RE_EXAM_REQUIRED', 'Re-exam required'], ['COMPLETED', 'Completed'],
 ];
 export const MEETING_STATES: Array<[string, string]> = [['SCHEDULED', 'Scheduled'], ['RESCHEDULED', 'Rescheduled'], ['NOT_CONDUCTED', 'Not conducted'], ['REVIEW_IN_PROGRESS', 'Meeting held, review not complete']];
 export const COMPLAINT_CATEGORIES: Array<[string, string]> = [['TUTOR', 'Tutor'], ['TIMETABLE', 'Timetable'], ['PAYMENT', 'Payment'], ['ACADEMIC_PROGRESS', 'Learning or academic progress'], ['OTHER', 'Other']];

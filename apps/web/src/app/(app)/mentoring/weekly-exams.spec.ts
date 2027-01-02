@@ -25,7 +25,7 @@ const exam = (over: Partial<ExamItem> = {}): ExamItem => ({
   problems: ['Record whether the exam was conducted.'], marks: null, remarks: { weaknesses: null, topicsToImprove: null, tutorSuggestions: null, mentorRemarks: null },
   reExam: { required: false, reason: null, examId: null, date: null, state: null }, ...over,
 });
-const sat = (over: Partial<ExamItem> = {}) => exam({ conducted: true, state: 'AWAITING_PAPER_COLLECTION', stateLabel: 'Awaiting paper collection', problems: ['Collect the completed exam paper.'], ...over });
+const sat = (over: Partial<ExamItem> = {}) => exam({ conducted: true, state: 'MARKS_PENDING', stateLabel: 'Marks pending', problems: ['Record the marks.'], ...over });
 
 describe('the exam form', () => {
   const full = { ...emptyExamDraft('sub-en', '2026-11-12'), title: 'Unit test 1', chaptersText: 'Tenses\nNouns, Articles', start: '10:00', end: '11:00' };
@@ -210,21 +210,21 @@ describe('rescheduling', () => {
 });
 
 describe('the tutor exams', () => {
-  const mine = (e: ExamItem) => text(renderToStaticMarkup(React.createElement(MyExamCard, { e, onReceipt: noop, onEvaluate: noop })));
+  const mine = (e: ExamItem) => text(renderToStaticMarkup(React.createElement(MyExamCard, { e, onEvaluate: noop })));
 
   it('shows a tutor the exam, the student and the chapters, and no step before the exam was sat', () => {
     const t = mine(exam());
     for (const part of ['Unit test 1', 'Synthetic Student A', 'Tenses, Nouns', 'Closed book']) expect(t).toContain(part);
-    expect(t).not.toContain('Confirm I received the paper');
+    expect(t).not.toContain('Evaluate the exam');
   });
 
-  it('offers receipt first, then the evaluation, then a correction', () => {
-    expect(mine(sat())).toContain('Confirm I received the paper');
-    const received = sat({ items: sat().items.map((i) => (i.kind === 'TUTOR_RECEIPT' ? { ...i, status: 'DONE' } : i)) });
-    expect(mine(received)).toContain('Evaluate the exam');
-    expect(mine(received)).not.toContain('Confirm I received the paper');
-    const evaluated = sat({ items: sat().items.map((i) => (i.kind === 'TUTOR_RECEIPT' || i.kind === 'TUTOR_EVALUATION' ? { ...i, status: 'DONE' } : i)) });
-    expect(mine(evaluated)).toContain('Correct the evaluation');
+  it('offers the evaluation from the exam date without confirming the paper first, then a correction', () => {
+    expect(mine(exam({ happened: false }))).not.toContain('Evaluate the exam');
+    for (const e of [exam({ happened: true }), sat()]) {
+      expect(mine(e)).toContain('Evaluate the exam');
+      expect(mine(e)).not.toContain('received the paper');
+    }
+    expect(mine(sat({ marks: { obtained: 45, max: 60, percentage: 75, evaluationDate: null, evaluatingTutorName: null } }))).toContain('Correct the evaluation');
   });
 
   it('has an evaluation form with the marks and three tutor remarks, and no Mentor remarks', () => {

@@ -5,16 +5,16 @@ import { demoViewOf, stageOfView, toTodayDemo } from './demo-home-view';
 
 const cls = (key: string, date: string, state: ClassItem['state'], startMinute = 600, extra: Partial<ClassItem> = {}) =>
   ({ key, date, state, startMinute, endMinute: startMinute + 60, studentName: `Student ${key}`, subjectName: 'Maths', returned: null, sla: null, ...extra }) as unknown as ClassItem;
-const exam = (id: string, conducted: boolean | null, receipt: string, evaluation: string) =>
-  ({ id, conducted, date: '2026-12-08', studentName: 'Asha', subjectName: 'Physics', items: [{ kind: 'TUTOR_RECEIPT', status: receipt }, { kind: 'TUTOR_EVALUATION', status: evaluation }] }) as unknown as ExamItem;
+const exam = (id: string, conducted: boolean | null, happened: boolean, evaluated = false) =>
+  ({ id, conducted, date: '2026-12-08', studentName: 'Asha', subjectName: 'Physics', happened, marks: evaluated ? { obtained: 8, max: 10, percentage: 80 } : null }) as unknown as ExamItem;
 
 describe('tutorTodo', () => {
   it('lists returned updates first, then updates owed oldest first, then exam work', () => {
     const todo = tutorTodo(
       [cls('b', '2026-12-08', 'AWAITING_TUTOR_UPDATE'), cls('a', '2026-12-07', 'AWAITING_TUTOR_UPDATE'), cls('r', '2026-12-09', 'RETURNED_FOR_CORRECTION', 600, { returned: { reason: 'Topics missing', kind: 'X' } } as Partial<ClassItem>), cls('v', '2026-12-08', 'VERIFIED')],
-      [exam('e1', true, 'DONE', 'PENDING'), exam('e2', true, 'PENDING', 'PENDING'), exam('e3', false, 'PENDING', 'PENDING'), exam('e4', true, 'DONE', 'DONE')],
+      [exam('e1', true, true), exam('e2', null, true), exam('e3', false, true), exam('e4', true, true, true), exam('e5', null, false)],
     );
-    expect(todo.map((t) => t.id)).toEqual(['returned-r', 'update-a', 'update-b', 'evaluate-e1', 'receipt-e2']);
+    expect(todo.map((t) => t.id)).toEqual(['returned-r', 'update-a', 'update-b', 'evaluate-e1', 'evaluate-e2']);
     expect(todo.map((t) => t.href)).toEqual([...Array(3).fill('/tutor-portal/class-updates'), ...Array(2).fill('/tutor-portal/exams')]);
     expect(todo[0]).toMatchObject({ tone: 'danger', detail: 'Sent back: Topics missing' });
   });

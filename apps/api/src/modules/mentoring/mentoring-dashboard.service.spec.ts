@@ -138,8 +138,7 @@ describe('the cards', () => {
     w.exam('act-C', 'sub-ma', '2026-11-04', { conducted: true }, ['COLLECT_PAPER', 'SHARE_WITH_TUTOR', 'TUTOR_RECEIPT', 'COLLECT_CHECKED', 'TUTOR_EVALUATION']);
     w.exam('act-C', 'sub-ma', '2026-11-03', { conducted: true, reExamRequired: true }, []);
     expect(await w.count('mentor-1', 'exams_upcoming')).toBe(1);
-    expect(await w.count('mentor-1', 'exams_awaiting_evaluation')).toBe(1);
-    expect(await w.count('mentor-1', 'exams_marks_pending')).toBe(1);
+    expect(await w.count('mentor-1', 'exams_marks_pending')).toBe(2);
     expect(await w.count('mentor-1', 'exams_reexam')).toBe(1);
     expect(await w.count('mentor-2', 'exams_upcoming')).toBe(0);
   });

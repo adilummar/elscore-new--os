@@ -23,7 +23,6 @@ import {
   dueStatus,
   evaluationText,
   examsInQueue,
-  parentSharingText,
   queueCount,
   tabCount,
   workspaceQuery,
@@ -240,7 +239,7 @@ export function ExamsWorkspaceClient() {
     }
     if (tab === 'followup') {
       const followups = list.exams.filter((e) =>
-        ['EXAM_COMPLETED', 'AWAITING_PAPER_COLLECTION', 'AWAITING_EVALUATION', 'MARKS_PENDING', 'AWAITING_PARENT_SHARING', 'RE_EXAM_REQUIRED'].includes(e.state),
+        ['MARKS_PENDING', 'RE_EXAM_REQUIRED'].includes(e.state),
       );
       if (followupFilter === 'all') return followups;
       const subQueue = EXAM_QUEUES.find((q) => q.key === followupFilter);
@@ -393,10 +392,7 @@ export function ExamsWorkspaceClient() {
               <span className="font-semibold text-slate-600 px-1">Stage filter:</span>
               {[
                 { key: 'all', label: 'All Follow-up' },
-                { key: 'paper', label: 'Paper Collection' },
-                { key: 'evaluation', label: 'Tutor Evaluation' },
                 { key: 'marks', label: 'Marks Pending' },
-                { key: 'parent', label: 'Parent Sharing' },
                 { key: 'reexam', label: 'Re-exams' },
               ].map((sub) => (
                 <button
@@ -428,7 +424,7 @@ export function ExamsWorkspaceClient() {
                   <caption className="sr-only">{primaryTab.label} exams</caption>
                   <thead className={THEAD}>
                     <tr>
-                      {['Date and time', 'Student', 'Subject', 'Exam', 'Status', 'Evaluation and marks', 'Parent sharing', ''].map((h, i) => (
+                      {['Date and time', 'Student', 'Subject', 'Exam', 'Status', 'Evaluation and marks', ''].map((h, i) => (
                         <th key={`${h}-${i}`} scope="col" className={TH}>{h || <span className="sr-only">Actions</span>}</th>
                       ))}
                     </tr>
@@ -453,7 +449,6 @@ export function ExamsWorkspaceClient() {
                           <StatusChip tone={chipTone(EXAM_TONE[e.state])}>{e.stateLabel}</StatusChip>
                         </td>
                         <td className={TD}><Status s={evaluationText(e)} /></td>
-                        <td className={TD}><Status s={parentSharingText(e)} /></td>
                         <td className={`${TD} text-right space-x-2 whitespace-nowrap`}>
                           {(tab === 'upcoming' || tab === 'rescheduled') && e.conducted === null && (
                             <Button
@@ -501,10 +496,6 @@ export function ExamsWorkspaceClient() {
                       <div>
                         <dt className="text-xs text-slate-600">Evaluation and marks</dt>
                         <dd><Status s={evaluationText(e)} /></dd>
-                      </div>
-                      <div>
-                        <dt className="text-xs text-slate-600">Parent sharing</dt>
-                        <dd><Status s={parentSharingText(e)} /></dd>
                       </div>
                     </dl>
                     <div className="mt-3 flex flex-wrap gap-2">

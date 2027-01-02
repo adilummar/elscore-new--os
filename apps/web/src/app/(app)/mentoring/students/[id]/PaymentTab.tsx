@@ -108,7 +108,7 @@ export function PaymentTab({ data, activationId }: { data: PaymentData; activati
 
       {data.quotation && <QuotationPriceCard q={data.quotation} />}
 
-      {data.studentId && activationId && <MentorBilling studentId={data.studentId} activationId={activationId} />}
+      {data.studentId && activationId && <MentorBilling studentId={data.studentId} />}
 
       {data.studentId && <ClassStatement studentId={data.studentId} />}
 

@@ -97,11 +97,27 @@ describe('ExamDetailDrawer', () => {
     expect(t).toContain('Send reminder to tutor');
   });
 
-  it('shows conducted exam with simplified checklist, marks, and remarks', () => {
+  it('opens straight on marks and remarks from the exam date, and never asks whether it was conducted', () => {
+    const open = (over: Partial<ExamItem>) => text(renderToStaticMarkup(React.createElement(ExamDetailDrawer, { isOpen: true, onClose: noop, exam: makeExam(over), canWork: true, onRescheduleClick: noop })));
+    const before = open({ happened: false });
+    const after = open({ happened: true });
+    expect(before).not.toContain('Marks and Evaluation');
+    for (const part of ['Marks and Evaluation', 'Weekly Remarks', 'Reschedule exam']) expect(after).toContain(part);
+    for (const t of [before, after]) expect(t).not.toMatch(/Attendance|was conducted|not conducted|checklist|Collect the completed/i);
+  });
+
+  it('keeps the note that a parent was told, before the exam only', () => {
+    const open = (over: Partial<ExamItem>) => text(renderToStaticMarkup(React.createElement(ExamDetailDrawer, { isOpen: true, onClose: noop, exam: makeExam(over), canWork: true })));
+    expect(open({ responsible: { type: 'PARENT', name: 'Parent' }, happened: false })).toContain('How and when you told');
+    expect(open({ responsible: { type: 'PARENT', name: 'Parent' }, happened: true })).not.toContain('How and when you told');
+    expect(open({ happened: false })).not.toContain('How and when you told');
+  });
+
+  it('shows a conducted exam with its marks and remarks, and no checklist', () => {
     const satExam = makeExam({
       conducted: true,
-      state: 'AWAITING_PAPER_COLLECTION',
-      stateLabel: 'Awaiting paper collection',
+      state: 'MARKS_PENDING',
+      stateLabel: 'Marks pending',
       marks: { obtained: 42, max: 50, percentage: 84, evaluationDate: '2026-11-21', evaluatingTutorName: 'Dr. Rao' },
       remarks: { weaknesses: 'Trigonometry identities', topicsToImprove: 'Integration by parts', tutorSuggestions: 'Weekly practice sheet', mentorRemarks: 'Follow up on Sunday' },
     });
@@ -115,9 +131,7 @@ describe('ExamDetailDrawer', () => {
       }),
     );
     const t = text(html);
-    expect(t).toContain('After the Exam Checklist');
-    expect(t).toContain('Collect the completed exam paper');
-    expect(t).toContain('Share the paper with the assigned tutor for evaluation');
+    expect(t).not.toMatch(/checklist|Collect the completed exam paper|Share the paper/i);
     expect(t).toContain('42 of 50 (84%)');
     expect(t).toContain('Trigonometry identities');
     expect(t).toContain('Integration by parts');
@@ -187,11 +201,7 @@ describe('Workspace 5 primary sections', () => {
       SCHEDULED: 2,
       REMINDER_PENDING: 1,
       RESCHEDULED: 3,
-      EXAM_COMPLETED: 1,
-      AWAITING_PAPER_COLLECTION: 2,
-      AWAITING_EVALUATION: 1,
       MARKS_PENDING: 1,
-      AWAITING_PARENT_SHARING: 1,
       RE_EXAM_REQUIRED: 1,
       COMPLETED: 12,
     };
@@ -204,7 +214,7 @@ describe('Workspace 5 primary sections', () => {
 
     expect(tabCount(upcoming, counts)).toBe(3);
     expect(tabCount(rescheduled, counts)).toBe(3);
-    expect(tabCount(followup, counts)).toBe(7);
+    expect(tabCount(followup, counts)).toBe(2);
     expect(tabCount(completed, counts)).toBe(12);
     expect(tabCount(due, counts, 4)).toBe(4);
   });

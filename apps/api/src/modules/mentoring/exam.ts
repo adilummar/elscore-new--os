@@ -17,15 +17,16 @@ export const TEXT_LIMIT = 2000;
 export const MAX_EXAM_MINUTES = 8 * 60;
 
 export type ExamState =
-  | 'SCHEDULED' | 'REMINDER_PENDING' | 'READY_FOR_EXAM' | 'EXAM_COMPLETED' | 'AWAITING_PAPER_COLLECTION' | 'AWAITING_EVALUATION' | 'MARKS_PENDING' | 'AWAITING_PARENT_SHARING' | 'COMPLETED' | 'RE_EXAM_REQUIRED' | 'RESCHEDULED';
+  | 'SCHEDULED' | 'REMINDER_PENDING' | 'READY_FOR_EXAM' | 'MARKS_PENDING' | 'COMPLETED' | 'RE_EXAM_REQUIRED' | 'RESCHEDULED';
 export const EXAM_STATE_LABELS: Record<ExamState, string> = {
-  SCHEDULED: 'Scheduled', REMINDER_PENDING: 'Reminder pending', READY_FOR_EXAM: 'Ready for exam', EXAM_COMPLETED: 'Exam completed', AWAITING_PAPER_COLLECTION: 'Awaiting paper collection',
-  AWAITING_EVALUATION: 'Awaiting evaluation', MARKS_PENDING: 'Marks pending', AWAITING_PARENT_SHARING: 'Awaiting parent sharing', COMPLETED: 'Completed', RE_EXAM_REQUIRED: 'Re-exam required', RESCHEDULED: 'Rescheduled',
+  SCHEDULED: 'Scheduled', REMINDER_PENDING: 'Reminder pending', READY_FOR_EXAM: 'Ready for exam',
+  MARKS_PENDING: 'Marks pending', COMPLETED: 'Completed', RE_EXAM_REQUIRED: 'Re-exam required', RESCHEDULED: 'Rescheduled',
 };
 
 /** The one-exam-a-day key. Two live exams for a student on a date would have the same key. */
 export const dateKey = (activationId: string, date: string) => `${activationId}:${date}`;
 
+// The checklists are no longer on any page and an exam does not wait for them (owner decision 2027-01-01). Earlier ticks stay on record.
 // ─── The checklists ──────────────────────────────────────────────────────────────────────────────────────────────
 export interface ItemDef { kind: string; label: string; /** Who may confirm it besides the Mentor. */ tutorMay?: boolean }
 export const POST_EXAM_ITEMS: readonly ItemDef[] = [
@@ -46,7 +47,6 @@ export const RE_EXAM_ITEMS: readonly ItemDef[] = [
 ];
 export const itemDefs = (list: 'POST_EXAM' | 'RE_EXAM') => (list === 'POST_EXAM' ? POST_EXAM_ITEMS : RE_EXAM_ITEMS);
 export const ITEM_STATUSES = ['PENDING', 'DONE', 'NOT_APPLICABLE'] as const;
-const settled = (s: string | undefined) => s === 'DONE' || s === 'NOT_APPLICABLE';
 
 // ─── Checking what is typed ──────────────────────────────────────────────────────────────────────────────────────
 export type Checked<T> = { ok: true; value: T } | { ok: false; message: string };
@@ -188,39 +188,36 @@ export interface ExamFacts {
 }
 export type ReminderState = 'PREPARED' | 'SENT' | 'ACKNOWLEDGED' | null;
 
-/** What is still needed before the exam counts as fully complete, in words. Empty means it is complete. */
-export function completionProblems(f: ExamFacts, items: Readonly<Record<string, string>>): string[] {
-  if (f.conducted === null) return ['Record whether the exam was conducted.'];
+/**
+ * What is still needed before the exam counts as fully complete, in words. Before the exam date nothing is needed yet. From that day the
+ * marks and remarks are listed: nobody is asked first whether it was conducted, and there is no checklist (owner decisions 2027-01-01).
+ */
+export function completionProblems(f: ExamFacts, today: string): string[] {
+  if (f.conducted === null && f.date > today) return [];
   if (f.conducted === false) return [];
   const out: string[] = [];
-  if (!settled(items.COLLECT_PAPER)) out.push('Collect the completed exam paper.');
-  for (const d of POST_EXAM_ITEMS.slice(1, 5)) if (!settled(items[d.kind])) out.push(`${d.label}.`);
   if (!f.marksRecorded) out.push('Record the marks.');
   const names: Array<[string, string | null]> = [['areas of weakness', f.remarks.weaknesses], ['topics to improve', f.remarks.topicsToImprove], ['tutor suggestions', f.remarks.tutorSuggestions], ['Mentor remarks', f.remarks.mentorRemarks]];
   const missing = names.filter(([, v]) => !v).map(([n]) => n);
   if (missing.length) out.push(`Record the ${missing.join(', ')}.`);
-  for (const d of POST_EXAM_ITEMS.slice(5)) if (!settled(items[d.kind])) out.push(`${d.label}.`);
   if (f.reExamRequired && !f.hasReExam) out.push('Schedule the re-exam.');
   return out;
 }
 
 /**
- * The state shown for an exam. Everything is read from what is recorded: a reminder, the conducted record, the checklist, the
- * marks. A formally not-conducted exam is complete (it is closed, and can be rescheduled from its record).
+ * The state shown for an exam. Everything is read from what is recorded: a reminder, the conducted record, the
+ * marks and the remarks. From the day after the exam date it waits for its marks, also when nothing was recorded yet. A formally not-conducted exam is complete (it is closed, and can be rescheduled from its record).
  */
-export function examState(f: ExamFacts, items: Readonly<Record<string, string>>, reminder: ReminderState, today: string): ExamState {
+export function examState(f: ExamFacts, reminder: ReminderState, today: string): ExamState {
   if (f.conducted === false) return 'COMPLETED';
   if (f.conducted === null) {
+    if (f.date < today) return 'MARKS_PENDING';
     if (reminder === 'SENT' || reminder === 'ACKNOWLEDGED' || f.informed) return 'READY_FOR_EXAM';
     // A moved exam says so until its reminder goes out, even though a new reminder is already prepared for it.
     if (f.date !== f.originalDate) return 'RESCHEDULED';
     return reminder === 'PREPARED' ? 'REMINDER_PENDING' : 'SCHEDULED';
   }
   if (f.reExamRequired && !f.hasReExam) return 'RE_EXAM_REQUIRED';
-  if (!settled(items.COLLECT_PAPER)) return f.date === today ? 'EXAM_COMPLETED' : 'AWAITING_PAPER_COLLECTION';
-  if (POST_EXAM_ITEMS.slice(1, 5).some((d) => !settled(items[d.kind]))) return 'AWAITING_EVALUATION';
   const remarksDone = !!f.remarks.weaknesses && !!f.remarks.topicsToImprove && !!f.remarks.tutorSuggestions && !!f.remarks.mentorRemarks;
-  if (!f.marksRecorded || !remarksDone) return 'MARKS_PENDING';
-  if (POST_EXAM_ITEMS.slice(5).some((d) => !settled(items[d.kind]))) return 'AWAITING_PARENT_SHARING';
-  return 'COMPLETED';
+  return f.marksRecorded && remarksDone ? 'COMPLETED' : 'MARKS_PENDING';
 }
