@@ -45,8 +45,8 @@ export interface ChecklistSummary {
 }
 
 /** Requirements about information that can legitimately be missing may be marked unavailable with a reason. Actions cannot be. */
-export function canBeUnavailable(definition: Pick<ChecklistItemDefinition, 'fields'>): boolean {
-  return (definition.fields?.length ?? 0) > 0;
+export function canBeUnavailable(definition: Pick<ChecklistItemDefinition, 'fields' | 'compulsory'>): boolean {
+  return !definition.compulsory && (definition.fields?.length ?? 0) > 0;
 }
 
 export const MIN_REASON_LENGTH = 5;

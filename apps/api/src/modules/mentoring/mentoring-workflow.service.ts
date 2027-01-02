@@ -27,6 +27,7 @@ import { MentoringTutorService } from './mentoring-tutor.service';
 import { TIMETABLE_STAGE } from './class-eligibility';
 import { LEGACY_STAGE1_ITEMS, TOTAL_STAGES, getChecklistDefinition, getStageDefinition, STAGES } from './mentoring.constants';
 import { isSectionId, reconcileSectionVerifications, sectionStates, setSectionVerification as setSectionVerificationInTx } from './section-verification';
+import { isFieldCollected, SUBJECT_ROW_FIELDS, subjectsWithoutRow } from './subject-rows';
 import { DEFAULT_SESSION_MINUTES, FREQUENCIES, Frequency, Reference, ScheduleReferences, ScheduleValue, agreedHours, agreedHoursProblem, conflictMessage, findConflicts, isScheduleValue } from './subject-schedule';
 
 export interface HoldInput {
@@ -274,10 +275,10 @@ export class MentoringWorkflowService {
       // either collects it or marks the requirement unavailable with a reason. Having the value never completes it.
       if (input.state === 'VERIFIED' && row.state !== 'VERIFIED' && def.fields?.length) {
         const values = await this.effectiveHandoverValues(tx, activation.handoverId);
-        const missing = def.fields.filter((key) => !isMeaningfulValue(values.get(key)));
-        // A reason recorded for unavailable information stands in for the missing fields.
-        const explained = !!def.reasonField && isMeaningfulValue(values.get(def.reasonField));
-        if (missing.length > 0 && !explained) {
+        const subjects = def.compulsory ? await this.currentSubjectNames(tx, activation.studentId) : [];
+        const missing = def.fields.filter((key) => !isFieldCollected(key, values.get(key), subjects));
+        if (missing.length > 0 && def.compulsory) throw new ConflictException(missing.map((key) => this.missingRowsMessage(key, values.get(key), subjects)).join(' '));
+        if (missing.length > 0) {
           const names = missing.map((key) => HANDOVER_FIELD_LABELS[key] ?? key).join(', ');
           throw new ConflictException(`Collect this information first: ${names}. If the parent cannot provide it, mark this requirement unavailable and give the reason.`);
         }
@@ -666,8 +667,31 @@ export class MentoringWorkflowService {
       this.assertMentor(activation, userId);
       this.assertWorkable(activation);
       this.assertMeetingStarted(activation);
+      if (sectionId === 'MARKS_EXAMINATIONS' && input.verified) await this.assertMarksAndExamsComplete(tx, activation);
       return setSectionVerificationInTx(tx, activation, sectionId, input.verified, userId);
     });
+  }
+
+  private async currentSubjectNames(tx: PrismaTxClient, studentId: string): Promise<string[]> {
+    const rows = await tx.requirement.findMany({ where: { studentId, removedAt: null }, include: { subject: true } });
+    return rows.map((r) => r.subject?.name ?? '').filter((name) => name.trim());
+  }
+
+  private missingRowsMessage(fieldKey: string, value: unknown, subjects: readonly string[]): string {
+    const names = subjectsWithoutRow(fieldKey, value, subjects);
+    return `${HANDOVER_FIELD_LABELS[fieldKey] ?? fieldKey} is required${names.length > 0 ? ` for ${names.join(', ')}` : ''}.`;
+  }
+
+  /** Marks and examination details are compulsory for every subject, unless the Mentoring Head authorised an exception for that requirement. */
+  private async assertMarksAndExamsComplete(tx: PrismaTxClient, activation: { studentId: string; handoverId: string; stages: Parameters<MentoringWorkflowService['stageOf']>[0]['stages'] }) {
+    const [values, subjects, exceptions] = await Promise.all([
+      this.effectiveHandoverValues(tx, activation.handoverId),
+      this.currentSubjectNames(tx, activation.studentId),
+      tx.workflowException.findMany({ where: { stageId: this.stageOf(activation, 2).id }, select: { itemKey: true } }),
+    ]);
+    const excused = new Set(getChecklistDefinition(2).filter((d) => exceptions.some((e) => e.itemKey === d.key)).flatMap((d) => d.fields ?? []));
+    const missing = SUBJECT_ROW_FIELDS.filter((key) => !excused.has(key) && !isFieldCollected(key, values.get(key), subjects));
+    if (missing.length > 0) throw new ConflictException(missing.map((key) => this.missingRowsMessage(key, values.get(key), subjects)).join(' '));
   }
 
   /**
@@ -1408,7 +1432,7 @@ export class MentoringWorkflowService {
               group: d.group ?? null,
               groupLabel: d.groupLabel ?? null,
               // The information this requirement depends on, and whether each piece has a value yet.
-              requires: (d.fields ?? []).map((key) => ({ key, label: HANDOVER_FIELD_LABELS[key] ?? key, collected: isMeaningfulValue(effectiveValues.get(key)) || (!!d.reasonField && isMeaningfulValue(effectiveValues.get(d.reasonField))) })),
+              requires: (d.fields ?? []).map((key) => ({ key, label: HANDOVER_FIELD_LABELS[key] ?? key, collected: isFieldCollected(key, effectiveValues.get(key), subjectLines.map((s) => s.subject)) })),
               exception: exceptions.has(d.key),
               exceptionDetail: exceptions.has(d.key)
                 ? {

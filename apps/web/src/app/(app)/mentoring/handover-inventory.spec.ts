@@ -10,7 +10,7 @@ const editor = (key: string, type = 'TEXT') => ({ key, type, options: null, colu
 const base = (over: Record<string, unknown> = {}) => ({
   transferredFields: [sales('student.firstName', 'Asha'), sales('parent.primaryPhone', '+971500000000', 'LEAD'), sales('student.dateOfBirth', '2015-05-12')],
   missingFields: [{ field: 'parent.relationship', reason: 'NOT_COLLECTED_IN_SALES' }, { field: 'student.gender', reason: 'NOT_PROVIDED' }],
-  fieldValues: [], editableFields: [editor('student.firstName'), editor('parent.relationship', 'SELECT'), editor('tutor.requirements', 'TEXTAREA')],
+  fieldValues: [], editableFields: [editor('student.firstName'), editor('parent.relationship', 'SELECT'), editor('student.learningConcerns', 'TEXTAREA')],
   ...over,
 });
 
@@ -18,8 +18,8 @@ const rowOf = (handover: unknown, key: string) => buildInventory(handover).secti
 
 describe('the field inventory', () => {
   it('covers the whole required list, once each, with a human label for every field', () => {
-    expect(ALL_FIELD_KEYS).toHaveLength(33);
-    expect(new Set(ALL_FIELD_KEYS).size).toBe(33);
+    expect(ALL_FIELD_KEYS).toHaveLength(32);
+    expect(new Set(ALL_FIELD_KEYS).size).toBe(32);
     for (const key of ALL_FIELD_KEYS) expect(handoverFieldLabel(key)).toMatch(/^[A-Z][^.]*$/); // starts with a capital and is never a raw dotted path or camelCase key
     expect(FIELD_SECTIONS.map((s) => s.label)).toEqual(['Student', 'Parent and contact', 'Subjects, tutor and timetable', 'Marks and examinations', 'Student learning profile']);
   });
@@ -27,22 +27,22 @@ describe('the field inventory', () => {
   it('includes the fields the owner listed', () => {
     const labels = ALL_FIELD_KEYS.map(handoverFieldLabel);
     for (const expected of ['Student First Name', 'Student Last Name', 'Date of Birth', 'Gender', 'School Name', 'Grade / Class', 'Curriculum / Board', 'Parent / Guardian Name', 'Relationship to Student',
-      'Primary Contact Number', 'WhatsApp Number', 'Alternate / Emergency Contact Number', 'Preferred Language', 'Subjects Required', 'Other Tutor Requirements', 'Previous Academic Performance',
-      'Upcoming Examination Details', 'Academic Difficulties / Weak Areas', 'Specific Learning Requirements', 'Examination Preparation Requirements', 'Preferred Tutor Qualifications / Experience', 'Preferred Teaching Language', 'Preferred Timetable / Schedule', 'Parent Expectations', 'Student Engagement', 'Learning Difficulties or Concerns']) {
+      'Primary Contact Number', 'WhatsApp Number', 'Alternate / Emergency Contact Number', 'Preferred Language', 'Subjects Required', 'Previous Academic Performance',
+      'Upcoming Examination Details', 'Academic Difficulties / Weak Areas', 'Specific Learning Requirements', 'Examination Preparation Requirements', 'Preferred Tutor Qualifications / Experience', 'Preferred Timetable / Schedule', 'Parent Expectations', 'Student Engagement', 'Learning Difficulties or Concerns']) {
       expect(labels).toContain(expected);
     }
   });
 
   it('counts by field and the counts add up', () => {
     const inventory = buildInventory(base());
-    expect(inventory.total).toBe(31); // the 33 fields, less the earlier marks note and the examination reason, which are shown only when they hold something
+    expect(inventory.total).toBe(28); // the 32 fields, less the earlier marks note, the two older reasons and the other tutor requirements, which are shown only when they hold something
     expect(inventory.collected).toBe(3);
-    expect(inventory.pending).toBe(28);
+    expect(inventory.pending).toBe(25);
     expect(inventory.collected + inventory.pending).toBe(inventory.total);
   });
 
   it('never invents a value: a field with no data is pending with no value', () => {
-    for (const key of ['parent.relationship', 'student.gender', 'tutor.requirements', 'academic.preferredLanguage']) {
+    for (const key of ['parent.relationship', 'student.gender', 'student.learningConcerns', 'academic.preferredLanguage']) {
       expect(rowOf(base(), key)).toMatchObject({ collection: 'PENDING', value: null, rawValue: null });
     }
   });
@@ -53,7 +53,7 @@ describe('the field inventory', () => {
   });
 
   it('a field Sales listed nowhere (added later) is still shown as pending and still gets its input', () => {
-    const row = rowOf(base(), 'tutor.requirements');
+    const row = rowOf(base(), 'student.learningConcerns');
     expect(row.collection).toBe('PENDING');
     expect(row.editor).toMatchObject({ type: 'TEXTAREA' });
     expect(row.hint).toBe('Not asked during the Sales admission. The Mentor collects this.');
@@ -67,12 +67,12 @@ describe('the field inventory', () => {
     const inventory = buildInventory(base({ transferredFields: [...base().transferredFields, sales('student.hobby', 'Chess')] }));
     const other = inventory.sections.find((s) => s.key === 'other')!;
     expect(other.rows).toEqual([expect.objectContaining({ label: 'Hobby', value: 'Chess' })]);
-    expect(inventory.total).toBe(32);
+    expect(inventory.total).toBe(29);
   });
 
   it('survives missing or malformed input', () => {
     for (const input of [undefined, null, {}, { transferredFields: 'x', missingFields: null, fieldValues: 5, fieldVerifications: 'y', editableFields: {} }]) {
-      expect(buildInventory(input).total).toBe(31);
+      expect(buildInventory(input).total).toBe(28);
       expect(buildInventory(input).collected).toBe(0);
     }
   });
@@ -118,8 +118,8 @@ describe('the Stage 1 overview', () => {
       ['Date of Birth', '12 May 2015', ''],
       ['Primary Contact Number', '+971500000000', ''],
     ]);
-    expect(overview.required).toHaveLength(28);
-    expect(overview.received.length + overview.required.length + overview.collectedSince).toBe(31);
+    expect(overview.required).toHaveLength(25);
+    expect(overview.received.length + overview.required.length + overview.collectedSince).toBe(28);
   });
 
   it('always shows the value Sales sent, never a Mentoring correction', () => {
@@ -154,18 +154,18 @@ describe('the Stage 2 filters', () => {
   const keys = (filter: Parameters<typeof matchesFilter>[0]) => rows.filter((r) => matchesFilter(filter, r)).map((r) => r.fieldKey);
 
   it('All shows every field', () => {
-    expect(keys('ALL')).toHaveLength(31);
+    expect(keys('ALL')).toHaveLength(28);
   });
 
   it('Pending collection shows only fields with no value', () => {
     expect(keys('PENDING')).toContain('parent.relationship');
     expect(keys('PENDING')).not.toContain('student.firstName');
-    expect(keys('PENDING')).toHaveLength(31 - 4);
+    expect(keys('PENDING')).toHaveLength(28 - 4);
   });
 
   it('the filter counts match the summary', () => {
     const inventory = buildInventory(handover);
-    expect([inventory.total, inventory.collected, inventory.pending]).toEqual([31, 4, 27]);
+    expect([inventory.total, inventory.collected, inventory.pending]).toEqual([28, 4, 24]);
     expect(keys('PENDING').length).toBe(inventory.pending);
   });
 
@@ -181,18 +181,18 @@ describe('where a pending field says it came from', () => {
   it('says Sales did not provide it when Sales listed it as left blank, and not collected when Sales never asked', () => {
     expect(rowOf(base(), 'student.gender').sourceText).toBe('Not provided by Sales');
     expect(rowOf(base(), 'parent.relationship').sourceText).toBe('Not collected by Sales');
-    expect(rowOf(base(), 'tutor.requirements').sourceText).toBe('Not collected by Sales');
+    expect(rowOf(base(), 'student.learningConcerns').sourceText).toBe('Not collected by Sales');
   });
 });
 
 describe('optional fields', () => {
-  const OPTIONAL = ['student.lastName', 'student.dateOfBirth', 'student.schoolName', 'student.cityLocation', 'tutor.requirements'];
-  const withOptional = () => base({ editableFields: OPTIONAL.map((key) => ({ ...editor(key, key === 'tutor.requirements' ? 'TEXTAREA' : 'TEXT'), optional: true })) });
+  const OPTIONAL = ['student.lastName', 'student.dateOfBirth', 'student.schoolName', 'student.cityLocation', 'student.learningConcerns'];
+  const withOptional = () => base({ editableFields: OPTIONAL.map((key) => ({ ...editor(key, key === 'student.learningConcerns' ? 'TEXTAREA' : 'TEXT'), optional: true })) });
 
   it('an empty optional field is shown, but it is not counted as still to collect', () => {
     const inventory = buildInventory(withOptional());
     expect(inventory.optionalPending).toBe(4); // date of birth came from Sales, so it is not empty
-    expect(inventory.pending).toBe(31 - 3 - 4); // the 3 collected fields and the 4 empty optional ones are not outstanding
+    expect(inventory.pending).toBe(28 - 3 - 4); // the 3 collected fields and the 4 empty optional ones are not outstanding
     expect(rowOf(withOptional(), 'student.lastName')).toMatchObject({ optional: true, collection: 'PENDING' });
     expect(rowOf(withOptional(), 'student.gender')).toMatchObject({ optional: false });
   });
@@ -209,6 +209,19 @@ describe('optional fields', () => {
     expect(buildInventory(old).sections.some((s) => s.key === 'other')).toBe(false);
     expect(buildOverview(old).received.some((r) => r.fieldKey === 'student.currentGrade')).toBe(false);
     expect(FIELD_SECTIONS.flatMap((s) => s.fields)).not.toContain('student.currentGrade');
+  });
+});
+
+describe('tutor preferences', () => {
+  const rows = (handover: unknown) => buildInventory(handover).sections.flatMap((s) => s.rows);
+  it('shows the language once, as Preferred Language', () => {
+    const both = base({ transferredFields: [sales('academic.preferredLanguage', 'English'), sales('tutor.preferredLanguage', 'English')] });
+    expect(rows(both).filter((r) => r.value === 'English').map((r) => r.label)).toEqual(['Preferred Language']);
+    expect(buildOverview(both).received.map((r) => r.label)).toEqual(['Preferred Language']);
+  });
+  it('does not ask for other tutor requirements, but shows what was saved earlier', () => {
+    expect(rows(base()).some((r) => r.fieldKey === 'tutor.requirements')).toBe(false);
+    expect(rows(base({ fieldValues: [mentoring('tutor.requirements', 'Female tutor')] })).find((r) => r.fieldKey === 'tutor.requirements')?.value).toBe('Female tutor');
   });
 });
 

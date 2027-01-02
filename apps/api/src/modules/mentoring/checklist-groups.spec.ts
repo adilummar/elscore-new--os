@@ -60,7 +60,8 @@ describe('the Meeting with Parents checklist is four groups of requirements', ()
 
   it('only requirements about information that can be missing may be marked unavailable', () => {
     const allowing = defs.filter((d) => canBeUnavailable(d)).map((d) => d.key);
-    expect(allowing).toEqual(expect.arrayContaining(['previous_marks_collected', 'examination_details_recorded', 'preferred_language_collected']));
+    expect(allowing).toEqual(expect.arrayContaining(['preferred_language_collected', 'academic_requirements_recorded']));
+    for (const key of ['previous_marks_collected', 'examination_details_recorded']) expect(allowing).not.toContain(key); // compulsory
     for (const key of keysOf('meeting_communication_followup')) expect(allowing).not.toContain(key);
   });
 

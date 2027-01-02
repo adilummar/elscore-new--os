@@ -48,7 +48,7 @@ const handover = () => ({
   editableFields: [
     meta('student.firstName', 'TEXT'), meta('student.dateOfBirth', 'DATE', { maxDate: '2026-11-07' }), meta('parent.primaryPhone', 'PHONE'), meta('student.gender', 'SELECT', { options: ['Male', 'Female', 'Other'] }),
     meta('parent.relationship', 'SELECT', { options: ['Mother', 'Father', 'Guardian', 'Other'] }),
-    meta('tutor.requirements', 'TEXTAREA', { maxLength: 2000 }),
+    meta('student.learningConcerns', 'TEXTAREA', { maxLength: 2000 }),
     meta('parent.whatsappNumber', 'PHONE'), meta('parent.altPhone1', 'PHONE', { optional: true }),
     meta('academic.weakAreas', 'TEXTAREA', { maxLength: 2000 }),
     meta('academic.previousPerformance', 'ROWS', { columns: [{ key: 'subject', label: 'Subject', type: 'text', required: true }, { key: 'marks', label: 'Marks / grade', type: 'text', required: true }, { key: 'term', label: 'Examination or term', type: 'text', required: false }] }),
@@ -90,23 +90,23 @@ describe('Stage 2 shows every field, existing and pending, as an editable card',
 
   it('lists every field the Mentoring workflow needs, once, in sections', () => {
     // The subject list is one panel of its own, so its read-only card is not counted as a field card.
-    expect(count(html, 'data-field="')).toBe(29); // the empty Tutor assignment note is hidden: tutors are chosen per subject
+    expect(count(html, 'data-field="')).toBe(26); // the empty Tutor assignment note is hidden: tutors are chosen per subject
     for (const section of ['1. Student &amp; Parent Information', '2. Subjects, Tutors &amp; Timetable', '3. Marks &amp; Examinations', '4. Expectations &amp; Engagement']) expect(html).toContain(section);
     for (const label of ['Student First Name', 'Student Last Name', 'Date of Birth', 'Gender', 'School Name', 'Grade / Class', 'Curriculum / Board', 'Parent / Guardian Name', 'Relationship to Student',
-      'Primary Contact Number', 'WhatsApp Number', 'Preferred Language', 'Other Tutor Requirements', 'Previous Academic Performance',
+      'Primary Contact Number', 'WhatsApp Number', 'Preferred Language', 'Previous Academic Performance',
       'Upcoming Examination Details', 'Preferred Timetable / Schedule', 'Parent Expectations', 'Student Engagement', 'Learning Difficulties or Concerns']) {
       expect(t).toContain(label);
     }
   });
 
-  it('shows the current value in an input the Mentor can edit in the card, with its source and the original Sales value', () => {
+  it('shows the current value in an input the Mentor can edit in the card, with the original Sales value and no source line', () => {
     expect(row(html, 'student.firstName')).toMatch(/<input[^>]*aria-label="Student First Name"[^>]*value="Asha"/);
-    expect(text(row(html, 'student.firstName'))).toContain('Source: Received from Sales');
+    expect(text(row(html, 'student.firstName'))).not.toContain('Source:');
     expect(row(html, 'parent.primaryPhone')).toMatch(/value="\+971501112222"/);
-    expect(text(row(html, 'parent.primaryPhone'))).toContain('Source: Updated by Mina Mentor');
+    expect(text(row(html, 'parent.primaryPhone'))).not.toContain('Source:');
     expect(text(row(html, 'parent.primaryPhone'))).toContain('Sales value: +971500000000');
     expect(row(html, 'student.gender')).toMatch(/<option value="Female" selected/);
-    expect(text(row(html, 'student.gender'))).toContain('Source: Collected by Mina Mentor');
+    expect(text(row(html, 'student.gender'))).not.toContain('Source:');
     expect(text(html)).toMatch(/Mathematics\s+To set up\s+Grade 8, 8 h a month\s+Tutor/); // the Sales subject list is read-only, in the Subjects panel
   });
 
@@ -116,8 +116,22 @@ describe('Stage 2 shows every field, existing and pending, as an editable card',
     expect(row(html, 'parent.primaryPhone')).toMatch(/<input[^>]*type="tel"/); // phone
     expect(row(html, 'student.gender')).toMatch(/<select[^>]*aria-label="Gender"/); // select from the supported values
     expect(row(html, 'student.gender')).toContain('<option value="Male"');
-    expect(row(html, 'tutor.requirements')).toMatch(/<textarea[^>]*aria-label="Other Tutor Requirements"/); // notes
-    expect(row(html, 'examination.upcoming')).toMatch(/aria-label="Upcoming Examination Details row 1 Examination date"[^>]*type="date"|type="date"[^>]*aria-label="Upcoming Examination Details row 1 Examination date"/); // list of dated rows
+    expect(row(html, 'student.learningConcerns')).toMatch(/<textarea[^>]*aria-label="Learning Difficulties or Concerns"/); // notes
+    expect(row(html, 'examination.upcoming')).toMatch(/aria-label="Mathematics: Examination date"[^>]*type="date"|type="date"[^>]*aria-label="Mathematics: Examination date"/); // list of dated rows
+  });
+
+  it('marks and examinations list the subjects themselves: no Add row, no reason for missing marks', () => {
+    for (const key of ['academic.previousPerformance', 'examination.upcoming']) {
+      const card = row(html, key);
+      expect(card).toContain('data-subject-row="Mathematics"');
+      expect(card).not.toMatch(/aria-label="[^"]*Subject"/); // the subject is text, not an input
+      expect(card).not.toContain('Add row');
+      expect(card).not.toContain('>Remove<');
+    }
+    expect(t).not.toContain('Reason Marks Are Unavailable');
+    // The heading names the field, so the card does not repeat it on screen.
+    for (const key of ['academic.previousPerformance', 'examination.upcoming', 'parentExpectations']) expect(row(html, key)).toMatch(/<label[^>]*class="sr-only"/);
+    expect(row(html, 'academic.weakAreas')).not.toContain('class="sr-only"');
   });
 
   it('a missing field is an empty input with a placeholder and a Pending collection status, without a source line', () => {
@@ -126,13 +140,13 @@ describe('Stage 2 shows every field, existing and pending, as an editable card',
     expect(relationship).toMatch(/<option value=""[^>]*selected[^>]*>Select<\/option>/);
     expect(text(relationship)).toContain('Pending collection');
     expect(text(relationship)).not.toContain('Source:');
-    expect(row(html, 'tutor.requirements')).toContain('placeholder="Enter other tutor requirements"');
+    expect(row(html, 'student.learningConcerns')).toContain('placeholder="Enter learning difficulties or concerns"');
     expect(row(html, 'parent.primaryPhone')).toContain('placeholder="e.g. +91 98765 43210"');
   });
 
   it('marks every missing field with a small amber indicator', () => {
-    expect(count(html, 'data-status="pending"')).toBe(25); // the alternate number is optional, so it is not pending
-    expect(count(html, '>Pending collection<')).toBe(25); // one per card
+    expect(count(html, 'data-status="pending"')).toBe(22); // the alternate number is optional, so it is not pending
+    expect(count(html, '>Pending collection<')).toBe(22); // one per card
     expect(html).toContain('bg-amber-500');
   });
 
@@ -157,8 +171,8 @@ describe('the summary and the filters come from the stored data', () => {
 
   it('says in each step how many of its fields are still to collect, and the steps add up to the whole', () => {
     const per = stillToCollect(render(workspace(MENTOR)));
-    expect(per.reduce((n, [p]) => n + p, 0)).toBe(25);
-    expect(per.reduce((n, [, all]) => n + all, 0)).toBeLessThanOrEqual(31);
+    expect(per.reduce((n, [p]) => n + p, 0)).toBe(22);
+    expect(per.reduce((n, [, all]) => n + all, 0)).toBeLessThanOrEqual(30);
     expect(t).not.toContain('Collected, not verified');
   });
 
@@ -166,7 +180,7 @@ describe('the summary and the filters come from the stored data', () => {
     const next = handover();
     next.fieldValues.push({ fieldKey: 'parent.relationship', value: 'Mother', origin: 'MENTOR_COLLECTED', salesValue: null, updatedByName: 'Mina Mentor', updatedAt: '2026-11-03T09:55:00Z', collectedByName: 'Mina Mentor', collectedAt: '2026-11-03T09:55:00Z' } as any);
     const per = stillToCollect(render(workspace(MENTOR, { handover: next })));
-    expect(per.reduce((n, [p]) => n + p, 0)).toBe(24);
+    expect(per.reduce((n, [p]) => n + p, 0)).toBe(21);
   });
 
   it('keeps every step mounted and hides the others, so an unsaved draft survives moving between steps', () => {
@@ -203,7 +217,7 @@ describe('verification is per section, not per field', () => {
     expect(panelOf('SUBJECTS_TUTORS_TIMETABLE')).toContain('data-field="timetable.schedule"');
     expect(panelOf('MARKS_EXAMINATIONS')).toContain('data-field="academic.previousPerformance"');
     expect(panelOf('EXPECTATIONS_ENGAGEMENT')).toContain('data-field="parentExpectations"');
-    expect(count(html, 'data-field="')).toBe(29);
+    expect(count(html, 'data-field="')).toBe(26);
   });
 
   it('each step ends with one verification button; a verified step says who verified it and when', () => {
@@ -528,7 +542,7 @@ describe('the fields of each step are in named parts', () => {
 
   it('names the parts of every step', () => {
     const parts = Array.from(html.matchAll(/<h4[^>]*>([^<]+)<\/h4>/g)).map((m) => m[1]);
-    for (const expected of ['Student profile', 'Parent and contact information', 'A. Academic requirements', 'B. Tutor preferences', 'C. Preferred timetable', 'A. Previous academic performance', 'B. Upcoming examination details']) {
+    for (const expected of ['Student profile', 'Parent and contact information', 'A. Academic requirements', 'B. Preferred tutor qualifications / experience', 'C. Preferred timetable', 'A. Previous academic performance', 'B. Upcoming examination details']) {
       expect(parts).toContain(expected);
     }
     expect(part('x').length).toBe(parts.length);
