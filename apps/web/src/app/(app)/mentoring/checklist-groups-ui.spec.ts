@@ -108,7 +108,7 @@ describe('the requirements inside a group', () => {
   });
 
   it('shows the information collected for a requirement and what it is still waiting for', () => {
-    expect(text(row('b2'))).toContain('Collected: Academic Difficulties / Weak Areas');
+    expect(text(row('b2'))).toContain('Collected: weak areas');
     expect(text(row('b2'))).toContain('Waiting for Examination Preparation Requirements');
   });
 
@@ -117,12 +117,12 @@ describe('the requirements inside a group', () => {
     expect(text(row('c1'))).toContain('Reason: Parent was unreachable');
   });
 
-  it('says once who completed a requirement and when, in India time only, with no history line', () => {
-    expect(text(row('a1')).match(/Mina Mentor/g)).toHaveLength(1);
+  it('shows who and when once for each tick, in India time only, with no history list', () => {
     expect(text(row('a1'))).toContain('Completed by Mina Mentor, 3 Nov 2026, 2:30 PM IST');
-    expect(text(row('c1'))).toContain('Exception authorised by Hari Head, 4 Nov 2026, 3:30 PM IST');
+    expect(text(row('a1')).split('Mina Mentor')).toHaveLength(2);
+    expect(text(row('c1'))).toContain('Exception authorised by Hari Head, 4 Nov 2026, 3:30 PM IST. Reason: Parent was unreachable');
     expect(out).not.toContain('UAE');
-    expect(out).not.toContain('History');
+    expect(text(out)).not.toContain('History');
   });
 
   it('an action cannot be marked unavailable: the status list leaves out unavailable and not applicable, and says why', () => {

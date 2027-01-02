@@ -46,7 +46,7 @@ export interface WorkspaceData {
   student: { name: string; studentId: string | null };
   tutorName: string;
   mentorName: string | null;
-  before: { targetAt: string; leadMinutes: number; meetLink: string | null; meetLinkSource?: 'SUBJECT' | 'CLASS' | null; warning: { level: 'amber' | 'red'; text: string } | null; done: boolean; message: MessagePreview };
+  before: { targetAt: string; leadMinutes: number; meetLink: string | null; meetLinkSource?: 'STUDENT' | 'CLASS' | null; warning: { level: 'amber' | 'red'; text: string } | null; done: boolean; message: MessagePreview };
   after: {
     /** When the tutor ticked that the recording was shared. `voice` is a file from before it was a tick. */
     voiceSharedAt?: string | null; voice: VoiceInfo | null; earlierVoice: number; activities: ActivityInfo[]; minimumActivities: number; messages: MessagePreview[]; canEdit: boolean;

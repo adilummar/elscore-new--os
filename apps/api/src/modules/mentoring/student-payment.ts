@@ -179,6 +179,9 @@ export interface QuotationPrice {
   normalMonthly: number;
   /** The monthly price after offers, or null when the quotation has none. */
   offerMonthly: number | null;
+  /** Staff only. */
+  offerReason: string | null;
+  quotationNotes: string | null;
   lines: Array<{ subjectName: string; monthlyHours: number; normalRate: number; offerRate: number | null; normalMonthly: number; offerMonthly: number | null }>;
 }
 
@@ -189,6 +192,8 @@ export function quotationPrice(q: {
   currency: string;
   normalMonthlyTotal: NumberLike;
   offerMonthlyTotal?: NumberLike;
+  offerReason?: string | null;
+  quotationNotes?: string | null;
   lineItems: Array<{ subjectName: string; monthlyHours: NumberLike; originalHourlyRate: NumberLike; appliedOfferHourlyRate?: NumberLike; normalMonthlyAmount: NumberLike; offerMonthlyAmount?: NumberLike }>;
 } | null | undefined): QuotationPrice | null {
   if (!q) return null;
@@ -199,6 +204,8 @@ export function quotationPrice(q: {
     currency: q.currency,
     normalMonthly: round2(num(q.normalMonthlyTotal)),
     offerMonthly: opt(q.offerMonthlyTotal),
+    offerReason: q.offerReason ?? null,
+    quotationNotes: q.quotationNotes ?? null,
     lines: q.lineItems.map((l) => ({
       subjectName: l.subjectName,
       monthlyHours: round2(num(l.monthlyHours)),

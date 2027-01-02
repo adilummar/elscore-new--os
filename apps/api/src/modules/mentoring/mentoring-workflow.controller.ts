@@ -13,7 +13,7 @@ import { MentoringWorkflowService } from './mentoring-workflow.service';
 import {
   ApprovalDecisionDto,
   AssignTutorDto,
-  SubjectMeetLinkDto,
+  MeetLinkDto,
   BlockDto,
   CancelDto,
   ExceptionDto,
@@ -85,6 +85,12 @@ export class MentoringWorkflowController {
   @RequirePermissions('mentoring.stage.work')
   approveLearningPlan(@Param('activationId') id: string, @CurrentUser() user: RequestUser) {
     return this.learningPlans.approve(id, user.id);
+  }
+
+  /** The student's demos with what each report says about the student. */
+  @Get(':activationId/demos')
+  async demos(@Param('activationId') id: string, @CurrentUser() user: RequestUser) {
+    return this.workflow.demos(id, await this.access.scopeFor(user.id));
   }
 
   @Get(':activationId/events')
@@ -170,11 +176,11 @@ export class MentoringWorkflowController {
     return this.tutors.assign(id, subjectId, dto.tutorProfileId, user.id, scope.perms);
   }
 
-  /** Save or clear the Google Meet link of a subject (assigned Mentor). Class pages and reminders read it from here. */
-  @Put(':activationId/schedule/subjects/:subjectId/meet-link')
+  /** Save the student's Google Meet link (assigned Mentor). Class pages and reminders of every subject read it from here. */
+  @Put(':activationId/meet-link')
   @RequirePermissions('mentoring.stage.work')
-  setSubjectMeetLink(@Param('activationId') id: string, @Param('subjectId') subjectId: string, @Body() dto: SubjectMeetLinkDto, @CurrentUser() user: RequestUser) {
-    return this.tutors.setMeetLink(id, subjectId, dto, user.id);
+  setMeetLink(@Param('activationId') id: string, @Body() dto: MeetLinkDto, @CurrentUser() user: RequestUser) {
+    return this.tutors.setMeetLink(id, dto, user.id);
   }
 
   /** Remove the tutor from a subject (assigned Mentor). The assignment stays in the history. */

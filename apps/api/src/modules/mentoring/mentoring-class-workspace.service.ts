@@ -118,15 +118,11 @@ export class MentoringClassWorkspaceService {
 
   // ─── Reading one class ─────────────────────────────────────────────────────────────────────────────────────────
   /**
-   * The Google Meet link a class uses. The subject's schedule is the source of truth: the link on the student's current tutor assignment for
-   * this subject. A link saved on a single class before the schedule had one (or an older assignment of the subject) is used only when the
-   * schedule has none. Nothing is invented, and another subject's link is never used.
+   * The Google Meet link a class uses: the student's one link, whatever the subject. A link saved on a single class earlier is used only
+   * when the student has none. Nothing is invented.
    */
-  private async meetLinkOf(db: PrismaTxClient, session: SessionRow): Promise<{ link: string | null; source: 'SUBJECT' | 'CLASS' | null }> {
-    const live = await db.mentoringTutorAssignment.findFirst({ where: { activationId: session.activationId, subjectId: session.subjectId, status: { in: ['ACTIVE', 'NEEDS_REVIEW'] } } });
-    if (live?.meetLink) return { link: live.meetLink, source: 'SUBJECT' };
-    const own = await db.mentoringTutorAssignment.findUnique({ where: { id: session.assignmentId } });
-    if (own && own.subjectId === session.subjectId && own.meetLink) return { link: own.meetLink, source: 'SUBJECT' };
+  private meetLinkOf(activation: { meetLink: string | null } | null, session: SessionRow): { link: string | null; source: 'STUDENT' | 'CLASS' | null } {
+    if (activation?.meetLink) return { link: activation.meetLink, source: 'STUDENT' };
     return session.meetLink ? { link: session.meetLink, source: 'CLASS' } : { link: null, source: null };
   }
 
@@ -137,7 +133,7 @@ export class MentoringClassWorkspaceService {
       db.employee.findUnique({ where: { userId: session.tutorUserId } }),
     ]);
     const mentor = activation?.currentMentorUserId ? await db.employee.findUnique({ where: { userId: activation.currentMentorUserId } }) : null;
-    const meet = await this.meetLinkOf(db, session);
+    const meet = this.meetLinkOf(activation, session);
     return { meetLink: meet.link, meetLinkSource: meet.source, studentId: activation?.studentId ?? null, subject: subject?.name ?? view.subjectName, tutorName: tutorEmp ? `${tutorEmp.firstName} ${tutorEmp.lastName}`.trim() : view.tutorName, mentorName: mentor ? `${mentor.firstName} ${mentor.lastName}`.trim() : null };
   }
 
@@ -181,7 +177,9 @@ export class MentoringClassWorkspaceService {
     const shareView = (s: (typeof shares)[number] | null) => (s ? { id: s.id, text: s.text, preparedBy: nm(s.preparedByUserId), preparedAt: s.createdAt.toISOString(), copiedAt: s.copiedAt?.toISOString() ?? null, confirmedAt: s.confirmedAt?.toISOString() ?? null, confirmedBy: nm(s.confirmedByUserId) } : null);
     const reminder = lastShare('CLASS_REMINDER');
     const reminderDone = !!reminder?.confirmedAt;
-    const reminderWarning = reminderDone || ['VERIFIED', 'NOT_CONDUCTED', 'CANCELLED', 'AWAITING_MENTOR_VERIFICATION'].includes(view.status) ? null
+    // The Mentor's tick in Before Class says the reminder was sent, so nobody is warned about it after that.
+    const reminderTicked = !!(await db.mentoringClassStageSubmission.findFirst({ where: { sessionId: session.id, stage: 'BEFORE' } }));
+    const reminderWarning = reminderDone || reminderTicked || ['VERIFIED', 'NOT_CONDUCTED', 'CANCELLED', 'AWAITING_MENTOR_VERIFICATION'].includes(view.status) ? null
       : now.getTime() > start.getTime() ? { level: 'red' as const, text: 'The class has started and the reminder was never recorded as shared.' }
         : now.getTime() > target.getTime() ? { level: 'amber' as const, text: 'The reminder is due now: 45 minutes before the class.' } : null;
     const preview = (key: string, over: Record<string, string> = {}) => {

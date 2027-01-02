@@ -53,7 +53,7 @@ export interface Bill {
   paymentStatus: PaymentStatus;
   revision: number;
   /** The quotation this bill was made from, if any. */
-  quotation: { id: string; quotationNumber: string } | null;
+  quotation: { id: string; quotationNumber: string; quotationNotes?: string | null; offerReason?: string | null } | null;
   cancelReason: string | null;
   notes: string | null;
   createdAt: string;
@@ -151,7 +151,7 @@ export interface QueueItem extends Submission {
     dueDate: string | null;
     productName: string | null;
     sourceDepartment: Department | null;
-    quotation: { id: string; quotationNumber: string } | null;
+    quotation: { id: string; quotationNumber: string; quotationNotes?: string | null; offerReason?: string | null } | null;
     student: { id: string; businessId: string; firstName: string | null; lastName: string | null };
   };
 }

@@ -369,7 +369,7 @@ describe('Quotation (e2e)', () => {
     const generateRes = await request(app.getHttpServer())
       .post('/api/v1/quotations/generate')
       .set('Authorization', `Bearer ${counsellor1Token}`)
-      .send({ studentId, offerHourlyRate: 70 });
+      .send({ studentId, offerHourlyRate: 70, offerDuration: 'EVERY_MONTH', offerReason: 'Two children' });
     expect(generateRes.status).toBe(201);
     const quotation = generateRes.body.data;
     expect(quotation.quotationNumber).toMatch(/^QUO-/);

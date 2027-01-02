@@ -135,15 +135,15 @@ describe('who can reach a class workspace', () => {
   });
 });
 
-/** The Meet link of a subject lives on the student's tutor assignment (the subject schedule). */
-const subjectLink = (w: ReturnType<typeof world>, link: string | null, id = 'A') => { w.db.rows('mentoringTutorAssignment').find((a) => a.id === `as-class-${id}`)!.meetLink = link; };
+/** The Meet link belongs to the student and serves every subject. */
+const studentLink = (w: ReturnType<typeof world>, link: string | null, id = 'A') => { w.db.rows('mentoringActivation').find((a) => a.id === `act-${id}`)!.meetLink = link; };
 
 describe('before class: the reminder', () => {
   it('shows the 45 minute target, the class details and the Meet link, and warns in amber when due and in red once the class has started', async () => {
     const w = world();
-    subjectLink(w, 'https://meet.google.com/abc-defg-hij');
+    studentLink(w, 'https://meet.google.com/abc-defg-hij');
     const early = (await w.ws.tutorWorkspace('u-meera', KEY, at(MON, '14:00'))).before;
-    expect(early).toMatchObject({ targetAt: at(MON, '14:15').toISOString(), leadMinutes: 45, meetLink: 'https://meet.google.com/abc-defg-hij', meetLinkSource: 'SUBJECT', warning: null, done: false });
+    expect(early).toMatchObject({ targetAt: at(MON, '14:15').toISOString(), leadMinutes: 45, meetLink: 'https://meet.google.com/abc-defg-hij', meetLinkSource: 'STUDENT', warning: null, done: false });
     expect(early.message).toMatchObject({ ok: true });
     expect(early.message.text).toContain('Student: Asha Menon');
     expect(early.message.text).toContain('Tutor: Meera Thomas');
@@ -153,7 +153,7 @@ describe('before class: the reminder', () => {
     expect((await w.ws.tutorWorkspace('u-meera', KEY, at(MON, '15:10'))).before.warning).toMatchObject({ level: 'red' });
   });
 
-  it('does not make up a Meet link: without one on the subject the message asks for it, and a typed link is ignored', async () => {
+  it('does not make up a Meet link: without one the message asks for it, and a typed link is ignored', async () => {
     const w = world();
     const before = (await w.ws.tutorWorkspace('u-meera', KEY, at(MON, '14:00'))).before;
     expect(before.message).toMatchObject({ ok: false, missing: ['meetLink'], message: 'Complete the Meet link first.' });
@@ -163,42 +163,39 @@ describe('before class: the reminder', () => {
     expect(w.db.rows('mentoringMessageShare')).toHaveLength(0);
   });
 
-  it('uses the subject link in the reminder, and a typed link never replaces it', async () => {
+  it('uses the student link in the reminder, and a typed link never replaces it', async () => {
     const w = world();
-    subjectLink(w, 'https://meet.google.com/aaa-bbbb-ccc');
+    studentLink(w, 'https://meet.google.com/aaa-bbbb-ccc');
     const made = await w.ws.prepareShare('u-meera', 'TUTOR', KEY, 'CLASS_REMINDER', { meetLink: 'https://meet.google.com/forged-link' }, at(MON, '14:00'));
     expect(made.text).toContain('Meet link: https://meet.google.com/aaa-bbbb-ccc');
     expect(made.text).not.toContain('forged-link');
   });
 
-  it('shows each class the link of its own subject, and no link for a subject that has none', async () => {
+  it('shows the same link on a class of every subject', async () => {
     const w = world();
-    // Student A has English only in this world; give A a second subject with another link and another with none.
+    studentLink(w, 'https://meet.google.com/one-link-aaa');
     const en = w.db.rows('mentoringTutorAssignment').find((x) => x.id === 'as-class-A')!;
-    en.meetLink = 'https://meet.google.com/eng-lish-aaa';
-    const maths: any = w.db.seed('mentoringTutorAssignment', { id: 'as-class-A-ma', activationId: 'act-A', subjectId: 'sub-ma', tutorProfileId: en.tutorProfileId, status: 'ACTIVE', currentKey: 'act-A:sub-ma', startDate: day(MON), endDate: null, scheduleSnapshot: {}, meetLink: 'https://meet.google.com/mat-hsss-bbb' });
-    const science: any = w.db.seed('mentoringTutorAssignment', { id: 'as-class-A-sc', activationId: 'act-A', subjectId: 'sub-sc', tutorProfileId: en.tutorProfileId, status: 'ACTIVE', currentKey: 'act-A:sub-sc', startDate: day(MON), endDate: null, scheduleSnapshot: {}, meetLink: null });
-    for (const [assignment, start] of [[maths, 18 * 60], [science, 19 * 60]] as const) w.db.seed('mentoringTutorAssignmentSession', { assignmentId: assignment.id, tutorProfileId: en.tutorProfileId, dayOfWeek: 1, frequency: 'WEEKLY', week: null, occurrences: [], startMinute: start, endMinute: start + 60 });
-    for (const [id, name] of [['sub-ma', 'Mathematics'], ['sub-sc', 'Science']] as const) if (!w.db.rows('subject').some((x) => x.id === id)) w.db.seed('subject', { id, name, isActive: true });
-    const link = async (assignment: any, start: number) => (await w.ws.tutorWorkspace('u-meera', `${assignment.id}~${MON}~${start}`, at(MON, '14:00'))).before;
-    expect(await link(en, 15 * 60)).toMatchObject({ meetLink: 'https://meet.google.com/eng-lish-aaa', meetLinkSource: 'SUBJECT' });
-    expect(await link(maths, 18 * 60)).toMatchObject({ meetLink: 'https://meet.google.com/mat-hsss-bbb', meetLinkSource: 'SUBJECT' });
-    expect(await link(science, 19 * 60)).toMatchObject({ meetLink: null, meetLinkSource: null });
+    const maths: any = w.db.seed('mentoringTutorAssignment', { id: 'as-class-A-ma', activationId: 'act-A', subjectId: 'sub-ma', tutorProfileId: en.tutorProfileId, status: 'ACTIVE', currentKey: 'act-A:sub-ma', startDate: day(MON), endDate: null, scheduleSnapshot: {} });
+    w.db.seed('mentoringTutorAssignmentSession', { assignmentId: maths.id, tutorProfileId: en.tutorProfileId, dayOfWeek: 1, frequency: 'WEEKLY', week: null, occurrences: [], startMinute: 1080, endMinute: 1140 });
+    if (!w.db.rows('subject').some((x) => x.id === 'sub-ma')) w.db.seed('subject', { id: 'sub-ma', name: 'Mathematics', isActive: true });
+    for (const [id, start] of [[en.id, 15 * 60], [maths.id, 18 * 60]]) {
+      expect((await w.ws.tutorWorkspace('u-meera', `${id}~${MON}~${start}`, at(MON, '14:00'))).before).toMatchObject({ meetLink: 'https://meet.google.com/one-link-aaa', meetLinkSource: 'STUDENT' });
+    }
   });
 
-  it('falls back to a link saved on the single class only when the subject has none, and the subject link wins when both exist', async () => {
+  it('falls back to a link saved on the single class only when the student has none, and the student link wins when both exist', async () => {
     const w = world();
     const first = await w.ws.tutorWorkspace('u-meera', KEY, at(MON, '14:00'));
     expect(first.before.meetLink).toBeNull();
     w.session().meetLink = 'https://meet.google.com/old-class-link';
     expect((await w.ws.tutorWorkspace('u-meera', KEY, at(MON, '14:00'))).before).toMatchObject({ meetLink: 'https://meet.google.com/old-class-link', meetLinkSource: 'CLASS' });
-    subjectLink(w, 'https://meet.google.com/subject-link-1');
-    expect((await w.ws.tutorWorkspace('u-meera', KEY, at(MON, '14:00'))).before).toMatchObject({ meetLink: 'https://meet.google.com/subject-link-1', meetLinkSource: 'SUBJECT' });
+    studentLink(w, 'https://meet.google.com/student-link-1');
+    expect((await w.ws.tutorWorkspace('u-meera', KEY, at(MON, '14:00'))).before).toMatchObject({ meetLink: 'https://meet.google.com/student-link-1', meetLinkSource: 'STUDENT' });
   });
 
   it('copying is not sharing: the message stays not confirmed until a named person says they shared it, and confirming twice records once', async () => {
     const w = world();
-    subjectLink(w, 'https://meet.google.com/aaa-bbbb-ccc');
+    studentLink(w, 'https://meet.google.com/aaa-bbbb-ccc');
     const { shareId } = await w.ws.prepareShare('u-meera', 'TUTOR', KEY, 'CLASS_REMINDER', { meetLink: 'https://meet.google.com/aaa-bbbb-ccc' }, at(MON, '14:00'));
     await w.ws.markCopied('u-meera', 'TUTOR', shareId, at(MON, '14:01'));
     let share = (await w.ws.tutorWorkspace('u-meera', KEY, at(MON, '14:02'))).before.message.share!;
@@ -215,7 +212,7 @@ describe('before class: the reminder', () => {
 
   it('only the tutor of the class can confirm a message of theirs, and a Mentor only for their own student', async () => {
     const w = world();
-    subjectLink(w, 'https://meet.google.com/aaa-bbbb-ccc');
+    studentLink(w, 'https://meet.google.com/aaa-bbbb-ccc');
     const { shareId } = await w.ws.prepareShare('u-meera', 'TUTOR', KEY, 'CLASS_REMINDER', { meetLink: 'https://meet.google.com/aaa-bbbb-ccc' }, AFTER);
     await expect(w.ws.confirmShare('u-rahul', 'TUTOR', shareId, AFTER)).rejects.toBeInstanceOf(ForbiddenException);
     await expect(w.ws.confirmShare('mentor-2', 'MENTOR', shareId, AFTER)).rejects.toBeInstanceOf(ForbiddenException);
@@ -975,7 +972,7 @@ describe('H1: playback ranges', () => {
 describe('7: what a message may state', () => {
   it('ignores any value a caller sends for the student, tutor, date, time or subject, and states the recorded ones', async () => {
     const w = world();
-    subjectLink(w, 'https://meet.google.com/aaa-bbbb-ccc');
+    studentLink(w, 'https://meet.google.com/aaa-bbbb-ccc');
     const made = await w.ws.prepareShare('u-meera', 'TUTOR', KEY, 'CLASS_REMINDER', { studentName: 'Somebody Else', tutorName: 'Not The Tutor', classDate: 'Never', classTime: '1:00 AM', subject: 'Maths', meetLink: 'https://meet.google.com/forged-link' }, at(MON, '14:00'));
     expect(made.text).toContain('Asha Menon');
     expect(made.text).toContain('Meera Thomas');
@@ -993,7 +990,7 @@ describe('7: what a message may state', () => {
 
   it('ignores a typed Meet link of any kind, so the message always states the subject link', async () => {
     const w = world();
-    subjectLink(w, 'https://meet.google.com/ok-okok-ok');
+    studentLink(w, 'https://meet.google.com/ok-okok-ok');
     for (const link of ['http://insecure.example/x', 'javascript:alert(1)', 'meet.google.com/abc', 'ftp://x.example', 'https://meet.google.com/forged-link']) {
       const made = await w.ws.prepareShare('u-meera', 'TUTOR', KEY, 'CLASS_REMINDER', { meetLink: link }, at(MON, '14:00'));
       expect(made.text).toContain('Meet link: https://meet.google.com/ok-okok-ok');
@@ -2426,6 +2423,21 @@ describe('the class workflow stages', () => {
     expect(again).toMatchObject({ already: true, version: 1 });
     expect(w.db.rows('mentoringClassStageSubmission')).toHaveLength(1);
     expect(w.events(w.session().id).filter((e) => e === 'STAGE_SUBMITTED')).toHaveLength(1);
+  });
+
+  it('counts the Mentor tick as the reminder sent: no warning, and the class does not say the reminder is pending', async () => {
+    const w = stageWorld();
+    await w.stage.submit('mentor-1', KEY, 'BEFORE', BEFORE, at(MON, '14:00'));
+    const c = await w.ws.mentorWorkspace(await w.scope('mentor-1'), KEY, at(MON, '15:10'));
+    expect(c.before.warning).toBeNull();
+    expect(c.class).toMatchObject({ state: 'REMINDER_SENT' });
+    expect(c.class.checklist[0]).toMatchObject({ key: 'REMINDER', done: true, detail: 'Sent, ticked by the Mentor' });
+  });
+
+  it('keeps the tutor pay waiting for the tutor: the Mentor voice tick is not the tutor tick', async () => {
+    const w = stageWorld();
+    await w.stage.submit('mentor-1', KEY, 'AFTER', { items: AFTER_ITEMS, activities: ['QUIZ'] }, at(MON, '17:00'));
+    expect((await w.ws.tutorWorkspace('u-meera', KEY, at(MON, '17:10'))).after.voiceSharedAt).toBeNull();
   });
 
   it('refuses a submission with an item not ticked, and stores nothing', async () => {

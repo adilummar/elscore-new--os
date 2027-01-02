@@ -262,10 +262,11 @@ export interface ChecklistItem { key: string; label: string; done: boolean; deta
 const hasRemarks = (s: Pick<ChecklistInput, 'evaluationRemarks' | 'coveredRemarks'>) => !!s.evaluationRemarks || !!s.coveredRemarks;
 
 /** The class checklist. An item is done only when what it names has really been recorded; nothing here ticks itself. */
-export function checklistOf(s: ChecklistInput, reminder: { status: ReminderState; sentAt: Date | null; acknowledgedAt: Date | null }): ChecklistItem[] {
-  const reminderDone = reminder.status === 'SENT' || reminder.status === 'ACKNOWLEDGED';
+export function checklistOf(s: ChecklistInput, reminder: { status: ReminderState; sentAt: Date | null; acknowledgedAt: Date | null; /** The Mentor ticked in Before Class that the reminder was sent. */ mentorTicked?: boolean }): ChecklistItem[] {
+  const reminderSent = reminder.status === 'SENT' || reminder.status === 'ACKNOWLEDGED';
+  const reminderDone = reminderSent || !!reminder.mentorTicked;
   return [
-    { key: 'REMINDER', label: 'Tutor class reminder', done: reminderDone, detail: reminder.status === 'ACKNOWLEDGED' ? 'Sent and acknowledged by the tutor' : reminderDone ? 'Sent, not yet acknowledged' : reminder.status === 'PREPARED' ? 'Prepared, not sent' : 'Not prepared' },
+    { key: 'REMINDER', label: 'Tutor class reminder', done: reminderDone, detail: reminder.status === 'ACKNOWLEDGED' ? 'Sent and acknowledged by the tutor' : reminderSent ? 'Sent, not yet acknowledged' : reminder.mentorTicked ? 'Sent, ticked by the Mentor' : reminder.status === 'PREPARED' ? 'Prepared, not sent' : 'Not prepared' },
     { key: 'UPDATE', label: 'Class update from the tutor', done: s.tutorSubmittedAt !== null, detail: s.tutorSubmittedAt ? 'Submitted' : 'Not submitted' },
     s.workspace
       ? { key: 'VOICE', label: 'Tutor voice update', done: s.workspace.voiceShared, detail: s.workspace.voiceShared ? 'Shared in the group' : 'Not shared yet' }

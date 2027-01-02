@@ -89,8 +89,6 @@ export interface AssignmentView {
   sessions: string[];
   reviewDetail: { reason?: string; sessions?: Array<{ key: string; label: string; status: SessionStatus; reason: string }> } | null;
   assignedAt: string;
-  /** The Google Meet link of this student's classes in this subject, or null when none has been added. */
-  meetLink?: string | null;
 }
 
 export interface CandidateList {
@@ -130,16 +128,16 @@ export interface TutorTools {
   canAssign: boolean;
   /** Subjects of an Active student whose classes have started: they cannot be removed, and a new schedule or tutor starts tomorrow. */
   lockedSubjectIds?: string[];
-  /** Subjects are added from the Subjects list with the hours the parent agreed, so the schedule does not offer a second way. */
-  addFromListOnly?: boolean;
   /** HR staff and the tutor themselves. A Mentor sees who to ask instead. */
   canManageAvailability: boolean;
   loadCandidates: (subjectId: string) => Promise<CandidateList>;
   /** The same ranked list for a schedule that is still being edited. Nothing is saved. */
   previewCandidates?: (subjectId: string, draft: unknown) => Promise<CandidateList>;
-  /** The assigned Mentor, while the student is being activated or is Active: may keep a subject's Meet link. */
+  /** The assigned Mentor, while the student is being activated or is Active: may change the student's Meet link. */
   canEditMeetLink?: boolean;
-  setMeetLink?: (subjectId: string, link: string) => Promise<void>;
+  /** The student's one Google Meet link, used for every subject. Null when none has been added. */
+  meetLink?: string | null;
+  setMeetLink?: (link: string) => Promise<void>;
   assign: (subjectId: string, tutorProfileId: string) => Promise<void>;
   /** Saves the schedule as it is on the page. Resolves false when it was refused; the schedule card then says why. */
   saveSchedule?: () => Promise<boolean>;

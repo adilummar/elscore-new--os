@@ -197,8 +197,8 @@ export class AssignTutorDto {
   @IsString() @IsNotEmpty() tutorProfileId!: string;
 }
 
-export class SubjectMeetLinkDto {
-  /** A full https address, or empty to remove the link. Checked again by the service. */
+export class MeetLinkDto {
+  /** A full https address. Checked again by the service. */
   @IsString() link!: string;
 }
 

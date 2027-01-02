@@ -9,6 +9,7 @@ import { isStaleMessage, saveField } from '../../field-actions';
 import { EditorValue, initialEditorValue, isEditorDirty } from '../../handover-editing';
 import { isScheduleValue } from '../../subject-schedule';
 import { SUBJECT_ROW_FIELDS, isMissingSubjects, withSubjectRows } from '../../subject-rows';
+import { StudentMeetLink } from './StudentMeetLink';
 import { SubjectsPanel } from './SubjectsPanel';
 import { SectionView, resetNotice, resetSections, sectionsOf, verifiedCount, verifiedLine } from '../../section-verification-view';
 import { FieldInput } from './FieldInput';
@@ -184,7 +185,7 @@ export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRe
             subjects={subjectRows}
           />
         ) : empty ? null : isScheduleValue(row.rawValue) ? (
-          <SubjectScheduleView value={row.rawValue} assignments={tutorTools?.assignments} tools={tutorTools} />
+          <SubjectScheduleView value={row.rawValue} assignments={tutorTools?.assignments} />
         ) : row.fieldKey === 'student.notes' && row.value ? (
           <StudentNoteParts notes={row.value} />
         ) : (
@@ -390,6 +391,7 @@ export function InformationWorkspace({ handover, startAt, canEdit = false, onSav
   const current = sections[Math.min(active, sections.length - 1)];
   const done = verifiedCount(sections);
 
+  const meetLinkSaver = React.useRef<(() => Promise<void>) | null>(null);
   const completeSection = async (s: SectionView, index: number) => {
     setBusy(true);
     setError(null);
@@ -402,6 +404,8 @@ export function InformationWorkspace({ handover, startAt, canEdit = false, onSav
           return;
         }
       }
+      // A pasted link that was not saved yet is saved too, like the fields above.
+      if (s.sectionId === 'SUBJECTS_TUTORS_TIMETABLE') await meetLinkSaver.current?.();
       await verifySection(s.sectionId, true);
       if (index < sections.length - 1) setActive(index + 1);
     } catch (e) {
@@ -506,6 +510,8 @@ export function InformationWorkspace({ handover, startAt, canEdit = false, onSav
                 </ul>
               </div>
             ))}
+
+            {isSubjects && tutorTools && <StudentMeetLink tools={tutorTools} saverRef={meetLinkSaver} />}
 
             {verifiable && <footer className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4" data-testid="section-footer">
               <div className="min-w-0 text-xs">

@@ -2,6 +2,8 @@ import { Currency, HoursPeriod } from '@prisma/client';
 import { IsBoolean, IsDateString, IsIn, IsString, IsNumber, IsOptional, Min, IsArray, ValidateNested, IsUUID, IsEnum, IsNotEmpty, MaxLength } from 'class-validator';
 import { Type } from 'class-transformer';
 
+import { OFFER_DURATIONS, OfferDuration } from '../agreed-rates';
+
 export class SubjectHoursDto {
   @IsUUID()
   subjectId!: string;
@@ -23,6 +25,11 @@ export class SubjectHoursDto {
 }
 
 export class GenerateQuotationDto {
+  /** Preview only: the quotation being edited, which is not its own past. */
+  @IsOptional()
+  @IsUUID()
+  editingId?: string;
+
   @IsString()
   studentId!: string;
 
@@ -50,6 +57,17 @@ export class GenerateQuotationDto {
   @IsString()
   @MaxLength(500)
   feeRemovedReason?: string;
+
+  /** How long a new offer lasts. Staff only, never on the PDF. */
+  @IsOptional()
+  @IsIn([...OFFER_DURATIONS])
+  offerDuration?: OfferDuration;
+
+  /** Why the offer is given or the agreed rate changes. Staff only, never on the PDF. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  offerReason?: string;
 
   @IsOptional()
   @IsArray()
@@ -99,4 +117,15 @@ export class FinanceQuotationListQueryDto {
   @IsOptional()
   @IsString()
   state?: 'waiting' | 'returned' | 'accepted' | 'all';
+}
+
+export class KnownRatesQueryDto {
+  @IsOptional()
+  @IsEnum(Currency)
+  currency?: Currency;
+
+  /** The quotation being edited. */
+  @IsOptional()
+  @IsUUID()
+  quotationId?: string;
 }

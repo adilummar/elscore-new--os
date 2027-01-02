@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from 'react';
+import { QuotationReasons } from '@/components/quotations/QuotationReasons';
 import { ClassStatement } from '@/components/finance/ClassStatement';
 import { StatusChip, PANEL, MUTED, Section, Banner } from '../../mentoring-ui';
 import { dateText, minutesText } from '../../student-hub-view';
@@ -62,6 +63,7 @@ function QuotationPriceCard({ q }: { q: NonNullable<PaymentData['quotation']> })
             {hasOffer && <s className="ml-2 text-sm font-normal text-slate-500">{m(q.normalMonthly)}</s>}
           </span>
         </div>
+        <QuotationReasons quotation={q} className="border-t border-slate-200 px-4 py-3" />
       </div>
     </Section>
   );

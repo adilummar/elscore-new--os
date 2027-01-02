@@ -10,6 +10,7 @@ import { canRunDemoOperations, canUpdateParentStatus, hasDemoStarted, isDemoComp
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Button } from '@/components/ui/Button';
+import { StudentDemoList } from '@/components/demo/StudentDemoList';
 import { Stars } from '@/components/ui/StarRating';
 import { TutorComplaints } from '@/components/tutor/TutorComplaints';
 import { ActionMenu, type MenuItem } from '../../../mentoring/ActionMenu';
@@ -313,7 +314,16 @@ export function DemoDetailClient({
               </h1>
               {badgeStage && <OperationalStageBadge stage={badgeStage} />}
             </div>
-            {studentName && <p className="mt-0.5 break-words text-base font-medium text-slate-800">{studentName}</p>}
+            {studentName && (
+              <p className="mt-0.5 break-words text-base font-medium text-slate-800">
+                {studentName}
+                {demo.canOpenLead && lead?.id && (
+                  <Link href={`/leads/${lead.id}`} className="ml-3 rounded text-sm font-medium text-brand-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+                    Open lead
+                  </Link>
+                )}
+              </p>
+            )}
             <p className="mt-1 text-sm text-slate-600">
               {formatDate(demo.scheduledAt)}, {formatTime(demo.scheduledAt)}, {demo.durationMinutes || 60} min
             </p>
@@ -830,6 +840,13 @@ export function DemoDetailClient({
                 })}
               </div>
             </div>
+          )}
+
+          {demo.otherDemos?.length > 0 && (
+            <section aria-labelledby="other-demos" className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
+              <h3 id="other-demos" className="mb-4 text-lg font-semibold text-slate-900">Other demos of this student ({demo.otherDemos.length})</h3>
+              <StudentDemoList demos={demo.otherDemos} />
+            </section>
           )}
 
           {/* 3. Student & Requirement */}

@@ -5,7 +5,7 @@ import { PdfService } from './pdf.service';
 import { RequirePermissions } from '../../common/rbac/require-permissions.decorator';
 import { CurrentUser } from '../../common/auth/decorators/current-user.decorator';
 import { SendQuotationPaymentDto } from '../finance/income/dto/income.dto';
-import { EditQuotationDto, FinanceQuotationListQueryDto, GenerateQuotationDto, HeadCheckListQueryDto, RejectQuotationDto, VerifyQuotationDto, WithdrawQuotationDto } from './dto/quotation.dto';
+import { EditQuotationDto, FinanceQuotationListQueryDto, GenerateQuotationDto, HeadCheckListQueryDto, KnownRatesQueryDto, RejectQuotationDto, VerifyQuotationDto, WithdrawQuotationDto } from './dto/quotation.dto';
 import { needsHead, VERIFY_QUOTATION_PERMISSION } from '../../common/quotation-check';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuthorizationService } from '../../common/rbac/authorization.service';
@@ -62,6 +62,13 @@ export class QuotationController {
   @RequirePermissions('quotation.create')
   builder(@Param('studentId') studentId: string, @CurrentUser() user: any) {
     return this.quotationService.builderFor(studentId, user);
+  }
+
+  /** What this child and the brothers and sisters were quoted before. Staff only. */
+  @Get('student/:studentId/rates')
+  @RequirePermissions('quotation.create')
+  knownRates(@Param('studentId') studentId: string, @Query() query: KnownRatesQueryDto, @CurrentUser() user: any) {
+    return this.quotationService.knownRates(studentId, query, user);
   }
 
   @Get('student/:studentId')

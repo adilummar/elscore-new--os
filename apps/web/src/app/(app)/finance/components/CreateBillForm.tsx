@@ -10,6 +10,7 @@ import type { BillType, Department, StudentOption } from '@/lib/finance/money-in
 import type { OpenUnbilled } from '@/lib/finance/receivables';
 import type { Currency } from '@/lib/finance/types';
 
+import { QuotationReasons } from '@/components/quotations/QuotationReasons';
 import type { QuotationPrice } from '@/app/(app)/mentoring/payment-view';
 import { fmtDate } from '@/lib/time';
 
@@ -436,6 +437,7 @@ function QuotationPriceBox({ quote, loading, onUse }: { quote: QuotationPrice | 
           {hasOffer && <s className="ml-2 text-xs font-normal text-slate-500">{m(quote.normalMonthly)}</s>}
         </span>
       </div>
+      <QuotationReasons quotation={quote} className="border-t border-emerald-100 px-4 py-2.5" />
     </section>
   );
 }

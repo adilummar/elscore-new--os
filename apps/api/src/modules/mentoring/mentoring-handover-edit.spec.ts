@@ -73,7 +73,7 @@ function world(over: { status?: string; at?: 1 | 2; noHours?: boolean } = {}) {
   db.seed('curriculum', { name: 'CBSE' }); db.seed('curriculum', { name: 'IGCSE' });
   // Generous monthly hours on every subject, so a schedule is never held back by them here (that rule has its own spec).
   if (!over.noHours) for (const subjectId of ['sub-en', 'sub-ma', 'sub-sc', 'sub-ss', 'sub-old']) db.seed('requirement', { studentId: 'stu-1', subjectId, monthlyHours: 200, removedAt: null });
-  const activation = db.seed('mentoringActivation', {
+  const activation = db.seed('mentoringActivation', { meetLink: 'https://meet.google.com/abc-defg-hij',
     id: 'act-1', leadId: 'lead-1', studentId: 'stu-1', handoverId: 'ho-1',
     status: over.status ?? 'ACTIVATION_IN_PROGRESS', currentStage: at, currentMentorUserId: 'mentor-1', submittedForApprovalAt: null, activatedAt: null,
   });
@@ -484,6 +484,18 @@ describe('Meeting checklist persistence, progress and blocking (Stage 2)', () =>
     const w = world();
     expect(w.db.rows('stageChecklistResponse')).toHaveLength(0);
     await expect(w.workflow.verifyStage('act-1', 2, 'mentor-1')).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('cannot be completed without the student\'s Google Meet link, and neither can the Subjects section be verified', async () => {
+    const w = world();
+    await resolveAll(w);
+    const student = w.db.rows('mentoringActivation')[0];
+    student.meetLink = null;
+    await expect(w.workflow.verifyStage('act-1', 2, 'mentor-1')).rejects.toThrow('Add the student\'s Google Meet link first');
+    await expect(w.workflow.setSectionVerification('act-1', 'SUBJECTS_TUTORS_TIMETABLE', { verified: true }, 'mentor-1')).rejects.toThrow('Add the student\'s Google Meet link first');
+    await expect(w.workflow.setSectionVerification('act-1', 'STUDENT_PARENT_INFO', { verified: true }, 'mentor-1')).resolves.toMatchObject({ verified: true });
+    student.meetLink = 'https://meet.google.com/abc-defg-hij';
+    await expect(w.workflow.verifyStage('act-1', 2, 'mentor-1')).resolves.toBeDefined();
   });
 
   it('resolving everything moves the stage to review and then it can be verified, by the Mentor only', async () => {

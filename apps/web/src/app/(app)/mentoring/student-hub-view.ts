@@ -92,7 +92,7 @@ export interface WorkspaceData {
     nextExam: HubRow['nextExam']; nextMeeting: HubRow['nextMeeting']; pending: HubRow['pending'];
     learningPlan: { status: string | null; start: string | null; endsOn: string | null } | null;
   };
-  tutors: Array<{ subjectId: string; subjectName: string; tutorProfileId: string; tutorName: string; status: string; sessions: string[]; meetLink: string | null }>;
+  tutors: Array<{ subjectId: string; subjectName: string; tutorProfileId: string; tutorName: string; status: string; sessions: string[] }>;
   allocationNote: string;
 }
 
@@ -179,7 +179,7 @@ export const MAIN_TABS = [
   ['overview', 'Overview'], ['classes', 'Classes'], ['timetable', 'Timetable'], ['exams', 'Exams'], ['tutors', 'Subjects'], ['payment', 'Payment'], ['plan', 'Learning Plan'],
 ] as const;
 export const MORE_TABS = [
-  ['complaints', 'Complaints'], ['profile', 'Profile Details'], ['communication', 'Communication'], ['activation', 'Activation History'], ['audit', 'Audit History'],
+  ['demos', 'Demos'], ['complaints', 'Complaints'], ['profile', 'Profile Details'], ['communication', 'Communication'], ['activation', 'Activation History'], ['audit', 'Audit History'],
 ] as const;
 export const TABS = [...MAIN_TABS, ...MORE_TABS] as const;
 export type TabKey = (typeof TABS)[number][0];

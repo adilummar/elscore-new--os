@@ -1,14 +1,14 @@
 "use client";
 
 import * as React from 'react';
-import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { fmtClock } from '@/lib/time';
 import { EditableFieldMeta } from '../../handover-presentation';
 import { AssignmentView, TutorTools, zoneLabel } from '../../tutor-types';
-import { AssignedTutor, SubjectMeetLink } from './TutorPanel';
+import { AssignedTutor } from './TutorPanel';
 import {
   FREQUENCIES,
   FREQUENCY_LABELS,
@@ -36,7 +36,6 @@ import {
   minutesToHoursText,
   monthlyMinutes,
   newSubject,
-  planTotals,
   restoreEqualSplit,
   scheduleProblem,
   scheduledMinutes,
@@ -475,7 +474,6 @@ export function SubjectScheduleEditor({ id, label, meta, value, onChange, disabl
   const subjects = value.subjects;
   const set = (next: SubjectSchedule[]) => onChange({ ...value, subjects: next });
   const taken = new Set(subjects.map((s) => s.subjectId).filter(Boolean));
-  const totals = planTotals(subjects);
   const conflicts = findConflicts(subjects);
   const storedKeys = new Map((isScheduleValue(previous) ? previous.subjects : []).map((s) => [s.subjectId, matchKey(s)]));
   const legacy = Array.isArray(previous) ? previous.filter((r): r is Record<string, string> => !!r && typeof r === 'object') : [];
@@ -484,10 +482,6 @@ export function SubjectScheduleEditor({ id, label, meta, value, onChange, disabl
   // One grade only: the student's Grade / Class. A subject never asks for its own level.
   const grade = studentGrade ? byName(lists.grades, studentGrade) : undefined;
   const withGrade = (s: SubjectSchedule): SubjectSchedule => (grade ? { ...s, gradeId: grade.id, gradeName: grade.name } : s);
-  const fromSales = (s: ScheduleSuggestion) => {
-    const subject = byName(lists.subjects, s.subject);
-    set([...subjects, withGrade(startFrom(subject, agreedOf(lists.subjects, suggestions, subject?.id ?? '')))]);
-  };
   // The Subjects panel asks for a subject's schedule card here, so the Mentor goes straight from a subject to how often, which days, which time and the tutor.
   const latest = React.useRef({ subjects, lists, set, withGrade, disabled, suggestions });
   latest.current = { subjects, lists, set, withGrade, disabled, suggestions };
@@ -508,10 +502,6 @@ export function SubjectScheduleEditor({ id, label, meta, value, onChange, disabl
     if (needsGrade) set(subjects.map((s) => (s.gradeId ? s : withGrade(s))));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [needsGrade, grade?.id]);
-  const pending = suggestions.filter((s) => {
-    const ref = byName(lists.subjects, s.subject);
-    return !ref || !taken.has(ref.id);
-  });
   const agreedFor = (subject: Pick<SubjectSchedule, 'subjectId'>) => agreedOf(lists.subjects, suggestions, subject.subjectId);
   const isSaved = (subject: SubjectSchedule) => storedKeys.get(subject.subjectId) === matchKey(subject);
   const ready = scheduleProblem(value, { subjects: lists.subjects, grades: lists.grades })
@@ -564,17 +554,6 @@ export function SubjectScheduleEditor({ id, label, meta, value, onChange, disabl
         />
       ))}
 
-      {!tutorTools?.addFromListOnly && <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" variant="outline" disabled={disabled} blockedReason={subjects.length >= 15 && 'You can add at most 15 subjects.'} onClick={() => set([...subjects, withGrade(newSubject('WEEKLY'))])}>
-          <Plus aria-hidden className="mr-1 h-3.5 w-3.5" />Add subject
-        </Button>
-        {pending.map((s) => (
-          <button key={`${s.subject}-${s.grade}`} type="button" disabled={disabled} className={chip(false)} onClick={() => fromSales(s)}>
-            Add {s.subject} from Sales
-          </button>
-        ))}
-      </div>}
-
       {lists.canAddSubject && onCreateSubject ? (
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-xs text-slate-600">
@@ -585,18 +564,6 @@ export function SubjectScheduleEditor({ id, label, meta, value, onChange, disabl
           {addError && <p role="alert" className="text-xs font-medium text-red-600">{addError}</p>}
         </div>
       ) : null}
-
-      {subjects.length > 0 && (
-        <div className="rounded-md bg-slate-50 px-3 py-2.5 text-sm text-slate-700" data-testid="schedule-plan-totals">
-          <p className="font-medium text-slate-800">Learning plan: {totals.subjects} {totals.subjects === 1 ? 'subject' : 'subjects'}</p>
-          <ul role="list" className="mt-0.5 space-y-0.5">
-            {FREQUENCIES.filter((f) => totals.byFrequency[f].subjects > 0).map((f) => (
-              <li key={f}>{FREQUENCY_LABELS[f]}: {hoursWords(totals.byFrequency[f].minutes)} {PERIOD_LABELS[f]} across {totals.byFrequency[f].subjects} {totals.byFrequency[f].subjects === 1 ? 'subject' : 'subjects'}</li>
-            ))}
-          </ul>
-          <p className="mt-0.5 text-slate-600">About {hoursWords(totals.monthlyEquivalentMinutes)} a month in all (4 weeks).</p>
-        </div>
-      )}
 
       {conflicts.length > 0 && (
         <div role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="schedule-conflicts">
@@ -614,7 +581,7 @@ export function SubjectScheduleEditor({ id, label, meta, value, onChange, disabl
 }
 
 /** The saved schedule for people who cannot edit it: one block per subject with its classes. */
-export function SubjectScheduleView({ value, assignments = [], tools }: { value: ScheduleValue; assignments?: AssignmentView[]; tools?: TutorTools }) {
+export function SubjectScheduleView({ value, assignments = [] }: { value: ScheduleValue; assignments?: AssignmentView[] }) {
   return (
     <div className="space-y-2" data-testid="schedule-view">
       {value.subjects.map((subject) => (
@@ -626,8 +593,6 @@ export function SubjectScheduleView({ value, assignments = [], tools }: { value:
               Tutor: <span className="font-medium text-slate-900">{a.tutorName}</span>{a.status === 'NEEDS_REVIEW' ? ', needs review' : ''}
             </p>
           ))}
-          {/* The subject's Meet link: the assigned Mentor can change it here while the student is being activated or is Active. */}
-          {assignments.filter((a) => a.subjectId === subject.subjectId).slice(0, 1).map((a) => <SubjectMeetLink key={`link-${a.id}`} subjectId={subject.subjectId} link={a.meetLink ?? null} tools={tools} />)}
           <ul role="list" className="mt-1 flex flex-wrap gap-1">
             {subject.sessions.map((s) => (
               <li key={`${s.week ?? 0}-${s.day}`} className="rounded border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-700">

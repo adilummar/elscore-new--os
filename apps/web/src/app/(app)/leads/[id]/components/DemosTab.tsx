@@ -7,7 +7,8 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Stars } from '@/components/ui/StarRating';
 import { usePermissions, useAuth } from '@/components/providers/AuthProvider';
-import { canUpdateParentStatus, isDemoTeamFor, isSalesHeadDemoViewer } from '@/lib/demo/demo-access';
+import { canOpenDemo, canUpdateParentStatus, isDemoTeamFor, isSalesHeadDemoViewer } from '@/lib/demo/demo-access';
+import { demoTutorName } from '@/lib/demo/student-demo-view';
 import { canBookDemoForLead, DEMO_BOOKABLE_LEAD_STATUS_TEXT } from '@/lib/demo/booking-rules';
 import { ROW_BUTTON, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
 import { demoCount, groupDemos } from '@/lib/demo/group-demos';
@@ -164,7 +165,7 @@ export function DemosTab({
       sessions,
       coordinatorId: b.coordinatorId,
       coordinatorName,
-      tutorName: tutorsOf(sessions) || undefined,
+      tutorName: tutorsOf(sessions) || demoTutorName(sessions, (lead?.students || []).flatMap((s: any) => s.demos || []).find((d: any) => d.id === b.legacyDemoId)?.tutor) || undefined,
       remarks: b.cancelReason,
       feedbackRecord: b.feedbackRecord,
       rawItem: b,
@@ -284,7 +285,7 @@ export function DemosTab({
                 )}
 
                 <div className="flex flex-wrap gap-2">
-                  <Link href={`/demos/${demo.legacyDemoId || demo.id}`} className={ROW_BUTTON}>Open demo page</Link>
+                  {canOpenDemo(hasPermission, effectiveUser?.roles, { ownerId: leadOwnerId, coordinatorId: demo.coordinatorId, bookedById: demo.bookedByUserId }, currentUserId) && <Link href={`/demos/${demo.legacyDemoId || demo.id}`} className={ROW_BUTTON}>Open demo page</Link>}
                   {canMove && (
                     <>
                       <button type="button" onClick={() => handleOpenAction(demo, 'reschedule')} className={ROW_BUTTON}>Reschedule</button>

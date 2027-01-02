@@ -15,6 +15,7 @@ import { PRIORITY_LABELS, REASON_LABELS, fmt, pretty, statusVariant } from '../.
 import { WorkspacePanel, initialsOf } from '../../student-hub-view';
 import { ChecklistPanel, ItemUpdate } from './ChecklistPanel';
 import { EarlierResults } from './EarlierResults';
+import { DemosPanel } from './DemosPanel';
 import { HandoverOverview } from './HandoverOverview';
 import { Check } from 'lucide-react';
 import { COMPLETE_STAGE_1_LABEL, HandoverReview } from './HandoverReview';
@@ -282,6 +283,10 @@ export function StudentWorkspaceClient({ activationId, initialWorkspace, initial
           {stage.number === 1 && (
             <>
               {ws.handover && <HandoverOverview handover={ws.handover} demoTutors={ws.demoTutors} demoCoordinators={ws.demoCoordinators} />}
+              <section aria-labelledby="student-demos" className="space-y-2">
+                <h2 id="student-demos" className="text-base font-semibold text-slate-900">Demos</h2>
+                <DemosPanel activationId={activationId} />
+              </section>
               <HandoverReview
                 item={checklist[0]}
                 stageStatus={stage.status}

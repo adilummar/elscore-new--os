@@ -17,9 +17,10 @@ import { FollowUps, StatusStrip, VersionHistory } from './ClassWorkspaceExtras';
 import { classHref } from './classes-view';
 import { NotHeldForm, VerifyForm, VerifyInput, VerifyLocked, payloadOfVerify } from './VerifyForm';
 import { MeetLinkDisplay } from './ClassSections';
+import { ClassActions } from './ClassActions';
 import { ClassStepper } from './ClassStepper';
 import { AfterPanel, BeforePanel, RescheduleDialog, TimingPanel, VerificationPanel } from './ClassStagePanels';
-import { STEP_LABELS, StepId, openingStep, stepViews } from './class-stepper-view';
+import { STEP_LABELS, StepId, canAskException, openingStep, stepViews } from './class-stepper-view';
 import { call } from './workspace-api';
 import { fmtDateTime } from '@/lib/time';
 import { studentConsumed, studentConsumptionText, tutorConsumed, tutorConsumptionText, tutorStepsPending } from './consumption-view';
@@ -33,9 +34,9 @@ const tabOf = (v: string | undefined): Tab => (v === 'after' || v === 'timing' ?
 
 
 // ─── A message the person copies and shares themselves ──────────────────────────────────────────────────────────
-interface MessageProps { role: WorkspaceRole; classKey: string; m: MessagePreview; busy: boolean; canAct: boolean; run: (label: string, fn: () => Promise<unknown>, done: string) => void }
+interface MessageProps { role: WorkspaceRole; classKey: string; m: MessagePreview; busy: boolean; canAct: boolean; /** Leaves out the line about what is still missing. */ hideMissing?: boolean; run: (label: string, fn: () => Promise<unknown>, done: string) => void }
 
-export function MessageBlock({ role, classKey, m, busy, canAct, run }: MessageProps) {
+export function MessageBlock({ role, classKey, m, busy, canAct, hideMissing = false, run }: MessageProps) {
   const [manual, setManual] = React.useState<string | null>(null);
   const share = m.share;
   const copy = () => run(`copy-${m.key}`, async () => {
@@ -50,7 +51,7 @@ export function MessageBlock({ role, classKey, m, busy, canAct, run }: MessagePr
         <h4 className="mr-auto text-sm font-semibold text-slate-900">{m.name}</h4>
         <ToneBadge variant={share?.confirmedAt ? 'success' : share?.copiedAt ? 'warning' : 'default'} data-testid="share-state">{SHARE_STATE(share)}</ToneBadge>
       </div>
-      {m.ok && m.text ? <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-slate-50 p-2 text-sm text-slate-900" data-testid="message-text">{m.text}</pre> : <p className="text-sm text-amber-800" data-testid="message-missing">{m.message ?? 'The message cannot be made yet.'}</p>}
+      {m.ok && m.text ? <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-slate-50 p-2 text-sm text-slate-900" data-testid="message-text">{m.text}</pre> : !hideMissing && <p className="text-sm text-amber-800" data-testid="message-missing">{m.message ?? 'The message cannot be made yet.'}</p>}
       {!m.ok && role === 'TUTOR' && m.missing.includes('meetLink') && <p className="mt-1 text-xs text-slate-600" data-testid="meet-link-needed">The Mentor adds the Google Meet link.</p>}
       {manual && <textarea readOnly aria-label="Select and copy this message" className={`${AREA} mt-2`} rows={4} value={manual} onFocus={(e) => e.currentTarget.select()} />}
       {canAct && (
@@ -140,15 +141,18 @@ function ActivityRow({ a, role, busy, canEdit, canRespond, run, options }: { a: 
 }
 
 // ─── The voice recording ─────────────────────────────────────────────────────────────────────────────────────────
-function VoicePanel({ role, classKey, w, busy, run }: { role: WorkspaceRole; classKey: string; w: WorkspaceData; busy: boolean; run: (label: string, fn: () => Promise<unknown>, done: string) => void }) {
+export function VoicePanel({ role, classKey, w, busy, run }: { role: WorkspaceRole; classKey: string; w: WorkspaceData; busy: boolean; run: (label: string, fn: () => Promise<unknown>, done: string) => void }) {
   const v = w.after.voice;
   const sharedAt = w.after.voiceSharedAt ?? null;
   const canTick = role === 'TUTOR' && w.after.canEdit;
+  /** The Mentor's After Class tick counts here for the Mentor. The tutor's own tick stays separate, because their pay waits for it. */
+  const mentorTick = role === 'MENTOR' && !sharedAt ? w.workflow?.stages.submissions.find((s) => s.stage === 'AFTER' && s.checklist.items.voiceShared) ?? null : null;
+  const shared = !!sharedAt || !!mentorTick;
   return (
     <section aria-label="Voice recording" className="rounded-md border border-slate-200 bg-white p-3" data-testid="voice-panel">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <h4 className="mr-auto text-sm font-semibold text-slate-900">Voice recording</h4>
-        <ToneBadge variant={sharedAt ? 'success' : 'warning'}>{sharedAt ? 'Shared' : 'Not shared yet'}</ToneBadge>
+        <ToneBadge variant={shared ? 'success' : 'warning'}>{shared ? 'Shared' : 'Not shared yet'}</ToneBadge>
       </div>
       {canTick && (
         <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-slate-900">
@@ -157,7 +161,7 @@ function VoicePanel({ role, classKey, w, busy, run }: { role: WorkspaceRole; cla
         </label>
       )}
       {sharedAt && <p className="text-xs text-slate-600">Ticked by the tutor on {when(sharedAt)}.</p>}
-      {!sharedAt && !canTick && <p className="text-sm text-slate-700">The tutor has not ticked this yet.</p>}
+      {mentorTick && <p className="text-xs text-slate-600">Ticked by {mentorTick.submittedBy ?? 'the Mentor'} on {when(mentorTick.submittedAt)}.</p>}
       {/* Classes from before this was a tick can still have a recording to play. */}
       {v && (
         <div className="mt-2 space-y-1">
@@ -170,7 +174,7 @@ function VoicePanel({ role, classKey, w, busy, run }: { role: WorkspaceRole; cla
 }
 
 // ─── The Mentor review ───────────────────────────────────────────────────────────────────────────────────────────
-export function ReviewPanel({ w, classKey, busy, run, canWork, onClosed, stepsHref, actionsOnly = false }: { /** Only what can still be done, without the figures and the verify form. */ actionsOnly?: boolean; w: WorkspaceData; classKey: string; busy: boolean; canWork: boolean; run: (label: string, fn: () => Promise<unknown>, done: string) => void; onClosed: () => void; /** The class page, for layouts that do not show the steps themselves. */ stepsHref?: string }) {
+export function ReviewPanel({ w, classKey, busy, run, canWork, onClosed, stepsHref, actionsOnly = false }: { /** Only the exception. The figures, the verify form, follow-ups and cancelling are elsewhere on the class page. */ actionsOnly?: boolean; w: WorkspaceData; classKey: string; busy: boolean; canWork: boolean; run: (label: string, fn: () => Promise<unknown>, done: string) => void; onClosed: () => void; /** The class page, for layouts that do not show the steps themselves. */ stepsHref?: string }) {
   const r = w.review;
   const [reason, setReason] = React.useState('');
   const [cancelReason, setCancelReason] = React.useState('');
@@ -192,8 +196,8 @@ export function ReviewPanel({ w, classKey, busy, run, canWork, onClosed, stepsHr
         {!paid && r.tutorPay !== 'NONE' && <p className={`rounded-md px-3 py-2 text-sm ${r.blockers.length ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'}`} data-testid="verify-hint">{verifyHint(r, w.class.update?.conducted === false)}</p>}
         {r.tutorPay && r.tutorPay !== 'WAITING_FOR_MENTOR' && <p className="text-sm text-slate-700" data-testid="tutor-pay">{TUTOR_PAY_TEXT[r.tutorPay]}</p>}
       </>}
-      <FollowUps role="MENTOR" classKey={classKey} items={r.followUps ?? []} busy={busy} canWork={canWork} run={run} />
-      {r.cancelled && <p className="rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-800">Cancelled by {r.cancelled.by ?? 'a user'} on {when(r.cancelled.at)}. Reason: {r.cancelled.reason}</p>}
+      {!actionsOnly && <FollowUps role="MENTOR" classKey={classKey} items={r.followUps ?? []} busy={busy} canWork={canWork} run={run} />}
+      {r.cancelled && !actionsOnly && <p className="rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-800">Cancelled by {r.cancelled.by ?? 'a user'} on {when(r.cancelled.at)}. Reason: {r.cancelled.reason}</p>}
 
       {!actionsOnly && canWork && r.canVerify && sessionId && (
         <VerifyForm c={{ ...w.class, blockers: r.blockers }} busy={busy} onVerify={verify} />
@@ -206,7 +210,7 @@ export function ReviewPanel({ w, classKey, busy, run, canWork, onClosed, stepsHr
           {x.decidedAt ? ` Decided by ${x.decidedBy ?? 'the Mentoring Head'} on ${when(x.decidedAt)}.` : ''}{x.decisionNote ? ` Note: ${x.decisionNote}` : ''}
         </p>
       )}
-      {canWork && r.blockers.length > 0 && (w.class.status === 'VERIFIED' ? r.tutorPay === 'WAITING_FOR_TUTOR' : !['NOT_CONDUCTED', 'CANCELLED'].includes(w.class.status)) && (xs === 'NONE' || xs === 'REJECTED') && (
+      {canAskException(w, canWork) && (
         <div className="space-y-2 rounded-md bg-slate-50 p-3">
           <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Ask the Mentoring Head for an exception <span className="text-red-600">reason required</span></span><textarea className={AREA} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
           <Button type="button" size="sm" variant="outline" disabled={busy} blockedReason={!reason.trim() && 'Write a reason first.'} onClick={() => run('exception', () => call('MENTOR', `/${classKey}/exception`, 'POST', { reason }), 'The exception was sent to the Mentoring Head.')}>Request exception</Button>
@@ -222,7 +226,7 @@ export function ReviewPanel({ w, classKey, busy, run, canWork, onClosed, stepsHr
         </div>
       )}
 
-      {canWork && ['SCHEDULED', 'RESCHEDULED', 'RETURNED_FOR_CORRECTION'].includes(w.class.status) && (
+      {!actionsOnly && canWork && ['SCHEDULED', 'RESCHEDULED', 'RETURNED_FOR_CORRECTION'].includes(w.class.status) && (
         <div className="space-y-2 rounded-md border border-red-100 p-3">
           <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Cancel this class <span className="text-red-600">reason required</span></span><textarea className={AREA} rows={2} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} /></label>
           <Button type="button" size="sm" variant="outline" disabled={busy} blockedReason={!cancelReason.trim() && 'Write a reason first.'} onClick={() => run('cancel', async () => { await call('MENTOR', `/${classKey}/cancel`, 'POST', { reason: cancelReason }); onClosed(); }, 'The class is cancelled. The tutor was told, and it is never consumed.')}>Cancel class</Button>
@@ -317,7 +321,7 @@ export function ClassWorkspaceDrawer({ role, classKey, onClose, onChanged, layou
   const groupMessages = w && (
     <section aria-label="Messages for the group" className="space-y-2">
       <h4 className="text-sm font-semibold text-slate-900">Messages for the group</h4>
-      {w.after.messages.map((m) => <MessageBlock key={m.key} role={role} classKey={classKey} m={m} busy={busy} canAct={canWork && w.after.canEdit} run={run} />)}
+      {w.after.messages.map((m) => <MessageBlock key={m.key} role={role} classKey={classKey} m={m} busy={busy} canAct={canWork && w.after.canEdit} hideMissing={mentor} run={run} />)}
     </section>
   );
   /** What was prepared and shared after the class, shown for the Mentor to read next to the After Class checklist. */
@@ -348,7 +352,7 @@ export function ClassWorkspaceDrawer({ role, classKey, onClose, onChanged, layou
         </div>
       </div>}
       {sections
-        ? (w && step ? <div className="mb-5"><ClassStepper steps={stepViews(w, step)} selected={step} onSelect={go} /></div> : null)
+        ? (w && step ? <div className="mb-5">{mentor && <ClassActions w={w} classKey={classKey} busy={busy} canWork={canWork} error={error} run={run} onReschedule={() => setRescheduling(true)} />}<ClassStepper steps={stepViews(w, step)} selected={step} onSelect={go} /></div> : null)
         : !oneScreen && (
           <div role="tablist" aria-label="Class workspace sections" className="mb-3 flex gap-1 border-b border-slate-200">
             {tabs.map(([k, label]) => <button key={k} type="button" role="tab" id={`ws-tab-${k}`} aria-selected={tab === k} aria-controls={`ws-panel-${k}`} className={`px-3 py-1.5 text-sm ${tab === k ? 'border-b-2 border-brand-600 font-semibold text-brand-700' : 'text-slate-600'}`} onClick={() => setTab(k)}>{label}</button>)}
@@ -396,8 +400,8 @@ export function ClassWorkspaceDrawer({ role, classKey, onClose, onChanged, layou
 
       {w && sections && mentor && step && (
         <div role="region" aria-label={`${STEP_LABELS[step]} step`} className="space-y-3" data-testid="stage-panel" data-step={step}>
-          {cancelled && <p className="rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-800">This class was cancelled.</p>}
-          {step === 'before' && <BeforePanel w={w} {...panelProps} onReschedule={() => setRescheduling(true)} />}
+          {cancelled && <p className="rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-800">{w.review.cancelled ? `Cancelled by ${w.review.cancelled.by ?? 'a user'} on ${when(w.review.cancelled.at)}. Reason: ${w.review.cancelled.reason}` : 'This class was cancelled.'}</p>}
+          {step === 'before' && <BeforePanel w={w} {...panelProps} />}
           {step === 'after' && <AfterPanel w={w} {...panelProps} evidence={afterEvidence} />}
           {step === 'timing' && <TimingPanel w={w} {...panelProps} />}
           {step === 'verification' && <VerificationPanel w={w} busy={busy} canWork={canWork} run={run} go={go}><ReviewPanel actionsOnly w={w} classKey={classKey} busy={busy} run={run} canWork={canWork} onClosed={onClose} /></VerificationPanel>}

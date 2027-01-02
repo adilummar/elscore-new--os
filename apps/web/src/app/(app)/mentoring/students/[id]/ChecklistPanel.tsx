@@ -17,7 +17,7 @@ import {
   itemStatus,
   missingInformation,
 } from '../../checklist-progress';
-import { fmt } from '../../labels';
+import { fmtIstDateTime } from '@/lib/time';
 import { plainError } from '@/lib/errors/plain-error';
 
 const AREA_CLASS =
@@ -63,6 +63,22 @@ interface PanelProps {
   startHint?: string | null;
 }
 
+/** Short names for what was collected. The form above the checklist keeps the full field names. */
+const SHORT_NAMES: Record<string, string> = {
+  'student.firstName': 'student name',
+  'parent.name': 'parent name',
+  'parent.relationship': 'relationship',
+  'parent.primaryPhone': 'contact number',
+  'academic.preferredLanguage': 'language',
+  'academic.subjects': 'subjects',
+  'academic.weakAreas': 'weak areas',
+  'academic.learningRequirements': 'learning requirements',
+  'academic.examPreparation': 'exam preparation',
+  'academic.previousPerformance': 'previous marks',
+  'timetable.schedule': 'timetable',
+  'examination.upcoming': 'upcoming exams',
+};
+
 function ItemRow({ item, editable, canAuthorizeException, busy, onUpdate, onAuthorizeException, onDirtyChange }: Omit<PanelProps, 'items' | 'summary'> & { item: ChecklistItemView }) {
   const [open, setOpen] = React.useState(false);
   const [exceptionOpen, setExceptionOpen] = React.useState(false);
@@ -85,7 +101,10 @@ function ItemRow({ item, editable, canAuthorizeException, busy, onUpdate, onAuth
   const needsReason = state === 'UNAVAILABLE' || state === 'NOT_APPLICABLE';
   // An action cannot be marked unavailable. Only the Mentoring Head can excuse it, with an authorised exception.
   const choices = item.allowsUnavailable === false ? STATE_CHOICES.filter(([value]) => value !== 'UNAVAILABLE' && value !== 'NOT_APPLICABLE') : STATE_CHOICES;
-  const collectedInfo = (item.requires ?? []).filter((r) => r.collected).map((r) => r.label);
+  const collectedInfo = (item.requires ?? []).filter((r) => r.collected).map((r) => SHORT_NAMES[r.key] ?? r.label.toLowerCase());
+  const byWord = item.state !== 'VERIFIED' ? 'Updated' : collectedInfo.length > 0 ? 'Collected' : 'Completed';
+  // Who and when show once, on this line, in India time only.
+  const shownTime = item.updatedAt ? fmtIstDateTime(item.updatedAt) : '';
   const detailsDirty = state !== item.state || note !== (item.note ?? '') || reason !== (item.reason ?? '') || evidence !== (item.evidenceRef ?? '');
   React.useEffect(() => {
     onDirtyChange(`item:${item.key}`, open && detailsDirty);
@@ -143,12 +162,12 @@ function ItemRow({ item, editable, canAuthorizeException, busy, onUpdate, onAuth
           </p>
           {collectedInfo.length > 0 && <p className="break-words text-xs text-slate-600 [overflow-wrap:anywhere]">Collected: {collectedInfo.join(', ')}</p>}
           {blocked && <p className="text-xs text-amber-800">Waiting for {waitingFor.join(', ')}</p>}
-          {(item.updatedByName || item.updatedAt) && item.state !== 'PENDING_COLLECTION' && (
-            <p className="text-xs text-slate-500">{item.state === 'VERIFIED' ? 'Completed' : 'Updated'}{item.updatedByName ? ` by ${item.updatedByName}` : ''}{item.updatedAt ? `, ${fmt(item.updatedAt)}` : ''}</p>
+          {(item.updatedByName || shownTime) && item.state !== 'PENDING_COLLECTION' && (
+            <p className="text-xs text-slate-600">{byWord}{item.updatedByName ? ` by ${item.updatedByName}` : ''}{shownTime ? `, ${shownTime}` : ''}</p>
           )}
           {item.exceptionDetail && (
             <p className="break-words text-xs text-amber-800 [overflow-wrap:anywhere]">
-              Exception authorised{item.exceptionDetail.authorizedByName ? ` by ${item.exceptionDetail.authorizedByName}` : ''}, {fmt(item.exceptionDetail.at)}. Reason: {item.exceptionDetail.reason}
+              Exception authorised{item.exceptionDetail.authorizedByName ? ` by ${item.exceptionDetail.authorizedByName}` : ''}, {fmtIstDateTime(item.exceptionDetail.at)}. Reason: {item.exceptionDetail.reason}
             </p>
           )}
           {item.reason && (item.state === 'UNAVAILABLE' || item.state === 'NOT_APPLICABLE') && <p className="break-words text-xs text-slate-600 [overflow-wrap:anywhere]">Reason: {item.reason}</p>}

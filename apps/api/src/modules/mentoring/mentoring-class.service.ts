@@ -218,10 +218,11 @@ export class MentoringClassService {
       db.subject.findMany({ where: { id: { in: subjectIds } } }),
       db.tutorProfile.findMany({ where: { id: { in: profileIds } } }),
     ]);
-    const [attachments, activityRows, portionRows] = await Promise.all([
+    const [attachments, activityRows, portionRows, beforeRows] = await Promise.all([
       sessionIds.length ? db.mentoringClassAttachment.findMany({ where: { sessionId: { in: sessionIds }, supersededAt: null } }) : [],
       sessionIds.length ? db.mentoringClassActivity.findMany({ where: { sessionId: { in: sessionIds }, removedAt: null } }) : [],
       sessionIds.length ? db.mentoringClassPortion.findMany({ where: { sessionId: { in: sessionIds } } }) : [],
+      sessionIds.length ? db.mentoringClassStageSubmission.findMany({ where: { sessionId: { in: sessionIds }, stage: 'BEFORE' } }) : [],
     ]);
     const [students, employees] = await Promise.all([db.student.findMany({ where: { id: { in: activations.map((a) => a.studentId) } } }), db.employee.findMany({ where: { id: { in: profiles.map((p) => p.employeeId) } } })]);
     const studentName = (activationId: string) => {
@@ -252,7 +253,9 @@ export class MentoringClassService {
       const status = (s?.status ?? (base.moved ? 'RESCHEDULED' : 'SCHEDULED'));
       const reminder = s ? reminders.find((r) => r.entityId === s.id && r.kind === slotKind(dayOf(s.date) as string, s.startMinute)) ?? null : null;
       const item = s ? slaItems.filter((i) => i.entityId === s.id).sort((x, y) => y.startedAt.getTime() - x.startedAt.getTime())[0] ?? null : null;
-      const state = displayState({ status, date, endMinute }, (reminder?.status as ReminderState) ?? null, now, working);
+      // The Mentor's own tick in Before Class counts as the reminder being sent, even when no reminder went out from the app.
+      const reminderTicked = !!s && beforeRows.some((r) => r.sessionId === s.id);
+      const state = displayState({ status, date, endMinute }, reminderTicked ? 'SENT' : (reminder?.status as ReminderState) ?? null, now, working);
       const sla = item && item.status === 'OPEN' ? await slaView(item) : null;
       const att = s ? attachments.find((x) => x.sessionId === s.id) ?? null : null;
       const acts = s ? activityRows.filter((x) => x.sessionId === s.id) : [];
@@ -278,7 +281,7 @@ export class MentoringClassService {
         update: s && s.tutorSubmittedAt ? this.updateView(s, portionRows.filter((p) => p.sessionId === s.id).map((p) => p.chapter)) : null,
         checklist: checklistOf(
           s ? { ...s, workspace } : { tutorSubmittedAt: null, voiceSentAt: null, voiceReceivedAt: null, activities: [], evaluationRemarks: null, coveredRemarks: null, status, workspace },
-          { status: (reminder?.status as ReminderState) ?? null, sentAt: reminder?.sentAt ?? null, acknowledgedAt: reminder?.acknowledgedAt ?? null },
+          { status: (reminder?.status as ReminderState) ?? null, sentAt: reminder?.sentAt ?? null, acknowledgedAt: reminder?.acknowledgedAt ?? null, mentorTicked: reminderTicked },
         ),
         mentorRemarks: s?.mentorRemarks ?? null,
         returned: s?.returnedReason ? { reason: s.returnedReason, kind: s.returnedKind ?? 'CORRECTION' } : null,

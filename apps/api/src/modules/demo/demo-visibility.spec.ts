@@ -128,6 +128,7 @@ describe('Demo lead ownership', () => {
       const ceo = serviceFor(['demo.manage_all', 'demo.manage_team', 'demo.read_assigned', 'demo.read']);
       (ceo.prisma.demo as any).findUnique = jest.fn().mockResolvedValue({ ...sampleDemo });
       (ceo.prisma as any).demoBooking = {
+        findMany: jest.fn().mockResolvedValue([]),
         findFirst: jest.fn().mockResolvedValue({
           id: 'demo-123',
           businessId: 'DMO-0001',
@@ -156,7 +157,7 @@ describe('Demo lead ownership', () => {
     it('allows Sales Head with demo.manage_team to view any demo', async () => {
       const head = serviceFor(['demo.manage_team', 'demo.read_assigned', 'demo.read']);
       (head.prisma.demo as any).findUnique = jest.fn().mockResolvedValue({ ...sampleDemo });
-      (head.prisma as any).demoBooking = { findFirst: jest.fn().mockResolvedValue(null) };
+      (head.prisma as any).demoBooking = { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) };
       (head.prisma as any).auditEvent = { findMany: jest.fn().mockResolvedValue([]) };
 
       const result = await head.service.getDemoById('demo-123', { id: 'sales-head', email: 'head@elscore.internal' } as any);
@@ -167,7 +168,7 @@ describe('Demo lead ownership', () => {
     it('allows assigned salesperson to view their lead demo', async () => {
       const counsellor = serviceFor(['demo.read', 'demo.read_own']);
       (counsellor.prisma.demo as any).findUnique = jest.fn().mockResolvedValue({ ...sampleDemo });
-      (counsellor.prisma as any).demoBooking = { findFirst: jest.fn().mockResolvedValue(null) };
+      (counsellor.prisma as any).demoBooking = { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) };
       (counsellor.prisma as any).auditEvent = { findMany: jest.fn().mockResolvedValue([]) };
 
       const result = await counsellor.service.getDemoById('demo-123', { id: 'counsellor-1', email: 'sales1@elscore.internal' } as any);
@@ -178,7 +179,7 @@ describe('Demo lead ownership', () => {
     it('denies a salesperson viewing another counsellor demo with 403', async () => {
       const otherCounsellor = serviceFor(['demo.read', 'demo.read_own']);
       (otherCounsellor.prisma.demo as any).findUnique = jest.fn().mockResolvedValue({ ...sampleDemo });
-      (otherCounsellor.prisma as any).demoBooking = { findFirst: jest.fn().mockResolvedValue(null) };
+      (otherCounsellor.prisma as any).demoBooking = { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) };
       (otherCounsellor.prisma as any).auditEvent = { findMany: jest.fn().mockResolvedValue([]) };
 
       await expect(
@@ -193,7 +194,7 @@ describe('Demo lead ownership', () => {
         tutorId: 'tutor-1',
         tutor: { id: 'tutor-1', email: 'tutor@elscore.internal', employee: { firstName: 'Sarah', lastName: 'Ali' } },
       });
-      (tutor.prisma as any).demoBooking = { findFirst: jest.fn().mockResolvedValue(null) };
+      (tutor.prisma as any).demoBooking = { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) };
       (tutor.prisma as any).auditEvent = { findMany: jest.fn().mockResolvedValue([]) };
 
       const result = await tutor.service.getDemoById('demo-123', { id: 'tutor-1', email: 'tutor@elscore.internal' } as any);
@@ -209,6 +210,7 @@ describe('Demo lead ownership', () => {
         tutorId: 'other-tutor', // Primary session had a different tutor
       });
       (tutor.prisma as any).demoBooking = {
+        findMany: jest.fn().mockResolvedValue([]),
         findFirst: jest.fn().mockResolvedValue({
           id: 'demo-123',
           businessId: 'DMO-0001',
@@ -238,7 +240,7 @@ describe('Demo lead ownership', () => {
         ...sampleDemo,
         tutorId: 'other-tutor',
       });
-      (tutor.prisma as any).demoBooking = { findFirst: jest.fn().mockResolvedValue(null) };
+      (tutor.prisma as any).demoBooking = { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) };
       (tutor.prisma as any).auditEvent = { findMany: jest.fn().mockResolvedValue([]) };
 
       await expect(
@@ -264,7 +266,7 @@ describe('Demo lead ownership', () => {
         tutor: null,
         feedback: [],
       });
-      (ceo.prisma as any).demoBooking = { findFirst: jest.fn().mockResolvedValue(null) };
+      (ceo.prisma as any).demoBooking = { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) };
       (ceo.prisma as any).auditEvent = { findMany: jest.fn().mockResolvedValue([]) };
 
       const result = await ceo.service.getDemoById('demo-minimal', { id: 'ceo-user', email: 'admin@elscore.internal' } as any);
@@ -293,6 +295,7 @@ describe('Demo lead ownership', () => {
         feedback: [],
       });
       (ceo.prisma as any).demoBooking = {
+        findMany: jest.fn().mockResolvedValue([]),
         findFirst: jest.fn().mockResolvedValue({
           id: '969bae7f-da35-4b13-b86a-5a77f2c3c35c',
           businessId: 'DMO-0004',
@@ -319,7 +322,7 @@ describe('Demo lead ownership', () => {
     it('returns NotFoundException when demo ID does not exist in demo or booking tables', async () => {
       const ceo = serviceFor(['demo.manage_all']);
       (ceo.prisma.demo as any).findUnique = jest.fn().mockResolvedValue(null);
-      (ceo.prisma as any).demoBooking = { findFirst: jest.fn().mockResolvedValue(null) };
+      (ceo.prisma as any).demoBooking = { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) };
 
       await expect(
         ceo.service.getDemoById('non-existent-id', { id: 'ceo-1', email: 'admin@elscore.internal' } as any)
@@ -339,7 +342,7 @@ describe('Demo lead ownership', () => {
         durationMinutes: 60,
         student: { id: 'student-4', firstName: 'John', lastName: 'Doe', lead: { id: 'lead-4', assignedToUserId: 'sales-1' } },
       });
-      (restrictedSales.prisma as any).demoBooking = { findFirst: jest.fn().mockResolvedValue(null) };
+      (restrictedSales.prisma as any).demoBooking = { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) };
       (restrictedSales.prisma as any).auditEvent = { findMany: jest.fn().mockResolvedValue([]) };
 
       await expect(

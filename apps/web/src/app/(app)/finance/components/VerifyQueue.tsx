@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, ExternalLink } from 'lucide-react';
 
+import { QuotationReasons } from '@/components/quotations/QuotationReasons';
 import { Button } from '@/components/ui/Button';
 import { formatDate, formatMoney, safeUrl } from '@/lib/finance/format';
 import { RECEIVED_INTO_LABELS, type EnrolmentOutcome, type QueueItem } from '@/lib/finance/money-in';
@@ -138,6 +139,7 @@ function ReviewCard({
               )}
             </Detail>
           </dl>
+          <QuotationReasons quotation={item.invoice.quotation} />
 
           {item.samePayment.length > 0 && !alreadyPaid && (
             <div role="status" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">

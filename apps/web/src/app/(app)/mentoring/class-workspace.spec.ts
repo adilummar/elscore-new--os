@@ -97,6 +97,13 @@ describe('a message block', () => {
     expect(out).not.toContain('Student: Asha Menon');
   });
 
+  it('leaves the missing line out for the Mentor after class, and the buttons stay off', () => {
+    const out = html(preview({ key: 'CLASS_UPDATE', ok: false, text: null, missing: ['activityList'], message: 'Add an activity first.' }), { role: 'MENTOR', hideMissing: true });
+    expect(out).not.toContain('Add an activity first.');
+    expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Copy message/);
+    expect(readFileSync(join(__dirname, 'ClassWorkspaceDrawer.tsx'), 'utf8')).not.toContain('has not ticked this yet');
+  });
+
   it('records who confirmed sharing, and never calls it delivered', () => {
     const out = html(preview({ share: { id: 's1', text: 'x', preparedBy: 'Meera Thomas', preparedAt: '2026-11-09T09:00:00Z', copiedAt: '2026-11-09T09:01:00Z', confirmedAt: '2026-11-09T09:05:00Z', confirmedBy: 'Meera Thomas' } }));
     expect(out).toContain('Shared, confirmed');

@@ -278,7 +278,7 @@ export class PaymentVerificationService {
             productName: true,
             sourceDepartment: true,
             student: { select: { id: true, businessId: true, firstName: true, lastName: true } },
-            quotation: { select: { id: true, quotationNumber: true } },
+            quotation: { select: { id: true, quotationNumber: true, quotationNotes: true, offerReason: true } },
           },
         },
       },

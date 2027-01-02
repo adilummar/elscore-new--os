@@ -302,7 +302,7 @@ export class MentoringStudentHubService {
         recentClasses: stored.slice(0, 5).map((c) => ({ key: c.key, date: c.date, startMinute: c.startMinute, subjectName: c.subjectName, stateLabel: c.stateLabel, tone: classTone({ status: c.status, state: c.state, consumption: c.consumption, attention: c.sla?.state === 'BREACHED' || c.exception.status === 'REQUESTED' }) })),
         learningPlan: plan ? { status: plan.planStatus ?? plan.status, start: plan.period.startsOn, endsOn: plan.period.endsOn } : null,
       },
-      tutors: assignments.map((t) => ({ subjectId: t.subjectId, subjectName: t.subjectName, tutorProfileId: t.tutorProfileId, tutorName: t.tutorName, status: t.status, sessions: t.sessions, meetLink: t.meetLink })),
+      tutors: assignments.map((t) => ({ subjectId: t.subjectId, subjectName: t.subjectName, tutorProfileId: t.tutorProfileId, tutorName: t.tutorName, status: t.status, sessions: t.sessions })),
       allocationNote: ALLOCATION_NOTE,
     };
   }

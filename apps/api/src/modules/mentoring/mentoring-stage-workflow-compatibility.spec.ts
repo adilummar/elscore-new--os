@@ -64,7 +64,7 @@ function build(config: {
   db.seed('employee', { userId: 'head-1', firstName: 'Hari', lastName: 'Head' });
   db.seed('userRole', { userId: 'head-1', role: { code: 'MENTORING_HEAD' }, user: { status: 'ACTIVE' } });
   const current = config.stage3 ? 3 : config.stage2 && config.stage2 !== 'NOT_STARTED' ? 2 : 1;
-  db.seed('mentoringActivation', {
+  db.seed('mentoringActivation', { meetLink: 'https://meet.google.com/abc-defg-hij',
     id: 'act-1', leadId: 'lead-1', studentId: 'stu-1', handoverId: 'ho-1', status: config.activationStatus ?? 'ACTIVATION_IN_PROGRESS',
     currentStage: current, currentMentorUserId: 'mentor-1', submittedForApprovalAt: null, activatedAt: null,
   });

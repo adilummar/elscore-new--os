@@ -35,7 +35,7 @@ function seedBase(db: FakeDb) {
 
 /** Activation with stages 1..n-1 completed and stage n open, with a mix of checklist states entered. */
 function seedActivationAtStage(db: FakeDb, n: number, stageStatus: 'IN_PROGRESS' | 'PENDING_REVIEW' = 'IN_PROGRESS') {
-  const activation = db.seed('mentoringActivation', {
+  const activation = db.seed('mentoringActivation', { meetLink: 'https://meet.google.com/abc-defg-hij',
     id: 'act-1', leadId: 'lead-1', studentId: 'stu-1', handoverId: 'ho-1',
     status: 'ACTIVATION_IN_PROGRESS', currentStage: n, currentMentorUserId: 'mentor-1',
     submittedForApprovalAt: null, activatedAt: null,

@@ -56,8 +56,8 @@ describe('opening a student', () => {
     expect(rowHref({ activationId: 'a2', status: 'ACTIVATION_IN_PROGRESS' })).toBe('/mentoring/students/a2?panel=checklist');
   });
 
-  it('keeps all twelve sections, seven in the row and five under More, and maps the older panel links onto them', () => {
-    expect(TABS.map(([, l]) => l)).toEqual(['Overview', 'Classes', 'Timetable', 'Exams', 'Subjects', 'Payment', 'Learning Plan', 'Complaints', 'Profile Details', 'Communication', 'Activation History', 'Audit History']);
+  it('keeps all thirteen sections, seven in the row and six under More, and maps the older panel links onto them', () => {
+    expect(TABS.map(([, l]) => l)).toEqual(['Overview', 'Classes', 'Timetable', 'Exams', 'Subjects', 'Payment', 'Learning Plan', 'Demos', 'Complaints', 'Profile Details', 'Communication', 'Activation History', 'Audit History']);
     expect(tabOf('classes')).toBe('classes');
     expect(tabOf('nope')).toBe('overview');
     expect(TAB_FOR_PANEL.review).toBe('plan');

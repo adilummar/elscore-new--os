@@ -145,6 +145,7 @@ describe('quotationPrice (what Mentors see)', () => {
       currency: 'AED',
       normalMonthlyTotal: '960',
       offerMonthlyTotal: '880',
+      offerReason: 'Siblings',
       lineItems: [
         { subjectName: 'Maths', monthlyHours: '8', originalHourlyRate: '60', appliedOfferHourlyRate: '50', normalMonthlyAmount: '480', offerMonthlyAmount: '400' },
         { subjectName: 'Science', monthlyHours: '8', originalHourlyRate: '60', appliedOfferHourlyRate: null, normalMonthlyAmount: '480', offerMonthlyAmount: null },
@@ -156,6 +157,8 @@ describe('quotationPrice (what Mentors see)', () => {
       currency: 'AED',
       normalMonthly: 960,
       offerMonthly: 880,
+      offerReason: 'Siblings',
+      quotationNotes: null,
       lines: [
         { subjectName: 'Maths', monthlyHours: 8, normalRate: 60, offerRate: 50, normalMonthly: 480, offerMonthly: 400 },
         { subjectName: 'Science', monthlyHours: 8, normalRate: 60, offerRate: null, normalMonthly: 480, offerMonthly: null },

@@ -8,6 +8,7 @@ import { demoTeamLeadWhere, demoTeamWorksOnLead } from '../../common/lead-access
 import { encodeCursor, pageStart } from '../../common/pagination/paginate.util';
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 import { RbacService } from '../../common/rbac/rbac.service';
+import { onlyWritten } from '../demo/demo-report-written';
 import { DemoService } from '../demo/demo.service';
 import { leadsWithPaymentPending } from '../follow-up/payment-pending';
 import { HANDOVER_TRIGGER_STATUS, MentoringHandoverService, OPEN_ACTIVATION_STATUSES } from '../mentoring/mentoring-handover.service';
@@ -469,7 +470,12 @@ export class LeadService {
 
   async findOne(id: string, userId: string, hasReadAll: boolean) {
     const access = await this.checkOwnership(id, userId, hasReadAll);
-    const lead = await this.findOneFull(id);
+    const found = await this.findOneFull(id);
+    const lead = found && {
+      ...found,
+      demoBookings: found.demoBookings?.map(onlyWritten),
+      students: found.students?.map((s) => ({ ...s, demoBookings: s.demoBookings?.map(onlyWritten) })),
+    };
     // The Demo team works on the family's details and demos; invoices, sales notes, follow-ups and marketing stay with Sales.
     if (lead && access === 'DEMO_TEAM') {
       return { ...lead, invoices: [], salesNotes: [], followUps: [], marketingAttribution: null, marketingInteractions: [] };
@@ -528,6 +534,8 @@ export class LeadService {
                   orderBy: { sessionOrder: 'asc' },
                 },
                 feedbackRecord: true,
+                roadmap: true,
+                academicPlan: true,
                 rescheduleHistory: { orderBy: { rescheduledAt: 'desc' } },
               },
               orderBy: { scheduledDate: 'desc' },
@@ -557,6 +565,8 @@ export class LeadService {
               orderBy: { sessionOrder: 'asc' },
             },
             feedbackRecord: true,
+            roadmap: true,
+            academicPlan: true,
             rescheduleHistory: { orderBy: { rescheduledAt: 'desc' } },
           },
           orderBy: { scheduledDate: 'desc' },

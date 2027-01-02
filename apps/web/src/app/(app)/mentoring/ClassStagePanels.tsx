@@ -1,14 +1,14 @@
 "use client";
 
 import * as React from 'react';
-import { AlertTriangle, CalendarClock } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 
 import { Button } from '@/components/ui/Button';
 
 import { MeetLinkDisplay } from './ClassSections';
 import { afterChecklist, timingHistory } from './class-sections-view';
 import {
-  AFTER_ITEMS, ActualDraft, AfterDraft, RescheduleDraft, actualDraftOf, actualNoPayload, actualPayload, actualProblems, actualYesPayload, afterDraftOf, afterPayload, afterProblems, beforePayload, beforeProblems, nextStep, reschedulePayload,
+  AFTER_ITEMS, ActualDraft, AfterDraft, RescheduleDraft, actualDraftOf, actualNoPayload, actualPayload, actualProblems, actualYesPayload, afterDraftOf, afterPayload, afterProblems, beforePayload, beforeProblems, canAskException, nextStep, reschedulePayload,
   rescheduleDraftOf, rescheduleProblems, StepId, submissionNote, submissionOf, timeInputOf, timeLines, toggleCode, tutorUpdateFull, verifyAfterTime, visibleChoices, BEFORE_ITEM, STEP_LABELS,
 } from './class-stepper-view';
 import { longDayLabel } from './timetable-view';
@@ -41,7 +41,7 @@ function Problems({ items }: { items: string[] }) {
  * The Mentor's before-class checklist. The tick is their statement that the tutor sent the reminder; it is saved with who and when. It sits
  * inside the Class details card. The reminder message itself is copied and recorded on the tutor's own class page.
  */
-export function BeforePanel({ w, classKey, busy, canWork, run, go, onReschedule }: PanelProps & { onReschedule: () => void }) {
+export function BeforePanel({ w, classKey, busy, canWork, run, go }: PanelProps) {
   const saved = submissionOf(w, 'BEFORE');
   const [ticked, setTicked] = React.useState(!!saved);
   React.useEffect(() => { setTicked(!!saved); }, [saved?.version, saved?.submittedAt]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -56,12 +56,7 @@ export function BeforePanel({ w, classKey, busy, canWork, run, go, onReschedule 
     <div className="space-y-4" data-testid="stage-before">
       <StepHeading id="before" />
       <section aria-label="Class details" className={`${PANEL} p-4`}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-slate-900">Class details</h3>
-          {w.workflow?.canReschedule && canWork && (
-            <Button type="button" size="sm" variant="outline" onClick={onReschedule}><CalendarClock className="mr-1.5 h-4 w-4" aria-hidden="true" />Edit Schedule / Reschedule</Button>
-          )}
-        </div>
+        <h3 className="text-sm font-semibold text-slate-900">Class details</h3>
         <dl className="mt-3 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
           <div><dt className="text-xs font-medium text-slate-600">Date</dt><dd className="font-medium text-slate-900">{longDayLabel(w.class.date)}</dd></div>
           <div><dt className="text-xs font-medium text-slate-600">Scheduled time</dt><dd className="font-medium text-slate-900" data-testid="scheduled-time">{timeLabel(w.class)}</dd></div>
@@ -119,12 +114,14 @@ export function AfterPanel({ w, classKey, busy, canWork, run, go, evidence }: Pa
         <ul className="mt-2 space-y-3">
           {AFTER_ITEMS.map((i) => {
             const proof = i.key === 'checklistShared' ? evidenceRows[0] : i.key === 'voiceShared' ? evidenceRows[1] : evidenceRows[2];
+            // A saved tick is the Mentor's own word, so a missing record is not held against it.
+            const note = proof.done || !savedDraft.items[i.key] ? `On file: ${proof.detail}` : null;
             return (
               <li key={i.key} className="flex items-start gap-3">
-                <input id={`after-${i.key}`} type="checkbox" className={BOX} checked={!!d.items[i.key]} disabled={!can || busy} onChange={(e) => setD({ ...d, items: { ...d.items, [i.key]: e.target.checked } })} aria-describedby={`after-${i.key}-note`} />
+                <input id={`after-${i.key}`} type="checkbox" className={BOX} checked={!!d.items[i.key]} disabled={!can || busy} onChange={(e) => setD({ ...d, items: { ...d.items, [i.key]: e.target.checked } })} aria-describedby={note ? `after-${i.key}-note` : undefined} />
                 <label htmlFor={`after-${i.key}`} className={`block min-w-0 flex-1 ${can && !busy ? 'cursor-pointer' : ''}`}>
                   <span className="text-sm font-medium text-slate-900">{i.label}</span>
-                  <span id={`after-${i.key}-note`} className="mt-0.5 block text-xs text-slate-600">On file: {proof.detail}</span>
+                  {note && <span id={`after-${i.key}-note`} className="mt-0.5 block text-xs text-slate-600">{note}</span>}
                 </label>
               </li>
             );
@@ -399,8 +396,9 @@ export function TimingPanel({ w, classKey, busy, canWork, run, go }: PanelProps)
 
 // ─── Verification ────────────────────────────────────────────────────────────────────────────────────────────────
 /**
- * The result of the verification, which happens in the Actual Time step. The rarer actions (send back to the tutor, exception, follow-up, cancel)
- * have no other screen for an active student, so they stay here behind one closed line. It opens by itself when the Head has to decide.
+ * The result of the verification, which happens in the Actual Time step. The rarer actions (send back to the tutor, exception)
+ * have no other screen for an active student, so they stay here behind one closed line, shown only when there is something in it. It opens by
+ * itself when the Head has to decide. Follow up, reschedule and cancel are buttons at the top of the page.
  */
 export function VerificationPanel({ w, busy, canWork, run, go, children }: Omit<PanelProps, 'classKey'> & { children: React.ReactNode }) {
   const [reason, setReason] = React.useState('');
@@ -409,6 +407,8 @@ export function VerificationPanel({ w, busy, canWork, run, go, children }: Omit<
   const verified = w.review.minutes.verified;
   const toDecide = !!w.canDecideException && w.review.exception?.status === 'REQUESTED';
   const waiting = w.class.status === 'AWAITING_MENTOR_VERIFICATION';
+  const canReturn = canWork && waiting && !!sessionId;
+  const hasOther = canReturn || !!w.review.exception?.status || canAskException(w, canWork);
   const send = (kind: 'CORRECTION' | 'INCOMPLETE') => run(`return-${kind}`, () => mentoringApi(`/mentoring/classes/${sessionId}/return`, 'POST', { reason: reason.trim(), kind }), kind === 'INCOMPLETE' ? 'The class is marked incomplete and returned to the tutor.' : 'The class is returned to the tutor for correction.', () => setReason(''));
   return (
     <div className="space-y-4" data-testid="stage-verification">
@@ -431,11 +431,11 @@ export function VerificationPanel({ w, busy, canWork, run, go, children }: Omit<
           </>
         )}
       </section>
-      <details open={toDecide} className={`${PANEL} p-4`} data-testid="other-actions">
+      {hasOther && <details open={toDecide} className={`${PANEL} p-4`} data-testid="other-actions">
         <summary className="cursor-pointer text-sm font-medium text-slate-800">Other actions</summary>
         <div className="mt-3 space-y-3">
           {children}
-          {canWork && waiting && sessionId && (
+          {canReturn && (
             <section aria-label="Return the update" className="space-y-2 rounded-md border border-slate-200 bg-white p-4" data-testid="return-actions">
               <label className="block text-sm"><span className="mb-1 block font-medium text-slate-800">Send back to the tutor <span className="font-normal text-slate-600">(reason required)</span></span><textarea className={FIELD} rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
               <div className="flex flex-wrap gap-2">
@@ -445,7 +445,7 @@ export function VerificationPanel({ w, busy, canWork, run, go, children }: Omit<
             </section>
           )}
         </div>
-      </details>
+      </details>}
     </div>
   );
 }
@@ -483,7 +483,7 @@ export function RescheduleDialog({ w, classKey, open, onClose, onDone }: { w: Wo
   return (
     <dialog ref={ref} onClose={onClose} onCancel={onClose} aria-labelledby="reschedule-title" className="m-auto w-[calc(100%-2rem)] max-w-md rounded-lg p-0 shadow-xl backdrop:bg-slate-900/50" data-testid="reschedule-dialog">
       <form method="dialog" onSubmit={(e) => { e.preventDefault(); if (problems.length === 0 && !busy) void save(); }} className="space-y-3 p-5">
-        <h2 id="reschedule-title" className="text-lg font-semibold text-slate-900">Edit Schedule / Reschedule</h2>
+        <h2 id="reschedule-title" className="text-lg font-semibold text-slate-900">Reschedule class</h2>
         <p className="text-sm text-slate-700">Current time: {longDayLabel(w.class.date)}, {timeLabel(w.class)}. The tutor is told about the change.</p>
         <label className="block text-sm"><span className="mb-1 block font-medium text-slate-800">New date</span><input type="date" min={today} className={FIELD} value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} /></label>
         <div className="grid grid-cols-2 gap-3">

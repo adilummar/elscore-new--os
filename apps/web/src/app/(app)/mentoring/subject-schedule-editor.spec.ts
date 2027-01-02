@@ -105,13 +105,10 @@ describe('the subject schedule editor', () => {
     expect(t).toContain('Total: 3 / 3 hours per month');
   });
 
-  it('keeps each frequency apart in the plan totals', () => {
+  it('leaves the plan totals to the Learning Plan screen', () => {
     const t = text(render(handover(plan(english(), maths(), science(), social()))));
-    expect(t).toContain('Learning plan: 4 subjects');
-    expect(t).toContain('Weekly: 7 hours per week across 2 subjects');
-    expect(t).toContain('Bi-weekly: 4 hours per two-week cycle across 1 subject');
-    expect(t).toContain('Monthly: 6 hours per month across 1 subject');
-    expect(t).toContain('About 42 hours a month in all (4 weeks).');
+    expect(t).not.toContain('Learning plan:');
+    expect(t).not.toContain('hours a month in all');
   });
 
   it('lets the Mentor edit the class lengths, and restore an equal split once they are custom', () => {
@@ -149,11 +146,10 @@ describe('the subject schedule editor', () => {
     expect(t).toContain('Set the times to choose a tutor.');
   });
 
-  it('offers Add subject, and Sales subjects that are not in the plan yet as quick additions', () => {
+  it('has one Add subject button, in the subject list, and none under the schedule', () => {
     const t = text(render(handover(plan(english()))));
-    expect(t).toContain('Add subject');
-    expect(t).toContain('Add Mathematics from Sales');
-    expect(text(render(handover(plan(maths()))))).not.toContain('Add Mathematics from Sales');
+    expect(t.split('Add subject').length - 1).toBeLessThanOrEqual(1);
+    expect(t).not.toContain('Add Mathematics from Sales');
   });
 
   it('shows what the parent pays for beside what the schedule gives, and no warning when it fits exactly', () => {
@@ -323,7 +319,7 @@ describe('the schedule screen follows the Unslop rules', () => {
   });
 
   it('writes buttons and labels in sentence case', () => {
-    for (const label of ['Add subject', 'Remove subject', 'Edit session durations', 'Add to subject list', 'Preferred days']) expect(t).toContain(label);
+    for (const label of ['Remove subject', 'Edit session durations', 'Add to subject list', 'Preferred days']) expect(t).toContain(label);
     expect(t).not.toMatch(/Add Subject|Remove Subject|Edit Session Durations|Restore Equal Distribution/);
   });
 });
@@ -340,7 +336,7 @@ describe('one grade only: subjects take the student\'s Grade / Class', () => {
   it('a new subject, and a Sales subject added from the list, are given the student\'s grade by the editor', () => {
     const source = require('fs').readFileSync(require('path').join(__dirname, 'students/[id]/SubjectScheduleEditor.tsx'), 'utf8');
     expect(source).toContain('const withGrade');
-    expect(source).toContain("set([...subjects, withGrade(newSubject('WEEKLY'))])");
+    expect(source).toContain('c.set([...c.subjects, c.withGrade(startFrom(');
     expect(source).toContain('studentGrade');
     expect(source).not.toContain('aria-label={`Required level');
   });

@@ -164,4 +164,11 @@ describe('PdfService', () => {
     expect(pdfText).toContain('Snapshot Subject 40');
     expect((buffer.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length).toBeGreaterThan(1);
   });
+
+  it('never prints how long the offer lasts or why it was given', async () => {
+    const base = snapshot();
+    const text = decodePdfText(await service.generateQuotationPdf({ ...base, offerReason: 'SECRETREASON', rateChanged: true, lineItems: base.lineItems.map((l) => ({ ...l, offerDuration: 'EVERY_MONTH' })) } as never));
+    expect(text).toContain('QUO-1001');
+    expect(text).not.toMatch(/SECRETREASON|EVERY_MONTH|every month/i);
+  });
 });

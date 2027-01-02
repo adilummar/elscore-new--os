@@ -194,6 +194,24 @@ export const actualYesPayload = (d: { start: string; end: string; reason: string
 });
 export const actualPayload = (d: { start: string; end: string; reason: string }) => actualYesPayload(d);
 
+// ─── What can be done with the whole class ───────────────────────────────────────────────────────────────────────
+/** Which of the three class buttons show. A class is moved only before it is reported, and cancelled only before it is verified; the server checks both. */
+export function classActions(w: Pick<WorkspaceData, 'class' | 'review'>, canWork: boolean): { followUp: boolean; reschedule: boolean; cancel: boolean } {
+  const s = w.class.status;
+  return {
+    followUp: canWork || (w.review.followUps ?? []).length > 0,
+    reschedule: canWork && ['SCHEDULED', 'RESCHEDULED'].includes(s),
+    cancel: canWork && ['SCHEDULED', 'RESCHEDULED', 'RETURNED_FOR_CORRECTION'].includes(s),
+  };
+}
+
+/** Whether the Mentor may ask the Head to excuse the tutor's missing steps, as the review shows it. */
+export function canAskException(w: Pick<WorkspaceData, 'class' | 'review'>, canWork: boolean): boolean {
+  const r = w.review;
+  const x = r.exception?.status ?? null;
+  return canWork && r.blockers.length > 0 && (w.class.status === 'VERIFIED' ? r.tutorPay === 'WAITING_FOR_TUTOR' : !['NOT_CONDUCTED', 'CANCELLED'].includes(w.class.status)) && (x === null || x === 'REJECTED');
+}
+
 // ─── Edit Schedule / Reschedule ──────────────────────────────────────────────────────────────────────────────────
 export interface RescheduleDraft { date: string; start: string; end: string; reason: string; confirmed: boolean }
 export const rescheduleDraftOf = (c: Pick<WorkspaceData['class'], 'date' | 'startMinute' | 'endMinute'>): RescheduleDraft => ({ date: c.date, start: timeInputOf(c.startMinute), end: timeInputOf(c.endMinute), reason: '', confirmed: false });
