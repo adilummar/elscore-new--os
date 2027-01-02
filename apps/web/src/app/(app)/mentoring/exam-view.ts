@@ -5,7 +5,7 @@
 import { formatRange } from './tutor-availability';
 
 export type ExamState =
-  | 'SCHEDULED' | 'REMINDER_PENDING' | 'READY_FOR_EXAM' | 'EXAM_COMPLETED' | 'AWAITING_PAPER_COLLECTION' | 'AWAITING_EVALUATION' | 'MARKS_PENDING' | 'AWAITING_PARENT_SHARING' | 'COMPLETED' | 'RE_EXAM_REQUIRED' | 'RESCHEDULED';
+  | 'SCHEDULED' | 'REMINDER_PENDING' | 'READY_FOR_EXAM' | 'MARKS_PENDING' | 'COMPLETED' | 'RE_EXAM_REQUIRED' | 'RESCHEDULED';
 
 export interface ExamItemRow { list: string; kind: string; label: string; status: string; responsible: string | null; remarks: string | null; evidenceRef: string | null; doneAt: string | null; tutorMay: boolean }
 
@@ -30,6 +30,8 @@ export interface ExamItem {
   state: ExamState;
   stateLabel: string;
   conducted: boolean | null;
+  /** The exam date has come, so what follows the exam can be recorded. */
+  happened?: boolean;
   notConductedReason: string | null;
   reminder: { status: string; sentAt: string | null; acknowledgedAt: string | null; deliveryEvidence: string | null } | null;
   informed: { at: string; note: string | null } | null;
@@ -49,12 +51,12 @@ export interface ExamListData {
 }
 
 export const EXAM_TONE: Record<ExamState, 'default' | 'success' | 'warning' | 'danger' | 'info'> = {
-  SCHEDULED: 'default', REMINDER_PENDING: 'info', READY_FOR_EXAM: 'info', EXAM_COMPLETED: 'warning', AWAITING_PAPER_COLLECTION: 'warning', AWAITING_EVALUATION: 'warning', MARKS_PENDING: 'warning', AWAITING_PARENT_SHARING: 'warning', COMPLETED: 'success', RE_EXAM_REQUIRED: 'danger', RESCHEDULED: 'info',
+  SCHEDULED: 'default', REMINDER_PENDING: 'info', READY_FOR_EXAM: 'info', MARKS_PENDING: 'warning', COMPLETED: 'success', RE_EXAM_REQUIRED: 'danger', RESCHEDULED: 'info',
 };
 /** The states a Mentor can filter by, in the order of an exam's life. */
 export const EXAM_STATE_CHOICES: Array<[ExamState, string]> = [
-  ['SCHEDULED', 'Scheduled'], ['REMINDER_PENDING', 'Reminder pending'], ['READY_FOR_EXAM', 'Ready for exam'], ['RESCHEDULED', 'Rescheduled'], ['EXAM_COMPLETED', 'Exam completed'], ['AWAITING_PAPER_COLLECTION', 'Awaiting paper collection'],
-  ['AWAITING_EVALUATION', 'Awaiting evaluation'], ['MARKS_PENDING', 'Marks pending'], ['AWAITING_PARENT_SHARING', 'Awaiting parent sharing'], ['RE_EXAM_REQUIRED', 'Re-exam required'], ['COMPLETED', 'Completed'],
+  ['SCHEDULED', 'Scheduled'], ['REMINDER_PENDING', 'Reminder pending'], ['READY_FOR_EXAM', 'Ready for exam'], ['RESCHEDULED', 'Rescheduled'], 
+  ['MARKS_PENDING', 'Marks pending'], ['RE_EXAM_REQUIRED', 'Re-exam required'], ['COMPLETED', 'Completed'],
 ];
 export const RESPONSIBLE_CHOICES: Array<[string, string]> = [['TUTOR', 'Assigned tutor'], ['MENTOR', 'Mentor'], ['PARENT', 'Parent'], ['OTHER', 'Another person']];
 /** The assigned tutor and the Mentor are in the app: no name to type, and they can be notified. */

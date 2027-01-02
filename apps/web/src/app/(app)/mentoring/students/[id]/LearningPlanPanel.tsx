@@ -27,7 +27,6 @@ export function PlanSummary({ data }: { data: LearningPlanData }) {
     ['Subject plans complete', `${s.completedSubjects} of ${s.enrolledSubjects}`],
     ['Overall start date', s.overallStart ? formatDate(s.overallStart) : 'Not set'],
     ['Next monthly review meeting', s.nextReviewMeeting ? formatDate(s.nextReviewMeeting) : 'Pending'],
-    ['Overall end date', s.endsOn ? formatDate(s.endsOn) : 'Pending'],
   ];
   return (
     <div className="space-y-2" data-testid="plan-summary">
@@ -35,7 +34,7 @@ export function PlanSummary({ data }: { data: LearningPlanData }) {
         <h2 className="mr-auto text-base font-semibold text-slate-900">{data.student.name}, learning plan</h2>
         <Badge variant={OVERALL_TONE[data.status]} data-testid="plan-status">{OVERALL_LABELS[data.status]}</Badge>
       </div>
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+      <dl className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         {cards.map(([label, value]) => (
           <div key={label} className="rounded-md border border-slate-200 bg-white px-3 py-2">
             <dt className="text-xs text-slate-500">{label}</dt>

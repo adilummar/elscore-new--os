@@ -20,8 +20,8 @@ export interface TodoItem {
 }
 
 /**
- * What waits on the tutor, worst first: updates the Mentor returned, then class updates not sent yet (oldest first), then exam
- * papers to confirm and exams to evaluate. A class that is still to come never shows here.
+ * What waits on the tutor, worst first: updates the Mentor returned, then class updates not sent yet (oldest first), then exams
+ * to evaluate. A class that is still to come never shows here.
  */
 export function tutorTodo(classes: readonly ClassItem[], exams: readonly ExamItem[]): TodoItem[] {
   const returned: TodoItem[] = [];
@@ -35,11 +35,8 @@ export function tutorTodo(classes: readonly ClassItem[], exams: readonly ExamIte
   }
   const examWork: TodoItem[] = [];
   for (const e of exams) {
-    if (e.conducted !== true) continue;
-    const receipt = e.items.find((i) => i.kind === 'TUTOR_RECEIPT');
-    const evaluation = e.items.find((i) => i.kind === 'TUTOR_EVALUATION');
-    if (receipt?.status !== 'DONE') examWork.push({ id: `receipt-${e.id}`, title: `Confirm you received the ${e.subjectName} paper of ${e.studentName}`, detail: `Exam on ${e.date}`, tone: 'warning', href: EXAMS_HREF });
-    else if (evaluation?.status !== 'DONE') examWork.push({ id: `evaluate-${e.id}`, title: `Evaluate the ${e.subjectName} exam of ${e.studentName}`, detail: `Exam on ${e.date}`, tone: 'warning', href: EXAMS_HREF });
+    if (e.marks || e.conducted === false || (e.conducted === null && !e.happened)) continue;
+    examWork.push({ id: `evaluate-${e.id}`, title: `Evaluate the ${e.subjectName} exam of ${e.studentName}`, detail: `Exam on ${e.date}`, tone: 'warning', href: EXAMS_HREF });
   }
   return [...returned, ...updates, ...examWork];
 }

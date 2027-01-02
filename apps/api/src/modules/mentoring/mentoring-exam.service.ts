@@ -54,6 +54,8 @@ export interface ExamView {
   state: ExamState;
   stateLabel: string;
   conducted: boolean | null;
+  /** The exam date has come, so what follows the exam can be recorded. */
+  happened: boolean;
   notConductedReason: string | null;
   reminder: { status: ReminderState; sentAt: string | null; acknowledgedAt: string | null; deliveryEvidence: string | null } | null;
   informed: { at: string; note: string | null } | null;
@@ -210,26 +212,23 @@ export class MentoringExamService {
     const reExams = await db.mentoringExam.findMany({ where: { originalExamId: { in: ids } } });
     const all = [...rows, ...reExams.filter((r) => !ids.includes(r.id))];
     const stateOf = (e: ExamRow) => {
-      const mine = items.filter((i) => i.examId === e.id);
-      const status = Object.fromEntries(mine.map((i) => [i.kind, i.status]));
       const rem = reminders.find((r) => r.entityId === e.id && r.recipientUserId === e.responsibleUserId && r.kind === reminderKind(dayOf(e.date) as string, e.startMinute));
       const f = { ...factsOf(e), hasReExam: all.some((x) => x.originalExamId === e.id) };
-      return { f, status, rem, state: examState(f, status, (rem?.status as ReminderState) ?? null, today), problems: completionProblems(f, status) };
+      return { f, rem, state: examState(f, (rem?.status as ReminderState) ?? null, today), problems: completionProblems(f, today) };
     };
     return rows.map((e) => {
-      const { status, rem, state, problems } = stateOf(e);
+      const { rem, state, problems } = stateOf(e);
       const mine = items.filter((i) => i.examId === e.id);
       const defs = [...POST_EXAM_ITEMS.map((d) => ({ ...d, list: 'POST_EXAM' })), ...(e.reExamRequired ? RE_EXAM_ITEMS.map((d) => ({ ...d, list: 'RE_EXAM' })) : [])];
       const reExam = all.find((x) => x.originalExamId === e.id) ?? null;
       const reState = reExam ? stateOf(reExam).state : null;
       const activation = activations.find((a) => a.id === e.activationId);
       const student = students.find((s) => s.id === activation?.studentId);
-      void status;
       return {
         id: e.id, activationId: e.activationId, studentName: student ? `${student.firstName} ${student.lastName ?? ''}`.trim() : 'Student', subjectId: e.subjectId, subjectName: subjects.find((s) => s.id === e.subjectId)?.name ?? 'Subject',
         kind: e.kind, originalExamId: e.originalExamId, title: e.title, chapters: e.chapters, portion: e.portion, date: dayOf(e.date) as string, originalDate: dayOf(e.originalDate) as string, startMinute: e.startMinute, endMinute: e.endMinute,
         responsible: { type: e.responsibleType, name: conductsInApp(e.responsibleType) ? personName(e.responsibleUserId) : forTutor ? null : e.responsibleName }, tutorName: personName(e.tutorUserId), instructions: e.instructions,
-        state, stateLabel: EXAM_STATE_LABELS[state], conducted: e.conducted, notConductedReason: e.notConductedReason,
+        state, stateLabel: EXAM_STATE_LABELS[state], conducted: e.conducted, happened: (dayOf(e.date) as string) <= today, notConductedReason: e.notConductedReason,
         reminder: rem ? { status: rem.status as ReminderState, sentAt: rem.sentAt?.toISOString() ?? null, acknowledgedAt: rem.acknowledgedAt?.toISOString() ?? null, deliveryEvidence: rem.notificationId } : null,
         informed: e.informedAt ? { at: e.informedAt.toISOString(), note: forTutor ? null : e.informedNote } : null,
         items: defs.map((d) => {
@@ -487,12 +486,25 @@ export class MentoringExamService {
     });
   }
 
+  /**
+   * The first record after the exam (the tutor's evaluation, or the Mentor's marks, remarks or re-exam) also records that it was sat, so nobody
+   * is asked that separately (owner decision 2027-01-01). Never before the exam date. An exam that did not take place is rescheduled.
+   */
+  private async recordSat(tx: PrismaTxClient, exam: ExamRow, userId: string, now: Date) {
+    if (exam.conducted === true) return;
+    if (exam.conducted === false) throw new ConflictException('This exam was recorded as not conducted.');
+    if ((dayOf(exam.date) as string) > (await this.today(tx, now)).date) throw new ConflictException('The exam has not happened yet.');
+    await tx.mentoringExam.update({ where: { id: exam.id }, data: { conducted: true, conductedAt: now, conductedByUserId: userId, notConductedReason: null } });
+    exam.conducted = true;
+    await this.logEvent(tx, exam.id, 'CONDUCTED', userId, null, { before: null });
+    await this.history.record(tx, { activationId: exam.activationId, type: 'MENTORING_EXAM_CONDUCTED', actorUserId: userId, payload: { examId: exam.id } });
+  }
+
   private async applyItem(tx: PrismaTxClient, exam: ExamRow, kind: string, body: unknown, userId: string, now: Date, asTutor: boolean) {
     const def = [...POST_EXAM_ITEMS, ...RE_EXAM_ITEMS].find((d) => d.kind === kind);
     if (!def) throw new NotFoundException('That checklist item does not exist.');
     const list = POST_EXAM_ITEMS.some((d) => d.kind === kind) ? 'POST_EXAM' : 'RE_EXAM';
     if (asTutor && !def.tutorMay) throw new ForbiddenException('The Mentor confirms this step.');
-    if (exam.conducted !== true) throw new ConflictException('Record that the exam was sat before the checklist.');
     if (list === 'RE_EXAM' && !exam.reExamRequired) throw new ConflictException('The re-exam checklist is only for an exam that needs a re-exam.');
     const checked = checkItem(body);
     if (!checked.ok) throw new BadRequestException(checked.message);
@@ -501,6 +513,7 @@ export class MentoringExamService {
       const re = (await tx.mentoringExam.findMany({ where: { originalExamId: exam.id } }))[0];
       if (!re || re.conducted !== true) throw new ConflictException('The re-exam has not been sat yet.');
     }
+    await this.recordSat(tx, exam, userId, now);
     const existing = await tx.mentoringExamItem.findFirst({ where: { examId: exam.id, kind } });
     const data = { status: c.status, responsible: c.responsible, remarks: c.remarks, evidenceRef: c.evidenceRef, updatedByUserId: c.status === 'PENDING' ? null : userId, doneAt: c.status === 'PENDING' ? null : now };
     if (existing) await tx.mentoringExamItem.update({ where: { id: existing.id }, data });
@@ -530,7 +543,6 @@ export class MentoringExamService {
   }
 
   private async saveMarks(tx: PrismaTxClient, exam: ExamRow, body: Record<string, unknown>, userId: string, now: Date, asTutor: boolean) {
-    if (exam.conducted !== true) throw new ConflictException('Record that the exam was sat before the marks.');
     const checked = checkMarks(body);
     if (!checked.ok) throw new BadRequestException(checked.message);
     const had = exam.marksObtained !== null && exam.marksObtained !== undefined;
@@ -538,6 +550,7 @@ export class MentoringExamService {
     if (had && !reason) throw new BadRequestException('Marks are already recorded. Say why they are being changed.');
     const evaluator = !asTutor && typeof body.evaluatingTutorUserId === 'string' && body.evaluatingTutorUserId ? body.evaluatingTutorUserId : asTutor ? userId : exam.tutorUserId;
     if (evaluator && evaluator !== exam.tutorUserId) throw new BadRequestException("The marks are evaluated by the subject's assigned tutor.");
+    await this.recordSat(tx, exam, userId, now);
     const { date: today } = await this.today(tx, now);
     await tx.mentoringExam.update({ where: { id: exam.id }, data: this.writeMarks(exam, checked.value, evaluator, userId, today, now) });
     await this.logEvent(tx, exam.id, had ? 'MARKS_CHANGED' : 'MARKS_RECORDED', userId, reason || null, {
@@ -548,31 +561,31 @@ export class MentoringExamService {
   }
 
   /** The weekly remarks, each in its own field on this exam. */
-  async recordRemarks(examId: string, body: unknown, userId: string) {
+  async recordRemarks(examId: string, body: unknown, userId: string, now: Date = new Date()) {
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const exam = await this.examForMentor(tx, examId, userId);
       const checked = checkRemarks(body);
       if (!checked.ok) throw new BadRequestException(checked.message);
       const r = checked.value;
+      await this.recordSat(tx, exam, userId, now);
       await tx.mentoringExam.update({ where: { id: examId }, data: { ...('weaknesses' in r ? { weaknesses: r.weaknesses || null } : {}), ...('topicsToImprove' in r ? { topicsToImprove: r.topicsToImprove || null } : {}), ...('tutorSuggestions' in r ? { tutorSuggestions: r.tutorSuggestions || null } : {}), ...('mentorRemarks' in r ? { mentorRemarks: r.mentorRemarks || null } : {}) } });
       await this.logEvent(tx, examId, 'REMARKS_RECORDED', userId, null, { changed: Object.keys(r), by: 'MENTOR' });
-      void exam;
       return { examId, changed: Object.keys(r) };
     });
   }
 
   // ─── Re-exams ──────────────────────────────────────────────────────────────────────────────────────────────────
   /** Says a re-exam is needed, with the reason, and opens the re-exam checklist. Or withdraws it while no re-exam is scheduled. */
-  async setReExam(examId: string, body: { required?: unknown; reason?: unknown }, userId: string) {
+  async setReExam(examId: string, body: { required?: unknown; reason?: unknown }, userId: string, now: Date = new Date()) {
     return this.prisma.$transaction(async (tx: PrismaTxClient) => {
       const exam = await this.examForMentor(tx, examId, userId);
       if (exam.kind === 'RE_EXAM') throw new ConflictException('A re-exam cannot have a re-exam of its own. Schedule a new exam instead.');
-      if (exam.conducted !== true) throw new ConflictException('Record that the exam was sat first.');
       if (typeof body.required !== 'boolean') throw new BadRequestException('Say whether a re-exam is required.');
       const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
       if (!reason) throw new BadRequestException('Say why a re-exam is needed, or why it is no longer needed.');
       if (reason.length > 1000) throw new BadRequestException('The reason must be 1000 characters or fewer.');
       if (!body.required && (await tx.mentoringExam.findMany({ where: { originalExamId: examId } })).length > 0) throw new ConflictException('A re-exam is already scheduled, so it cannot be withdrawn here.');
+      await this.recordSat(tx, exam, userId, now);
       await tx.mentoringExam.update({ where: { id: examId }, data: { reExamRequired: body.required, reExamReason: reason } });
       if (body.required) for (const d of RE_EXAM_ITEMS) if (!(await tx.mentoringExamItem.findFirst({ where: { examId, kind: d.kind } }))) await tx.mentoringExamItem.create({ data: { examId, list: 'RE_EXAM', kind: d.kind, status: 'PENDING' } });
       await this.logEvent(tx, examId, body.required ? 'RE_EXAM_REQUIRED' : 'RE_EXAM_WITHDRAWN', userId, reason);

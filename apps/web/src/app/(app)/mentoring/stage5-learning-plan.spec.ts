@@ -48,7 +48,7 @@ describe('the monthly review meeting section', () => {
 describe('the summary at the top of Stage 5', () => {
   it('shows the student, the counts, the dates and the status from the saved plan', () => {
     const t = text(renderToStaticMarkup(React.createElement(PlanSummary, { data: data({ summary: { enrolledSubjects: 3, completedSubjects: 2, overallStart: '2026-11-10', nextReviewMeeting: MEETING, endsOn: MEETING }, meeting: { id: 'm1', date: MEETING }, pendingMessage: null, pendingExplanation: null, status: 'READY_FOR_REVIEW' }) })));
-    for (const part of ['Synthetic Student A, learning plan', 'Enrolled subjects 3', 'Subject plans complete 2 of 3', 'Overall start date 10 Nov 2026', 'Next monthly review meeting 10 Dec 2026', 'Overall end date 10 Dec 2026', 'Ready for review']) expect(t).toContain(part);
+    for (const part of ['Synthetic Student A, learning plan', 'Enrolled subjects 3', 'Subject plans complete 2 of 3', 'Overall start date 10 Nov 2026', 'Next monthly review meeting 10 Dec 2026', 'Ready for review']) expect(t).toContain(part);
     expect(t).not.toContain('pending');
   });
 
@@ -58,7 +58,8 @@ describe('the summary at the top of Stage 5', () => {
     expect(text(markup)).toContain('Monthly review meeting date pending');
     expect(text(markup)).not.toContain('will be confirmed when');
     expect(text(markup)).toContain('Next monthly review meeting Pending');
-    expect(text(markup)).toContain('Overall end date Pending');
+    // The plan ends on the review meeting, so the end date is not shown a second time (owner decision 2027-01-01).
+    expect(text(markup)).not.toContain('Overall end date');
   });
 
   it('uses the five status names', () => {

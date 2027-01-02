@@ -331,16 +331,36 @@ describe('after the exam', () => {
     expect(w.events(id)).toContain('NOT_CONDUCTED');
   });
 
-  it('starts a checklist where nothing is ticked by itself, and not before the exam is recorded as sat', async () => {
+  it('asks nobody whether the exam was conducted: the first thing the Mentor records after it says so, once', async () => {
+    const first: Array<[string, (w: ReturnType<typeof world>, id: string, now: Date) => Promise<unknown>]> = [
+      ['a checklist step', (w, id, now) => w.done(id, 'COLLECT_PAPER', now)],
+      ['the marks', (w, id, now) => w.service.recordMarks(id, { marksObtained: 45, maxMarks: 60 }, 'mentor-1', now)],
+      ['the remarks', (w, id, now) => w.service.recordRemarks(id, { weaknesses: 'Tenses' }, 'mentor-1', now)],
+      ['a re-exam', (w, id, now) => w.service.setReExam(id, { required: true, reason: 'Below the pass mark' }, 'mentor-1', now)],
+    ];
+    for (const [name, act] of first) {
+      const w = world();
+      const id = await w.make();
+      expect((await w.view(id, NOW)).happened).toBe(false);
+      await expect(act(w, id, NOW)).rejects.toThrow('not happened yet');
+      expect(w.row().conducted).toBeNull();
+      expect(await w.view(id, at(THU, '12:00'))).toMatchObject({ happened: true, conducted: null });
+      await act(w, id, at(THU, '12:00'));
+      await w.done(id, 'SHARE_WITH_TUTOR');
+      expect([name, w.row().conducted, w.row().conductedByUserId]).toEqual([name, true, 'mentor-1']);
+      expect(w.events(id).filter((k: string) => k === 'CONDUCTED')).toHaveLength(1);
+    }
+  });
+
+  it('starts a checklist where nothing is ticked by itself, and not before the exam date', async () => {
     const w = world();
     const id = await w.make();
-    await expect(w.done(id, 'COLLECT_PAPER')).rejects.toThrow('Record that the exam was sat');
+    await expect(w.done(id, 'COLLECT_PAPER', NOW)).rejects.toThrow('not happened yet');
     await w.service.recordConducted(id, { conducted: true }, 'mentor-1', at(THU, '12:00'));
     const v = await w.view(id, at(THU, '12:30'));
-    expect(v.state).toBe('EXAM_COMPLETED');
+    expect(v.state).toBe('MARKS_PENDING');
     expect(v.items.every((i) => i.status === 'PENDING')).toBe(true);
-    expect((await w.view(id, at(FRI, '09:00'))).state).toBe('AWAITING_PAPER_COLLECTION');
-    expect(v.problems).toContain('Collect the completed exam paper.');
+    expect(v.problems).toEqual(['Record the marks.', 'Record the areas of weakness, topics to improve, tutor suggestions, Mentor remarks.']);
   });
 
   it('records each step with who, when, remarks and evidence, and Not applicable needs a reason', async () => {
@@ -396,10 +416,10 @@ describe('marks and remarks', () => {
     expect(w.db.rows('mentoringExam')).toHaveLength(1);
   });
 
-  it('needs the exam to be recorded as sat first, and the marks of the assigned tutor only', async () => {
+  it('needs the exam date to have come, and the marks of the assigned tutor only', async () => {
     const w = world();
     const id = await w.make();
-    await expect(marks(w, id, { marksObtained: 45, maxMarks: 60 })).rejects.toThrow('before the marks');
+    await expect(w.service.recordMarks(id, { marksObtained: 45, maxMarks: 60 }, 'mentor-1', NOW)).rejects.toThrow('not happened yet');
     await w.service.recordConducted(id, { conducted: true }, 'mentor-1', at(THU, '12:00'));
     await expect(marks(w, id, { marksObtained: 45, maxMarks: 60, evaluatingTutorUserId: 'u-rahul' })).rejects.toThrow('assigned tutor');
   });
@@ -472,35 +492,26 @@ describe('the tutor side', () => {
     await expect(w.service.tutorEvaluate(id, { marksObtained: 60, maxMarks: 50 }, 'u-meera', at(FRI, '11:00'))).rejects.toThrow('cannot be more than the maximum');
   });
 
-  it('needs the exam to have been sat', async () => {
+  it('needs the exam date to have come, and not a word from the Mentor first', async () => {
     const w = world();
     const id = await w.make();
-    await expect(w.service.tutorEvaluate(id, { marksObtained: 40, maxMarks: 50 }, 'u-meera', NOW)).rejects.toThrow('before the marks');
+    await expect(w.service.tutorEvaluate(id, { marksObtained: 40, maxMarks: 50 }, 'u-meera', NOW)).rejects.toThrow('not happened yet');
+    await w.service.tutorEvaluate(id, { marksObtained: 40, maxMarks: 50 }, 'u-meera', at(THU, '12:00'));
+    expect(w.row()).toMatchObject({ conducted: true, conductedByUserId: 'u-meera' });
   });
 });
 
 describe('an exam through to complete', () => {
-  it('is complete only when every step is recorded, and the state follows what is recorded', async () => {
+  it('is complete once the tutor evaluated it and the Mentor added the remarks, with no checklist', async () => {
     const w = world();
     const id = await w.make();
     const state = async (now: Date) => (await w.view(id, now)).state;
     await w.service.sendReminder(id, 'mentor-1', at(THU, '07:30'));
     expect(await state(at(THU, '08:00'))).toBe('READY_FOR_EXAM');
-    await w.service.recordConducted(id, { conducted: true }, 'mentor-1', at(THU, '12:00'));
-    expect(await state(at(THU, '12:30'))).toBe('EXAM_COMPLETED');
-    expect(await state(at(FRI, '09:00'))).toBe('AWAITING_PAPER_COLLECTION');
-    await w.done(id, 'COLLECT_PAPER', at(FRI, '09:00'));
-    await w.done(id, 'SHARE_WITH_TUTOR', at(FRI, '09:05'));
-    await w.service.tutorConfirmReceipt(id, {}, 'u-meera', at(FRI, '10:00'));
-    expect(await state(at(FRI, '10:30'))).toBe('AWAITING_EVALUATION');
+    expect(await state(at(FRI, '09:00'))).toBe('MARKS_PENDING'); // nothing recorded yet
     await w.service.tutorEvaluate(id, { marksObtained: 40, maxMarks: 50, weaknesses: 'Tenses', topicsToImprove: 'Past perfect', tutorSuggestions: 'Daily practice' }, 'u-meera', at(FRI, '11:00'));
-    await w.done(id, 'COLLECT_CHECKED', at(FRI, '12:00'));
-    expect(await state(at(FRI, '12:30'))).toBe('MARKS_PENDING'); // the Mentor remarks are still missing
-    await w.service.recordRemarks(id, { mentorRemarks: 'Good effort' }, 'mentor-1');
-    expect(await state(at(FRI, '13:00'))).toBe('AWAITING_PARENT_SHARING');
-    await w.done(id, 'SHARE_WITH_PARENT', at(FRI, '14:00'));
-    expect(await state(at(FRI, '14:30'))).toBe('AWAITING_PARENT_SHARING'); // sharing is not receiving
-    await w.done(id, 'PARENT_RECEIPT', at(FRI, '15:00'));
+    expect((await w.view(id, at(FRI, '12:30')))).toMatchObject({ state: 'MARKS_PENDING', problems: ['Record the Mentor remarks.'] });
+    await w.service.recordRemarks(id, { mentorRemarks: 'Good effort' }, 'mentor-1', at(FRI, '13:00'));
     const v = await w.view(id, at(FRI, '15:30'));
     expect(v.state).toBe('COMPLETED');
     expect(v.problems).toEqual([]);
@@ -515,10 +526,10 @@ describe('re-exams', () => {
   };
   const reExam = (w: ReturnType<typeof world>, id: string, over: object = {}) => w.service.scheduleReExam(id, { date: '2026-11-19', start: '10:00', durationMinutes: 60, responsibleType: 'TUTOR', ...over }, 'mentor-1', at(FRI, '09:00'));
 
-  it('needs a reason, and the exam to have been sat', async () => {
+  it('needs a reason, and the exam date to have come', async () => {
     const w = world();
     const early = await w.make({ date: FRI });
-    await expect(w.service.setReExam(early, { required: true, reason: 'x' }, 'mentor-1')).rejects.toThrow('sat first');
+    await expect(w.service.setReExam(early, { required: true, reason: 'x' }, 'mentor-1', NOW)).rejects.toThrow('not happened yet');
     const id = await sat(w);
     await expect(w.service.setReExam(id, { required: true }, 'mentor-1')).rejects.toThrow('Say why a re-exam is needed');
     await expect(w.service.setReExam(id, { reason: 'x' }, 'mentor-1')).rejects.toThrow('Say whether a re-exam is required');
@@ -596,7 +607,7 @@ describe('finding exams on the server', () => {
     const ids = async (f: object) => (await w.service.list('act-A', f, MENTOR, now)).exams.map((e) => e.subjectName);
     expect(await ids({})).toEqual(['English', 'Mathematics']);
     expect(await ids({ subjectId: 'sub-ma' })).toEqual(['Mathematics']);
-    expect(await ids({ state: 'AWAITING_PAPER_COLLECTION' })).toEqual(['English']);
+    expect(await ids({ state: 'MARKS_PENDING' })).toEqual(['English']);
     expect(await ids({ state: 'SCHEDULED' })).toEqual(['Mathematics']);
     expect(await ids({ from: FRI })).toEqual(['Mathematics']);
     expect(await ids({ to: THU })).toEqual(['English']);

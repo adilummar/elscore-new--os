@@ -9,7 +9,7 @@ import { PerformanceView } from './TutorPerformance';
 import { askedRange } from './DateRangePage';
 
 const cls = (over: Partial<ClassItem>) => ({ activationId: 'a1', subjectId: 'ma', studentName: 'Sample Alpha', subjectName: 'Mathematics', state: 'VERIFIED', status: 'VERIFIED', update: { conducted: true }, verified: { at: '', minutes: 60 }, consumption: 'CONSUMED', tutorPay: 'RECORDED', blockers: [], ...over }) as unknown as ClassItem;
-const exam = (conducted: boolean | null, status: string) => ({ conducted, items: [{ kind: 'TUTOR_EVALUATION', status }] }) as unknown as ExamItem;
+const exam = (conducted: boolean | null, status: string) => ({ conducted, happened: conducted !== null, marks: status === 'DONE' ? { obtained: 8, max: 10, percentage: 80 } : null }) as unknown as ExamItem;
 const waiting = { verified: null, consumption: 'NOT_CONSUMED', tutorPay: 'WAITING_FOR_MENTOR' } as Partial<ClassItem>;
 
 const month = { from: '2026-11-01', to: '2026-11-30' };

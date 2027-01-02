@@ -10,7 +10,6 @@ import {
   dueStatus,
   evaluationText,
   examsInQueue,
-  parentSharingText,
   queueCount,
   queueOf,
   tabCount,
@@ -28,9 +27,9 @@ describe('Exams: queues', () => {
   });
 
   it('counts a queue from the API counts and picks its exams', () => {
-    const q = queueOf('paper')!;
-    expect(queueCount(q, { EXAM_COMPLETED: 2, AWAITING_PAPER_COLLECTION: 1, COMPLETED: 9 })).toBe(3);
-    expect(examsInQueue(q, [{ state: 'COMPLETED' }, { state: 'EXAM_COMPLETED' }] as never).length).toBe(1);
+    const q = queueOf('scheduled')!;
+    expect(queueCount(q, { SCHEDULED: 2, REMINDER_PENDING: 1, COMPLETED: 9 })).toBe(3);
+    expect(examsInQueue(q, [{ state: 'COMPLETED' }, { state: 'SCHEDULED' }] as never).length).toBe(1);
     expect(queueOf('nope')).toBeUndefined();
   });
 
@@ -73,19 +72,12 @@ describe('Exams: requests', () => {
   });
 });
 
-describe('Exams: evaluation, marks and the parent', () => {
-  const item = (kind: string, status: string) => ({ list: 'POST_EXAM', kind, status });
+describe('Exams: evaluation and marks', () => {
   it('shows marks only when recorded and says what is awaited otherwise', () => {
-    expect(evaluationText({ conducted: null, tutorName: 'Meera', marks: null, items: [] }).text).toBe('Not sat yet');
-    expect(evaluationText({ conducted: false, tutorName: null, marks: null, items: [] }).tone).toBe('none');
-    expect(evaluationText({ conducted: true, tutorName: 'Meera', marks: null, items: [] }).text).toBe('Awaiting evaluation by Meera');
-    expect(evaluationText({ conducted: true, tutorName: null, marks: null, items: [item('TUTOR_EVALUATION', 'DONE')] }).text).toBe('Evaluated, marks not recorded');
-    expect(evaluationText({ conducted: true, tutorName: 'Meera', marks: { obtained: 8, max: 10, percentage: 80 }, items: [] })).toEqual({ tone: 'done', text: '8 of 10 (80%)' });
-  });
-  it('follows the parent steps of the checklist', () => {
-    expect(parentSharingText({ conducted: null, items: [] }).tone).toBe('none');
-    expect(parentSharingText({ conducted: true, items: [] }).text).toBe('Not shared with the parent yet');
-    expect(parentSharingText({ conducted: true, items: [item('SHARE_WITH_PARENT', 'DONE')] }).text).toBe('Shared, receipt not confirmed');
-    expect(parentSharingText({ conducted: true, items: [item('SHARE_WITH_PARENT', 'DONE'), item('PARENT_RECEIPT', 'DONE')] })).toEqual({ tone: 'done', text: 'Parent received it' });
+    expect(evaluationText({ conducted: null, tutorName: 'Meera', marks: null }).text).toBe('Not sat yet');
+    expect(evaluationText({ conducted: false, tutorName: null, marks: null }).tone).toBe('none');
+    expect(evaluationText({ conducted: true, tutorName: 'Meera', marks: null }).text).toBe('Awaiting evaluation by Meera');
+    expect(evaluationText({ conducted: null, happened: true, tutorName: null, marks: null }).text).toBe('Awaiting evaluation');
+    expect(evaluationText({ conducted: true, tutorName: 'Meera', marks: { obtained: 8, max: 10, percentage: 80 } })).toEqual({ tone: 'done', text: '8 of 10 (80%)' });
   });
 });

@@ -20,7 +20,7 @@ export type Group = 'students' | 'classes' | 'exams' | 'meetings' | 'complaints'
 export type CardKey =
   | 'students_total' | 'students_active'
   | 'classes_today' | 'classes_upcoming' | 'classes_awaiting_update' | 'classes_awaiting_verification' | 'classes_verified' | 'classes_not_conducted' | 'classes_rescheduled' | 'classes_voice_pending' | 'classes_conducted' | 'classes_awaiting_activities' | 'classes_cancelled' | 'followups_open' | 'followups_overdue'
-  | 'exams_upcoming' | 'exams_awaiting_evaluation' | 'exams_marks_pending' | 'exams_reexam'
+  | 'exams_upcoming' | 'exams_marks_pending' | 'exams_reexam'
   | 'meetings_upcoming' | 'meetings_pending_completion' | 'meetings_overdue' | 'meetings_not_conducted' | 'plans_awaiting_date'
   | 'complaints_new' | 'complaints_open' | 'complaints_resolved' | 'complaints_approaching' | 'complaints_breached'
   | 'sla_approaching' | 'sla_breached';
@@ -42,7 +42,6 @@ export const CARDS: ReadonlyArray<{ key: CardKey; group: Group; label: string }>
   { key: 'followups_open', group: 'classes', label: 'Class follow-ups open' },
   { key: 'followups_overdue', group: 'classes', label: 'Class follow-ups overdue' },
   { key: 'exams_upcoming', group: 'exams', label: 'Upcoming exams' },
-  { key: 'exams_awaiting_evaluation', group: 'exams', label: 'Exams waiting for evaluation' },
   { key: 'exams_marks_pending', group: 'exams', label: 'Exams with marks pending' },
   { key: 'exams_reexam', group: 'exams', label: 'Re-exams needed' },
   { key: 'meetings_upcoming', group: 'meetings', label: 'Upcoming monthly meetings' },
@@ -225,7 +224,6 @@ export class MentoringDashboardService {
     for (const e of exams.filter((x) => !f.examState || x.state === f.examState)) {
       const r = this.row(c, { id: e.id, kind: 'EXAM', activationId: e.activationId, title: `${e.title}, ${e.subjectName}`, subjectName: e.subjectName, tutorName: e.tutorName, date: e.date, status: e.stateLabel, panel: 'exams' });
       if (e.conducted === null && e.date >= c.today) out.exams_upcoming.push(r);
-      if (e.state === 'AWAITING_EVALUATION') out.exams_awaiting_evaluation.push(r);
       if (e.state === 'MARKS_PENDING') out.exams_marks_pending.push(r);
       if (e.state === 'RE_EXAM_REQUIRED') out.exams_reexam.push(r);
     }

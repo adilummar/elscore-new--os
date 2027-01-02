@@ -32,7 +32,7 @@ export function performanceOf(classes: readonly ClassItem[], exams: readonly Exa
     minutes: taught.reduce((n, c) => n + (c.verified?.minutes ?? 0), 0),
     updates: share(due, (c) => !!c.update && c.state !== 'RETURNED_FOR_CORRECTION'),
     steps: share(due, (c) => tutorConsumed(c) || (c.state !== 'RETURNED_FOR_CORRECTION' && stepsLeft(c).length === 0)),
-    exams: share(exams.filter((e) => e.conducted === true), (e) => e.items.some((i) => i.kind === 'TUTOR_EVALUATION' && i.status === 'DONE')),
+    exams: share(exams.filter((e) => e.conducted === true || (e.conducted === null && e.happened === true)), (e) => !!e.marks),
     students: [...students.values()].sort((a, b) => b.minutes - a.minutes || a.student.localeCompare(b.student)),
   };
 }
