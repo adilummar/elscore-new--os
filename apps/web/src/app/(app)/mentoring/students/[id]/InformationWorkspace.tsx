@@ -15,7 +15,6 @@ import { TutorTools } from '../../tutor-types';
 import { ScheduleSuggestion, SubjectScheduleView } from './SubjectScheduleEditor';
 
 const ALL_FIELDS = 'ALL_FIELDS';
-const SUBJECTS_NOTE = 'Set by Sales. Add notes under Subject Requirement Details.';
 
 /** Saves this card's unsaved edit. Resolves true when the card is saved or had nothing to save, false when the save was refused. */
 type Saver = () => Promise<boolean>;
@@ -169,19 +168,15 @@ export function FieldCard({ row, canEdit, onSave, onRefresh, onDirtyChange, onRe
           <span>WhatsApp number is the same as primary contact number.</span>
         </label>
       )}
-      {FIELD_HINTS[row.fieldKey] && <p className="mt-1 text-xs text-slate-600">{FIELD_HINTS[row.fieldKey]}</p>}
 
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0 space-y-0.5 text-xs text-slate-500">
-          {/* A field still to collect has no source worth naming: the Pending badge already says it. */}
-          {row.sourceText && !pending && <p>Source: {row.sourceText}</p>}
-          {row.salesValue && <p className="break-words [overflow-wrap:anywhere]">Sales value: {row.salesValue}</p>}
-          {row.fieldKey === 'academic.subjects' && <p>{SUBJECTS_NOTE}</p>}
+      {(row.salesValue || (dirty && editable)) && (
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          {row.salesValue && <p className="min-w-0 break-words text-xs text-slate-500 [overflow-wrap:anywhere]">Sales value: {row.salesValue}</p>}
+          {dirty && editable && (
+            <Button type="button" size="sm" variant="ghost" className="ml-auto" disabled={saving} onClick={() => { setValue(initialEditorValue(meta!, base)); setError(null); }}>Undo changes</Button>
+          )}
         </div>
-        {dirty && editable && (
-          <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => { setValue(initialEditorValue(meta!, base)); setError(null); }}>Undo changes</Button>
-        )}
-      </div>
+      )}
 
       {serverMoved && !error && <p className="mt-1 text-xs text-amber-700">Someone else changed this while you were editing.</p>}
       {error && (
@@ -262,14 +257,6 @@ const SUBSECTIONS: Record<string, ReadonlyArray<{ label: string; fields: readonl
     { label: 'B. Student engagement', fields: ['studentEngagement'] },
     { label: 'C. Learning difficulties and concerns', fields: ['student.learningConcerns'] },
   ],
-};
-
-/** A short line under a field that is only filled in when something is missing. */
-const FIELD_HINTS: Readonly<Record<string, string>> = {
-  'academic.previousPerformanceReason': 'Only if the marks cannot be collected.',
-  'examination.upcomingReason': 'An older note. No reason is asked for any more.',
-  'tutor.assignments': 'An older note. Tutors are chosen in each subject card above.',
-  'tutor.preferredLanguage': 'Same as Preferred Language.',
 };
 
 function groupRows(sectionId: string, rows: InventoryRow[]): Array<{ label: string | null; rows: InventoryRow[] }> {

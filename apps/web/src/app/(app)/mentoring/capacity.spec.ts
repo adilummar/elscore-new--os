@@ -57,7 +57,7 @@ describe('the Mentor sees their own capacity, read only', () => {
   it('has no input, select, textarea or save button: a Mentor cannot change their limit', () => {
     expect(html).not.toMatch(/<(input|select|textarea)\b/);
     expect(html).not.toMatch(/Save|Edit/);
-    expect(html).toContain('Only the Mentoring Head can change your limit');
+    expect(html).not.toContain('Only the Mentoring Head can change your limit');
   });
 
   it('warns when close to, at or over the limit', () => {

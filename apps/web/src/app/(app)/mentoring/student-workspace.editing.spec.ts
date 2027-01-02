@@ -98,14 +98,12 @@ describe('Stage 2 shows every field, existing and pending, as an editable card',
     }
   });
 
-  it('shows the current value in an input the Mentor can edit in the card, with its source and the original Sales value', () => {
+  it('shows the current value in an input the Mentor can edit in the card, with the original Sales value and no source line', () => {
     expect(row(html, 'student.firstName')).toMatch(/<input[^>]*aria-label="Student First Name"[^>]*value="Asha"/);
-    expect(text(row(html, 'student.firstName'))).toContain('Source: Received from Sales');
     expect(row(html, 'parent.primaryPhone')).toMatch(/value="\+971501112222"/);
-    expect(text(row(html, 'parent.primaryPhone'))).toContain('Source: Updated by Mina Mentor');
     expect(text(row(html, 'parent.primaryPhone'))).toContain('Sales value: +971500000000');
     expect(row(html, 'student.gender')).toMatch(/<option value="Female" selected/);
-    expect(text(row(html, 'student.gender'))).toContain('Source: Collected by Mina Mentor');
+    for (const gone of ['Source:', 'Same as Preferred Language', 'Set by Sales']) expect(text(html)).not.toContain(gone);
     expect(text(html)).toMatch(/Mathematics\s+To set up\s+Grade 8, 8 h a month\s+Tutor/); // the Sales subject list is read-only, in the Subjects panel
   });
 
@@ -360,7 +358,7 @@ describe('earlier Stage 1 results are kept and shown read-only on Stage 2', () =
     const html = render(workspace(MENTOR, { legacyStage1Items: earlier }));
     const t = text(html);
     expect(t).toContain('Earlier Stage 1 results (2)');
-    expect(t).toContain('They do not count towards any stage');
+    expect(t).not.toContain('They do not count towards any stage');
     expect(t).toContain('Comment: Checked the admission form');
     expect(t).toContain('Evidence: ev-1');
     expect(t).toContain('Reason: School closed');

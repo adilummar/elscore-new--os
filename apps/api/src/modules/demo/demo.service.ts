@@ -34,6 +34,7 @@ import { loadCalendars, localMoment } from '../tutor/tutor-calendar.data';
 
 import { DEMO_BACKFILL_NAMESPACE } from './backfill/demo-backfill.service';
 import { DemoMultiSessionService } from './demo-multisession.service';
+import { shiftWeeklyHours } from './demo-tutor-details';
 import { onlyWritten, readyMadePlan, readyMadeRoadmap } from './demo-report-written';
 import {
   CreateDemoDto,
@@ -1321,6 +1322,67 @@ export class DemoService {
       firstName: t.employee?.firstName || '',
       lastName: t.employee?.lastName || '',
     }));
+  }
+
+  /**
+   * What the Demo team checks about a tutor before choosing them. Pay, address, bank and hiring remarks are left out on
+   * purpose: the Demo team does not see those.
+   */
+  async getTutorDetails(tutorId: string) {
+    const tutor = await this.prisma.user.findFirst({
+      where: { id: tutorId, userRoles: { some: { role: { code: 'TUTOR' } } } },
+      select: {
+        id: true,
+        email: true,
+        employee: {
+          select: {
+            firstName: true,
+            lastName: true,
+            phone: true,
+            tutorProfile: {
+              select: {
+                tutorCode: true,
+                teachingExperience: true,
+                bio: true,
+                subjects: { where: { isActive: true }, select: { subject: { select: { name: true } } }, orderBy: { subject: { name: 'asc' } } },
+                grades: { where: { isActive: true }, select: { grade: { select: { name: true } } }, orderBy: { grade: { sortOrder: 'asc' } } },
+                curricula: { where: { isActive: true }, select: { curriculum: { select: { name: true } } }, orderBy: { curriculum: { name: 'asc' } } },
+                qualifications: { where: { isActive: true }, select: { name: true, institution: true, yearOfCompletion: true }, orderBy: { yearOfCompletion: 'desc' } },
+                availability: { where: { isActive: true }, select: { dayOfWeek: true, startTime: true, endTime: true } },
+                personalDetails: { select: { gender: true } },
+                tutorLead: { select: { phone: true, phoneNormalized: true, languages: { select: { language: { select: { name: true } } } } } },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!tutor) throw new NotFoundException('Tutor not found');
+    const demosCompleted = await this.prisma.demo.count({ where: { tutorId, status: DemoStatus.COMPLETED } });
+
+    const profile = tutor.employee?.tutorProfile;
+    const lead = profile?.tutorLead;
+    const now = new Date();
+    const india = localMoment(now, 'Asia/Kolkata');
+    const business = localMoment(now, BUSINESS_TIMEZONE);
+    const offset = india.minutes - business.minutes + Math.sign(india.date.localeCompare(business.date)) * 1440;
+    return {
+      id: tutor.id,
+      name: `${tutor.employee?.firstName ?? ''} ${tutor.employee?.lastName ?? ''}`.trim() || tutor.email,
+      email: tutor.email,
+      phone: tutor.employee?.phone || (lead?.phoneNormalized ? `+${lead.phoneNormalized}` : lead?.phone) || null,
+      tutorCode: profile?.tutorCode ?? null,
+      gender: profile?.personalDetails?.gender ?? null,
+      experienceYears: profile?.teachingExperience ?? null,
+      bio: profile?.bio?.trim() || null,
+      subjects: profile?.subjects.map((s) => s.subject.name) ?? [],
+      grades: profile?.grades.map((g) => g.grade.name) ?? [],
+      curricula: profile?.curricula.map((c) => c.curriculum.name) ?? [],
+      languages: lead?.languages.map((l) => l.language.name) ?? [],
+      qualifications: profile?.qualifications.map((q) => ({ name: q.name, institution: q.institution, year: q.yearOfCompletion })) ?? [],
+      weeklyHours: shiftWeeklyHours(profile?.availability ?? [], offset),
+      demosCompleted,
+    };
   }
 
   async getDemoById(id: string, user: ValidatedUser) {

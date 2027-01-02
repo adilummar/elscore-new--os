@@ -69,8 +69,7 @@ describe('student details page renders with a complete handover', () => {
       'Parent Expectations', 'Student Engagement', 'Tutor Assignment', 'Other Tutor Requirements', 'Student Notes', 'Learning Difficulties or Concerns']) {
       expect(t).toContain(label);
     }
-    expect(t).toContain('You collect these in the Meeting with Parents.');
-    expect(count(t, 'You collect these in the Meeting with Parents')).toBe(1);
+    expect(t).not.toContain('You collect these in the Meeting with Parents');
     expect(html).toContain('aria-label="Missing"');
     expect(html).toContain('bg-amber-500');
   });

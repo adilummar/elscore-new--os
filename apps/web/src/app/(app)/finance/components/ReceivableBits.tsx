@@ -3,6 +3,9 @@ import * as React from 'react';
 import type { ReceivableItem } from '@/lib/finance/receivables';
 import { cn } from '@/lib/utils';
 
+/** "30 billed, 10 paid, 20 pending" */
+export const hoursText = (h: NonNullable<ReceivableItem['hours']>) => `${Number(h.billed)} billed, ${Number(h.paid)} paid, ${Number(h.pending)} pending`;
+
 export function StatusPill({ item }: { item: Pick<ReceivableItem, 'status' | 'daysOverdue' | 'partPaid'> }) {
   const tone =
     item.status === 'OVERDUE'

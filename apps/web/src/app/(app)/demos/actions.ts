@@ -28,6 +28,23 @@ export async function getTutorSuggestions(demoId: string) {
   return fetchApi<any>(`/demos/${demoId}/tutor-suggestions`);
 }
 
+export type TutorDetails = {
+  id: string; name: string; email: string; phone: string | null; tutorCode: string | null; gender: string | null; experienceYears: number | null; bio: string | null;
+  subjects: string[]; grades: string[]; curricula: string[]; languages: string[];
+  qualifications: Array<{ name: string; institution: string; year: number | null }>;
+  /** India time. 0 is Sunday. */
+  weeklyHours: Array<{ day: number; start: string; end: string }>;
+  demosCompleted: number;
+};
+
+export async function getTutorDetails(tutorId: string): Promise<LinkResult<TutorDetails>> {
+  try {
+    return { success: true, data: await fetchApi<TutorDetails>(`/demos/tutors/${encodeURIComponent(tutorId)}/details`) };
+  } catch (err) {
+    return { success: false, error: plainError(err, 'The tutor details could not be loaded.') };
+  }
+}
+
 export async function getDemosSummary() {
   return fetchApi<any>('/demos/summary');
 }

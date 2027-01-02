@@ -66,7 +66,6 @@ export function ScheduleForm({ busy = false, error = null, onSubmit }: { busy?: 
         <label className="block text-sm"><span className="mb-1 block text-slate-700">Meeting date</span><Input type="date" value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} /></label>
         <label className="block text-sm"><span className="mb-1 block text-slate-700">Start time</span><Input type="time" value={v.start} onChange={(e) => setV({ ...v, start: e.target.value })} /></label>
       </div>
-      <p className="mt-1 text-xs text-slate-600">The current learning plans end on this date.</p>
       <div className="mt-2"><Button type="button" size="sm" isLoading={busy} disabled={busy} blockedReason={(!v.date || !v.start) && 'Choose the date and time.'} onClick={() => onSubmit(v)}>Schedule the meeting</Button></div>
       {error && <p role="alert" className="mt-2 text-xs font-medium text-red-600">{error}</p>}
     </section>
@@ -86,7 +85,7 @@ export function ReviewMoveForm({ d, busy = false, error = null, onSubmit, onCanc
         <label className="block text-sm"><span className="mb-1 block text-slate-700">New start time</span><Input type="time" value={v.newStart} onChange={(e) => setV({ ...v, newStart: e.target.value })} /></label>
       </div>
       <label className="mt-2 block text-sm"><span className="mb-1 block text-slate-700">Reason <span className="text-red-600">required</span></span><textarea className={AREA} rows={2} value={v.reason} onChange={(e) => setV({ ...v, reason: e.target.value })} /></label>
-      <p className="mt-1 text-xs text-slate-600">The learning plan end date moves too. The tutors are told in the app; you tell the parent.</p>
+      <p className="mt-1 text-xs text-slate-600">Tell the parent yourself.</p>
       <div className="mt-2 flex gap-2">
         <Button type="button" size="sm" isLoading={busy} disabled={busy} blockedReason={same || !v.newStart ? 'Choose a new time.' : !v.reason.trim() && 'Write a reason first.'} onClick={() => onSubmit(v)}>Move the meeting</Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>

@@ -70,7 +70,7 @@ export const financeApi = {
     for (const [k, v] of Object.entries(params)) if (v) q.set(k, v);
     return fetchApi<ReceivablesPage>(`/finance/receivables${q.toString() ? `?${q.toString()}` : ''}`);
   },
-  classesWithoutBill: () => fetchApi<{ rows: ClassWithoutBill[]; canClear: boolean }>('/finance/classes-without-bill'),
+  classesWithoutBill: () => fetchApi<{ rows: ClassWithoutBill[] }>('/finance/classes-without-bill'),
   receivable: (kind: string, id: string) => fetchApi<ReceivableDetail>(`/finance/receivables/${kind}/${id}`),
   studentAccounts: (params: Record<string, string | undefined>) => {
     const q = new URLSearchParams();

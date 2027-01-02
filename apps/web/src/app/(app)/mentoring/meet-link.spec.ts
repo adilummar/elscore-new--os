@@ -38,7 +38,7 @@ describe('the Meet link on a class', () => {
   });
 
   it('says so when the link was saved on the single class earlier', () => {
-    expect(html(React.createElement(MeetLinkDisplay, { link: LINK, source: 'CLASS' }))).toContain('Saved on this class only');
+    expect(html(React.createElement(MeetLinkDisplay, { link: LINK, source: 'CLASS' }))).not.toContain('Saved on this class only');
     expect(html(React.createElement(MeetLinkDisplay, { link: LINK, source: 'SUBJECT' }))).not.toContain('Saved on this class only');
   });
 
@@ -59,7 +59,7 @@ describe('the Meet link of a subject', () => {
     expect(out).toContain(`value="${LINK}"`);
     expect(out).toContain('Save link');
     expect(out).toContain('for="subject-meet-link-sub-en"');
-    expect(out).toContain('Used for every class and reminder.');
+    expect(out).not.toContain('Used for every class and reminder.');
   });
 
   it('is only a link, with no input, for anyone who may not change it', () => {

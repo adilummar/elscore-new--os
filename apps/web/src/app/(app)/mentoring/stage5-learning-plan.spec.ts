@@ -36,12 +36,12 @@ describe('the monthly review meeting section', () => {
   const html = (date: string | null) => renderToStaticMarkup(React.createElement(ReviewMeetingCard, { date, href: '/mentoring/students/a?panel=review' }));
 
   it('is a section with a heading and a button while no meeting is scheduled', () => {
-    expect(text(html(null))).toBe('Schedule the monthly review meeting The plans run until this meeting, so it is needed to finish them. Schedule the meeting');
+    expect(text(html(null))).toBe('Schedule the monthly review meeting Schedule the meeting');
     expect(html(null)).toContain('href="/mentoring/students/a?panel=review"');
   });
 
   it('shows the date once it is scheduled', () => {
-    expect(text(html(MEETING))).toBe('Monthly review meeting: 10 Dec 2026 Every plan runs until this date. Open the meeting');
+    expect(text(html(MEETING))).toBe('Monthly review meeting: 10 Dec 2026 Open the meeting');
   });
 });
 

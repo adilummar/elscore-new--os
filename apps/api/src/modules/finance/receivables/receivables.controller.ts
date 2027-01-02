@@ -33,8 +33,8 @@ function kindOf(value: string): ReceivableKind {
 
 /**
  * Receivables list / detail / contact have no single static permission: a person with
- * finance.receivable.read sees everything, one with finance.receivable.work sees only items assigned
- * to them, and a department head also those given to their department. ReceivablesService enforces that and never returns anything outside it.
+ * finance.receivable.read sees everything, one with finance.receivable.work sees their own students and
+ * the items assigned to them, and a department head also those of their department. ReceivablesService enforces that and never returns anything outside it.
  */
 @ApiTags('finance-receivables')
 @ApiBearerAuth()
@@ -84,8 +84,7 @@ export class ReceivablesController {
   }
 
   @Get('classes-without-bill')
-  @RequirePermissions('finance.receivable.read')
-  @ApiOperation({ summary: 'Students whose classes started although no bill was made' })
+  @ApiOperation({ summary: 'Students taught without a bill, or for more hours than their bills cover, scoped to what you may see' })
   classesWithoutBill(@CurrentUser() user: RequestUser) {
     return this.withoutBill.list(user.id);
   }

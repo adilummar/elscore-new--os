@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { StudentNoteParts } from '@/components/StudentNotesView';
-import { DEFAULT_PENDING_HINT, buildOverview, OverviewRow } from '../../handover-inventory';
+import { buildOverview, OverviewRow } from '../../handover-inventory';
 import { fmtDate } from '../../labels';
 import { sectionsOf } from '../../section-verification-view';
 import { subjectLines } from '../../subjects-panel-view';
@@ -37,7 +37,7 @@ function ReceivedCards({ rows }: { rows: OverviewRow[] }) {
   );
 }
 
-/** What is still missing, as compact tags. A note appears only when Sales left the field blank on purpose. */
+/** What is still missing, as compact tags. */
 function MissingTags({ rows }: { rows: OverviewRow[] }) {
   return (
     <ul role="list" className="flex flex-wrap gap-2">
@@ -47,7 +47,6 @@ function MissingTags({ rows }: { rows: OverviewRow[] }) {
             <Dot tone="amber" label="Missing" />
             <span className="text-xs font-medium text-slate-800">{row.label}</span>
           </div>
-          {row.note !== DEFAULT_PENDING_HINT && <p className="mt-0.5 pl-4 text-xs text-slate-600">{row.note}</p>}
         </li>
       ))}
     </ul>
@@ -119,7 +118,6 @@ export function HandoverOverview({ handover, demoTutors = [], demoCoordinators =
             <span aria-hidden className="inline-block h-2 w-2 rounded-full bg-amber-500" />
             Still required <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">{required.length}</span>
           </h3>
-          {required.length > 0 && <p className="mt-1 text-xs text-slate-600">You collect these in the Meeting with Parents.</p>}
           <div className="mt-3 space-y-2">
             {required.length === 0 ? <p className="text-slate-500">Nothing is missing.</p>
               : groups.length > 0 ? groups.map((g) => (

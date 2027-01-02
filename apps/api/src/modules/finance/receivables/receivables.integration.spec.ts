@@ -237,15 +237,15 @@ describeDb('Receivables and Student Accounts (real database)', () => {
 
       it('see what Finance gives their department, hand it to someone and keep following it', async () => {
         const student = await newStudent('DeptSees');
-        const bill = await newBill(student.id);
+        // A bill made by Academics: Sales has nothing to do with it until Finance asks them.
+        const bill = await newBill(student.id, { sourceDepartment: 'ACADEMICS' });
         expect(await seen(student.businessId, sales)).toEqual([]);
         await expect(recv.assign('BILLED', bill.id, { userId: seller }, sales)).rejects.toBeInstanceOf(NotFoundException);
 
         await recv.assign('BILLED', bill.id, { department: 'SALES' }, finance);
         expect(await seen(student.businessId, sales)).toEqual([bill.id]);
-        expect(await seen(student.businessId, academics)).toEqual([]);
+        expect(await seen(student.businessId, academics)).toEqual([bill.id]);
         expect(await seen(student.businessId, seller)).toEqual([]);
-        await expect(recv.get('BILLED', bill.id, academics)).rejects.toBeInstanceOf(NotFoundException);
 
         // Used to save and then answer "Receivable not found".
         const detail = await recv.assign('BILLED', bill.id, { userId: seller }, sales);
@@ -273,6 +273,24 @@ describeDb('Receivables and Student Accounts (real database)', () => {
         expect((await recv.get('UNBILLED', mine.id, sales)).bills.map((b) => b.id)).toEqual([salesBill.id]);
         expect((await recv.closeUnbilled(mine.id, { reason: 'Billed', billId: salesBill.id }, sales)).status).toBe('BILLED');
       });
+    });
+
+    it('shows Sales and the Mentor the bills of their own students, with the hours billed, paid and pending', async () => {
+      const [seller, mentor, other] = await Promise.all(['hrs-seller', 'hrs-mentor', 'hrs-other'].map((l) => newUser(l, ['finance.receivable.work'])));
+      const student = await newStudent('OwnHours');
+      await prisma.lead.update({ where: { id: student.leadId }, data: { assignedToUserId: seller } });
+      const handover = await prisma.enrollmentHandover.create({ data: { leadId: student.leadId, studentId: student.id, sourceSnapshot: {}, transferredFields: [], missingFields: [], triggeredByUserId: admin } });
+      await prisma.mentoringActivation.create({ data: { leadId: student.leadId, studentId: student.id, handoverId: handover.id, status: 'ACTIVATED', currentMentorUserId: mentor } });
+      const bill = await newBill(student.id, { hoursPurchased: 30, total: 1500, amountPaid: 500, outstanding: 1000, status: 'PARTIALLY_PAID' });
+      for (const who of [seller, mentor]) {
+        const page = await recv.list({ search: student.businessId }, who);
+        expect(page.data[0]).toMatchObject({ id: bill.id, hours: { billed: '30.00', paid: '10.00', pending: '20.00' } });
+        expect(page.totals[0].pendingHours).toBe('20.00');
+        expect((await recv.get('BILLED', bill.id, who)).item.id).toBe(bill.id);
+      }
+      await recv.recordContact('BILLED', bill.id, { outcome: 'NO_ANSWER' }, mentor);
+      expect((await recv.list({ search: student.businessId }, other)).data).toEqual([]);
+      await expect(recv.recordContact('BILLED', bill.id, { outcome: 'NO_ANSWER' }, other)).rejects.toBeInstanceOf(NotFoundException);
     });
 
     it('tells both the person and the department head when both are chosen, each once', async () => {

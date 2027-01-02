@@ -154,8 +154,8 @@ describe('ExamForm with duration and notification details', () => {
     const t = text(html);
     expect(t).toContain('Duration');
     expect(t).toContain('60 min (1 h)');
-    expect(t).toContain('Who is told');
-    expect(t).toContain('is reminded at 7:00 AM on the day');
+    expect(t).not.toContain('Who is told');
+    expect(t).not.toContain('is reminded at 7:00 AM on the day');
   });
 
   it('calculates end time from start and durationMinutes in payload', () => {

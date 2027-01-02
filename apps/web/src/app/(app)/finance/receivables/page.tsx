@@ -1,14 +1,15 @@
 import * as React from 'react';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { Plus } from 'lucide-react';
 
 import { Card } from '@/components/ui/Card';
 import { getSession } from '@/lib/api/auth';
 import { financeAccess } from '@/lib/finance/access';
 import { financeApi } from '@/lib/finance/api';
-import { DEPARTMENT_LABELS, OUTCOME_LABELS, formatDate, formatMonth, formatMoney } from '@/lib/finance/format';
+import { DEPARTMENT_LABELS, OUTCOME_LABELS, formatDate, formatMonth, formatMoney, hoursLabel } from '@/lib/finance/format';
 import { DUE_PERIODS, billingMonthOptions, dueRange } from '@/lib/finance/period';
-import { followUpLabel } from '@/lib/finance/receivables';
+import { type ReceivableTab, followUpLabel, matchesSearch, notBilledTotals, receivableTab } from '@/lib/finance/receivables';
 import { cn } from '@/lib/utils';
 
 import { ClassesWithoutBill } from '../components/ClassesWithoutBill';
@@ -30,12 +31,7 @@ interface SearchParams {
   page?: string;
 }
 
-const KINDS = [
-  { value: '', label: 'All' },
-  { value: 'BILLED', label: 'Billed' },
-  { value: 'PART_PAID', label: 'Part paid' },
-  { value: 'UNBILLED', label: 'Not billed yet' },
-];
+const FILTERS = ['status', 'department', 'assignedTo', 'search', 'period', 'month'] as const;
 
 const STATUS_OPTIONS = [
   { value: 'OVERDUE', label: 'Overdue' },
@@ -44,6 +40,9 @@ const STATUS_OPTIONS = [
 ];
 
 export default async function ReceivablesPage({ searchParams }: { searchParams: SearchParams }) {
+  // "Part paid" used to be a tab; it is a status of a bill now.
+  if (searchParams.kind === 'PART_PAID') redirect('/finance/receivables?status=PARTIALLY_PAID');
+  const tab = receivableTab(searchParams.kind);
   const user = await getSession();
   const access = financeAccess(user?.permissions ?? []);
 
@@ -56,33 +55,42 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
     );
   }
 
-  // Classes held with no bill at all. Shown to people who see every receivable.
-  const noBillTab = access.canSeeAllReceivables && searchParams.kind === 'NO_BILL';
-  const withoutBill = access.canSeeAllReceivables ? await financeApi.classesWithoutBill() : null;
-  const kinds = withoutBill ? [...KINDS, { value: 'NO_BILL', label: `Classes, no bill (${withoutBill.rows.length})` }] : KINDS;
-
+  const onBilled = tab === 'BILLED';
   const due = dueRange(searchParams.period, searchParams.from, searchParams.to);
-  const page = await financeApi.receivables({
-    kind: noBillTab ? undefined : searchParams.kind,
-    status: searchParams.status,
-    department: searchParams.department,
-    assignedTo: searchParams.assignedTo,
-    search: searchParams.search,
-    billingMonth: searchParams.month,
-    dueFrom: due.from,
-    dueTo: due.to,
-    page: searchParams.page,
-    pageSize: '25',
-  });
+  const [withoutBill, page, other] = await Promise.all([
+    financeApi.classesWithoutBill(),
+    financeApi.receivables(
+      onBilled
+        ? {
+            kind: 'BILLED',
+            status: searchParams.status,
+            department: searchParams.department,
+            assignedTo: searchParams.assignedTo,
+            search: searchParams.search,
+            billingMonth: searchParams.month,
+            dueFrom: due.from,
+            dueTo: due.to,
+            page: searchParams.page,
+            pageSize: '25',
+          }
+        : { kind: 'UNBILLED', search: searchParams.search, page: searchParams.page, pageSize: '25' },
+    ),
+    // Only for the number on the other tab.
+    financeApi.receivables({ kind: onBilled ? 'UNBILLED' : 'BILLED', pageSize: '1' }),
+  ]);
 
-  const filtered = ['kind', 'status', 'department', 'assignedTo', 'search', 'period', 'month'].some((k) => searchParams[k as keyof SearchParams]);
-  const partPaidOnly = searchParams.kind === 'PART_PAID' && !['status', 'department', 'assignedTo', 'search', 'period', 'month'].some((k) => searchParams[k as keyof SearchParams]);
-  // Status, due date and billing month describe bills, so unbilled amounts drop out while one is set.
-  const billFilterOn = Boolean(searchParams.status || searchParams.month || due.from || due.to);
+  const rows = withoutBill.rows.filter((r) => matchesSearch(r, searchParams.search));
+  const totals = notBilledTotals(rows);
+  const filtered = FILTERS.some((k) => searchParams[k]);
+  const tabs: Array<{ value: ReceivableTab; label: string; count: number | null }> = [
+    // While a filter is on, the open tab counts what it shows.
+    { value: 'BILLED', label: 'Billed', count: onBilled ? page.pagination.total : other.pagination.total },
+    { value: 'NOT_BILLED', label: 'Not billed', count: onBilled ? withoutBill.rows.length + other.pagination.total : rows.length + page.pagination.total },
+  ];
 
   const link = (patch: Partial<SearchParams>) => {
     const q = new URLSearchParams();
-    for (const [k, v] of Object.entries({ ...searchParams, page: undefined, ...patch })) if (v) q.set(k, v);
+    for (const [k, v] of Object.entries({ ...searchParams, kind: onBilled ? undefined : 'NOT_BILLED', page: undefined, ...patch })) if (v) q.set(k, v);
     return `/finance/receivables${q.toString() ? `?${q.toString()}` : ''}`;
   };
 
@@ -100,46 +108,47 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
         )}
       </div>
 
-      {page.totals.length > 0 && (
-        <div className="grid gap-4 sm:grid-cols-3">
-          {page.totals.map((t) => (
-            <React.Fragment key={t.currency}>
-              <Tile label={`${searchParams.kind === 'PART_PAID' ? 'Owed on part-paid bills' : 'Owed on bills'} (${t.currency})`} value={formatMoney(t.billedOutstanding, t.currency)} />
-              <Tile label={`Overdue (${t.currency})`} value={formatMoney(t.overdue, t.currency)} tone={Number(t.overdue) > 0 ? 'warn' : 'plain'} />
-              {searchParams.kind !== 'PART_PAID' && <Tile label={`Not billed yet (${t.currency})`} value={formatMoney(t.unbilled, t.currency)} />}
-            </React.Fragment>
-          ))}
-        </div>
-      )}
-
       <nav className="inline-flex rounded-md border border-slate-300 p-0.5" aria-label="Type">
-        {kinds.map((k) => {
-          const current = (searchParams.kind ?? '') === k.value;
-          return (
-            <Link
-              key={k.value}
-              href={k.value === 'NO_BILL' ? '/finance/receivables?kind=NO_BILL' : noBillTab ? `/finance/receivables${k.value ? `?kind=${k.value}` : ''}` : link({ kind: k.value || undefined })}
-              aria-current={current ? 'page' : undefined}
-              className={cn('inline-flex min-h-[40px] items-center rounded px-3 text-sm font-medium', current ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100')}
-            >
-              {k.label}
-            </Link>
-          );
-        })}
+        {tabs.map((t) => (
+          <Link
+            key={t.value}
+            href={t.value === 'BILLED' ? '/finance/receivables' : '/finance/receivables?kind=NOT_BILLED'}
+            aria-current={tab === t.value ? 'page' : undefined}
+            className={cn('inline-flex min-h-[44px] items-center rounded px-4 text-sm font-medium', tab === t.value ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100')}
+          >
+            {t.label} ({t.count})
+          </Link>
+        ))}
       </nav>
 
-      {noBillTab && withoutBill ? (
-        <ClassesWithoutBill rows={withoutBill.rows} canClear={withoutBill.canClear} canCreateBill={access.canCreateBill} />
-      ) : (
-      <>
+      {onBilled
+        ? page.totals.length > 0 && (
+            <div className="grid gap-4 sm:grid-cols-3">
+              {page.totals.map((t) => (
+                <React.Fragment key={t.currency}>
+                  <Tile label={`Pending (${t.currency})`} value={formatMoney(t.billedOutstanding, t.currency)} />
+                  <Tile label={`Pending hours (${t.currency} bills)`} value={hoursLabel(t.pendingHours)} />
+                  <Tile label={`Overdue (${t.currency})`} value={formatMoney(t.overdue, t.currency)} tone={Number(t.overdue) > 0 ? 'warn' : 'plain'} />
+                </React.Fragment>
+              ))}
+            </div>
+          )
+        : (rows.length > 0 || page.totals.length > 0) && (
+            <div className="grid gap-4 sm:grid-cols-3">
+              {rows.length > 0 && <Tile label="Hours not billed" value={hoursLabel(totals.hours)} />}
+              {totals.estimates.map((e) => <Tile key={e.currency} label={`Estimate (${e.currency})`} value={formatMoney(e.amount, e.currency)} />)}
+              {page.totals.map((t) => <Tile key={t.currency} label={`Added by hand (${t.currency})`} value={formatMoney(t.unbilled, t.currency)} />)}
+            </div>
+          )}
+
       <ListFilters
         label="Receivable filters"
         searchLabel="Search"
-        searchPlaceholder="Student, parent or bill number"
-        dateLabel="Due date"
+        searchPlaceholder={onBilled ? 'Student, parent or bill number' : 'Student, parent, Sales or Mentor'}
+        dateLabel={onBilled ? 'Due date' : undefined}
         anyDateLabel="Any due date"
         periods={DUE_PERIODS}
-        selects={[
+        selects={!onBilled ? [] : [
           { name: 'status', label: 'Status', allLabel: 'Any status', options: STATUS_OPTIONS },
           { name: 'month', label: 'Billing month', allLabel: 'Any month', options: billingMonthOptions() },
           ...(access.canFilterDepartments ? [{ name: 'department', label: 'Department', allLabel: 'All departments', options: Object.entries(DEPARTMENT_LABELS).map(([value, label]) => ({ value, label })) }] : []),
@@ -149,29 +158,28 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
         ]}
       />
 
-      {billFilterOn && !['BILLED', 'PART_PAID'].includes(searchParams.kind ?? '') && (
-        <p className="text-sm text-slate-500" role="status">Showing bills only. Status, due date and billing month don&apos;t apply to amounts not billed yet.</p>
-      )}
+      {!onBilled && rows.length > 0 && <ClassesWithoutBill rows={rows} canCreateBill={access.canCreateBill} canOpenAccount={access.canStudentAccounts} />}
+
+      {!onBilled && page.data.length > 0 && <h2 className="text-base font-medium text-slate-900">Added by hand</h2>}
 
       {page.data.length === 0 ? (
-        <Card className="p-8 text-center">
-          <h2 className="text-base font-medium text-slate-900">{partPaidOnly ? 'No part payments' : filtered ? 'Nothing matches' : access.canSeeAllReceivables ? 'Nothing is owed' : access.canAssign ? 'Nothing to follow up' : 'Nothing is assigned to you'}</h2>
-          <p className="mt-2 text-sm text-slate-500">
-            {partPaidOnly ? 'When a parent pays only part of a quotation or bill, the rest shows here.' : filtered ? 'Try a different due date or clear a filter.' : access.canSeeAllReceivables ? 'Bills with a balance and unbilled amounts show up here.' : access.canAssign ? 'When Finance asks you or your department to follow something up, it will appear here.' : 'When someone assigns you a follow-up it will appear here.'}
-          </p>
-        </Card>
+        (onBilled || rows.length === 0) && (
+          <Card className="p-8 text-center">
+            <h2 className="text-base font-medium text-slate-900">{filtered ? 'Nothing matches' : onBilled ? 'No pending bills' : 'Every class taken has a bill'}</h2>
+          </Card>
+        )
       ) : (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-surface">
           <table className="w-full min-w-[1040px] text-sm">
             <thead className="bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
               <tr>
-                <th scope="col" className="px-4 py-2.5">Student and parent</th>
-                <th scope="col" className="px-4 py-2.5">Bill</th>
-                <th scope="col" className="px-4 py-2.5 text-right">Owed</th>
-                <th scope="col" className="px-4 py-2.5">Due</th>
-                <th scope="col" className="px-4 py-2.5">Status</th>
+                <th scope="col" className="min-w-[170px] px-4 py-2.5">Student and parent</th>
+                <th scope="col" className="px-4 py-2.5">{onBilled ? 'Bill' : 'Reason'}</th>
+                {onBilled && <th scope="col" className="px-4 py-2.5 text-right">Hours pending</th>}
+                <th scope="col" className="px-4 py-2.5 text-right">{onBilled ? 'Money pending' : 'Amount'}</th>
+                <th scope="col" className="px-4 py-2.5">{onBilled ? 'Due' : 'Found'}</th>
+                {onBilled && <th scope="col" className="px-4 py-2.5">Status</th>}
                 <th scope="col" className="px-4 py-2.5">Follow-up</th>
-                <th scope="col" className="px-4 py-2.5">Next follow-up</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -204,11 +212,23 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
                       </>
                     )}
                   </td>
+                  {onBilled && (
+                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                      {r.hours ? (
+                        <>
+                          <span className="font-medium tabular-nums text-slate-900">{hoursLabel(r.hours.pending)}</span>
+                          <span className="block text-xs tabular-nums text-slate-500">{Number(r.hours.billed)} billed, {Number(r.hours.paid)} paid</span>
+                        </>
+                      ) : (
+                        <span className="text-slate-500">No hours</span>
+                      )}
+                    </td>
+                  )}
                   <td className="whitespace-nowrap px-4 py-3 text-right">
                     <span className="font-medium tabular-nums text-slate-900">{formatMoney(r.amountOwed, r.currency)}</span>
                     {r.kind === 'BILLED' && r.totalAmount && (
                       <span className="block text-xs tabular-nums text-slate-500">
-                        Collected {formatMoney(r.collected ?? '0', r.currency)} of {formatMoney(r.totalAmount, r.currency)}
+                        {formatMoney(r.totalAmount, r.currency)} billed, {formatMoney(r.collected ?? '0', r.currency)} paid
                       </span>
                     )}
                     {r.waiting && <span className="block text-xs tabular-nums text-amber-800">{formatMoney(r.waiting, r.currency)} waiting for Finance</span>}
@@ -220,10 +240,10 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
                         {r.daysOverdue > 0 && <span className="block text-xs font-medium text-red-700">{r.daysOverdue} day{r.daysOverdue === 1 ? '' : 's'} late</span>}
                       </>
                     ) : (
-                      <span className="text-slate-500">Found {r.date ? formatDate(r.date) : '—'}</span>
+                      r.date && formatDate(r.date)
                     )}
                   </td>
-                  <td className="px-4 py-3"><StatusPill item={r} /></td>
+                  {onBilled && <td className="px-4 py-3"><StatusPill item={r} /></td>}
                   <td className="px-4 py-3 text-slate-700">
                     <span className={cn('block', r.followUpStatus === 'NOT_CONTACTED' && 'text-slate-500')}>
                       {followUpLabel(r.followUpStatus, OUTCOME_LABELS)}
@@ -232,8 +252,8 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
                     <span className="block text-xs text-slate-500">
                       {r.assignedTo ? `With ${r.assignedTo.name ?? (r.assignedTo.department ? DEPARTMENT_LABELS[r.assignedTo.department] : 'someone')}` : 'Not assigned'}
                     </span>
+                    {r.nextFollowUpDate && <span className="block text-xs text-slate-500">Next {formatDate(r.nextFollowUpDate)}</span>}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-slate-700">{r.nextFollowUpDate ? formatDate(r.nextFollowUpDate) : <span className="text-slate-400">None set</span>}</td>
                 </tr>
               ))}
             </tbody>
@@ -241,14 +261,14 @@ export default async function ReceivablesPage({ searchParams }: { searchParams: 
         </div>
       )}
 
+      {page.pagination.total > page.data.length && (
       <div className="flex items-center justify-between text-sm text-slate-500">
-        <span>{page.pagination.total} item{page.pagination.total === 1 ? '' : 's'}</span>
+        <span>{page.pagination.total} items</span>
         <div className="flex gap-2">
           {page.pagination.page > 1 && <Link href={link({ page: String(page.pagination.page - 1) })} className="inline-flex h-10 items-center rounded-md border border-slate-300 px-4 font-medium text-slate-700 hover:bg-slate-50">Previous</Link>}
           {page.pagination.hasNextPage && <Link href={link({ page: String(page.pagination.page + 1) })} className="inline-flex h-10 items-center rounded-md border border-slate-300 px-4 font-medium text-slate-700 hover:bg-slate-50">Next</Link>}
         </div>
       </div>
-      </>
       )}
     </div>
   );

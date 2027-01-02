@@ -40,7 +40,6 @@ export function StaffClient() {
       {notice && <Banner tone="success">{notice}</Banner>}
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <Button size="sm" onClick={syncMentors}>Add missing Mentors</Button>
-        <span className={MUTED}>For Mentors who are not in this list yet.</span>
       </div>
 
       <DashboardCapacity />

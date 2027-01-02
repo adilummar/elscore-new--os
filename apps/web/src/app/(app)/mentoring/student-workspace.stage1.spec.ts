@@ -74,9 +74,9 @@ describe('Stage 1 is a handover overview', () => {
   });
 
   it('explains each missing field and marks it with a small red indicator', () => {
-    expect(t).toContain('Still required 26 You collect these in the Meeting with Parents.');
-    expect(count(t, 'You collect these in the Meeting with Parents')).toBe(1); // said once, not on every row
-    expect(t).toContain('Gender Sales did not enter this information.');
+    expect(t).toContain('Still required 26');
+    expect(t).not.toContain('You collect these in the Meeting with Parents');
+    expect(t).not.toContain('Sales did not enter this information.');
     expect(count(html, 'aria-label="Missing"')).toBe(26);
     expect(count(html, 'aria-label="Received"')).toBe(5);
   });
@@ -125,7 +125,7 @@ describe('Stage 1 completion action by role', () => {
     expect(enabled(html, ACTION)).toBe(true);
     expect(buttons(html, ACTION)).toBe(2);
     expect(html).toMatch(/<button[^>]*bg-brand-600[^>]*>(?:<[^>]*>)*Complete Stage 1 and move to Meeting with Parents/); // the primary style
-    expect(text(html)).toContain('Missing fields can wait.');
+    expect(text(html)).not.toContain('Missing fields can wait.');
   });
 
   it('the stage action bar button comes before the handover panel, next to the stage status', () => {
@@ -141,8 +141,8 @@ describe('Stage 1 completion action by role', () => {
     expect(open).toContain('aria-modal="true"');
     expect(t).toContain('what Sales handed over (5 items received)');
     expect(t).toContain('what is still required (27 items)');
-    expect(t).toContain('You collect missing information in the next stage');
-    expect(t).toContain('You collect missing information in the next stage, Meeting with Parents.');
+    expect(t).not.toContain('You collect missing information in the next stage');
+    expect(t).not.toContain('You collect missing information in the next stage, Meeting with Parents.');
     expect(t).toContain('Cancel');
     expect(t).toContain('Confirm and complete Stage 1');
   });

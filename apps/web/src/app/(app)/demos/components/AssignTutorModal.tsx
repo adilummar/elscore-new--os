@@ -10,6 +10,7 @@ import { TutorComplaints } from '@/components/tutor/TutorComplaints';
 import { Sparkles, Check, User, Clock } from 'lucide-react';
 import { assignTutor, searchTutors, getTutorSuggestions } from '../actions';
 import { plainError } from '@/lib/errors/plain-error';
+import { TutorDetailsButton } from './TutorDetailsButton';
 
 interface AssignTutorModalProps {
   isOpen: boolean;
@@ -127,6 +128,7 @@ export function AssignTutorModal({ isOpen, onClose, demo, onSuccess, session }: 
         <div className="mb-4 space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
           <p className="text-amber-900">
             Current tutor: <span className="font-semibold">{currentTutorName ?? 'Assigned'}</span>. Both tutors are told about the change.
+            {currentTutorId && <TutorDetailsButton tutorId={currentTutorId} name={currentTutorName ?? undefined} />}
           </p>
           <div>
             <label htmlFor="change-tutor-reason" className="mb-1 block text-xs font-medium text-amber-900">
@@ -206,6 +208,7 @@ export function AssignTutorModal({ isOpen, onClose, demo, onSuccess, session }: 
                       </div>
                     )}
                     <div className="mt-1.5"><TutorComplaints tutorId={tutor.id} /></div>
+                    <div className="-ml-1.5 mt-1"><TutorDetailsButton tutorId={tutor.id} name={`${tutor.firstName} ${tutor.lastName}`.trim() || tutor.email} /></div>
                   </div>
                   <Button
                     size="sm"
@@ -241,15 +244,17 @@ export function AssignTutorModal({ isOpen, onClose, demo, onSuccess, session }: 
               {results.length > 0 && (
                 <div className="absolute z-20 w-full mt-1 bg-white border border-slate-200 rounded-md shadow-lg max-h-48 overflow-auto">
                   {results.map((tutor) => (
-                    <button
-                      key={tutor.id}
-                      type="button"
-                      className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 focus:bg-slate-50 border-b border-slate-50 last:border-b-0"
-                      onClick={() => setSelectedTutor(tutor)}
-                    >
-                      <div className="font-medium text-slate-900">{tutor.firstName} {tutor.lastName}</div>
-                      <div className="text-slate-500 text-xs">{tutor.email}</div>
-                    </button>
+                    <div key={tutor.id} className="flex items-center gap-2 border-b border-slate-50 pr-2 last:border-b-0 hover:bg-slate-50">
+                      <button
+                        type="button"
+                        className="min-w-0 flex-1 px-3 py-2 text-left text-sm focus:bg-slate-50"
+                        onClick={() => setSelectedTutor(tutor)}
+                      >
+                        <div className="font-medium text-slate-900">{tutor.firstName} {tutor.lastName}</div>
+                        <div className="truncate text-slate-500 text-xs">{tutor.email}</div>
+                      </button>
+                      <TutorDetailsButton tutorId={tutor.id} name={`${tutor.firstName} ${tutor.lastName}`.trim() || tutor.email} />
+                    </div>
                   ))}
                 </div>
               )}
@@ -261,6 +266,8 @@ export function AssignTutorModal({ isOpen, onClose, demo, onSuccess, session }: 
                 <div className="text-xs text-slate-500">{selectedTutor.email}</div>
                 <div className="mt-1.5"><TutorComplaints tutorId={selectedTutor.id} /></div>
               </div>
+              <span className="flex-1" />
+              <TutorDetailsButton tutorId={selectedTutor.id} name={`${selectedTutor.firstName} ${selectedTutor.lastName}`.trim() || selectedTutor.email} />
               <button
                 type="button"
                 onClick={() => { setSelectedTutor(null); setSearch(''); }}

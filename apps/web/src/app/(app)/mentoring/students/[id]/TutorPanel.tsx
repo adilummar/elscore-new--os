@@ -347,11 +347,10 @@ export function SubjectMeetLink({ subjectId, link, tools }: { subjectId: string;
         <>
           <label htmlFor={id} className="block text-xs font-semibold uppercase tracking-wide text-slate-600">Google Meet link for this subject</label>
           <div className="mt-1 flex flex-wrap gap-2">
-            <input id={id} type="url" inputMode="url" value={value} placeholder="https://meet.google.com/abc-defg-hij" onChange={(e) => setValue(e.target.value)} aria-describedby={`${id}-hint`}
+            <input id={id} type="url" inputMode="url" value={value} placeholder="https://meet.google.com/abc-defg-hij" onChange={(e) => setValue(e.target.value)}
               className="min-w-[14rem] flex-1 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500" />
             <Button type="button" size="sm" variant="outline" disabled={busy} blockedReason={value.trim() === (link ?? '') && 'Paste a new link to save.'} onClick={save}>Save link</Button>
           </div>
-          <p id={`${id}-hint`} className="mt-1 text-xs text-slate-600">Used for every class and reminder.</p>
         </>
       ) : (
         <>
@@ -394,7 +393,7 @@ function LiveSuggestions({ subjectId, draft, tools }: { subjectId: string; draft
     return () => { live = false; window.clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, subjectId]);
-  if (!tools.previewCandidates || !draftReady(draft)) return <p className="mt-2 text-xs text-slate-600">Choose the days and a start and end time for each session to see which tutors fit.</p>;
+  if (!tools.previewCandidates || !draftReady(draft)) return <p className="mt-2 text-xs text-slate-600">Set the days and times first.</p>;
   if (error) return <p className="mt-2 text-xs text-amber-900" data-testid="tutor-live-note">{error}</p>;
   if (!data) return <p className="mt-2 text-xs text-slate-600">Looking for tutors who fit...</p>;
   if (!data.ready) return <p className="mt-2 text-xs text-amber-900">{data.notReady}</p>;
@@ -467,7 +466,6 @@ export function AssignedTutor({ subjectId, subjectName, tools, saved, draft }: A
                 <p className="font-medium">This tutor no longer fits the schedule.</p>
                 {current.reviewDetail?.reason && <p>{current.reviewDetail.reason}</p>}
                 {(current.reviewDetail?.sessions ?? []).map((s) => <p key={s.key}>{s.label}: {s.reason}</p>)}
-                <p className="mt-1">The booking stays until you change the tutor or the schedule.</p>
               </div>
             )}
           </div>

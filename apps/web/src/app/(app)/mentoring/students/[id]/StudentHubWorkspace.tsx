@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { fmt, pretty, statusVariant } from '../../labels';
 import { mentoringApi } from '../../mentoring-client';
-import { GROUP_ORDER, GROUP_TITLES, ProfileField, SOURCE_LABELS, auditLine, displayOf } from '../../profile-form';
+import { GROUP_ORDER, GROUP_TITLES, ProfileField, auditLine, displayOf } from '../../profile-form';
 import { TONES, TabKey, profileModeOf, WorkspaceData, clock, dateText, initialsOf, isAuditEvent, minutesText, untilText, whenText } from '../../student-hub-view';
 import { ClassesTab } from './ClassesTab';
 import { ComplaintsPanel } from './ComplaintsPanel';
@@ -258,7 +258,6 @@ function ProfileDetails({ activationId, editing, setEditing, saved, onSaved }: {
                 <div key={f.key} data-testid="profile-field" data-key={f.key} className={f.key === 'student.notes' ? 'sm:col-span-2' : undefined}>
                   <dt className="text-xs text-slate-600">{f.label}</dt>
                   <dd className="whitespace-pre-wrap text-slate-900">{f.key === 'student.notes' && typeof f.value === 'string' && f.value.trim() ? <div className="mt-1 whitespace-normal"><StudentNoteParts notes={f.value} /></div> : displayOf(f.value)}</dd>
-                  <dd className="text-xs text-slate-600">{SOURCE_LABELS[f.source] ?? f.source}</dd>
                 </div>
               ))}
             </dl>

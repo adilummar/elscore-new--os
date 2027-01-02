@@ -22,6 +22,7 @@ import { StudentLanguageField } from './StudentLanguageField';
 // Modals
 import { RescheduleDemoModal } from '../../components/RescheduleDemoModal';
 import { AssignTutorModal } from '../../components/AssignTutorModal';
+import { TutorDetailsButton } from '../../components/TutorDetailsButton';
 import { CompleteDemoModal } from '../../components/CompleteDemoModal';
 import { CancelDemoModal } from '../../components/CancelDemoModal';
 import { NoShowDemoModal } from '../../components/NoShowDemoModal';
@@ -897,6 +898,8 @@ export function DemoDetailClient({
                   </p>
                   <p className="text-slate-500 text-sm">Assigned Tutor</p>
                 </div>
+                {/* The API gives tutor details only to people who choose tutors. */}
+                {hasPermission('demo.assign_tutor') && !salesView && demo.tutor.id && <TutorDetailsButton tutorId={demo.tutor.id} />}
                 {/* Change the tutor of a scheduled demo (owner decision 2026-12-11) */}
                 {canAssign && !salesView && !isTerminal && !isNoShow && (
                   <Button size="sm" variant="outline" className="ml-auto" onClick={() => setModalState('assign')}>

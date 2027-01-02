@@ -14,8 +14,9 @@ import { MentoringSlaService } from '../../mentoring/mentoring-sla.service';
 import { MentoringTutorService } from '../../mentoring/mentoring-tutor.service';
 import { PricingService } from '../../pricing/pricing.service';
 
-import { ClassesWithoutBillService, nextStep, uncoveredMinutes } from './classes-without-bill.service';
+import { ClassesWithoutBillService, classesBeyond, nextStep, uncoveredMinutes } from './classes-without-bill.service';
 import { DirectoryService } from './directory.service';
+import { StudentAccountsService } from './student-accounts.service';
 
 const url = process.env.FINANCE_IT_DATABASE_URL;
 const describeDb = url ? describe : describe.skip;
@@ -28,6 +29,12 @@ describe('hours waiting for a bill', () => {
     expect(nextStep(null, 'SALES')).toBe('There is no quotation and no bill. Sales needs to send a quotation to Finance.');
     expect(nextStep({ number: 'Q1', sentToFinance: false }, 'ACADEMICS')).toBe('Quotation Q1 was made, but there is no bill. The Mentor needs to send it to Finance.');
     expect(nextStep({ number: 'Q1', sentToFinance: true }, 'SALES')).toBe('Finance already has quotation Q1, but there is no bill. Sales needs to make the bill.');
+  });
+
+  it('finds the classes after the billed hours ran out, oldest first', () => {
+    const c = (date: string, minutes: number) => ({ date, minutes });
+    expect(classesBeyond([c('2026-12-03', 60), c('2026-12-01', 60), c('2026-12-02', 60)], 90).map((x) => x.date)).toEqual(['2026-12-02', '2026-12-03']);
+    expect(classesBeyond([c('2026-12-01', 60)], 60)).toEqual([]);
   });
 
   it('takes off the hours marked as needing no bill, and forgives only rounding', () => {
@@ -112,11 +119,11 @@ describeDb('Classes without a bill (real database)', () => {
     const history = new MentoringHistoryService(audit);
     const sla = new MentoringSlaService(prisma, access);
     const classes = new MentoringClassService(prisma, access, history, sla, new MentoringReminderService(prisma), {} as never, new MentoringTutorService(prisma, history));
-    service = new ClassesWithoutBillService(prisma, audit, rbac, new DirectoryService(prisma), new MentoringPaymentService(prisma, access, classes, sla), new PricingService(prisma, audit));
+    service = new ClassesWithoutBillService(prisma, audit, rbac, new DirectoryService(prisma), new MentoringPaymentService(prisma, access, classes, sla), new PricingService(prisma, audit), new StudentAccountsService(prisma, audit, new DirectoryService(prisma), rbac));
 
     admin = await newUser('admin');
-    sales = await newUser('sales');
-    mentor = await newUser('mentor');
+    sales = await newUser('sales', ['finance.receivable.work']);
+    mentor = await newUser('mentor', ['finance.receivable.work']);
     finance = await newUser('finance', ['finance.receivable.read', 'finance.receivable.unbilled', 'finance.hours-alert.receive']);
     head = await newUser('saleshead', ['finance.bill.read.sales', 'finance.receivable.unbilled']);
 
@@ -157,8 +164,11 @@ describeDb('Classes without a bill (real database)', () => {
   it('drops the student once a bill is made, and brings them back when that bill is cancelled', async () => {
     const s = await newStudent('Billed');
     await s.held(ago(6), 'VERIFIED');
-    const bill = await newBill(s.id, { sourceDepartment: 'ACADEMICS' });
+    const bill = await newBill(s.id, { sourceDepartment: 'ACADEMICS', hoursPurchased: 8 });
     expect(await rowOf(s.id)).toBeUndefined();
+    // A bill that says no hours, such as a registration fee, covers no classes.
+    await prisma.invoice.update({ where: { id: bill.id }, data: { hoursPurchased: null } });
+    expect(await rowOf(s.id)).toMatchObject({ why: 'OVER_BILL', billedHours: '0.00', hours: '1.00' });
     await prisma.invoice.update({ where: { id: bill.id }, data: { status: 'VOIDED' } });
     expect(await rowOf(s.id)).toMatchObject({ responsible: 'ACADEMICS' });
   });
@@ -202,7 +212,7 @@ describeDb('Classes without a bill (real database)', () => {
     await service.alertAll();
     const sent = (await alerts(s.id)).filter((n) => [finance, sales, head, mentor].includes(n.recipientUserId));
     expect(Object.fromEntries(sent.map((n) => [n.recipientUserId, n.action]))).toEqual({
-      [finance]: '/finance/receivables?kind=NO_BILL',
+      [finance]: '/finance/receivables?kind=NOT_BILLED',
       [sales]: `/leads/${s.leadId}`,
       [head]: `/leads/${s.leadId}`,
       [mentor]: `/mentoring/students/${s.activationId}?tab=payment`,
@@ -214,8 +224,42 @@ describeDb('Classes without a bill (real database)', () => {
     expect((await alerts(s.id)).filter((n) => n.recipientUserId === finance)).toHaveLength(2);
   });
 
-  it('is only for people who see all receivables', async () => {
-    await expect(service.list(sales)).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(service.list(mentor)).rejects.toBeInstanceOf(ForbiddenException);
+  it('lists a student with a bill only for the hours over it, and never in both lists', async () => {
+    const s = await newStudent('Over');
+    await newBill(s.id, { hoursPurchased: 2, total: 130, lineItems: { create: [{ description: 'Registration', type: 'REGISTRATION_FEE', quantity: 1, unitAmount: 30, totalAmount: 30 }] } });
+    await s.held(ago(9), 'VERIFIED');
+    await s.held(ago(8), 'VERIFIED');
+    expect(await rowOf(s.id)).toBeUndefined(); // all inside the bill, paid or not
+    await s.held(ago(7), 'VERIFIED');
+    await s.held(ago(6), 'AWAITING_MENTOR_VERIFICATION');
+    const rows = (await service.list(finance)).rows.filter((r) => r.student.id === s.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      why: 'OVER_BILL', billedHours: '2.00', takenHours: '4.00', hours: '2.00', classes: 2, verifiedClasses: 1, firstClass: ago(7), lastClass: ago(6),
+      responsible: 'ACADEMICS', canClear: false, estimate: { amount: '100.00', currency: 'AED', source: 'BILL' },
+    });
+
+    // Extra hours are forgiven by those who already decide hour exceptions, not by Finance.
+    await expect(service.noBillNeeded(s.id, 'Gift', finance)).rejects.toBeInstanceOf(ForbiddenException);
+    const decider = await newUser('decider', ['finance.receivable.read', 'finance.receivable.unbilled', 'finance.hours-exception.create']);
+    expect(await service.noBillNeeded(s.id, 'Gift', decider)).toEqual({ hours: '2.00' });
+    expect(await rowOf(s.id)).toBeUndefined();
+    await s.held(ago(5), 'VERIFIED');
+    expect(await rowOf(s.id)).toMatchObject({ hours: '1.00', classes: 1 });
+    await newBill(s.id, { hoursPurchased: 1, billType: 'ADDITIONAL_HOURS' });
+    expect(await rowOf(s.id)).toBeUndefined();
+  });
+
+  it('shows Sales and the Mentor their own students only, and a head their department', async () => {
+    const s = await newStudent('Mine');
+    await s.held(ago(3), 'VERIFIED');
+    const sees = async (id: string) => (await service.list(id)).rows.some((r) => r.student.id === s.id);
+    const stranger = await newUser('stranger', ['finance.receivable.work']);
+    const heads = ['finance.receivable.work', 'finance.receivable.assign'];
+    const salesHead = await newUser('sh', [...heads, 'finance.bill.read.sales']);
+    const academicHead = await newUser('ah', [...heads, 'finance.bill.read.academics']);
+    expect(await Promise.all([finance, sales, mentor, salesHead, stranger, academicHead].map(sees))).toEqual([true, true, true, true, false, false]);
+    await expect(service.list(admin)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.noBillNeeded(s.id, 'Mine', mentor)).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

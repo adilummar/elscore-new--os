@@ -272,7 +272,7 @@ describe('Verification', () => {
     expect(out).toContain('Mark Incomplete');
     expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Return for Correction/);
     expect(out).toContain('data-testid="review"');
-    expect(out).toContain('The tutor is told and can resubmit');
+    expect(out).not.toContain('The tutor is told and can resubmit');
     expect(html(React.createElement(VerificationPanel, { w: waiting, busy: false, canWork: false, run: noop }, null))).not.toContain('Return for Correction');
     expect(html(React.createElement(VerificationPanel, { w: w(), busy: false, canWork: true, run: noop }, null))).not.toContain('Return for Correction');
   });

@@ -200,7 +200,6 @@ export function RescheduleForm({ c, busy = false, error = null, onSubmit, onCanc
         <label className="block text-sm"><span className="mb-1 block text-slate-700">New end</span><Input type="time" value={v.newEnd} onChange={(e) => setV({ ...v, newEnd: e.target.value })} /></label>
       </div>
       <label className="mt-2 block text-sm"><span className="mb-1 block text-slate-700">Reason <span className="text-red-600">required</span></span><textarea className={AREA} rows={2} value={v.reason} onChange={(e) => setV({ ...v, reason: e.target.value })} /></label>
-      <p className="mt-1 text-xs text-slate-600">The tutor is told in the app.</p>
       <div className="mt-2 flex gap-2">
         <Button type="button" size="sm" isLoading={busy} disabled={busy} blockedReason={same ? 'Choose a different time.' : !v.reason.trim() && 'Write a reason first.'} onClick={() => onSubmit(v)}>Move the class</Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>

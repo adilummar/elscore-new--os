@@ -61,7 +61,6 @@ export function ReviewMeetingCard({ date, href }: { date: string | null; href: s
       <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-100 text-brand-700"><CalendarClock className="h-6 w-6" /></span>
       <div className="min-w-0 flex-1">
         <h3 id="plan-review-meeting" className="text-base font-semibold text-slate-900">{date ? `Monthly review meeting: ${formatDate(date)}` : 'Schedule the monthly review meeting'}</h3>
-        <p className="mt-0.5 text-sm text-slate-700">{date ? 'Every plan runs until this date.' : 'The plans run until this meeting, so it is needed to finish them.'}</p>
       </div>
       <a href={href} className={`${linkButton(date ? 'secondary' : 'primary')} min-h-11 w-full px-5 text-base sm:w-auto`}>{date ? 'Open the meeting' : 'Schedule the meeting'}</a>
     </section>
@@ -195,7 +194,6 @@ export function LearningPlanPanel({ activationId }: { activationId: string }) {
       {data.canEdit && data.subjects.length > 0 && <ReviewMeetingCard date={meetingDate} href={`/mentoring/students/${activationId}?panel=review`} />}
       {!data.canEdit && data.stageStatus === 'COMPLETED' && (
         <p className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900" data-testid="plan-next-month">
-          Each month’s plan is written in the monthly review.{' '}
           <a href={`/mentoring/meetings/${encodeURIComponent(activationId)}`} className="font-medium text-brand-700 underline">Open the monthly review</a>
         </p>
       )}

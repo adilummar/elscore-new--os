@@ -54,7 +54,7 @@ describe('the dashboard', () => {
 describe('scheduling and moving', () => {
   it('says the meeting date becomes the end of the learning plan, and needs a date before it can be used', () => {
     const html = render(React.createElement(ScheduleForm, { onSubmit: noop }));
-    expect(text(html)).toContain('The current learning plans end on this date.');
+    expect(text(html)).not.toContain('The current learning plans end on this date.');
     expect(html).toMatch(/<button[^>]*\sdisabled=""[^>]*>[^<]*Schedule the meeting/);
   });
 
@@ -62,7 +62,7 @@ describe('scheduling and moving', () => {
     const html = render(React.createElement(ReviewMoveForm, { d: data(), onSubmit: noop, onCancel: noop }));
     expect(html).toMatch(/<button[^>]*\sdisabled=""[^>]*>[^<]*Move the meeting/);
     const t = text(html);
-    for (const part of ['learning plan end date moves too', 'tutors are told in the app', 'you tell the parent']) expect(t).toContain(part);
+    expect(t).toContain('Tell the parent yourself.');
   });
 });
 

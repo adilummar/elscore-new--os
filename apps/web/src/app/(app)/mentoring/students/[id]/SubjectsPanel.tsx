@@ -99,7 +99,7 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
 
       {list.length === 0 ? (
         <p className="mt-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-3 text-sm text-slate-700" data-testid="subjects-empty">
-          No subjects yet.{canAdd ? ' Add the subjects the parent wants.' : ''}
+          No subjects yet.
         </p>
       ) : (
         <ul role="list" className="mt-2 grid gap-2 sm:grid-cols-2" aria-label="Subjects">
@@ -174,7 +174,6 @@ export function SubjectsPanel({ lines, assignments, schedule, options, canAdd, o
               <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} placeholder="Recorded with your name and the time" />
             </label>
           )}
-          <p className="text-xs text-slate-700 sm:col-span-3">{canApproveOverCapacity ? "Counts toward the Mentor's monthly hours." : 'Counts toward your monthly hours.'} {active ? 'Classes begin tomorrow, or on the start date you choose.' : 'Adding a subject returns this section to Not verified.'}</p>
           {error && <p role="alert" className="text-sm font-medium text-red-800 sm:col-span-3">{error}</p>}
         </form>
       )}

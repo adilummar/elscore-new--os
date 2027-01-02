@@ -80,7 +80,7 @@ describe('logging a complaint', () => {
   it('has every field of the specification and says what is missing', () => {
     const html = render(React.createElement(ComplaintForm, { draft: emptyComplaintDraft(), onChange: noop, onSubmit: noop, onCancel: noop }));
     const t = text(html);
-    for (const part of ['Complaint title', 'Parent', 'Category', 'Priority', 'How the parent made it', 'When the parent made it', 'What the parent complained about', 'Supporting material, if any', 'Leave the time empty if it is now.']) expect(t).toContain(part);
+    for (const part of ['Complaint title', 'Parent', 'Category', 'Priority', 'How the parent made it', 'When the parent made it', 'What the parent complained about', 'Supporting material, if any']) expect(t).toContain(part);
     expect(t).toContain('Still needed: a title, the category, what the parent complained about, the name of the parent, how the parent made the complaint');
     expect(html).toMatch(/<button[^>]*\sdisabled=""[^>]*>[^<]*Log the complaint/);
     expect(html).toContain('Files are not stored here');
@@ -220,7 +220,7 @@ describe('the complaint detail', () => {
 
   it('tells the Mentor who raised it who answers, and does not offer them as the one to answer', () => {
     const own = detail({ raisedBy: 'MENTOR', assignedToUserId: 'head-1', assignedToName: 'Hari Head', answeredBy: 'the Mentoring Head', actions: { canHandle: true, canAcknowledge: false, canRespond: false, canAssign: true, canSetStatus: false, canResolve: false, canReopen: false, reopenProblem: null } });
-    expect(text(view(own))).toContain('Only the Mentoring Head can acknowledge and resolve this complaint. You can still add a note.');
+    expect(text(view(own))).toContain('Only the Mentoring Head can acknowledge and resolve this complaint.');
     expect(view(own)).not.toContain('>Mira Mentor</option>');
   });
 
