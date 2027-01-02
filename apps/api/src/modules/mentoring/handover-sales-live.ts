@@ -1,14 +1,21 @@
 import { PrismaService, PrismaTxClient } from '../../common/prisma/prisma.service';
 
+import { learningProfileFromNotes } from './sales-student-notes';
+
 /**
  * Sales information the handover snapshot can miss.
  *
  * Sales records a student's grade and curriculum on each subject requirement (not on the student), and the class language on the
  * student when a demo is booked. Handovers taken before this module existed stored none of the three, so the Mentor saw them as
- * "Sales did not enter this information" even though Sales had. These values are filled in from the live Sales records when the
- * stored snapshot has no value for them. A value the snapshot already holds is never replaced, and nothing is written.
+ * "Sales did not enter this information" even though Sales had. The student learning profile is the same: Sales writes it as named
+ * parts of the student's notes. These values are filled in from the live Sales records when the stored snapshot has no value for them. A value the snapshot already holds is never replaced, and nothing is written.
  */
-export const LIVE_SALES_FIELDS = ['student.grade', 'student.curriculum', 'academic.preferredLanguage'] as const;
+export const LIVE_SALES_FIELDS = [
+  'student.grade', 'student.curriculum', 'academic.preferredLanguage', 'parentExpectations', 'studentEngagement', 'student.learningConcerns',
+] as const;
+
+/** Sales has a place for these, so an empty one is "not entered by Sales", not "not asked". */
+const ASKED_BY_SALES: readonly string[] = ['academic.preferredLanguage', 'parentExpectations', 'studentEngagement', 'student.learningConcerns'];
 
 export interface LiveSalesSource {
   gradeName?: string | null;
@@ -16,6 +23,8 @@ export interface LiveSalesSource {
   /** Free-text class typed by Sales on the student, used for the grade when nothing else is set. */
   currentGrade?: string | null;
   teachingLanguage?: string | null;
+  /** The student's notes as Sales saved them, with their named parts. */
+  notes?: string | null;
   requirements?: Array<{ gradeName?: string | null; curriculumName?: string | null }>;
 }
 
@@ -44,6 +53,7 @@ export function liveSalesValues(src: LiveSalesSource): Record<(typeof LIVE_SALES
     'student.grade': clean(src.gradeName) ?? distinct(reqs.map((r) => r.gradeName)) ?? clean(src.currentGrade),
     'student.curriculum': clean(src.curriculumName) ?? distinct(reqs.map((r) => r.curriculumName)),
     'academic.preferredLanguage': clean(src.teachingLanguage),
+    ...learningProfileFromNotes(src.notes),
   };
 }
 
@@ -66,8 +76,7 @@ export function withLiveSalesFields<T extends Entry, M extends Missing>(transfer
       if (stored) outT[outT.indexOf(stored)] = { ...stored, value };
       else outT.push({ field, source: 'STUDENT', value });
       outM = outM.filter((m) => m.field !== field);
-    } else if (field === 'academic.preferredLanguage') {
-      // Sales now asks for the language when booking a demo, so an empty one is "not entered by Sales".
+    } else if (ASKED_BY_SALES.includes(field)) {
       outM = outM.map((m) => (m.field === field && m.reason === 'NOT_COLLECTED_IN_SALES' ? { ...m, reason: 'NOT_PROVIDED' } : m));
     }
   }
@@ -88,7 +97,7 @@ export async function loadLiveSalesSource(db: Db, studentId: string | null | und
   const [student, requirements] = await Promise.all([
     db.student.findUnique({
       where: { id: studentId },
-      select: { currentGrade: true, teachingLanguage: true, grade: { select: { name: true } }, curriculum: { select: { name: true } } },
+      select: { currentGrade: true, teachingLanguage: true, notes: true, grade: { select: { name: true } }, curriculum: { select: { name: true } } },
     }),
     db.requirement.findMany({
       where: { studentId },
@@ -102,11 +111,12 @@ export async function loadLiveSalesSource(db: Db, studentId: string | null | und
     curriculumName: student.curriculum?.name ?? null,
     currentGrade: student.currentGrade ?? null,
     teachingLanguage: student.teachingLanguage ?? null,
+    notes: student.notes ?? null,
     requirements: (requirements ?? []).map((r) => ({ gradeName: r.grade?.name ?? null, curriculumName: r.curriculum?.name ?? null })),
   };
 }
 
-/** The handover's Sales fields as stored, with the live grade, curriculum and language filled in where the snapshot has none. */
+/** The handover's Sales fields as stored, with the live Sales values filled in where the snapshot has none. */
 export async function salesFieldsOf(db: Db, handoverId: string): Promise<{ transferred: Entry[]; missing: Missing[] }> {
   const handover = await db.enrollmentHandover.findUnique({ where: { id: handoverId }, select: { studentId: true, transferredFields: true, missingFields: true } });
   const transferred = Array.isArray(handover?.transferredFields) ? (handover.transferredFields as unknown as Entry[]) : [];

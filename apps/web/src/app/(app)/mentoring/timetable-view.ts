@@ -120,40 +120,6 @@ export const SUBJECT_COLOURS = [
 ];
 export const colourFor = (subjectId: string, subjectIds: readonly string[]) => SUBJECT_COLOURS[[...subjectIds].sort().indexOf(subjectId) % SUBJECT_COLOURS.length] ?? SUBJECT_COLOURS[0];
 
-export interface Placed { event: TimetableEvent; lane: number; lanes: number }
-
-/** Puts classes of one day side by side when they overlap, so none is hidden behind another. */
-export function placeDay(day: readonly TimetableEvent[]): Placed[] {
-  const sorted = [...day].sort((a, b) => a.startMinute - b.startMinute || a.endMinute - b.endMinute);
-  const out: Placed[] = [];
-  let cluster: Placed[] = [];
-  let clusterEnd = -1;
-  const close = () => {
-    const lanes = Math.max(1, ...cluster.map((p) => p.lane + 1));
-    for (const p of cluster) p.lanes = lanes;
-    out.push(...cluster);
-    cluster = [];
-  };
-  for (const event of sorted) {
-    if (cluster.length && event.startMinute >= clusterEnd) close();
-    const taken = new Set(cluster.filter((p) => p.event.endMinute > event.startMinute).map((p) => p.lane));
-    let lane = 0;
-    while (taken.has(lane)) lane++;
-    cluster.push({ event, lane, lanes: 1 });
-    clusterEnd = Math.max(clusterEnd, event.endMinute);
-  }
-  if (cluster.length) close();
-  return out;
-}
-
-/** The hours the week grid covers: 8 AM to 8 PM, widened to fit any class outside that. */
-export function hourSpan(events: readonly TimetableEvent[]): { from: number; to: number } {
-  const live = events.filter((e) => e.classStatus !== 'CANCELLED');
-  const from = Math.min(8, ...live.map((e) => Math.floor(e.startMinute / 60)));
-  const to = Math.max(20, ...live.map((e) => Math.ceil(e.endMinute / 60)));
-  return { from, to };
-}
-
 export const countsAsClass = (e: TimetableEvent) => e.classStatus === 'SCHEDULED' || e.classStatus === 'MOVED_HERE';
 export const hoursText = (minutes: number) => {
   const h = Math.floor(minutes / 60);

@@ -42,6 +42,31 @@ describe('live Sales values for the admission handover', () => {
     expect(missing).toEqual([{ field: 'academic.preferredLanguage', reason: 'NOT_PROVIDED' }]);
   });
 
+  it('fills the learning profile from the named parts of the Sales notes', () => {
+    const notes = 'Calls after 6.\n--- Student Concern ---\nForgets formulas\n--- Parent Concern ---\nLow marks\n--- Student Engagement ---\nShy\n--- Expectation ---\nA grade by June';
+    const { transferred, missing } = withLiveSalesFields(
+      [],
+      [{ field: 'parentExpectations', reason: 'NOT_COLLECTED_IN_SALES' }, { field: 'studentEngagement', reason: 'NOT_COLLECTED_IN_SALES' }],
+      { notes },
+    );
+    const value = (field: string) => transferred.find((t) => t.field === field)?.value;
+    expect(value('parentExpectations')).toBe('A grade by June');
+    expect(value('studentEngagement')).toBe('Shy');
+    expect(value('student.learningConcerns')).toBe('Student concern: Forgets formulas\nParent concern: Low marks');
+    expect(missing).toEqual([]);
+  });
+
+  it('keeps bullet lists readable and ignores an empty bullet', () => {
+    const { transferred } = withLiveSalesFields([], [], { notes: '--- Student Concern ---\n• Slow\n• Careless\n--- Expectation ---\n• ' });
+    expect(transferred).toEqual([{ field: 'student.learningConcerns', source: 'STUDENT', value: 'Student concern:\n• Slow\n• Careless' }]);
+  });
+
+  it('keeps a learning profile box pending when Sales left it empty', () => {
+    const { transferred, missing } = withLiveSalesFields([], [{ field: 'studentEngagement', reason: 'NOT_COLLECTED_IN_SALES' }], { notes: 'Only a general note' });
+    expect(transferred).toEqual([]);
+    expect(missing).toEqual([{ field: 'studentEngagement', reason: 'NOT_PROVIDED' }]);
+  });
+
   it('leaves everything as stored when the student cannot be read', () => {
     const t = [{ field: 'student.firstName', value: 'A' }];
     const m = [{ field: 'student.grade', reason: 'NOT_PROVIDED' }];

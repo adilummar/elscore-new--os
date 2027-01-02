@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import { DayDetails, EventDetails, MonthGrid, SummaryCards, TimetableBoard, WeekGrid, WeekList } from './students/[id]/TimetablePanel';
 import {
-  STATUS_LABELS, TimetableData, TimetableEvent, colourFor, hourSpan, monthWeeks, periodTitle, placeDay, shiftDate,
+  STATUS_LABELS, TimetableData, TimetableEvent, colourFor, monthWeeks, periodTitle, shiftDate,
 } from './timetable-view';
 
 const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
@@ -56,24 +56,7 @@ describe('moving between periods', () => {
   });
 });
 
-describe('laying out a day', () => {
-  const at = (id: string, start: number, end: number) => event({ id, startMinute: start, endMinute: end });
-
-  it('puts overlapping classes side by side and gives separate classes the whole width', () => {
-    const placed = placeDay([at('a', 900, 960), at('b', 930, 990), at('c', 1080, 1140)]);
-    expect(placed.map((p) => [p.event.id, p.lane, p.lanes])).toEqual([['a', 0, 2], ['b', 1, 2], ['c', 0, 1]]);
-  });
-
-  it('three at once take three lanes, and a class after a gap starts a new group', () => {
-    const placed = placeDay([at('a', 900, 1000), at('b', 910, 1000), at('c', 920, 1000), at('d', 1000, 1060)]);
-    expect(placed.map((p) => [p.event.id, p.lane, p.lanes])).toEqual([['a', 0, 3], ['b', 1, 3], ['c', 2, 3], ['d', 0, 1]]);
-  });
-
-  it('shows 8 AM to 8 PM and widens only for a class outside it', () => {
-    expect(hourSpan([event()])).toEqual({ from: 8, to: 20 });
-    expect(hourSpan([event({ startMinute: 6 * 60 + 30, endMinute: 7 * 60 }), event({ startMinute: 21 * 60, endMinute: 22 * 60 + 15 })])).toEqual({ from: 6, to: 23 });
-  });
-
+describe('subject colours', () => {
   it('gives a subject the same colour every time, and different subjects different colours', () => {
     const ids = ['sub-ma', 'sub-en', 'sub-sc'];
     expect(colourFor('sub-en', ids)).toBe(colourFor('sub-en', [...ids].reverse()));
@@ -85,17 +68,17 @@ describe('the weekly timetable', () => {
   const days = ['2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-14', '2026-11-15'];
   const grid = (d: TimetableData) => renderToStaticMarkup(React.createElement(WeekGrid, { data: d, days, onOpen: noop, selectedId: null, today: '2026-11-10' }));
 
-  it('is Monday to Sunday with each class showing subject, tutor, time, duration and grade', () => {
+  it('shows only the days with classes, each class showing subject, tutor, time, duration and grade', () => {
     const markup = grid(data({}, [event(), maths()]));
-    for (const d of ['Mon 9 Nov', 'Tue 10 Nov', 'Wed 11 Nov', 'Sun 15 Nov']) expect(text(markup)).toContain(d);
+    for (const d of ['Mon 9 Nov', 'Wed 11 Nov']) expect(text(markup)).toContain(d);
+    for (const d of ['Tue 10 Nov', 'Sun 15 Nov', '8 AM']) expect(text(markup)).not.toContain(d);
     expect(markup.match(/data-testid="timetable-event"/g)).toHaveLength(2);
     expect(markup).toContain('aria-label="English, Anjali Menon, Monday 3:00 PM to 4:00 PM"');
     expect(markup).toContain('aria-label="Mathematics, Rahul Nair, Wednesday 4:00 PM to 5:00 PM"');
   });
 
-  it('says so on an empty day and does not invent classes', () => {
-    const markup = grid(data({}, [event()]));
-    expect(markup.match(/No classes/g)).toHaveLength(6);
+  it('says so once when the week has no classes', () => {
+    expect(text(grid(data({}, [])))).toBe('No classes this week.');
   });
 
   it('shows overlapping classes both, flagged, and not hidden behind each other', () => {
@@ -104,8 +87,6 @@ describe('the weekly timetable', () => {
     const markup = grid(data({}, [a, b]));
     expect(markup.match(/data-testid="timetable-event"/g)).toHaveLength(2);
     expect(markup.match(/Overlaps another class/g)).toHaveLength(2);
-    expect(markup).toContain('left:0%;width:50%');
-    expect(markup).toContain('left:50%;width:50%');
   });
 
   it('shows a cancelled class struck through, not deleted, and not counted as occupied', () => {

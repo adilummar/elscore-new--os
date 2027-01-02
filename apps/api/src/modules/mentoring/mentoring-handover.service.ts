@@ -34,8 +34,6 @@ const NOT_COLLECTED_IN_SALES = [
   'academic.previousPerformance',
   'timetable.schedule',
   'examination.upcoming',
-  'parentExpectations',
-  'studentEngagement',
 ] as const;
 
 /** A closed lead: Sales reopens it before enrolling anyone. */
@@ -316,6 +314,7 @@ export class MentoringHandoverService {
         curriculumName: student.curriculum?.name,
         currentGrade: student.currentGrade,
         teachingLanguage: student.teachingLanguage,
+        notes: student.notes,
         requirements: student.requirements.map((r) => ({ gradeName: r.grade?.name, curriculumName: r.curriculum?.name })),
       });
       take('student.grade', 'STUDENT', live['student.grade']);
@@ -323,6 +322,10 @@ export class MentoringHandoverService {
       take('academic.preferredLanguage', 'STUDENT', live['academic.preferredLanguage']);
       take('student.cityLocation', 'STUDENT', text(student.cityLocation));
       take('student.notes', 'STUDENT', text(student.notes));
+      // The learning profile: named parts of the same notes.
+      take('parentExpectations', 'STUDENT', live.parentExpectations);
+      take('studentEngagement', 'STUDENT', live.studentEngagement);
+      take('student.learningConcerns', 'STUDENT', live['student.learningConcerns']);
 
       const parentName = [text(lead.firstName), text(lead.lastName)].filter(Boolean).join(' ');
       take('parent.name', 'LEAD', parentName || null);
